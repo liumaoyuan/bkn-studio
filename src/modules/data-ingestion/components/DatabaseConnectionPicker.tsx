@@ -87,8 +87,7 @@ export function DatabaseConnectionPicker({
         username: defaults.username ?? String(form.getFieldValue("username") ?? ""),
       });
     } catch {
-      setSelectedId("");
-      setSelectedConnection(null);
+      form.resetFields(["database_name", "host", "password", "port", "username"]);
       setLoadError(t("dataIngestion.connections.detailFailed"));
     } finally {
       setLoadingDetails(false);
