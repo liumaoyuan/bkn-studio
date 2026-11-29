@@ -240,6 +240,69 @@ export interface DataIngestionDatasetRecord {
   created_at: string;
 }
 
+export interface DataIngestionInstanceMount {
+  id: string;
+  source_space_id: string;
+  source_space_name: string;
+  dataset_id: string;
+  dataset_name: string;
+  record_id: string;
+  stable_record_id: string;
+  run_id: string;
+  source_kind: string;
+  source_title: string;
+  source_object: string;
+  asset_path: string;
+  media_type: string;
+  file_size: number;
+  content_preview: string;
+  target_kn_id: string;
+  target_kn_name: string;
+  target_object_type_id: string;
+  target_object_type_name: string;
+  target_scope: "object_type" | "instance";
+  target_instance_key: Record<string, string>;
+  target_instance_uk: string;
+  target_instance_display: string;
+  mount_kind: string;
+  origin: string;
+  status: string;
+  confidence: number;
+  reason: string;
+  created_by: string;
+  verified_by: string;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface DataIngestionInstanceMountCreate {
+  source_space_id: string;
+  source_space_name?: string;
+  dataset_id: string;
+  dataset_name?: string;
+  record_id: string;
+  stable_record_id: string;
+  run_id?: string;
+  source_kind?: string;
+  source_title?: string;
+  source_object?: string;
+  asset_path?: string;
+  media_type?: string;
+  file_size?: number;
+  content_preview?: string;
+  target_kn_id: string;
+  target_kn_name?: string;
+  target_object_type_id: string;
+  target_object_type_name?: string;
+  target_scope?: "object_type" | "instance";
+  target_instance_key: Record<string, string | number | boolean>;
+  target_instance_display?: string;
+  mount_kind?: "evidence" | "supporting_data";
+  origin?: "manual" | "auto" | "ai";
+  confidence?: number;
+  reason?: string;
+}
+
 export interface DataIngestionDatasetFieldSchema {
   name: string;
   data_type: string;

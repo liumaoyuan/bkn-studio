@@ -46,7 +46,12 @@ import {
 import { useObjectTypePropertyTableState } from "@/modules/knowledge-network/components/object-type/useObjectTypePropertyTableState";
 import { ObjectTypeDetailLogicPropertyTrialPanel } from "@/modules/knowledge-network/components/object-type/detail/ObjectTypeDetailLogicPropertyTrialPanel";
 import { ObjectTypeMetricParticipantPanel } from "@/modules/knowledge-network/components/object-type/detail/ObjectTypeMetricParticipantPanel";
-import { buildSampleRowKey } from "@/modules/knowledge-network/lib/object-type-instance-identity";
+import { InstanceRelatedDataDrawer } from "@/modules/knowledge-network/components/instance-mount/InstanceRelatedDataDrawer";
+import {
+  buildInstanceIdentityFromSampleRow,
+  buildSampleRowKey,
+  formatSampleRowLabel,
+} from "@/modules/knowledge-network/lib/object-type-instance-identity";
 import { isMetricLogicProperty } from "@/modules/knowledge-network/lib/object-type-trial-metrics";
 import {
   clearKnowledgeNetworkGraphSelectionFromPath,
@@ -99,6 +104,12 @@ function getLogicTypeLabel(type: ObjectTypeLogicProperty["type"], t: (key: strin
 type ObjectTypeDetailTabKey = "overview" | "properties" | "data" | "related";
 type ObjectTypeDataSectionKey = "instance" | "logic";
 type ObjectTypeRelatedSectionKey = "relations" | "metrics" | "actions";
+
+type RelatedDataInstance = {
+  display: string;
+  identity: Record<string, string | number>;
+  row: Record<string, string | number>;
+};
 
 const OBJECT_TYPE_DETAIL_TABS: ObjectTypeDetailTabKey[] = [
   "overview",
@@ -245,6 +256,8 @@ export function ObjectTypeDetailScene() {
   const [previewReloadToken, setPreviewReloadToken] = useState(0);
   const [previewKeyword, setPreviewKeyword] = useState("");
   const [previewLoadedObjectTypeId, setPreviewLoadedObjectTypeId] = useState<string | null>(null);
+  const [relatedDataInstance, setRelatedDataInstance] = useState<RelatedDataInstance | null>(null);
+  const [objectTypeRelatedDataOpen, setObjectTypeRelatedDataOpen] = useState(false);
   const [relatedRelations, setRelatedRelations] = useState<RelatedRelationRow[]>([]);
   const [relatedRelationsTotalCount, setRelatedRelationsTotalCount] = useState(0);
   const [relatedRelationsLoading, setRelatedRelationsLoading] = useState(false);
@@ -862,40 +875,70 @@ export function ObjectTypeDetailScene() {
     [propertyTableState.tableColumns],
   );
 
-  const previewColumns: TableProps<Record<string, string | number>>["columns"] = useMemo(
-    () =>
-      (preview?.columns ?? []).map((column) => {
-        const width = clampPreviewColumnWidth(
-          Math.max(
-            estimatePreviewTextWidth(column.title),
-            estimatePreviewTextWidth(column.dataIndex),
-            ...pagedPreviewRows.map((row) => estimatePreviewTextWidth(row[column.dataIndex])),
-          ),
-        );
+  const previewColumns: TableProps<Record<string, string | number>>["columns"] = useMemo(() => {
+    const columns: NonNullable<TableProps<Record<string, string | number>>["columns"]> = (
+      preview?.columns ?? []
+    ).map((column) => {
+      const width = clampPreviewColumnWidth(
+        Math.max(
+          estimatePreviewTextWidth(column.title),
+          estimatePreviewTextWidth(column.dataIndex),
+          ...pagedPreviewRows.map((row) => estimatePreviewTextWidth(row[column.dataIndex])),
+        ),
+      );
 
-        return {
-          dataIndex: column.dataIndex,
-          ellipsis: true,
-          key: column.dataIndex,
-          render: (value: string | number) => {
-            const displayValue = value === "" || value == null ? "--" : String(value);
+      return {
+        dataIndex: column.dataIndex,
+        ellipsis: true,
+        key: column.dataIndex,
+        render: (value: string | number) => {
+          const displayValue = value === "" || value == null ? "--" : String(value);
 
-            return (
-              <span className={styles.previewCellText} title={displayValue}>
-                {displayValue}
-              </span>
-            );
-          },
-          title: (
-            <span className={styles.previewHeaderText} title={column.title || column.dataIndex}>
-              {column.title || column.dataIndex}
+          return (
+            <span className={styles.previewCellText} title={displayValue}>
+              {displayValue}
             </span>
-          ),
-          width,
-        };
-      }),
-    [pagedPreviewRows, preview?.columns],
-  );
+          );
+        },
+        title: (
+          <span className={styles.previewHeaderText} title={column.title || column.dataIndex}>
+            {column.title || column.dataIndex}
+          </span>
+        ),
+        width,
+      };
+    });
+    return [
+      ...columns,
+      {
+        fixed: "right" as const,
+        key: "instance-related-data",
+        render: (_: unknown, row: Record<string, string | number>) => {
+          const primaryKeys = detail?.primaryKeys ?? [];
+          const identity = buildInstanceIdentityFromSampleRow(row, primaryKeys);
+          return (
+            <Button
+              disabled={!identity}
+              onClick={() => {
+                if (!identity) return;
+                setRelatedDataInstance({
+                  display: formatSampleRowLabel(row, primaryKeys, detail?.displayKey ?? ""),
+                  identity,
+                  row,
+                });
+              }}
+              size="small"
+              type="link"
+            >
+              {t("knowledgeNetwork.instanceRelatedDataAction")}
+            </Button>
+          );
+        },
+        title: t("knowledgeNetwork.instanceRelatedDataAction"),
+        width: 112,
+      },
+    ];
+  }, [detail?.displayKey, detail?.primaryKeys, pagedPreviewRows, preview?.columns, t]);
 
   const previewTableScrollX = useMemo(
     () =>
@@ -1082,11 +1125,12 @@ export function ObjectTypeDetailScene() {
     return <Alert message={error ?? t("common.notFound")} showIcon type="error" />;
   }
 
+  const objectTypePrimaryKeys = detail.primaryKeys;
+  const objectTypeDisplayKey = detail.displayKey;
+
   const boundDataView = detail.dataSource;
   const dataPropertyCount = detail.dataProperties.length;
   const logicPropertyCount = detail.logicProperties.length;
-  const objectTypePrimaryKeys = detail.primaryKeys;
-  const objectTypeDisplayKey = detail.displayKey;
   const handleTabChange = (nextTab: string) => {
     openTab(nextTab as ObjectTypeDetailTabKey);
   };
@@ -2079,6 +2123,12 @@ export function ObjectTypeDetailScene() {
             <KnowledgeNetworkResourceDetailActions
               actions={[
                 {
+                  key: "related-data",
+                  label: t("knowledgeNetwork.objectTypeRelatedDataAction"),
+                  onClick: () => setObjectTypeRelatedDataOpen(true),
+                  operation: "query_data",
+                },
+                {
                   key: "edit",
                   label: t("common.edit"),
                   onClick: () => {
@@ -2150,6 +2200,27 @@ export function ObjectTypeDetailScene() {
           </section>
         </div>
       </KnowledgeNetworkResourceConfigShell>
+      {relatedDataInstance ? (
+        <InstanceRelatedDataDrawer
+          instanceDisplay={relatedDataInstance.display}
+          instanceIdentity={relatedDataInstance.identity}
+          instanceRow={relatedDataInstance.row}
+          networkId={networkId}
+          objectTypeId={objectTypeId}
+          objectTypeName={detail.name}
+          onClose={() => setRelatedDataInstance(null)}
+          open
+          properties={detail.dataProperties}
+        />
+      ) : null}
+      <InstanceRelatedDataDrawer
+        instanceDisplay={detail.name}
+        networkId={networkId}
+        objectTypeId={objectTypeId}
+        objectTypeName={detail.name}
+        onClose={() => setObjectTypeRelatedDataOpen(false)}
+        open={objectTypeRelatedDataOpen}
+      />
     </>
   );
 }

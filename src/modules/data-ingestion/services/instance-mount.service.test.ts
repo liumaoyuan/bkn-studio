@@ -1,0 +1,87 @@
+/**
+ * Copyright (c) 2026 OpenBKN
+ * SPDX-License-Identifier: LicenseRef-OpenBKN
+ * Licensed under the OpenBKN License, a modified Apache 2.0 with Additional
+ * Conditions. See LICENSE for the full text.
+ */
+
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+const http = vi.hoisted(() => ({
+  get: vi.fn(),
+  post: vi.fn(),
+  delete: vi.fn(),
+}));
+
+vi.mock("@/framework/request/http", () => ({ http }));
+
+import { instanceMountService } from "@/modules/data-ingestion/services/instance-mount.service";
+
+describe("instance-mount service", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    http.get.mockResolvedValue({ data: [] });
+    http.post.mockResolvedValue({ data: { id: "mount-1" } });
+    http.delete.mockResolvedValue({ data: { deleted: true } });
+  });
+
+  it("creates a record-to-instance mount through the dedicated endpoint", async () => {
+    await instanceMountService.create({
+      source_space_id: "default",
+      dataset_id: "dataset-1",
+      record_id: "record-1",
+      stable_record_id: "stable-1",
+      target_kn_id: "kn-1",
+      target_object_type_id: "device",
+      target_instance_key: { device_code: "EQ-001" },
+    });
+
+    expect(http.post).toHaveBeenCalledWith("/data-ingestion/instance-mounts", {
+      source_space_id: "default",
+      dataset_id: "dataset-1",
+      record_id: "record-1",
+      stable_record_id: "stable-1",
+      target_kn_id: "kn-1",
+      target_object_type_id: "device",
+      target_instance_key: { device_code: "EQ-001" },
+    });
+  });
+
+  it("queries mounts by canonical instance identity", async () => {
+    await instanceMountService.listByInstance({
+      targetKnId: "kn-1",
+      targetObjectTypeId: "device",
+      targetInstanceKey: { device_code: "EQ-001" },
+    });
+
+    expect(http.get).toHaveBeenCalledWith("/data-ingestion/instance-mounts/by-instance", {
+      params: {
+        target_kn_id: "kn-1",
+        target_object_type_id: "device",
+        target_instance_key: '{"device_code":"EQ-001"}',
+      },
+    });
+  });
+
+  it("queries object-type-level mounts separately", async () => {
+    await instanceMountService.listByObjectType({
+      targetKnId: "kn-1",
+      targetObjectTypeId: "device",
+    });
+
+    expect(http.get).toHaveBeenCalledWith("/data-ingestion/instance-mounts/by-object-type", {
+      params: {
+        target_kn_id: "kn-1",
+        target_object_type_id: "device",
+      },
+    });
+  });
+
+  it("loads linked assets through the mount relationship", async () => {
+    await instanceMountService.getAssetPreview("mount-1");
+
+    expect(http.get).toHaveBeenCalledWith("/data-ingestion/instance-mounts/mount-1/asset/preview", {
+      responseType: "blob",
+    });
+  });
+});

@@ -4018,6 +4018,7 @@ export function DataIngestionWorkbenchScene({
         }}
         open={provenanceOpen}
         sources={sources}
+        spaceId={activeSpaceId}
         spaceName={activeSpace?.name ?? ""}
       />
 

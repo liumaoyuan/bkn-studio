@@ -1,0 +1,82 @@
+/**
+ * Copyright (c) 2026 OpenBKN
+ * SPDX-License-Identifier: LicenseRef-OpenBKN
+ * Licensed under the OpenBKN License, a modified Apache 2.0 with Additional
+ * Conditions. See LICENSE for the full text.
+ */
+
+import { http } from "@/framework/request/http";
+import type {
+  DataIngestionInstanceMount,
+  DataIngestionInstanceMountCreate,
+} from "@/modules/data-ingestion/types/data-ingestion";
+
+const PREFIX = "/data-ingestion";
+
+export const instanceMountService = {
+  create: (payload: DataIngestionInstanceMountCreate) =>
+    http
+      .post<DataIngestionInstanceMount>(`${PREFIX}/instance-mounts`, payload)
+      .then((response) => response.data),
+
+  listByRecord: (params: {
+    sourceSpaceId: string;
+    datasetId: string;
+    recordId: string;
+    stableRecordId?: string;
+  }) =>
+    http
+      .get<DataIngestionInstanceMount[]>(`${PREFIX}/instance-mounts/by-record`, {
+        params: {
+          source_space_id: params.sourceSpaceId,
+          dataset_id: params.datasetId,
+          record_id: params.recordId,
+          stable_record_id: params.stableRecordId || undefined,
+        },
+      })
+      .then((response) => response.data),
+
+  listByInstance: (params: {
+    targetKnId: string;
+    targetObjectTypeId: string;
+    targetInstanceKey: Record<string, string | number | boolean>;
+  }) =>
+    http
+      .get<DataIngestionInstanceMount[]>(`${PREFIX}/instance-mounts/by-instance`, {
+        params: {
+          target_kn_id: params.targetKnId,
+          target_object_type_id: params.targetObjectTypeId,
+          target_instance_key: JSON.stringify(params.targetInstanceKey),
+        },
+      })
+      .then((response) => response.data),
+
+  listByObjectType: (params: { targetKnId: string; targetObjectTypeId: string }) =>
+    http
+      .get<DataIngestionInstanceMount[]>(`${PREFIX}/instance-mounts/by-object-type`, {
+        params: {
+          target_kn_id: params.targetKnId,
+          target_object_type_id: params.targetObjectTypeId,
+        },
+      })
+      .then((response) => response.data),
+
+  remove: (mountId: string) =>
+    http
+      .delete<{ deleted: boolean }>(`${PREFIX}/instance-mounts/${encodeURIComponent(mountId)}`)
+      .then((response) => response.data),
+
+  getAsset: (mountId: string) =>
+    http
+      .get<Blob>(`${PREFIX}/instance-mounts/${encodeURIComponent(mountId)}/asset`, {
+        responseType: "blob",
+      })
+      .then((response) => response.data),
+
+  getAssetPreview: (mountId: string) =>
+    http
+      .get<Blob>(`${PREFIX}/instance-mounts/${encodeURIComponent(mountId)}/asset/preview`, {
+        responseType: "blob",
+      })
+      .then((response) => response.data),
+};
