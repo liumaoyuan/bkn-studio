@@ -136,15 +136,25 @@ export function InstanceMountModal({
     setKeyword("");
     setError("");
     setLoadingNetworks(true);
+    let active = true;
     void listKnowledgeNetworks({
       keyword: "",
       page: 1,
       pageSize: 200,
       sortBy: "updateTime",
     })
-      .then((result) => setNetworks(result.items))
-      .catch((loadError) => setError(extractRequestErrorMessage(loadError)))
-      .finally(() => setLoadingNetworks(false));
+      .then((result) => {
+        if (active) setNetworks(result.items);
+      })
+      .catch((loadError) => {
+        if (active) setError(extractRequestErrorMessage(loadError));
+      })
+      .finally(() => {
+        if (active) setLoadingNetworks(false);
+      });
+    return () => {
+      active = false;
+    };
   }, [open]);
 
   useEffect(() => {
@@ -158,10 +168,20 @@ export function InstanceMountModal({
     setInstanceRows([]);
     setSelectedRowKey("");
     setError("");
+    let active = true;
     void listKnowledgeNetworkObjectTypes(networkId, { skipErrorToast: true })
-      .then(setObjectTypes)
-      .catch((loadError) => setError(extractRequestErrorMessage(loadError)))
-      .finally(() => setLoadingObjectTypes(false));
+      .then((items) => {
+        if (active) setObjectTypes(items);
+      })
+      .catch((loadError) => {
+        if (active) setError(extractRequestErrorMessage(loadError));
+      })
+      .finally(() => {
+        if (active) setLoadingObjectTypes(false);
+      });
+    return () => {
+      active = false;
+    };
   }, [networkId, open]);
 
   useEffect(() => {
@@ -175,16 +195,25 @@ export function InstanceMountModal({
     setInstanceRows([]);
     setSelectedRowKey("");
     setError("");
+    let active = true;
     void getKnowledgeNetworkObjectTypeDetail(networkId, objectTypeId)
       .then(async (detail) => {
+        if (!active) return;
         setObjectType(detail);
         if (targetScope === "instance") {
           const result = await listObjectTypeInstancesForMount(networkId, objectTypeId);
-          setInstanceRows(result.rows);
+          if (active) setInstanceRows(result.rows);
         }
       })
-      .catch((loadError) => setError(extractRequestErrorMessage(loadError)))
-      .finally(() => setLoadingInstances(false));
+      .catch((loadError) => {
+        if (active) setError(extractRequestErrorMessage(loadError));
+      })
+      .finally(() => {
+        if (active) setLoadingInstances(false);
+      });
+    return () => {
+      active = false;
+    };
   }, [networkId, objectTypeId, open, targetScope]);
 
   const selectedIdentity = useMemo(() => {

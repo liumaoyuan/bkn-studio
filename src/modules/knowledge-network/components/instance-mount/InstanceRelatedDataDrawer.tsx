@@ -61,10 +61,11 @@ function AssetPanel({
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const isImage = mount.media_type.startsWith("image/");
+  const isVideo = mount.media_type.startsWith("video/");
   const isPdf = mount.media_type === "application/pdf" || /\.pdf$/i.test(mount.source_title || "");
 
   useEffect(() => {
-    if (!mount.asset_path || (!isImage && !isPdf)) {
+    if (!mount.asset_path || (!isImage && !isPdf && !isVideo)) {
       setAssetUrl("");
       return;
     }
@@ -78,7 +79,11 @@ function AssetPanel({
     void request
       .then((blob) => {
         url = URL.createObjectURL(blob);
-        if (active) setAssetUrl(url);
+        if (active) {
+          setAssetUrl(url);
+        } else {
+          URL.revokeObjectURL(url);
+        }
       })
       .catch((loadError) => {
         if (active) setError(extractRequestErrorMessage(loadError));
@@ -90,7 +95,7 @@ function AssetPanel({
       active = false;
       if (url) URL.revokeObjectURL(url);
     };
-  }, [isImage, isPdf, mount.asset_path, mount.id]);
+  }, [isImage, isPdf, isVideo, mount.asset_path, mount.id]);
 
   if (!mount.asset_path) {
     return null;
@@ -116,6 +121,15 @@ function AssetPanel({
         src={assetUrl}
         style={{ border: 0, borderRadius: 8, height: 420, width: "100%" }}
         title={mount.source_title || t("knowledgeNetwork.instanceRelatedDataAsset")}
+      />
+    );
+  }
+  if (isVideo && assetUrl) {
+    return (
+      <video
+        controls
+        src={assetUrl}
+        style={{ borderRadius: 8, display: "block", maxHeight: 420, maxWidth: "100%" }}
       />
     );
   }
