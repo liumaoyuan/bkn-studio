@@ -110,6 +110,7 @@ describe("instance-mount service", () => {
         active: 1,
         stale: 1,
         orphaned: 1,
+        missing_asset: 0,
         skipped: 0,
         issues: [],
       },
@@ -124,6 +125,60 @@ describe("instance-mount service", () => {
     });
     expect(http.post).toHaveBeenCalledWith("/data-ingestion/instance-mounts/reconcile", {
       mount_ids: ["mount-1", "mount-2", "mount-3"],
+    });
+  });
+
+  it("pages source-record mounts with unhealthy relationships included", async () => {
+    http.get.mockResolvedValue({
+      data: { items: [], total: 0, page: 2, page_size: 10 },
+    });
+
+    await instanceMountService.listByRecordPage({
+      sourceSpaceId: "default",
+      datasetId: "dataset-1",
+      recordId: "record-1",
+      stableRecordId: "stable-1",
+      includeUnhealthy: true,
+      page: 2,
+      pageSize: 10,
+    });
+
+    expect(http.get).toHaveBeenCalledWith("/data-ingestion/instance-mounts/by-record/page", {
+      params: {
+        source_space_id: "default",
+        dataset_id: "dataset-1",
+        record_id: "record-1",
+        stable_record_id: "stable-1",
+        include_unhealthy: true,
+        page: 2,
+        page_size: 10,
+      },
+    });
+  });
+
+  it("pages instance and object-type mounts through one target query", async () => {
+    http.get.mockResolvedValue({
+      data: { items: [], total: 0, page: 1, page_size: 10 },
+    });
+
+    await instanceMountService.listByTargetPage({
+      targetKnId: "kn-1",
+      targetObjectTypeId: "device",
+      targetInstanceKey: { device_code: "EQ-001" },
+      includeUnhealthy: true,
+      page: 1,
+      pageSize: 10,
+    });
+
+    expect(http.get).toHaveBeenCalledWith("/data-ingestion/instance-mounts/by-target/page", {
+      params: {
+        target_kn_id: "kn-1",
+        target_object_type_id: "device",
+        target_instance_key: '{"device_code":"EQ-001"}',
+        include_unhealthy: true,
+        page: 1,
+        page_size: 10,
+      },
     });
   });
 });

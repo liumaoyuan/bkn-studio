@@ -372,14 +372,17 @@ export const dataIngestionEnUS = {
       reconcileAction: "Check relationship status",
       reconciling: "Checking",
       reconcileResult:
-        "Check complete: {{active}} active, {{stale}} stale, {{orphaned}} orphaned, {{skipped}} skipped",
+        "Check complete: {{active}} active, {{stale}} stale, {{orphaned}} orphaned, {{missingAsset}} missing assets, {{skipped}} skipped",
       statusActive: "Active",
       statusStale: "Source missing",
       statusOrphaned: "Target missing",
+      statusMissingAsset: "Asset missing",
       statusStaleHint:
         "The source record was deleted, invalidated, or no longer belongs to this dataset. Remount or remove this relationship.",
       statusOrphanedHint:
         "The target knowledge network, object type, or instance was deleted or its primary key changed.",
+      statusMissingAssetHint:
+        "The relationship exists, but the original object-storage asset is missing.",
       targetDisplay: "Instance display name",
       networkName: "Knowledge network",
       objectTypeName: "Object type",

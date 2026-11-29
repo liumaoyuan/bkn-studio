@@ -9,6 +9,7 @@ import { http } from "@/framework/request/http";
 import type {
   DataIngestionInstanceMount,
   DataIngestionInstanceMountCreate,
+  DataIngestionInstanceMountPage,
   DataIngestionInstanceMountReconcileResult,
 } from "@/modules/data-ingestion/types/data-ingestion";
 
@@ -35,6 +36,29 @@ export const instanceMountService = {
           record_id: params.recordId,
           stable_record_id: params.stableRecordId || undefined,
           ...(params.includeUnhealthy ? { include_unhealthy: true } : {}),
+        },
+      })
+      .then((response) => response.data),
+
+  listByRecordPage: (params: {
+    sourceSpaceId: string;
+    datasetId: string;
+    recordId: string;
+    stableRecordId?: string;
+    includeUnhealthy?: boolean;
+    page: number;
+    pageSize: number;
+  }) =>
+    http
+      .get<DataIngestionInstanceMountPage>(`${PREFIX}/instance-mounts/by-record/page`, {
+        params: {
+          source_space_id: params.sourceSpaceId,
+          dataset_id: params.datasetId,
+          record_id: params.recordId,
+          stable_record_id: params.stableRecordId || undefined,
+          include_unhealthy: params.includeUnhealthy || undefined,
+          page: params.page,
+          page_size: params.pageSize,
         },
       })
       .then((response) => response.data),
@@ -67,6 +91,29 @@ export const instanceMountService = {
           target_kn_id: params.targetKnId,
           target_object_type_id: params.targetObjectTypeId,
           ...(params.includeUnhealthy ? { include_unhealthy: true } : {}),
+        },
+      })
+      .then((response) => response.data),
+
+  listByTargetPage: (params: {
+    targetKnId: string;
+    targetObjectTypeId: string;
+    targetInstanceKey?: Record<string, string | number | boolean>;
+    includeUnhealthy?: boolean;
+    page: number;
+    pageSize: number;
+  }) =>
+    http
+      .get<DataIngestionInstanceMountPage>(`${PREFIX}/instance-mounts/by-target/page`, {
+        params: {
+          target_kn_id: params.targetKnId,
+          target_object_type_id: params.targetObjectTypeId,
+          target_instance_key: params.targetInstanceKey
+            ? JSON.stringify(params.targetInstanceKey)
+            : undefined,
+          include_unhealthy: params.includeUnhealthy || undefined,
+          page: params.page,
+          page_size: params.pageSize,
         },
       })
       .then((response) => response.data),

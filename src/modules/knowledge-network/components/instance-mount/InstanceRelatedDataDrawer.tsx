@@ -13,6 +13,7 @@ import {
   Descriptions,
   Drawer,
   Empty,
+  Pagination,
   Space,
   Spin,
   Tag,
@@ -32,6 +33,7 @@ import type { DataIngestionInstanceMount } from "@/modules/data-ingestion/types/
 import type { ObjectTypeDataProperty } from "@/modules/knowledge-network/types/object-type";
 
 const { Paragraph, Text } = Typography;
+const MOUNT_PAGE_SIZE = 10;
 
 interface InstanceRelatedDataDrawerProps {
   instanceDisplay: string;
@@ -154,6 +156,8 @@ export function InstanceRelatedDataDrawer({
   const { t } = useTranslation();
   const { message } = useAppServices();
   const [mounts, setMounts] = useState<DataIngestionInstanceMount[]>([]);
+  const [page, setPage] = useState(1);
+  const [total, setTotal] = useState(0);
   const [loading, setLoading] = useState(false);
   const [reconciling, setReconciling] = useState(false);
   const [error, setError] = useState("");
@@ -165,28 +169,28 @@ export function InstanceRelatedDataDrawer({
     setLoading(true);
     setError("");
     try {
-      const [objectTypeMounts, instanceMounts] = await Promise.all([
-        instanceMountService.listByObjectType({
-          targetKnId: networkId,
-          targetObjectTypeId: objectTypeId,
-          includeUnhealthy: true,
-        }),
-        instanceIdentity
-          ? instanceMountService.listByInstance({
-              targetKnId: networkId,
-              targetObjectTypeId: objectTypeId,
-              targetInstanceKey: instanceIdentity,
-              includeUnhealthy: true,
-            })
-          : Promise.resolve([]),
-      ]);
-      setMounts([...instanceMounts, ...objectTypeMounts]);
+      const result = await instanceMountService.listByTargetPage({
+        targetKnId: networkId,
+        targetObjectTypeId: objectTypeId,
+        targetInstanceKey: instanceIdentity,
+        includeUnhealthy: true,
+        page,
+        pageSize: MOUNT_PAGE_SIZE,
+      });
+      setMounts(result.items);
+      setTotal(result.total);
+      setPage(result.page);
     } catch (loadError) {
       setError(extractRequestErrorMessage(loadError));
       setMounts([]);
+      setTotal(0);
     } finally {
       setLoading(false);
     }
+  }, [instanceIdentity, networkId, objectTypeId, open, page]);
+
+  useEffect(() => {
+    setPage(1);
   }, [instanceIdentity, networkId, objectTypeId, open]);
 
   useEffect(() => {
@@ -217,6 +221,7 @@ export function InstanceRelatedDataDrawer({
           active: result.active,
           stale: result.stale,
           orphaned: result.orphaned,
+          missingAsset: result.missing_asset,
           skipped: result.skipped,
         }),
       );
@@ -330,7 +335,9 @@ export function InstanceRelatedDataDrawer({
                           {t(
                             mount.status === "orphaned"
                               ? "knowledgeNetwork.instanceRelatedDataStatusOrphaned"
-                              : "knowledgeNetwork.instanceRelatedDataStatusStale",
+                              : mount.status === "asset_missing"
+                                ? "knowledgeNetwork.instanceRelatedDataStatusMissingAsset"
+                                : "knowledgeNetwork.instanceRelatedDataStatusStale",
                           )}
                         </Tag>
                       ) : null}
@@ -343,7 +350,9 @@ export function InstanceRelatedDataDrawer({
                         message={t(
                           mount.status === "orphaned"
                             ? "knowledgeNetwork.instanceRelatedDataOrphanedHint"
-                            : "knowledgeNetwork.instanceRelatedDataStaleHint",
+                            : mount.status === "asset_missing"
+                              ? "knowledgeNetwork.instanceRelatedDataMissingAssetHint"
+                              : "knowledgeNetwork.instanceRelatedDataStaleHint",
                         )}
                         showIcon
                         type={mount.status === "orphaned" ? "error" : "warning"}
@@ -385,6 +394,15 @@ export function InstanceRelatedDataDrawer({
               image={Empty.PRESENTED_IMAGE_SIMPLE}
             />
           )}
+          {total > MOUNT_PAGE_SIZE ? (
+            <Pagination
+              current={page}
+              pageSize={MOUNT_PAGE_SIZE}
+              showSizeChanger={false}
+              total={total}
+              onChange={setPage}
+            />
+          ) : null}
         </Card>
       </Space>
     </Drawer>

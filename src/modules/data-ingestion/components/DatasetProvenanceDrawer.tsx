@@ -18,6 +18,7 @@ import {
   Descriptions,
   Drawer,
   Empty,
+  Pagination,
   Popconfirm,
   Space,
   Spin,
@@ -47,6 +48,7 @@ import styles from "./DatasetProvenanceDrawer.module.css";
 
 const { Text } = Typography;
 const PAGE_SIZE = 10;
+const MOUNT_PAGE_SIZE = 10;
 
 interface DatasetProvenanceDrawerProps {
   dataset: DataIngestionDataset | null;
@@ -115,6 +117,8 @@ export function DatasetProvenanceDrawer({
   const [assetError, setAssetError] = useState("");
   const [downloadingAsset, setDownloadingAsset] = useState(false);
   const [mounts, setMounts] = useState<DataIngestionInstanceMount[]>([]);
+  const [mountPage, setMountPage] = useState(1);
+  const [mountTotal, setMountTotal] = useState(0);
   const [mountsLoading, setMountsLoading] = useState(false);
   const [mountModalOpen, setMountModalOpen] = useState(false);
   const [mountReconciling, setMountReconciling] = useState(false);
@@ -155,36 +159,44 @@ export function DatasetProvenanceDrawer({
     setSelectedRun(null);
     setRunError("");
     setSelectedRecord(initialRecord);
+    setMountPage(1);
     void loadRecords(1);
   }, [datasetId, initialRecord, loadRecords, open]);
 
-  const loadRecordMounts = useCallback(async () => {
-    if (!open || !selectedRecord || !spaceId || !datasetId) {
-      setMounts([]);
-      return;
-    }
-    setMountsLoading(true);
-    try {
-      setMounts(
-        await instanceMountService.listByRecord({
+  const loadRecordMounts = useCallback(
+    async (page = mountPage) => {
+      if (!open || !selectedRecord || !spaceId || !datasetId) {
+        setMounts([]);
+        setMountTotal(0);
+        return;
+      }
+      setMountsLoading(true);
+      try {
+        const result = await instanceMountService.listByRecordPage({
           sourceSpaceId: spaceId,
           datasetId,
           recordId: selectedRecord.id,
           stableRecordId: selectedRecord.stable_record_id,
           includeUnhealthy: true,
-        }),
-      );
-    } catch (error) {
-      message.error(extractRequestErrorMessage(error));
-      setMounts([]);
-    } finally {
-      setMountsLoading(false);
-    }
-  }, [datasetId, message, open, selectedRecord, spaceId]);
+          page,
+          pageSize: MOUNT_PAGE_SIZE,
+        });
+        setMounts(result.items);
+        setMountPage(result.page);
+        setMountTotal(result.total);
+      } catch (error) {
+        message.error(extractRequestErrorMessage(error));
+        setMounts([]);
+      } finally {
+        setMountsLoading(false);
+      }
+    },
+    [datasetId, message, mountPage, open, selectedRecord, spaceId],
+  );
 
   useEffect(() => {
-    void loadRecordMounts();
-  }, [loadRecordMounts]);
+    void loadRecordMounts(mountPage);
+  }, [loadRecordMounts, mountPage]);
 
   useEffect(() => {
     if (!selectedRecord?.run_id) {
@@ -351,7 +363,11 @@ export function DatasetProvenanceDrawer({
     try {
       await instanceMountService.remove(mountId);
       message.success(t("dataIngestion.instanceMount.unmounted"));
-      await loadRecordMounts();
+      if (mounts.length === 1 && mountPage > 1) {
+        setMountPage(mountPage - 1);
+      } else {
+        await loadRecordMounts();
+      }
     } catch (error) {
       message.error(extractRequestErrorMessage(error));
     }
@@ -369,6 +385,7 @@ export function DatasetProvenanceDrawer({
           active: result.active,
           stale: result.stale,
           orphaned: result.orphaned,
+          missingAsset: result.missing_asset,
           skipped: result.skipped,
         }),
       );
@@ -601,7 +618,9 @@ export function DatasetProvenanceDrawer({
                           {t(
                             mount.status === "orphaned"
                               ? "dataIngestion.instanceMount.statusOrphaned"
-                              : "dataIngestion.instanceMount.statusStale",
+                              : mount.status === "asset_missing"
+                                ? "dataIngestion.instanceMount.statusMissingAsset"
+                                : "dataIngestion.instanceMount.statusStale",
                           )}
                         </Tag>
                       ) : null}
@@ -611,7 +630,9 @@ export function DatasetProvenanceDrawer({
                         message={t(
                           mount.status === "orphaned"
                             ? "dataIngestion.instanceMount.statusOrphanedHint"
-                            : "dataIngestion.instanceMount.statusStaleHint",
+                            : mount.status === "asset_missing"
+                              ? "dataIngestion.instanceMount.statusMissingAssetHint"
+                              : "dataIngestion.instanceMount.statusStaleHint",
                         )}
                         showIcon
                         type={mount.status === "orphaned" ? "error" : "warning"}
@@ -655,6 +676,15 @@ export function DatasetProvenanceDrawer({
               image={Empty.PRESENTED_IMAGE_SIMPLE}
             />
           )}
+          {mountTotal > MOUNT_PAGE_SIZE ? (
+            <Pagination
+              current={mountPage}
+              pageSize={MOUNT_PAGE_SIZE}
+              showSizeChanger={false}
+              total={mountTotal}
+              onChange={(page) => setMountPage(page)}
+            />
+          ) : null}
         </Card>
 
         {hasAssetRecord ? (
@@ -868,7 +898,11 @@ export function DatasetProvenanceDrawer({
           onCancel={() => setMountModalOpen(false)}
           onMounted={() => {
             setMountModalOpen(false);
-            void loadRecordMounts();
+            if (mountPage === 1) {
+              void loadRecordMounts(1);
+            } else {
+              setMountPage(1);
+            }
           }}
           open={mountModalOpen}
           record={selectedRecord}

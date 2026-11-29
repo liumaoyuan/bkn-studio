@@ -275,6 +275,13 @@ export interface DataIngestionInstanceMount {
   updated_at: string;
 }
 
+export interface DataIngestionInstanceMountPage {
+  items: DataIngestionInstanceMount[];
+  total: number;
+  page: number;
+  page_size: number;
+}
+
 export interface DataIngestionInstanceMountCreate {
   source_space_id: string;
   source_space_name?: string;
@@ -314,6 +321,7 @@ export interface DataIngestionInstanceMountReconcileResult {
   active: number;
   stale: number;
   orphaned: number;
+  missing_asset: number;
   skipped: number;
   issues: DataIngestionInstanceMountReconcileIssue[];
 }
