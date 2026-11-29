@@ -615,6 +615,56 @@ describe("OntologyCopilotDrawer", () => {
       expect(screen.getByText(i18n.t("knowledgeNetwork.copilotSettingsSaved"))).toBeInTheDocument(),
     );
   });
+
+  it("tests a platform model with both its ID and display name", async () => {
+    listCopilotPlatformModels.mockResolvedValue({
+      ok: true,
+      models: [
+        {
+          id: "2126950850680197120",
+          name: "deepseek",
+          isDefault: true,
+        },
+      ],
+    });
+    getCopilotModelSettings.mockResolvedValue({
+      source: "none",
+      mode: "platform",
+      platformModel: "",
+      platformModelName: "",
+      baseUrl: "",
+      model: "",
+      apiKeyMasked: "",
+    });
+    testCopilotModelSettings.mockResolvedValue({
+      ok: true,
+      latencyMs: 25,
+    });
+
+    render(
+      <App>
+        <OntologyCopilotDrawer onClose={() => undefined} open />
+      </App>,
+    );
+
+    fireEvent.click(
+      await screen.findByRole("button", { name: i18n.t("knowledgeNetwork.copilotSettings") }),
+    );
+    fireEvent.click(
+      await screen.findByRole("button", {
+        name: i18n.t("knowledgeNetwork.copilotSettingsTest"),
+      }),
+    );
+
+    await waitFor(() =>
+      expect(testCopilotModelSettings).toHaveBeenCalledWith({
+        mode: "platform",
+        platformModel: "2126950850680197120",
+        platformModelName: "deepseek",
+      }),
+    );
+  });
+
   it("clears the draft and conversation", async () => {
     analyzeCopilot.mockResolvedValue({ ok: true, mode: "heuristic", ir, warnings: [] });
 
