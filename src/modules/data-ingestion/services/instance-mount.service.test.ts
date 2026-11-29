@@ -84,4 +84,46 @@ describe("instance-mount service", () => {
       responseType: "blob",
     });
   });
+
+  it("requests unhealthy relationships when the caller asks for reconciliation state", async () => {
+    await instanceMountService.listByInstance({
+      targetKnId: "kn-1",
+      targetObjectTypeId: "device",
+      targetInstanceKey: { device_code: "EQ-001" },
+      includeUnhealthy: true,
+    });
+
+    expect(http.get).toHaveBeenCalledWith("/data-ingestion/instance-mounts/by-instance", {
+      params: {
+        target_kn_id: "kn-1",
+        target_object_type_id: "device",
+        target_instance_key: '{"device_code":"EQ-001"}',
+        include_unhealthy: true,
+      },
+    });
+  });
+
+  it("reconciles all supplied mount relationships", async () => {
+    http.post.mockResolvedValue({
+      data: {
+        checked: 3,
+        active: 1,
+        stale: 1,
+        orphaned: 1,
+        skipped: 0,
+        issues: [],
+      },
+    });
+
+    await expect(
+      instanceMountService.reconcile(["mount-1", "mount-2", "mount-3"]),
+    ).resolves.toMatchObject({
+      checked: 3,
+      stale: 1,
+      orphaned: 1,
+    });
+    expect(http.post).toHaveBeenCalledWith("/data-ingestion/instance-mounts/reconcile", {
+      mount_ids: ["mount-1", "mount-2", "mount-3"],
+    });
+  });
 });

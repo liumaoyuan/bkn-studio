@@ -10,6 +10,7 @@ import {
   Descriptions,
   Input,
   Modal,
+  Pagination,
   Radio,
   Select,
   Space,
@@ -45,6 +46,7 @@ import type {
 } from "@/modules/knowledge-network/types/knowledge-network";
 
 const { Text } = Typography;
+const INSTANCE_PAGE_SIZE = 20;
 
 type InstanceRow = Record<string, string | number>;
 
@@ -114,6 +116,8 @@ export function InstanceMountModal({
   const [objectType, setObjectType] = useState<ObjectTypeDetail | null>(null);
   const [targetScope, setTargetScope] = useState<"instance" | "object_type">("instance");
   const [instanceRows, setInstanceRows] = useState<InstanceRow[]>([]);
+  const [instancePage, setInstancePage] = useState(1);
+  const [instanceTotal, setInstanceTotal] = useState(0);
   const [selectedRowKey, setSelectedRowKey] = useState("");
   const [keyword, setKeyword] = useState("");
   const [loadingNetworks, setLoadingNetworks] = useState(false);
@@ -132,6 +136,8 @@ export function InstanceMountModal({
     setTargetScope("instance");
     setObjectTypes([]);
     setInstanceRows([]);
+    setInstancePage(1);
+    setInstanceTotal(0);
     setSelectedRowKey("");
     setKeyword("");
     setError("");
@@ -166,6 +172,8 @@ export function InstanceMountModal({
     setObjectTypeId("");
     setObjectType(null);
     setInstanceRows([]);
+    setInstancePage(1);
+    setInstanceTotal(0);
     setSelectedRowKey("");
     setError("");
     let active = true;
@@ -188,33 +196,99 @@ export function InstanceMountModal({
     if (!open || !networkId || !objectTypeId) {
       setObjectType(null);
       setInstanceRows([]);
+      setInstanceTotal(0);
       return;
     }
-    setLoadingInstances(true);
     setObjectType(null);
     setInstanceRows([]);
+    setInstancePage(1);
+    setInstanceTotal(0);
     setSelectedRowKey("");
     setError("");
     let active = true;
     void getKnowledgeNetworkObjectTypeDetail(networkId, objectTypeId)
-      .then(async (detail) => {
-        if (!active) return;
-        setObjectType(detail);
-        if (targetScope === "instance") {
-          const result = await listObjectTypeInstancesForMount(networkId, objectTypeId);
-          if (active) setInstanceRows(result.rows);
-        }
+      .then((detail) => {
+        if (active) setObjectType(detail);
       })
       .catch((loadError) => {
         if (active) setError(extractRequestErrorMessage(loadError));
-      })
-      .finally(() => {
-        if (active) setLoadingInstances(false);
       });
     return () => {
       active = false;
     };
-  }, [networkId, objectTypeId, open, targetScope]);
+  }, [networkId, objectTypeId, open]);
+
+  const searchProperties = useMemo(() => {
+    if (!objectType) {
+      return [];
+    }
+    return Array.from(
+      new Set([
+        ...(objectType.displayKey ? [objectType.displayKey] : []),
+        ...objectType.primaryKeys,
+        ...objectType.dataProperties.map((property) => property.name),
+      ]),
+    ).slice(0, 20);
+  }, [objectType]);
+
+  const searchFieldTypes = useMemo(
+    () =>
+      Object.fromEntries(
+        (objectType?.dataProperties ?? []).map((property) => [property.name, property.type]),
+      ),
+    [objectType],
+  );
+
+  useEffect(() => {
+    if (!open || !networkId || !objectTypeId || !objectType || targetScope !== "instance") {
+      if (targetScope === "object_type") {
+        setInstanceRows([]);
+        setInstanceTotal(0);
+        setLoadingInstances(false);
+      }
+      return;
+    }
+    let active = true;
+    setLoadingInstances(true);
+    setError("");
+    const timer = window.setTimeout(
+      () => {
+        void listObjectTypeInstancesForMount(networkId, objectTypeId, {
+          limit: INSTANCE_PAGE_SIZE,
+          offset: (instancePage - 1) * INSTANCE_PAGE_SIZE,
+          keyword,
+          searchProperties,
+          searchFieldTypes,
+        })
+          .then((result) => {
+            if (!active) return;
+            setInstanceRows(result.rows);
+            setInstanceTotal(result.total);
+          })
+          .catch((loadError) => {
+            if (active) setError(extractRequestErrorMessage(loadError));
+          })
+          .finally(() => {
+            if (active) setLoadingInstances(false);
+          });
+      },
+      keyword.trim() ? 250 : 0,
+    );
+    return () => {
+      active = false;
+      window.clearTimeout(timer);
+    };
+  }, [
+    instancePage,
+    keyword,
+    networkId,
+    objectType,
+    objectTypeId,
+    open,
+    searchProperties,
+    searchFieldTypes,
+    targetScope,
+  ]);
 
   const selectedIdentity = useMemo(() => {
     if (!selectedRowKey || !objectType) {
@@ -403,6 +477,7 @@ export function InstanceMountModal({
               onChange={(event) => {
                 setTargetScope(event.target.value as "object_type" | "instance");
                 setSelectedRowKey("");
+                setInstancePage(1);
               }}
               options={[
                 {
@@ -432,7 +507,11 @@ export function InstanceMountModal({
             <Input.Search
               allowClear
               disabled={!objectType || objectType.primaryKeys.length === 0}
-              onChange={(event) => setKeyword(event.target.value)}
+              onChange={(event) => {
+                setKeyword(event.target.value);
+                setInstancePage(1);
+                setSelectedRowKey("");
+              }}
               placeholder={t("dataIngestion.instanceMount.searchPlaceholder")}
               value={keyword}
             />
@@ -442,7 +521,7 @@ export function InstanceMountModal({
               dataSource={filteredRows}
               loading={loadingInstances}
               locale={{ emptyText: t("dataIngestion.instanceMount.emptyInstances") }}
-              pagination={{ defaultPageSize: 8, showSizeChanger: false }}
+              pagination={false}
               rowKey={(row) =>
                 objectType
                   ? buildInstanceIdentityFromApproxKey(row, objectType.primaryKeys)
@@ -455,6 +534,16 @@ export function InstanceMountModal({
               }}
               scroll={{ x: 760 }}
               size="small"
+            />
+            <Pagination
+              current={instancePage}
+              pageSize={INSTANCE_PAGE_SIZE}
+              showSizeChanger={false}
+              total={instanceTotal}
+              onChange={(page) => {
+                setSelectedRowKey("");
+                setInstancePage(page);
+              }}
             />
           </>
         ) : null}

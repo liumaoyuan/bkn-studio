@@ -369,6 +369,17 @@ export const dataIngestionEnUS = {
       noMountedInstances: "This record has not been mounted to an ontology object or instance",
       mountAction: "Mount to ontology",
       unmountAction: "Unmount",
+      reconcileAction: "Check relationship status",
+      reconciling: "Checking",
+      reconcileResult:
+        "Check complete: {{active}} active, {{stale}} stale, {{orphaned}} orphaned, {{skipped}} skipped",
+      statusActive: "Active",
+      statusStale: "Source missing",
+      statusOrphaned: "Target missing",
+      statusStaleHint:
+        "The source record was deleted, invalidated, or no longer belongs to this dataset. Remount or remove this relationship.",
+      statusOrphanedHint:
+        "The target knowledge network, object type, or instance was deleted or its primary key changed.",
       targetDisplay: "Instance display name",
       networkName: "Knowledge network",
       objectTypeName: "Object type",

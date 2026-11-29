@@ -303,6 +303,21 @@ export interface DataIngestionInstanceMountCreate {
   reason?: string;
 }
 
+export interface DataIngestionInstanceMountReconcileIssue {
+  mount_id: string;
+  status: string;
+  message: string;
+}
+
+export interface DataIngestionInstanceMountReconcileResult {
+  checked: number;
+  active: number;
+  stale: number;
+  orphaned: number;
+  skipped: number;
+  issues: DataIngestionInstanceMountReconcileIssue[];
+}
+
 export interface DataIngestionDatasetFieldSchema {
   name: string;
   data_type: string;

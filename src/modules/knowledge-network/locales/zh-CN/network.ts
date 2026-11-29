@@ -362,6 +362,14 @@ export const networkPart = {
   instanceRelatedDataMountedAt: "挂载时间",
   instanceRelatedDataOrigin: "挂载来源",
   instanceRelatedDataEmpty: "暂无挂载到该实例的数据",
+  instanceRelatedDataReconcile: "检查关联状态",
+  instanceRelatedDataReconcileResult:
+    "检查完成：正常 {{active}}，源记录失效 {{stale}}，目标实例失效 {{orphaned}}，未检查 {{skipped}}",
+  instanceRelatedDataStatusActive: "正常",
+  instanceRelatedDataStatusStale: "源记录失效",
+  instanceRelatedDataStatusOrphaned: "目标实例失效",
+  instanceRelatedDataStaleHint: "源数据记录已删除或失效，文件可能仍可查看，请解除关系或重新挂载。",
+  instanceRelatedDataOrphanedHint: "目标对象类型或实例已不存在，请解除关系或重新挂载。",
   dataImportRoutedHint: "检测到数据行分派到 {{count}} 个对象类，已自动勾选；如需调整可取消勾选。",
   dataImportRoutingSummary:
     "共读取 {{total}} 行，分派到 {{types}} 个对象类并写入 {{assigned}} 条，跳过 {{skipped}} 行，去重 {{deduped}} 条。",

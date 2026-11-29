@@ -379,6 +379,16 @@ export const networkPart = {
   instanceRelatedDataMountedAt: "Mounted at",
   instanceRelatedDataOrigin: "Mount origin",
   instanceRelatedDataEmpty: "No data is mounted to this instance",
+  instanceRelatedDataReconcile: "Check relationship status",
+  instanceRelatedDataReconcileResult:
+    "Check complete: {{active}} active, {{stale}} stale, {{orphaned}} orphaned, {{skipped}} skipped",
+  instanceRelatedDataStatusActive: "Active",
+  instanceRelatedDataStatusStale: "Source missing",
+  instanceRelatedDataStatusOrphaned: "Target missing",
+  instanceRelatedDataStaleHint:
+    "The source record was deleted or invalidated. Its asset may still be available; remove or remount the relationship.",
+  instanceRelatedDataOrphanedHint:
+    "The target object type or instance no longer exists. Remove or remount the relationship.",
   dataImportRoutedHint:
     "Rows were routed to {{count}} object types and are selected automatically; uncheck to adjust.",
   dataImportRoutingSummary:

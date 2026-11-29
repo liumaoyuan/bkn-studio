@@ -5,7 +5,7 @@
  * Conditions. See LICENSE for the full text.
  */
 
-import { DownloadOutlined, FileTextOutlined } from "@ant-design/icons";
+import { DownloadOutlined, FileTextOutlined, SyncOutlined } from "@ant-design/icons";
 import {
   Alert,
   Button,
@@ -25,6 +25,7 @@ import {
   sanitizeDownloadFilename,
   triggerBrowserDownload,
 } from "@/framework/download/file-download";
+import { useAppServices } from "@/framework/context/use-app-services";
 import { extractRequestErrorMessage } from "@/framework/request/error-message";
 import { instanceMountService } from "@/modules/data-ingestion/services/instance-mount.service";
 import type { DataIngestionInstanceMount } from "@/modules/data-ingestion/types/data-ingestion";
@@ -60,9 +61,12 @@ function AssetPanel({
   const [assetUrl, setAssetUrl] = useState("");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
-  const isImage = mount.media_type.startsWith("image/");
-  const isVideo = mount.media_type.startsWith("video/");
-  const isPdf = mount.media_type === "application/pdf" || /\.pdf$/i.test(mount.source_title || "");
+  const sourceName = mount.source_title || mount.source_object || "";
+  const isImage =
+    mount.media_type.startsWith("image/") || /\.(?:avif|bmp|gif|jpe?g|png|webp)$/i.test(sourceName);
+  const isVideo =
+    mount.media_type.startsWith("video/") || /\.(?:m4v|mkv|mov|mp4|webm)$/i.test(sourceName);
+  const isPdf = mount.media_type === "application/pdf" || /\.pdf$/i.test(sourceName);
 
   useEffect(() => {
     if (!mount.asset_path || (!isImage && !isPdf && !isVideo)) {
@@ -148,8 +152,10 @@ export function InstanceRelatedDataDrawer({
   properties,
 }: InstanceRelatedDataDrawerProps) {
   const { t } = useTranslation();
+  const { message } = useAppServices();
   const [mounts, setMounts] = useState<DataIngestionInstanceMount[]>([]);
   const [loading, setLoading] = useState(false);
+  const [reconciling, setReconciling] = useState(false);
   const [error, setError] = useState("");
 
   const loadMounts = useCallback(async () => {
@@ -163,12 +169,14 @@ export function InstanceRelatedDataDrawer({
         instanceMountService.listByObjectType({
           targetKnId: networkId,
           targetObjectTypeId: objectTypeId,
+          includeUnhealthy: true,
         }),
         instanceIdentity
           ? instanceMountService.listByInstance({
               targetKnId: networkId,
               targetObjectTypeId: objectTypeId,
               targetInstanceKey: instanceIdentity,
+              includeUnhealthy: true,
             })
           : Promise.resolve([]),
       ]);
@@ -194,6 +202,29 @@ export function InstanceRelatedDataDrawer({
       );
     } catch (downloadError) {
       setError(extractRequestErrorMessage(downloadError));
+    }
+  }
+
+  async function reconcileMounts() {
+    if (mounts.length === 0) {
+      return;
+    }
+    setReconciling(true);
+    try {
+      const result = await instanceMountService.reconcile(mounts.map((mount) => mount.id));
+      message.success(
+        t("knowledgeNetwork.instanceRelatedDataReconcileResult", {
+          active: result.active,
+          stale: result.stale,
+          orphaned: result.orphaned,
+          skipped: result.skipped,
+        }),
+      );
+      await loadMounts();
+    } catch (reconcileError) {
+      setError(extractRequestErrorMessage(reconcileError));
+    } finally {
+      setReconciling(false);
     }
   }
 
@@ -237,9 +268,20 @@ export function InstanceRelatedDataDrawer({
 
         <Card
           extra={
-            <Button loading={loading} onClick={() => void loadMounts()} size="small">
-              {t("common.refresh")}
-            </Button>
+            <Space>
+              <Button
+                disabled={mounts.length === 0}
+                icon={<SyncOutlined />}
+                loading={reconciling}
+                onClick={() => void reconcileMounts()}
+                size="small"
+              >
+                {t("knowledgeNetwork.instanceRelatedDataReconcile")}
+              </Button>
+              <Button loading={loading} onClick={() => void loadMounts()} size="small">
+                {t("common.refresh")}
+              </Button>
+            </Space>
           }
           title={t(
             instanceIdentity
@@ -283,10 +325,30 @@ export function InstanceRelatedDataDrawer({
                             : "knowledgeNetwork.instanceRelatedDataScope",
                         )}
                       </Tag>
+                      {mount.status !== "active" ? (
+                        <Tag color={mount.status === "orphaned" ? "error" : "warning"}>
+                          {t(
+                            mount.status === "orphaned"
+                              ? "knowledgeNetwork.instanceRelatedDataStatusOrphaned"
+                              : "knowledgeNetwork.instanceRelatedDataStatusStale",
+                          )}
+                        </Tag>
+                      ) : null}
                     </Space>
                   }
                 >
                   <Space direction="vertical" size={12} style={{ width: "100%" }}>
+                    {mount.status !== "active" ? (
+                      <Alert
+                        message={t(
+                          mount.status === "orphaned"
+                            ? "knowledgeNetwork.instanceRelatedDataOrphanedHint"
+                            : "knowledgeNetwork.instanceRelatedDataStaleHint",
+                        )}
+                        showIcon
+                        type={mount.status === "orphaned" ? "error" : "warning"}
+                      />
+                    ) : null}
                     <Descriptions column={2} size="small">
                       <Descriptions.Item label={t("knowledgeNetwork.instanceRelatedDataDataset")}>
                         {mount.dataset_name || mount.dataset_id}

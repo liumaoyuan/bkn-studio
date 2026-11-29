@@ -5,7 +5,12 @@
  * Conditions. See LICENSE for the full text.
  */
 
-import { ApartmentOutlined, DownloadOutlined, ReloadOutlined } from "@ant-design/icons";
+import {
+  ApartmentOutlined,
+  DownloadOutlined,
+  ReloadOutlined,
+  SyncOutlined,
+} from "@ant-design/icons";
 import {
   Alert,
   Button,
@@ -112,6 +117,7 @@ export function DatasetProvenanceDrawer({
   const [mounts, setMounts] = useState<DataIngestionInstanceMount[]>([]);
   const [mountsLoading, setMountsLoading] = useState(false);
   const [mountModalOpen, setMountModalOpen] = useState(false);
+  const [mountReconciling, setMountReconciling] = useState(false);
 
   const datasetId = dataset?.id ?? "";
 
@@ -165,6 +171,7 @@ export function DatasetProvenanceDrawer({
           datasetId,
           recordId: selectedRecord.id,
           stableRecordId: selectedRecord.stable_record_id,
+          includeUnhealthy: true,
         }),
       );
     } catch (error) {
@@ -350,6 +357,29 @@ export function DatasetProvenanceDrawer({
     }
   }
 
+  async function reconcileRecordMounts() {
+    if (mounts.length === 0) {
+      return;
+    }
+    setMountReconciling(true);
+    try {
+      const result = await instanceMountService.reconcile(mounts.map((mount) => mount.id));
+      message.success(
+        t("dataIngestion.instanceMount.reconcileResult", {
+          active: result.active,
+          stale: result.stale,
+          orphaned: result.orphaned,
+          skipped: result.skipped,
+        }),
+      );
+      await loadRecordMounts();
+    } catch (error) {
+      message.error(extractRequestErrorMessage(error));
+    } finally {
+      setMountReconciling(false);
+    }
+  }
+
   const recordColumns = useMemo<ColumnsType<DataIngestionDatasetRecord>>(
     () => [
       {
@@ -521,13 +551,23 @@ export function DatasetProvenanceDrawer({
 
         <Card
           extra={
-            <Button
-              icon={<ApartmentOutlined />}
-              onClick={() => setMountModalOpen(true)}
-              type="primary"
-            >
-              {t("dataIngestion.instanceMount.mountAction")}
-            </Button>
+            <Space>
+              <Button
+                disabled={mounts.length === 0}
+                icon={<SyncOutlined />}
+                loading={mountReconciling}
+                onClick={() => void reconcileRecordMounts()}
+              >
+                {t("dataIngestion.instanceMount.reconcileAction")}
+              </Button>
+              <Button
+                icon={<ApartmentOutlined />}
+                onClick={() => setMountModalOpen(true)}
+                type="primary"
+              >
+                {t("dataIngestion.instanceMount.mountAction")}
+              </Button>
+            </Space>
           }
           size="small"
           title={t("dataIngestion.instanceMount.mountedInstances")}
@@ -556,7 +596,27 @@ export function DatasetProvenanceDrawer({
                             : "dataIngestion.instanceMount.scopeInstance",
                         )}
                       </Tag>
+                      {mount.status !== "active" ? (
+                        <Tag color={mount.status === "orphaned" ? "error" : "warning"}>
+                          {t(
+                            mount.status === "orphaned"
+                              ? "dataIngestion.instanceMount.statusOrphaned"
+                              : "dataIngestion.instanceMount.statusStale",
+                          )}
+                        </Tag>
+                      ) : null}
                     </Space>
+                    {mount.status !== "active" ? (
+                      <Alert
+                        message={t(
+                          mount.status === "orphaned"
+                            ? "dataIngestion.instanceMount.statusOrphanedHint"
+                            : "dataIngestion.instanceMount.statusStaleHint",
+                        )}
+                        showIcon
+                        type={mount.status === "orphaned" ? "error" : "warning"}
+                      />
+                    ) : null}
                     <Descriptions column={2} size="small">
                       <Descriptions.Item label={t("dataIngestion.instanceMount.networkName")}>
                         {mount.target_kn_name || mount.target_kn_id}

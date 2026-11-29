@@ -346,18 +346,51 @@ export async function getObjectTypeSampleData(
 export async function listObjectTypeInstancesForMount(
   networkId: string,
   objectTypeId: string,
-  options: { limit?: number; offset?: number } = {},
+  options: {
+    limit?: number;
+    offset?: number;
+    keyword?: string;
+    searchProperties?: string[];
+    searchFieldTypes?: Record<string, string>;
+  } = {},
 ): Promise<{ rows: Array<Record<string, string | number>>; total: number }> {
   if (useMock) {
     return wait({ rows: [], total: 0 });
   }
 
+  const keyword = options.keyword?.trim() ?? "";
+  const searchProperties = Array.from(
+    new Set((options.searchProperties ?? []).map((item) => item.trim()).filter(Boolean)),
+  ).slice(0, 20);
+  const keywordNumber = Number(keyword);
+  const condition =
+    keyword && searchProperties.length
+      ? {
+          operation: "or",
+          sub_conditions: searchProperties.map((field) => {
+            const fieldType = options.searchFieldTypes?.[field] ?? "string";
+            const stringField = /string|text|char/i.test(fieldType);
+            return {
+              field,
+              operation: stringField ? "like" : "==",
+              value: stringField
+                ? `%${keyword}%`
+                : fieldType === "boolean"
+                  ? keyword.toLowerCase() === "true"
+                  : Number.isFinite(keywordNumber)
+                    ? keywordNumber
+                    : keyword,
+            };
+          }),
+        }
+      : undefined;
   const response = await http.post<BackendObjectTypeQueryResponse>(
     `/ontology-query/v1/knowledge-networks/${networkId}/object-types/${objectTypeId}`,
     {
       limit: Math.min(100, Math.max(1, options.limit ?? 100)),
       offset: Math.max(0, options.offset ?? 0),
       need_total: true,
+      ...(condition ? { condition } : {}),
     },
     {
       headers: { "X-HTTP-Method-Override": "GET" },
