@@ -345,6 +345,8 @@ export const objecttypePart = {
   objectTypePropertySearchEmpty: "No matching properties found.",
   objectTypePropertyType: "Property type",
   objectTypePropertyTypeMismatch: "Property type does not match the resource field type.",
+  objectTypeMappedPropertyChanged:
+    "The mapped property's display name or type changed. Its field mapping was cleared; reconnect the matching source field.",
   objectTypePropertyMappedField: "Mapped field",
   objectTypePropertyIndexFeatures: "Data features",
   objectTypePropertyPrimaryKey: "Primary key",

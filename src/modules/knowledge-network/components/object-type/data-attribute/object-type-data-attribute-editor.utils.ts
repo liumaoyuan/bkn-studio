@@ -337,6 +337,16 @@ export function areDataPropertiesEqual(
   });
 }
 
+export function requiresFieldRemappingAfterPropertyUpdate(
+  previous: ObjectTypeDataProperty,
+  next: ObjectTypeDataProperty,
+): boolean {
+  return (
+    Boolean(previous.mappedField) &&
+    (previous.type !== next.type || previous.displayName !== next.displayName)
+  );
+}
+
 export function areDataSourcesEqual(left?: ObjectTypeDataSource, right?: ObjectTypeDataSource) {
   if (left === right) {
     return true;

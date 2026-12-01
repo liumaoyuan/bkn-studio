@@ -317,6 +317,8 @@ export const objecttypePart = {
   objectTypePropertySearchEmpty: "未找到匹配的属性。",
   objectTypePropertyType: "属性类型",
   objectTypePropertyTypeMismatch: "属性类型与资源字段类型不一致。",
+  objectTypeMappedPropertyChanged:
+    "已修改已映射属性的显示名或类型，原字段映射已清除，请重新连接对应数据字段。",
   objectTypePropertyMappedField: "映射字段",
   objectTypePropertyIndexFeatures: "数据特征",
   objectTypePropertyPrimaryKey: "主键",

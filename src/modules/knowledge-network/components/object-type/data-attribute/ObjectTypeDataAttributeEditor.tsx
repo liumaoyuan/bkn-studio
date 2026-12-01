@@ -75,6 +75,7 @@ import {
   filterPropertyRows,
   filterViewFieldRows,
   isMappedPropertyConnectionVisible,
+  requiresFieldRemappingAfterPropertyUpdate,
   type ConnectionPoint,
   type MappingFilter,
 } from "./object-type-data-attribute-editor.utils";
@@ -810,7 +811,9 @@ export const ObjectTypeDataAttributeEditor = forwardRef<
     }
 
     const previous = dataProperties.find((item) => item.name === previousName);
-    const typeChanged = previous?.type !== property.type;
+    const mappingCleared = Boolean(
+      previous && requiresFieldRemappingAfterPropertyUpdate(previous, property),
+    );
 
     updateProperties(
       dataProperties.map((item) => {
@@ -824,10 +827,13 @@ export const ObjectTypeDataAttributeEditor = forwardRef<
         return {
           ...property,
           incrementalKey: false,
-          mappedField: typeChanged ? undefined : (property.mappedField ?? item.mappedField),
+          mappedField: mappingCleared ? undefined : (property.mappedField ?? item.mappedField),
         };
       }),
     );
+    if (mappingCleared) {
+      void message.warning(t("knowledgeNetwork.objectTypeMappedPropertyChanged"));
+    }
   };
 
   const handleAutoLine = () => {
