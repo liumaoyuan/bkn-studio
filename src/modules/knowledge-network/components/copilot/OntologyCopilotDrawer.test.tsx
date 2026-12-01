@@ -858,6 +858,75 @@ describe("OntologyCopilotDrawer", () => {
     ).toBeInTheDocument();
   });
 
+  it("retries with a unique id when the platform reports an existing network", async () => {
+    analyzeCopilot.mockResolvedValue({ ok: true, mode: "heuristic", ir, warnings: [] });
+    compileCopilotKnPayload.mockResolvedValue({
+      ok: true,
+      payload: { id: ir.networkId, name: ir.networkName, branch: "main" },
+    });
+    compileCopilotIndexPlan.mockResolvedValue({ ok: false, errors: ["skip index plan"] });
+    importKnowledgeNetwork
+      .mockRejectedValueOnce(
+        new Error(`The knowledge network with id [${ir.networkId}] already exists!`),
+      )
+      .mockResolvedValueOnce(undefined);
+
+    render(
+      <App>
+        <OntologyCopilotDrawer onClose={() => undefined} open />
+      </App>,
+    );
+
+    const input = await screen.findByPlaceholderText(
+      i18n.t("knowledgeNetwork.copilotInputPlaceholder"),
+    );
+    fireEvent.change(input, { target: { value: "设备与故障" } });
+    fireEvent.click(screen.getByText(i18n.t("knowledgeNetwork.copilotGenerate")));
+
+    await waitFor(() => expect(screen.getByText("设备运维网络")).toBeInTheDocument());
+    fireEvent.click(screen.getByText(i18n.t("knowledgeNetwork.copilotImport")));
+
+    await waitFor(() => expect(importKnowledgeNetwork).toHaveBeenCalledTimes(2));
+    const retried = importKnowledgeNetwork.mock.calls[1][0] as { id?: string };
+    expect(retried.id).toMatch(new RegExp(`^${ir.networkId}_`));
+    expect(
+      screen.getByText(i18n.t("knowledgeNetwork.copilotImportOk", { name: ir.networkName })),
+    ).toBeInTheDocument();
+  });
+
+  it("opens the imported network from the drawer", async () => {
+    analyzeCopilot.mockResolvedValue({ ok: true, mode: "heuristic", ir, warnings: [] });
+    compileCopilotKnPayload.mockResolvedValue({
+      ok: true,
+      payload: { id: ir.networkId, name: ir.networkName, branch: "main" },
+    });
+    importKnowledgeNetwork.mockResolvedValue(undefined);
+    compileCopilotIndexPlan.mockResolvedValue({ ok: false, errors: ["skip index plan"] });
+    const onOpenNetwork = vi.fn();
+
+    render(
+      <App>
+        <OntologyCopilotDrawer onClose={() => undefined} onOpenNetwork={onOpenNetwork} open />
+      </App>,
+    );
+
+    const input = await screen.findByPlaceholderText(
+      i18n.t("knowledgeNetwork.copilotInputPlaceholder"),
+    );
+    fireEvent.change(input, { target: { value: "设备与故障" } });
+    fireEvent.click(screen.getByText(i18n.t("knowledgeNetwork.copilotGenerate")));
+
+    await waitFor(() => expect(screen.getByText("设备运维网络")).toBeInTheDocument());
+    fireEvent.click(screen.getByText(i18n.t("knowledgeNetwork.copilotImport")));
+
+    const openButton = await screen.findByRole("button", {
+      name: i18n.t("knowledgeNetwork.copilotOpenNetwork"),
+    });
+    fireEvent.click(openButton);
+
+    expect(onOpenNetwork).toHaveBeenCalledWith(ir.networkId);
+  });
+
   it("loads an existing network and imports with overwrite", async () => {
     const baseIr: CopilotIr = {
       networkId: "kn_domain_risk",

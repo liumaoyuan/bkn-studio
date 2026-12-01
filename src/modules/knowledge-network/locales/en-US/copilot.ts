@@ -135,6 +135,7 @@ export const copilotPart = {
   copilotImport: "Import to platform",
   copilotImporting: "Importing…",
   copilotImportOk: 'Imported "{{name}}". Open it from the list.',
+  copilotOpenNetwork: "Open network",
   copilotPreflightBlocked: "Pre-flight check found {{count}} issue(s); fix them before importing:",
   copilotPreflightFailed: "Pre-flight check failed: {{error}}",
   copilotImportFailed: "Import failed: {{error}}",

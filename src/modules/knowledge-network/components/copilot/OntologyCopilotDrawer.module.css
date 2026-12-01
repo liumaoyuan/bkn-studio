@@ -416,9 +416,21 @@
 }
 
 .importOk {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
   padding: 8px 10px;
   border-radius: var(--border-radius-sm);
   background: var(--color-success-bg);
+  color: var(--color-success-text);
+  font-size: 12px;
+}
+
+.importOkAction {
+  flex: 0 0 auto;
+  height: auto;
+  padding: 0;
   color: var(--color-success-text);
   font-size: 12px;
 }

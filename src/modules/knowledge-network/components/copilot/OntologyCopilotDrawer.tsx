@@ -122,6 +122,8 @@ export type OntologyCopilotDrawerProps = {
   onClose: () => void;
   /** 导入成功后回调，用于刷新知识网络列表。 */
   onImported?: () => void;
+  /** 导入成功后跳转打开该知识网络（由列表页传入路由跳转）。 */
+  onOpenNetwork?: (networkId: string) => void;
 };
 
 /** 上传文件的两类用途：设计报告用于理解业务语义，数据表用于推导结构。 */
@@ -172,7 +174,12 @@ type StoredCopilotDraft = {
   savedAt: number;
 };
 
-export function OntologyCopilotDrawer({ open, onClose, onImported }: OntologyCopilotDrawerProps) {
+export function OntologyCopilotDrawer({
+  open,
+  onClose,
+  onImported,
+  onOpenNetwork,
+}: OntologyCopilotDrawerProps) {
   const { t } = useTranslation();
   const sessionIdRef = useRef(createCopilotSessionId());
   const [input, setInput] = useState("");
@@ -253,6 +260,7 @@ export function OntologyCopilotDrawer({ open, onClose, onImported }: OntologyCop
   const [graphFullscreen, setGraphFullscreen] = useState(false);
   const [importing, setImporting] = useState(false);
   const [importedName, setImportedName] = useState<string | null>(null);
+  const [importedId, setImportedId] = useState<string | null>(null);
   const [importedKind, setImportedKind] = useState<"created" | "updated">("created");
   const [importError, setImportError] = useState<string | null>(null);
   const [introspectOpen, setIntrospectOpen] = useState(false);
@@ -793,6 +801,7 @@ export function OntologyCopilotDrawer({ open, onClose, onImported }: OntologyCop
       setAttachNotice(t("knowledgeNetwork.copilotAttachRunning"));
       setImportError(null);
       setImportedName(null);
+      setImportedId(null);
       try {
         const planResult = await compileCopilotAttachPlan(ir, target);
         if (!planResult.ok) {
@@ -863,6 +872,7 @@ export function OntologyCopilotDrawer({ open, onClose, onImported }: OntologyCop
         }
         setImportedKind(baseNetwork ? "updated" : "created");
         setImportedName(ir.networkName);
+        setImportedId(ir.networkId);
         setAttachNotice(
           bound
             ? t("knowledgeNetwork.copilotAttachOk", {
@@ -1183,6 +1193,7 @@ export function OntologyCopilotDrawer({ open, onClose, onImported }: OntologyCop
       setImporting(true);
       setImportError(null);
       setImportedName(null);
+      setImportedId(null);
       setImportedKind(mode === "overwrite" && baseNetwork ? "updated" : "created");
       try {
         // 导入前先在本地做确定性检查：能自动修复的直接修掉，修不了的错误拦在这里，
@@ -1226,20 +1237,35 @@ export function OntologyCopilotDrawer({ open, onClose, onImported }: OntologyCop
           // 另存为新网络：换 id 和名称，避免和原网络冲突。
           const suffix = Date.now().toString(36).slice(-5);
           const copyName = t("knowledgeNetwork.copilotCopyName", { name: draft.networkName });
+          const copyId = `${draft.networkId}_copy_${suffix}`;
           const payload = {
             ...compiled.payload,
-            id: `${draft.networkId}_copy_${suffix}`,
+            id: copyId,
             name: copyName,
           };
           await importKnowledgeNetwork(payload, undefined, "detach");
+          setImportedId(copyId);
           setImportedName(copyName);
         } else {
-          await importKnowledgeNetwork(
-            compiled.payload,
-            baseNetwork ? "overwrite" : undefined,
-            "detach",
-          );
-          setImportedName(draft.networkName);
+          // 平台对同一 id 只做新增时会返回 400（already exists）。首次导入且没有基准网络时，
+          // 自动补一个短后缀重试一次，避免用户只看到一条原始英文报错。
+          const sendImport = (payload: typeof compiled.payload) =>
+            importKnowledgeNetwork(payload, baseNetwork ? "overwrite" : undefined, "detach");
+          try {
+            await sendImport(compiled.payload);
+            setImportedId(draft.networkId);
+            setImportedName(draft.networkName);
+          } catch (cause) {
+            const message = extractRequestErrorMessage(cause) ?? "";
+            if (baseNetwork || !/(KNIDExisted|already\s*exists|已(经)?存在)/i.test(message)) {
+              throw cause;
+            }
+            const suffix = Date.now().toString(36).slice(-5);
+            const uniqueId = `${draft.networkId}_${suffix}`;
+            await sendImport({ ...compiled.payload, id: uniqueId });
+            setImportedId(uniqueId);
+            setImportedName(draft.networkName);
+          }
         }
         onImported?.();
         void prepareIndexPlan(filteredDraft);
@@ -2348,12 +2374,24 @@ export function OntologyCopilotDrawer({ open, onClose, onImported }: OntologyCop
               <div className={styles.draftHint}>{t("knowledgeNetwork.copilotDraftHint")}</div>
               {importedName ? (
                 <div className={styles.importOk}>
-                  {t(
-                    importedKind === "updated"
-                      ? "knowledgeNetwork.copilotImportOverwriteOk"
-                      : "knowledgeNetwork.copilotImportOk",
-                    { name: importedName },
-                  )}
+                  <span>
+                    {t(
+                      importedKind === "updated"
+                        ? "knowledgeNetwork.copilotImportOverwriteOk"
+                        : "knowledgeNetwork.copilotImportOk",
+                      { name: importedName },
+                    )}
+                  </span>
+                  {importedId && onOpenNetwork ? (
+                    <AppButton
+                      className={styles.importOkAction}
+                      onClick={() => onOpenNetwork(importedId)}
+                      size="small"
+                      type="text"
+                    >
+                      {t("knowledgeNetwork.copilotOpenNetwork")}
+                    </AppButton>
+                  ) : null}
                 </div>
               ) : null}
               {attachNotice ? <div className={styles.attachNotice}>{attachNotice}</div> : null}

@@ -299,6 +299,9 @@ export function KnowledgeNetworkListScene({ onOpenWorkspace }: KnowledgeNetworkL
               onImported={() => {
                 void reloadData();
               }}
+              onOpenNetwork={(networkId) => {
+                void navigate(`/knowledge-network/workspace/${networkId}/overview`);
+              }}
             />
           </PermissionGate>
         </div>

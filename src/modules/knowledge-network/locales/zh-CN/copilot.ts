@@ -129,6 +129,7 @@ export const copilotPart = {
   copilotImport: "导入到平台",
   copilotImporting: "正在导入…",
   copilotImportOk: "已导入「{{name}}」，可在列表中打开。",
+  copilotOpenNetwork: "打开网络",
   copilotPreflightBlocked: "导入前检查发现 {{count}} 处问题，请先修复后再导入：",
   copilotPreflightFailed: "导入前检查失败：{{error}}",
   copilotImportFailed: "导入失败：{{error}}",
