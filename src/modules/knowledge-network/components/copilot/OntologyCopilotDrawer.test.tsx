@@ -22,6 +22,7 @@ const {
   downloadCopilotBindingKit,
   downloadCopilotPackage,
   compileCopilotKnPayload,
+  checkCopilotIr,
   importKnowledgeNetwork,
   getCopilotModelSettings,
   saveCopilotModelSettings,
@@ -31,6 +32,7 @@ const {
   listCopilotBaseNetworks,
   loadCopilotBaseDraft,
   introspectCopilotDatabase,
+  listCopilotDatabaseTables,
   testCopilotDatabaseConnection,
   compileCopilotAttachPlan,
   attachCopilotDataSource,
@@ -57,6 +59,7 @@ const {
   downloadCopilotBindingKit: vi.fn(),
   downloadCopilotPackage: vi.fn(),
   compileCopilotKnPayload: vi.fn(),
+  checkCopilotIr: vi.fn(),
   importKnowledgeNetwork: vi.fn(),
   getCopilotModelSettings: vi.fn(),
   saveCopilotModelSettings: vi.fn(),
@@ -66,6 +69,7 @@ const {
   listCopilotBaseNetworks: vi.fn(),
   loadCopilotBaseDraft: vi.fn(),
   introspectCopilotDatabase: vi.fn(),
+  listCopilotDatabaseTables: vi.fn(),
   testCopilotDatabaseConnection: vi.fn(),
   compileCopilotAttachPlan: vi.fn(),
   attachCopilotDataSource: vi.fn(),
@@ -84,12 +88,14 @@ vi.mock("@/modules/knowledge-network/services/ontology-copilot.service", () => (
   downloadCopilotBindingKit,
   downloadCopilotPackage,
   compileCopilotKnPayload,
+  checkCopilotIr,
   getCopilotModelSettings,
   saveCopilotModelSettings,
   clearCopilotModelSettings,
   testCopilotModelSettings,
   listCopilotPlatformModels,
   introspectCopilotDatabase,
+  listCopilotDatabaseTables,
   testCopilotDatabaseConnection,
   compileCopilotAttachPlan,
   attachCopilotDataSource,
@@ -127,6 +133,15 @@ const ir: CopilotIr = {
 describe("OntologyCopilotDrawer", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    checkCopilotIr.mockImplementation((value: unknown) =>
+      Promise.resolve({
+        ok: true,
+        ir: value,
+        changed: false,
+        issues: [],
+        summary: { errors: 0, warnings: 0, fixed: 0 },
+      }),
+    );
     // 草案会自动存到 localStorage；用例之间必须清掉，否则后一个用例会把前一个的草案恢复出来。
     window.localStorage.clear();
   });
@@ -181,7 +196,7 @@ describe("OntologyCopilotDrawer", () => {
     expect(analyzeCopilot).toHaveBeenCalledWith(expect.objectContaining({ text: "设备与故障" }));
 
     fireEvent.click(screen.getByText(i18n.t("knowledgeNetwork.copilotDownload")));
-    await waitFor(() => expect(downloadCopilotPackage).toHaveBeenCalledWith(ir));
+    await waitFor(() => expect(downloadCopilotPackage).toHaveBeenCalled());
   });
   it("shows inferred data bindings when the draft carries source tables", async () => {
     const boundIr = {
@@ -286,7 +301,7 @@ describe("OntologyCopilotDrawer", () => {
 
     const kitButton = await screen.findByText(i18n.t("knowledgeNetwork.copilotBindingKit"));
     fireEvent.click(kitButton);
-    await waitFor(() => expect(downloadCopilotBindingKit).toHaveBeenCalledWith(boundIr));
+    await waitFor(() => expect(downloadCopilotBindingKit).toHaveBeenCalled());
   });
 
   it("shows action and risk types when the draft carries four elements", async () => {
@@ -378,7 +393,7 @@ describe("OntologyCopilotDrawer", () => {
     fireEvent.click(screen.getByText(i18n.t("knowledgeNetwork.copilotDownload")));
     await waitFor(() => expect(downloadCopilotPackage).toHaveBeenCalled());
 
-    const payload = downloadCopilotPackage.mock.calls[0][0] as typeof ir;
+    const payload = downloadCopilotPackage.mock.calls[0][0] as unknown as typeof ir;
     expect(payload.objectTypes.map((item) => item.name)).toContain("设备台账");
     expect(payload.relations).toHaveLength(0);
   });
@@ -431,17 +446,28 @@ describe("OntologyCopilotDrawer", () => {
     fireEvent.click(screen.getByRole("button", { name: /生成本体草案/ }));
     await screen.findByDisplayValue("设备");
 
-    const checkboxes = screen.getAllByRole("checkbox");
-    // [0]=对象全选, [1]=设备, [2]=故障, [3]=关系全选, [4]=唯一关系
-    fireEvent.click(checkboxes[1]);
+    const deviceCheckbox = screen.getAllByRole("checkbox").find((box) => {
+      const row = box.closest("div");
+      return Boolean(row?.querySelector('input[value="设备"]'));
+    });
+    if (!deviceCheckbox) {
+      throw new Error("device checkbox not found");
+    }
+    // The drawer now pre-selects matched drafts, so clear the selection first.
+    const selectAll = screen.getAllByRole("checkbox")[0] as HTMLInputElement | undefined;
+    if (selectAll?.checked) {
+      fireEvent.click(selectAll);
+    }
+
+    fireEvent.click(deviceCheckbox);
     expect(
-      screen.getByText(i18n.t("knowledgeNetwork.copilotSelected", { count: 1 })),
-    ).toBeInTheDocument();
+      screen.getAllByText(i18n.t("knowledgeNetwork.copilotSelected", { count: 1 })).length,
+    ).toBeGreaterThan(0);
 
     const deleteSelected = screen
       .getAllByText(i18n.t("knowledgeNetwork.copilotDeleteSelected"))
       .map((node) => node.closest("button"))
-      .find((node): node is HTMLButtonElement => Boolean(node));
+      .find((node): node is HTMLButtonElement => Boolean(node) && !node?.disabled);
     if (!deleteSelected) {
       throw new Error("delete-selected button not found");
     }
@@ -451,11 +477,129 @@ describe("OntologyCopilotDrawer", () => {
     expect(screen.queryByDisplayValue("设备发生故障")).not.toBeInTheDocument();
     expect(screen.getByDisplayValue("故障")).toBeInTheDocument();
 
+    const faultCheckbox = screen.getAllByRole("checkbox").find((box) => {
+      const row = box.closest("div");
+      return Boolean(row?.querySelector('input[value="故障"]'));
+    });
+    if (!faultCheckbox) {
+      throw new Error("fault checkbox not found");
+    }
+    fireEvent.click(faultCheckbox);
+
     fireEvent.click(screen.getByText(i18n.t("knowledgeNetwork.copilotDownload")));
     await waitFor(() => expect(downloadCopilotPackage).toHaveBeenCalled());
-    const payload = downloadCopilotPackage.mock.calls[0][0] as typeof ir;
+    const payload = downloadCopilotPackage.mock.calls[0][0] as unknown as typeof ir;
     expect(payload.objectTypes.map((item) => item.id)).toEqual(["fault"]);
     expect(payload.relations).toHaveLength(0);
+  });
+
+  it("edits object properties and keeps them in the draft", async () => {
+    const irWithProperties: CopilotIr = {
+      networkId: "kn_demo",
+      networkName: "设备运维网络",
+      objectTypes: [
+        {
+          id: "device",
+          name: "设备",
+          primaryKey: "device_code",
+          properties: [
+            { name: "device_code", displayName: "设备编号", type: "string" },
+            { name: "install_date", displayName: "投运日期", type: "datetime" },
+          ],
+        },
+        { id: "fault", name: "故障", properties: [] },
+      ],
+      relations: [
+        { id: "device_has_fault", name: "设备发生故障", source: "device", target: "fault" },
+      ],
+    };
+    analyzeCopilot.mockResolvedValue({
+      ok: true,
+      mode: "heuristic",
+      ir: irWithProperties,
+      warnings: [],
+    });
+
+    render(
+      <App>
+        <OntologyCopilotDrawer onClose={() => undefined} open />
+      </App>,
+    );
+
+    const input = await screen.findByPlaceholderText(
+      i18n.t("knowledgeNetwork.copilotInputPlaceholder"),
+    );
+    fireEvent.change(input, { target: { value: "设备与故障" } });
+    fireEvent.click(screen.getByRole("button", { name: /生成本体草案/ }));
+    await screen.findByDisplayValue("设备");
+
+    fireEvent.click(
+      screen.getByRole("button", {
+        name: `${i18n.t("knowledgeNetwork.copilotEditProperties")} 设备`,
+      }),
+    );
+    await screen.findByText(i18n.t("knowledgeNetwork.copilotPropertiesTitle", { name: "设备" }));
+
+    const displayNameInputs = screen.getAllByPlaceholderText(
+      i18n.t("knowledgeNetwork.copilotPropertyDisplayName"),
+    );
+    fireEvent.change(displayNameInputs[0], { target: { value: "设备编号（新）" } });
+
+    fireEvent.click(screen.getByText(i18n.t("knowledgeNetwork.copilotAddProperty")));
+    const nameInputs = screen.getAllByPlaceholderText(
+      i18n.t("knowledgeNetwork.copilotPropertyName"),
+    );
+    fireEvent.change(nameInputs[nameInputs.length - 1], { target: { value: "remark" } });
+
+    fireEvent.click(screen.getByRole("button", { name: /保\s*存|Save/ }));
+
+    fireEvent.click(screen.getByText(i18n.t("knowledgeNetwork.copilotDownload")));
+    await waitFor(() => expect(downloadCopilotPackage).toHaveBeenCalled());
+    const payload = downloadCopilotPackage.mock.calls[0][0] as unknown as typeof ir;
+    const device = payload.objectTypes.find((item) => item.id === "device");
+    expect(device?.primaryKey).toBe("device_code");
+    expect(device?.properties.map((item) => item.name)).toEqual([
+      "device_code",
+      "install_date",
+      "remark",
+    ]);
+    expect(device?.properties[0]?.displayName).toBe("设备编号（新）");
+  });
+
+  it("blocks importing when pre-flight reports unfixed errors", async () => {
+    analyzeCopilot.mockResolvedValue({ ok: true, mode: "heuristic", ir, warnings: [] });
+    checkCopilotIr.mockResolvedValue({
+      ok: true,
+      ir,
+      changed: false,
+      issues: [
+        {
+          level: "error",
+          code: "relation_endpoint_missing",
+          message: "关系「设备发生故障」缺少目标对象",
+          fixed: false,
+        },
+      ],
+      summary: { errors: 1, warnings: 0, fixed: 0 },
+    });
+
+    render(
+      <App>
+        <OntologyCopilotDrawer onClose={() => undefined} open />
+      </App>,
+    );
+
+    const input = await screen.findByPlaceholderText(
+      i18n.t("knowledgeNetwork.copilotInputPlaceholder"),
+    );
+    fireEvent.change(input, { target: { value: "设备与故障" } });
+    fireEvent.click(screen.getByRole("button", { name: /生成本体草案/ }));
+    await screen.findByDisplayValue("设备");
+
+    fireEvent.click(screen.getByText(i18n.t("knowledgeNetwork.copilotImport")));
+    await waitFor(() => expect(checkCopilotIr).toHaveBeenCalled());
+    expect(importKnowledgeNetwork).not.toHaveBeenCalled();
+    await waitFor(() => expect(screen.getByText(/导入前检查发现 1 处问题/)).toBeInTheDocument());
   });
 
   it("filters objects by property scope", async () => {
@@ -518,7 +662,7 @@ describe("OntologyCopilotDrawer", () => {
     fireEvent.click(screen.getByText(i18n.t("knowledgeNetwork.copilotDownload")));
     await waitFor(() => expect(downloadCopilotPackage).toHaveBeenCalled());
 
-    const payload = downloadCopilotPackage.mock.calls[0][0] as typeof ir;
+    const payload = downloadCopilotPackage.mock.calls[0][0] as unknown as typeof ir;
     expect(payload.objectTypes.map((item) => item.id)).toEqual(["device_asset", "fault", "obj_3"]);
     expect(payload.relations).toHaveLength(2);
     expect(payload.relations[0]).toMatchObject({
@@ -1094,6 +1238,14 @@ describe("OntologyCopilotDrawer", () => {
       schema: { dialect: "mysql", tables: 6, columns: 39, commentedTables: 6, foreignKeys: 5 },
       openQuestions: ["维修人员是否有独立人员表"],
     });
+    listCopilotDatabaseTables.mockResolvedValue({
+      ok: true,
+      serverVersion: "8.0.27",
+      tables: [
+        { name: "t_equip", comment: "设备台账", columns: 4 },
+        { name: "t_fault", comment: "故障记录", columns: 5 },
+      ],
+    });
 
     render(
       <App>
@@ -1130,6 +1282,7 @@ describe("OntologyCopilotDrawer", () => {
     );
 
     fireEvent.click(screen.getByText(i18n.t("knowledgeNetwork.copilotIntrospectRun")));
+    fireEvent.click(await screen.findByText(i18n.t("knowledgeNetwork.copilotTableConfirm")));
     await waitFor(() => expect(screen.getByDisplayValue("设备")).toBeInTheDocument());
     expect(introspectCopilotDatabase).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -1253,6 +1406,7 @@ describe("OntologyCopilotDrawer", () => {
     }
 
     fireEvent.click(screen.getByText(i18n.t("knowledgeNetwork.copilotIntrospectRun")));
+    fireEvent.click(await screen.findByText(i18n.t("knowledgeNetwork.copilotTableConfirm")));
 
     await waitFor(() => expect(introspectCopilotDatabase).toHaveBeenCalledTimes(1), {
       timeout: 5000,

@@ -424,6 +424,7 @@
 }
 
 .importError {
+  white-space: pre-line;
   padding: 8px 10px;
   border-radius: var(--border-radius-sm);
   background: var(--color-error-bg);
@@ -752,4 +753,86 @@
   margin: 6px 0 2px;
   font-size: 12px;
   color: var(--color-text-tertiary, #8c8c8c);
+}
+
+.propertyBody {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.propertyKeyRow {
+  display: flex;
+  gap: 8px;
+}
+
+.propertyKeyRow > * {
+  flex: 1 1 0;
+  min-width: 0;
+}
+
+.propertyTable {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  max-height: 46vh;
+  overflow: auto;
+}
+
+.propertyRow {
+  display: grid;
+  grid-template-columns: minmax(0, 1.1fr) minmax(0, 1.1fr) 116px 32px;
+  gap: 8px;
+  align-items: center;
+}
+
+.propertyActions {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  padding-top: 4px;
+}
+
+.propertyActions > :first-child {
+  margin-right: auto;
+}
+
+.tablePickerToolbar {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  margin-bottom: 8px;
+}
+
+.tablePickerList {
+  max-height: 46vh;
+  overflow-y: auto;
+  border: 1px solid var(--color-border-secondary);
+  border-radius: 6px;
+  padding: 8px 12px;
+}
+
+.tablePickerItem {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  width: 100%;
+  margin: 0 0 4px;
+}
+
+.tablePickerName {
+  margin-right: 8px;
+  font-weight: 500;
+}
+
+.tablePickerComment {
+  margin-right: 8px;
+  color: var(--color-text-secondary);
+  font-size: 12px;
+}
+
+.tablePickerMeta {
+  margin-left: auto;
+  color: var(--color-text-tertiary);
+  font-size: 12px;
 }

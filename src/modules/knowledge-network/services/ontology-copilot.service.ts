@@ -212,15 +212,67 @@ const INTROSPECT_PATH = "/api/copilot/introspect";
 const INTROSPECT_TEST_PATH = "/api/copilot/introspect/test";
 
 /** 直连数据库内省的连接参数（只读）??*/
+export type CopilotIntrospectDialect =
+  "mysql" | "postgres" | "sqlserver" | "oracle" | "dameng" | "hana";
+
+export type CopilotIntrospectFlavor =
+  | "mysql"
+  | "mariadb"
+  | "gbase"
+  | "oceanbase"
+  | "tidb"
+  | "postgresql"
+  | "kingbase"
+  | "highgo"
+  | "gaussdb"
+  | "uxdb"
+  | "vastbase"
+  | "sqlserver"
+  | "oracle"
+  | "dameng"
+  | "hana";
+
 export type CopilotIntrospectTarget = {
-  dialect: "mysql" | "postgres";
+  dialect: CopilotIntrospectDialect;
+  /** 具体数据库产品，仅用于默认端口与展示。 */
+  flavor?: CopilotIntrospectFlavor;
   host: string;
   port?: number;
-  database: string;
+  /** 数据库/服务名；达梦与 HANA 可留空。 */
+  database?: string;
   user: string;
   password: string;
   schema?: string;
+  /** 只读取这些表；留空表示按后端上限全量读取。 */
+  tables?: string[];
 };
+
+/** 可读表摘要（用于“先选表再生成”）。 */
+export type CopilotIntrospectTable = { name: string; comment?: string; columns: number };
+
+/** 轻量列出可选表（只读元数据，不抽样数据）。 */
+export async function listCopilotDatabaseTables(
+  target: CopilotIntrospectTarget,
+): Promise<{ ok: true; tables: CopilotIntrospectTable[] } | { ok: false; errors: string[] }> {
+  try {
+    const response = await fetch("/api/copilot/introspect/tables", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(target),
+    });
+    const payload = (await response.json()) as {
+      ok?: boolean;
+      tables?: CopilotIntrospectTable[];
+      errors?: string[];
+    };
+    if (!response.ok || !payload.ok || !payload.tables) {
+      return { ok: false, errors: payload.errors ?? [`HTTP ${response.status}`] };
+    }
+    return { ok: true, tables: payload.tables };
+  } catch (error) {
+    return { ok: false, errors: [String(error)] };
+  }
+}
 
 /** 模型连接配置（服务端返回掩码后的 key）。 */
 export type CopilotModelMode = "manual" | "platform" | "none";
