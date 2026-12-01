@@ -160,6 +160,7 @@ export function InstanceRelatedDataDrawer({
   const [total, setTotal] = useState(0);
   const [loading, setLoading] = useState(false);
   const [reconciling, setReconciling] = useState(false);
+  const [syncingMountId, setSyncingMountId] = useState("");
   const [error, setError] = useState("");
 
   const loadMounts = useCallback(async () => {
@@ -230,6 +231,27 @@ export function InstanceRelatedDataDrawer({
       setError(extractRequestErrorMessage(reconcileError));
     } finally {
       setReconciling(false);
+    }
+  }
+
+  async function syncMediaEvidence(mount: DataIngestionInstanceMount) {
+    setSyncingMountId(mount.id);
+    try {
+      const updated = await instanceMountService.syncMediaEvidence(mount.id);
+      setMounts((current) => current.map((item) => (item.id === updated.id ? updated : item)));
+      if (updated.media_sync_status === "synced") {
+        message.success(t("dataIngestion.instanceMount.mediaEvidenceSynced"));
+      } else {
+        message.warning(
+          t("dataIngestion.instanceMount.mediaEvidenceSyncFailed", {
+            error: updated.media_sync_error || "-",
+          }),
+        );
+      }
+    } catch (syncError) {
+      setError(extractRequestErrorMessage(syncError));
+    } finally {
+      setSyncingMountId("");
     }
   }
 
@@ -304,15 +326,28 @@ export function InstanceRelatedDataDrawer({
               {mounts.map((mount) => (
                 <Card
                   extra={
-                    mount.asset_path ? (
-                      <Button
-                        icon={<DownloadOutlined />}
-                        onClick={() => void downloadAsset(mount)}
-                        size="small"
-                      >
-                        {t("knowledgeNetwork.instanceRelatedDataDownload")}
-                      </Button>
-                    ) : null
+                    <Space>
+                      {mount.media_sync_status === "partial" ||
+                      mount.media_sync_status === "failed" ? (
+                        <Button
+                          icon={<SyncOutlined />}
+                          loading={syncingMountId === mount.id}
+                          onClick={() => void syncMediaEvidence(mount)}
+                          size="small"
+                        >
+                          {t("dataIngestion.instanceMount.mediaEvidenceSync")}
+                        </Button>
+                      ) : null}
+                      {mount.asset_path ? (
+                        <Button
+                          icon={<DownloadOutlined />}
+                          onClick={() => void downloadAsset(mount)}
+                          size="small"
+                        >
+                          {t("knowledgeNetwork.instanceRelatedDataDownload")}
+                        </Button>
+                      ) : null}
+                    </Space>
                   }
                   key={mount.id}
                   size="small"
@@ -370,6 +405,44 @@ export function InstanceRelatedDataDrawer({
                       </Descriptions.Item>
                       <Descriptions.Item label={t("knowledgeNetwork.instanceRelatedDataOrigin")}>
                         {mount.origin}
+                      </Descriptions.Item>
+                      <Descriptions.Item
+                        label={t("dataIngestion.instanceMount.mediaEvidenceStatus")}
+                        span={2}
+                      >
+                        <Tag
+                          color={
+                            mount.media_sync_status === "synced"
+                              ? "success"
+                              : mount.media_sync_status === "partial" ||
+                                  mount.media_sync_status === "failed"
+                                ? "error"
+                                : "default"
+                          }
+                        >
+                          {mount.media_sync_status === "synced"
+                            ? t("dataIngestion.instanceMount.mediaEvidenceStatusSynced")
+                            : mount.media_sync_status === "partial"
+                              ? t("dataIngestion.instanceMount.mediaEvidenceStatusPartial")
+                              : mount.media_sync_status === "failed"
+                                ? t("dataIngestion.instanceMount.mediaEvidenceStatusFailed")
+                                : mount.media_sync_status === "disabled"
+                                  ? t("dataIngestion.instanceMount.mediaEvidenceStatusDisabled")
+                                  : mount.media_sync_status === "delete_failed"
+                                    ? t(
+                                        "dataIngestion.instanceMount.mediaEvidenceStatusDeleteFailed",
+                                      )
+                                    : t(
+                                        "dataIngestion.instanceMount.mediaEvidenceStatusNotApplicable",
+                                      )}
+                        </Tag>
+                        {(mount.media_sync_status === "partial" ||
+                          mount.media_sync_status === "failed") &&
+                        mount.media_sync_error ? (
+                          <Text type="danger" style={{ marginLeft: 8 }}>
+                            {mount.media_sync_error}
+                          </Text>
+                        ) : null}
                       </Descriptions.Item>
                     </Descriptions>
                     <AssetPanel mount={mount} t={t} />

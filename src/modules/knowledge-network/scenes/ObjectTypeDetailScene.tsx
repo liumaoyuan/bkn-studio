@@ -47,6 +47,7 @@ import { useObjectTypePropertyTableState } from "@/modules/knowledge-network/com
 import { ObjectTypeDetailLogicPropertyTrialPanel } from "@/modules/knowledge-network/components/object-type/detail/ObjectTypeDetailLogicPropertyTrialPanel";
 import { ObjectTypeMetricParticipantPanel } from "@/modules/knowledge-network/components/object-type/detail/ObjectTypeMetricParticipantPanel";
 import { InstanceRelatedDataDrawer } from "@/modules/knowledge-network/components/instance-mount/InstanceRelatedDataDrawer";
+import { MediaEvidencePreview } from "@/modules/knowledge-network/components/instance-mount/MediaEvidencePreview";
 import { DataImportWizard } from "@/modules/knowledge-network/components/data-import/DataImportWizard";
 import {
   buildInstanceIdentityFromSampleRow,
@@ -910,7 +911,29 @@ export function ObjectTypeDetailScene() {
         width,
       };
     });
+    const isMediaEvidence =
+      objectTypeId === "media_evidence" ||
+      (preview?.columns ?? []).some((column) => column.dataIndex === "mount_id");
+    const mediaPreviewColumns: NonNullable<TableProps<Record<string, string | number>>["columns"]> =
+      isMediaEvidence
+        ? [
+            {
+              fixed: "left" as const,
+              key: "media-evidence-preview",
+              render: (_: unknown, row: Record<string, string | number>) => (
+                <MediaEvidencePreview
+                  fileName={String(row.file_name || row.title || "")}
+                  mediaType={String(row.media_type || "")}
+                  mountId={String(row.mount_id || "")}
+                />
+              ),
+              title: t("knowledgeNetwork.mediaEvidencePreview"),
+              width: 290,
+            },
+          ]
+        : [];
     return [
+      ...mediaPreviewColumns,
       ...columns,
       {
         fixed: "right" as const,
@@ -940,7 +963,14 @@ export function ObjectTypeDetailScene() {
         width: 112,
       },
     ];
-  }, [detail?.displayKey, detail?.primaryKeys, pagedPreviewRows, preview?.columns, t]);
+  }, [
+    detail?.displayKey,
+    detail?.primaryKeys,
+    objectTypeId,
+    pagedPreviewRows,
+    preview?.columns,
+    t,
+  ]);
 
   const previewTableScrollX = useMemo(
     () =>

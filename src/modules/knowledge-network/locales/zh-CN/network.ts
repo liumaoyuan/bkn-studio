@@ -381,6 +381,9 @@ export const networkPart = {
   instanceRelatedDataStaleHint: "源数据记录已删除或失效，文件可能仍可查看，请解除关系或重新挂载。",
   instanceRelatedDataOrphanedHint: "目标对象类型或实例已不存在，请解除关系或重新挂载。",
   instanceRelatedDataMissingAssetHint: "关系仍然存在，但对象存储中的原文件已经缺失。",
+  mediaEvidencePreview: "媒体预览",
+  mediaEvidencePreviewFailed: "预览加载失败",
+  mediaEvidenceFile: "文件",
   dataImportRoutedHint: "检测到数据行分派到 {{count}} 个对象类，已自动勾选；如需调整可取消勾选。",
   dataImportRoutingSummary:
     "共读取 {{total}} 行，分派到 {{types}} 个对象类并写入 {{assigned}} 条，跳过 {{skipped}} 行，去重 {{deduped}} 条。",

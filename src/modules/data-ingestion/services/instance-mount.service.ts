@@ -130,6 +130,18 @@ export const instanceMountService = {
       .delete<{ deleted: boolean }>(`${PREFIX}/instance-mounts/${encodeURIComponent(mountId)}`)
       .then((response) => response.data),
 
+  get: (mountId: string) =>
+    http
+      .get<DataIngestionInstanceMount>(`${PREFIX}/instance-mounts/${encodeURIComponent(mountId)}`)
+      .then((response) => response.data),
+
+  syncMediaEvidence: (mountId: string) =>
+    http
+      .post<DataIngestionInstanceMount>(
+        `${PREFIX}/instance-mounts/${encodeURIComponent(mountId)}/media-evidence/sync`,
+      )
+      .then((response) => response.data),
+
   getAsset: (mountId: string) =>
     http
       .get<Blob>(`${PREFIX}/instance-mounts/${encodeURIComponent(mountId)}/asset`, {

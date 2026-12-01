@@ -269,6 +269,13 @@ export interface DataIngestionInstanceMount {
   status: string;
   confidence: number;
   reason: string;
+  media_instance_id: string;
+  media_object_type_id: string;
+  media_relation_type_id: string;
+  media_sync_status:
+    "synced" | "partial" | "failed" | "not_applicable" | "disabled" | "delete_failed";
+  media_sync_error: string;
+  media_synced_at: string | null;
   created_by: string;
   verified_by: string;
   created_at: string;

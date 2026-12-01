@@ -403,6 +403,9 @@ export const networkPart = {
     "The target object type or instance no longer exists. Remove or remount the relationship.",
   instanceRelatedDataMissingAssetHint:
     "The relationship exists, but the original object-storage asset is missing.",
+  mediaEvidencePreview: "Media preview",
+  mediaEvidencePreviewFailed: "Preview failed to load",
+  mediaEvidenceFile: "File",
   dataImportRoutedHint:
     "Rows were routed to {{count}} object types and are selected automatically; uncheck to adjust.",
   dataImportRoutingSummary:

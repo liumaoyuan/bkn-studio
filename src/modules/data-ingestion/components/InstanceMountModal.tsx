@@ -363,7 +363,7 @@ export function InstanceMountModal({
     setSubmitting(true);
     setError("");
     try {
-      await instanceMountService.create({
+      const mount = await instanceMountService.create({
         source_space_id: spaceId,
         source_space_name: spaceName,
         dataset_id: dataset.id,
@@ -402,6 +402,15 @@ export function InstanceMountModal({
         confidence: 1,
       });
       message.success(t("dataIngestion.instanceMount.mounted"));
+      if (mount.media_sync_status === "partial" || mount.media_sync_status === "failed") {
+        message.warning(
+          t("dataIngestion.instanceMount.mediaEvidenceSyncFailed", {
+            error: mount.media_sync_error,
+          }),
+        );
+      } else if (mount.media_sync_status === "synced") {
+        message.success(t("dataIngestion.instanceMount.mediaEvidenceSynced"));
+      }
       onMounted();
     } catch (submitError) {
       setError(extractRequestErrorMessage(submitError));
