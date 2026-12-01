@@ -76,6 +76,14 @@ export type DataImportFieldMapping = {
   type: DataImportFieldType;
 };
 
+export type DataImportSourceField = {
+  name: string;
+  type: DataImportFieldType;
+  distinctCount: number;
+  nullRate: number;
+  samples: string[];
+};
+
 export type DataImportObjectMapping = {
   objectTypeId: string;
   objectTypeName: string;
@@ -90,6 +98,8 @@ export type DataImportMapping = {
 export type DataImportObjectType = {
   id: string;
   name: string;
+  primaryKey?: string;
+  displayKey?: string;
   properties: Array<{ name: string; displayName: string; type: string }>;
 };
 
@@ -126,6 +136,7 @@ export type DataImportPreview = {
   sheetName?: string;
   mapping: DataImportMapping;
   objectTypes: DataImportObjectType[];
+  sourceFields?: DataImportSourceField[];
   warnings: string[];
   stats: DataImportStats;
   documents: Record<string, Array<Record<string, unknown>>>;
@@ -260,6 +271,7 @@ export type DataImportFilePreview = {
   sampleRows: Array<Record<string, unknown>>;
   mapping: DataImportMapping;
   objectTypes: DataImportObjectType[];
+  sourceFields?: DataImportSourceField[];
   warnings: string[];
   stats: DataImportStats;
   documents: Record<string, Array<Record<string, unknown>>>;

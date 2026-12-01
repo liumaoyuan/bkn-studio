@@ -47,6 +47,7 @@ import { useObjectTypePropertyTableState } from "@/modules/knowledge-network/com
 import { ObjectTypeDetailLogicPropertyTrialPanel } from "@/modules/knowledge-network/components/object-type/detail/ObjectTypeDetailLogicPropertyTrialPanel";
 import { ObjectTypeMetricParticipantPanel } from "@/modules/knowledge-network/components/object-type/detail/ObjectTypeMetricParticipantPanel";
 import { InstanceRelatedDataDrawer } from "@/modules/knowledge-network/components/instance-mount/InstanceRelatedDataDrawer";
+import { DataImportWizard } from "@/modules/knowledge-network/components/data-import/DataImportWizard";
 import {
   buildInstanceIdentityFromSampleRow,
   buildSampleRowKey,
@@ -258,6 +259,7 @@ export function ObjectTypeDetailScene() {
   const [previewLoadedObjectTypeId, setPreviewLoadedObjectTypeId] = useState<string | null>(null);
   const [relatedDataInstance, setRelatedDataInstance] = useState<RelatedDataInstance | null>(null);
   const [objectTypeRelatedDataOpen, setObjectTypeRelatedDataOpen] = useState(false);
+  const [dataImportOpen, setDataImportOpen] = useState(false);
   const [relatedRelations, setRelatedRelations] = useState<RelatedRelationRow[]>([]);
   const [relatedRelationsTotalCount, setRelatedRelationsTotalCount] = useState(0);
   const [relatedRelationsLoading, setRelatedRelationsLoading] = useState(false);
@@ -2129,6 +2131,12 @@ export function ObjectTypeDetailScene() {
                   operation: "query_data",
                 },
                 {
+                  key: "import-data",
+                  label: t("knowledgeNetwork.dataImportTitle"),
+                  onClick: () => setDataImportOpen(true),
+                  operation: "modify",
+                },
+                {
                   key: "edit",
                   label: t("common.edit"),
                   onClick: () => {
@@ -2220,6 +2228,12 @@ export function ObjectTypeDetailScene() {
         objectTypeName={detail.name}
         onClose={() => setObjectTypeRelatedDataOpen(false)}
         open={objectTypeRelatedDataOpen}
+      />
+      <DataImportWizard
+        initialObjectTypeId={objectTypeId}
+        networkId={networkId}
+        onClose={() => setDataImportOpen(false)}
+        open={dataImportOpen}
       />
     </>
   );
