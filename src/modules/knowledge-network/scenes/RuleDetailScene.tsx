@@ -250,6 +250,14 @@ export function RuleDetailScene() {
               children: rule.objectTypeId || "--",
             },
             {
+              key: "conclusionType",
+              label: t("knowledgeNetwork.ruleConclusionTypeLabel"),
+              children:
+                rule.conclusionType === "enum"
+                  ? t("knowledgeNetwork.ruleConclusionEnum")
+                  : t("knowledgeNetwork.ruleConclusionAlert"),
+            },
+            {
               key: "level",
               label: t("knowledgeNetwork.ruleLevelLabel"),
               children: (
@@ -312,20 +320,66 @@ export function RuleDetailScene() {
           ]}
         />
       </section>
-      <section className={styles.section}>
-        <h3 className={styles.sectionTitle}>
-          {t("knowledgeNetwork.ruleStructuredConditionLabel")}
-        </h3>
-        <pre className={styles.expression}>{ruleConditionToText(rule.condition) || "--"}</pre>
-      </section>
-      <section className={styles.section}>
-        <h3 className={styles.sectionTitle}>{t("knowledgeNetwork.ruleTitleTemplateLabel")}</h3>
-        <pre className={styles.expression}>{rule.titleTemplate || "--"}</pre>
-        <h3 className={styles.sectionTitle} style={{ marginTop: 16 }}>
-          {t("knowledgeNetwork.ruleMessageTemplateLabel")}
-        </h3>
-        <pre className={styles.expression}>{rule.messageTemplate || "--"}</pre>
-      </section>
+      {rule.conclusionType === "enum" ? (
+        <section className={styles.section}>
+          <h3 className={styles.sectionTitle}>{t("knowledgeNetwork.ruleEnumConclusionLabel")}</h3>
+          <Descriptions
+            column={1}
+            items={[
+              {
+                key: "options",
+                label: t("knowledgeNetwork.ruleEnumOptionsLabel"),
+                children: (
+                  <div className={styles.tagRow}>
+                    {rule.enumOptions.map((option) => (
+                      <Tag key={option.value}>{option.label || option.value}</Tag>
+                    ))}
+                  </div>
+                ),
+              },
+              {
+                key: "default",
+                label: t("knowledgeNetwork.ruleEnumDefaultLabel"),
+                children: rule.defaultResult || "--",
+              },
+              {
+                key: "branches",
+                label: t("knowledgeNetwork.ruleEnumBranchesLabel"),
+                children: (
+                  <div className={styles.branchList}>
+                    {rule.branches.map((branch, index) => (
+                      <div className={styles.branchItem} key={index}>
+                        <span className={styles.branchIndex}>{index + 1}</span>
+                        <code className={styles.expressionInline}>
+                          {ruleConditionToText(branch.condition) || "--"}
+                        </code>
+                        <Tag>{branch.result}</Tag>
+                      </div>
+                    ))}
+                  </div>
+                ),
+              },
+            ]}
+          />
+        </section>
+      ) : (
+        <>
+          <section className={styles.section}>
+            <h3 className={styles.sectionTitle}>
+              {t("knowledgeNetwork.ruleStructuredConditionLabel")}
+            </h3>
+            <pre className={styles.expression}>{ruleConditionToText(rule.condition) || "--"}</pre>
+          </section>
+          <section className={styles.section}>
+            <h3 className={styles.sectionTitle}>{t("knowledgeNetwork.ruleTitleTemplateLabel")}</h3>
+            <pre className={styles.expression}>{rule.titleTemplate || "--"}</pre>
+            <h3 className={styles.sectionTitle} style={{ marginTop: 16 }}>
+              {t("knowledgeNetwork.ruleMessageTemplateLabel")}
+            </h3>
+            <pre className={styles.expression}>{rule.messageTemplate || "--"}</pre>
+          </section>
+        </>
+      )}
     </div>
   );
 
@@ -352,6 +406,18 @@ export function RuleDetailScene() {
             title: t("knowledgeNetwork.ruleExecutionMatched"),
             width: 90,
             render: (value: boolean) => (value ? "✓" : "—"),
+          },
+          {
+            key: "result",
+            title: t("knowledgeNetwork.ruleResultColumn"),
+            render: (_value, record) => record.resultLabel || record.result || "—",
+            width: 140,
+          },
+          {
+            key: "branchIndex",
+            title: t("knowledgeNetwork.ruleBranchColumn"),
+            render: (_value, record) => (record.branchIndex >= 0 ? record.branchIndex + 1 : "—"),
+            width: 80,
           },
           {
             dataIndex: "status",
@@ -586,6 +652,20 @@ export function RuleDetailScene() {
                     title: t("knowledgeNetwork.ruleExecutionMatched"),
                     width: 80,
                     render: (value: boolean) => (value ? "✓" : "—"),
+                  },
+                  {
+                    dataIndex: "result",
+                    key: "result",
+                    title: t("knowledgeNetwork.ruleResultColumn"),
+                    render: (value: string) => value || "—",
+                    width: 120,
+                  },
+                  {
+                    dataIndex: "branchIndex",
+                    key: "branchIndex",
+                    title: t("knowledgeNetwork.ruleBranchColumn"),
+                    render: (value: number) => (value >= 0 ? value + 1 : "—"),
+                    width: 80,
                   },
                 ]}
                 dataSource={evaluateResult.trace}

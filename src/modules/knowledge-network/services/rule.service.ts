@@ -12,7 +12,10 @@ import type {
   RuleAlertQuery,
   RuleAlertRecord,
   RuleAlertStatus,
+  RuleBranch,
+  RuleConclusionType,
   RuleCondition,
+  RuleEnumOption,
   RuleEvaluateResult,
   RuleExecuteResult,
   RuleExecutionListResult,
@@ -50,7 +53,10 @@ type BackendRule = {
   risk_type_id?: string;
   trigger_condition?: string;
   condition?: RuleCondition;
-  conclusion_type?: string;
+  conclusion_type?: RuleConclusionType;
+  enum_options?: RuleEnumOption[];
+  branches?: RuleBranch[];
+  default_result?: string;
   title_template?: string;
   message_template?: string;
   level?: RuleLevel;
@@ -69,6 +75,9 @@ type BackendRuleExecution = {
   evaluation_time?: number;
   trigger_source?: RuleExecutionRecord["triggerSource"];
   matched?: boolean;
+  result?: string;
+  result_label?: string;
+  branch_index?: number;
   status?: RuleExecutionRecord["status"];
   error_message?: string;
   create_time?: number;
@@ -99,6 +108,8 @@ type BackendEvaluateTraceEntry = {
   instance_id?: string;
   instance_display?: string;
   matched?: boolean;
+  result?: string;
+  branch_index?: number;
   detail?: string;
 };
 
@@ -116,6 +127,7 @@ type BackendExecuteResult = BackendEvaluateResult & {
   batch_id?: string;
   evaluation_time?: number;
   alerts_created?: number;
+  result_counts?: Record<string, number>;
   skipped?: number;
 };
 
@@ -134,6 +146,9 @@ function mapRule(record: BackendRule): KnowledgeNetworkRule {
     triggerCondition: record.trigger_condition ?? "",
     condition: record.condition,
     conclusionType: record.conclusion_type ?? "alert",
+    enumOptions: record.enum_options ?? [],
+    branches: record.branches ?? [],
+    defaultResult: record.default_result ?? "",
     titleTemplate: record.title_template ?? "",
     messageTemplate: record.message_template ?? "",
     level: record.level ?? "medium",
@@ -154,6 +169,9 @@ function mapExecution(record: BackendRuleExecution): RuleExecutionRecord {
     evaluationTime: record.evaluation_time ?? 0,
     triggerSource: record.trigger_source ?? "manual",
     matched: Boolean(record.matched),
+    result: record.result ?? "",
+    resultLabel: record.result_label ?? "",
+    branchIndex: record.branch_index ?? -1,
     status: record.status ?? "succeeded",
     errorMessage: record.error_message,
     createTime: record.create_time ?? 0,
@@ -183,6 +201,8 @@ function mapTrace(entries: BackendEvaluateTraceEntry[] | undefined) {
     instanceId: entry.instance_id ?? "",
     instanceDisplay: entry.instance_display ?? "",
     matched: Boolean(entry.matched),
+    result: entry.result ?? "",
+    branchIndex: entry.branch_index ?? -1,
     detail: entry.detail,
   }));
 }
@@ -195,8 +215,11 @@ function toBackendPayload(payload: RuleMutationPayload) {
     object_type_id: payload.objectTypeId,
     risk_type_id: payload.riskTypeId,
     trigger_condition: payload.triggerCondition,
-    condition: payload.condition,
-    conclusion_type: "alert",
+    condition: payload.conclusionType === "alert" ? payload.condition : undefined,
+    conclusion_type: payload.conclusionType,
+    enum_options: payload.conclusionType === "enum" ? payload.enumOptions : undefined,
+    branches: payload.conclusionType === "enum" ? payload.branches : undefined,
+    default_result: payload.conclusionType === "enum" ? payload.defaultResult : undefined,
     title_template: payload.titleTemplate,
     message_template: payload.messageTemplate,
     level: payload.level,
@@ -339,6 +362,7 @@ export async function executeKnowledgeNetworkRule(
     scanned: response.data.scanned ?? 0,
     matched: response.data.matched ?? 0,
     alertsCreated: response.data.alerts_created ?? 0,
+    resultCounts: response.data.result_counts ?? {},
     skipped: response.data.skipped ?? 0,
     trace: mapTrace(response.data.trace),
   };

@@ -14,12 +14,17 @@ import { useAppServices } from "@/framework/context/use-app-services";
 import { extractRequestErrorMessage } from "@/framework/request/error-message";
 import { AppButton } from "@/framework/ui/common/AppButton";
 import { RuleConditionBuilder } from "@/modules/knowledge-network/components/rule/RuleConditionBuilder";
+import { RuleEnumConclusionEditor } from "@/modules/knowledge-network/components/rule/RuleEnumConclusionEditor";
 import { KnowledgeNetworkResourceConfigShell } from "@/modules/knowledge-network/components/shared/KnowledgeNetworkResourceConfigShell";
 import {
   ResourceTagsSelect,
   validateKnowledgeNetworkTags,
 } from "@/modules/knowledge-network/components/shared/ResourceTagsSelect";
 import { pruneRuleCondition } from "@/modules/knowledge-network/lib/rule-condition";
+import {
+  emptyRuleEnumConclusion,
+  type RuleEnumConclusionValue,
+} from "@/modules/knowledge-network/lib/rule-enum";
 import { getKnowledgeNetworkObjectTypeDetail } from "@/modules/knowledge-network/services/object-type.service";
 import {
   createKnowledgeNetworkRules,
@@ -44,6 +49,10 @@ const DEFAULT_CONDITION: RuleCondition = {
   sub_conditions: [],
 };
 
+type RuleFormValues = Omit<RuleMutationPayload, "enumOptions" | "branches" | "defaultResult"> & {
+  enumConclusion?: RuleEnumConclusionValue;
+};
+
 export function RuleFormScene({ mode }: RuleFormSceneProps) {
   const { t } = useTranslation();
   const navigate = useNavigate();
@@ -51,7 +60,7 @@ export function RuleFormScene({ mode }: RuleFormSceneProps) {
   const { message } = useAppServices();
   const { networkId = "", ruleId = "" } = useParams<{ networkId: string; ruleId?: string }>();
   const [searchParams] = useSearchParams();
-  const [form] = Form.useForm<RuleMutationPayload>();
+  const [form] = Form.useForm<RuleFormValues>();
   const [loading, setLoading] = useState(mode === "edit");
   const [submitting, setSubmitting] = useState(false);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -59,6 +68,7 @@ export function RuleFormScene({ mode }: RuleFormSceneProps) {
   const [properties, setProperties] = useState<RulePropertyOption[]>([]);
   const [objectTypeId, setObjectTypeId] = useState(() => searchParams.get("objectTypeId") ?? "");
   const [objectTypeName, setObjectTypeName] = useState("");
+  const conclusionType = Form.useWatch("conclusionType", form) ?? "alert";
 
   const listPath = `/knowledge-network/workspace/${networkId}/rules`;
   const returnPath = knowledgeNetworkReturnPath(networkId, location.state, listPath);
@@ -85,6 +95,12 @@ export function RuleFormScene({ mode }: RuleFormSceneProps) {
           riskTypeId: rule.riskTypeId,
           triggerCondition: rule.triggerCondition,
           condition: rule.condition ?? DEFAULT_CONDITION,
+          conclusionType: rule.conclusionType,
+          enumConclusion: {
+            options: rule.enumOptions,
+            branches: rule.branches,
+            defaultResult: rule.defaultResult,
+          },
           titleTemplate: rule.titleTemplate,
           messageTemplate: rule.messageTemplate,
           level: rule.level,
@@ -138,29 +154,49 @@ export function RuleFormScene({ mode }: RuleFormSceneProps) {
   }, [networkId, objectTypeId]);
 
   const handleSubmit = async () => {
-    let values: RuleMutationPayload;
+    let values: RuleFormValues;
     try {
       values = await form.validateFields();
     } catch {
       return;
     }
 
-    const condition = pruneRuleCondition(values.condition);
-    if (!condition) {
-      form.setFields([
-        {
-          errors: [t("knowledgeNetwork.ruleConditionRootRequired")],
-          name: "condition",
-        },
-      ]);
-      return;
-    }
-
     const payload: RuleMutationPayload = {
       ...values,
       objectTypeId,
-      condition,
+      condition: undefined,
+      enumOptions: [],
+      branches: [],
+      defaultResult: "",
     };
+
+    if (values.conclusionType === "enum") {
+      const enumConclusion = values.enumConclusion;
+      if (!enumConclusion) {
+        form.setFields([
+          { errors: [t("knowledgeNetwork.ruleEnumOptionRequired")], name: "enumConclusion" },
+        ]);
+        return;
+      }
+      payload.enumOptions = enumConclusion.options.map((option) => ({
+        ...option,
+        label: option.label || option.value,
+      }));
+      payload.branches = enumConclusion.branches;
+      payload.defaultResult = enumConclusion.defaultResult;
+    } else {
+      const condition = pruneRuleCondition(values.condition);
+      if (!condition) {
+        form.setFields([
+          {
+            errors: [t("knowledgeNetwork.ruleConditionRootRequired")],
+            name: "condition",
+          },
+        ]);
+        return;
+      }
+      payload.condition = condition;
+    }
 
     setSubmitting(true);
     try {
@@ -224,6 +260,8 @@ export function RuleFormScene({ mode }: RuleFormSceneProps) {
           initialValues={{
             comment: "",
             condition: DEFAULT_CONDITION,
+            conclusionType: "alert",
+            enumConclusion: emptyRuleEnumConclusion(),
             level: "medium",
             messageTemplate: "",
             name: "",
@@ -249,8 +287,13 @@ export function RuleFormScene({ mode }: RuleFormSceneProps) {
           <Form.Item label={t("knowledgeNetwork.ruleObjectTypeLabel")}>
             <Input disabled value={objectTypeName || objectTypeId} />
           </Form.Item>
-          <Form.Item label={t("knowledgeNetwork.ruleLevelLabel")} name="level">
-            <RuleLevelSelect />
+          <Form.Item label={t("knowledgeNetwork.ruleConclusionTypeLabel")} name="conclusionType">
+            <Select
+              options={[
+                { label: t("knowledgeNetwork.ruleConclusionAlert"), value: "alert" },
+                { label: t("knowledgeNetwork.ruleConclusionEnum"), value: "enum" },
+              ]}
+            />
           </Form.Item>
           <Form.Item label={t("knowledgeNetwork.ruleStatusLabel")} name="status">
             <RuleStatusSelect />
@@ -280,38 +323,74 @@ export function RuleFormScene({ mode }: RuleFormSceneProps) {
               showCount
             />
           </Form.Item>
-          <Form.Item
-            label={t("knowledgeNetwork.ruleStructuredConditionLabel")}
-            name="condition"
-            rules={[
-              {
-                validator: (_rule, value: RuleCondition | undefined) => {
-                  if (!pruneRuleCondition(value)) {
-                    return Promise.reject(
-                      new Error(t("knowledgeNetwork.ruleConditionRootRequired")),
-                    );
-                  }
-                  return Promise.resolve();
+          {conclusionType === "alert" ? (
+            <>
+              <Form.Item label={t("knowledgeNetwork.ruleLevelLabel")} name="level">
+                <RuleLevelSelect />
+              </Form.Item>
+              <Form.Item
+                label={t("knowledgeNetwork.ruleStructuredConditionLabel")}
+                name="condition"
+                rules={[
+                  {
+                    validator: (_rule, value: RuleCondition | undefined) => {
+                      if (!pruneRuleCondition(value)) {
+                        return Promise.reject(
+                          new Error(t("knowledgeNetwork.ruleConditionRootRequired")),
+                        );
+                      }
+                      return Promise.resolve();
+                    },
+                  },
+                ]}
+              >
+                <RuleConditionBuilder properties={properties} />
+              </Form.Item>
+              <Form.Item
+                extra={t("knowledgeNetwork.ruleTemplateHint")}
+                label={t("knowledgeNetwork.ruleTitleTemplateLabel")}
+                name="titleTemplate"
+              >
+                <Input maxLength={255} />
+              </Form.Item>
+              <Form.Item
+                extra={t("knowledgeNetwork.ruleTemplateHint")}
+                label={t("knowledgeNetwork.ruleMessageTemplateLabel")}
+                name="messageTemplate"
+              >
+                <Input.TextArea autoSize={{ maxRows: 6, minRows: 3 }} maxLength={2000} />
+              </Form.Item>
+            </>
+          ) : (
+            <Form.Item
+              label={t("knowledgeNetwork.ruleEnumConclusionLabel")}
+              name="enumConclusion"
+              rules={[
+                {
+                  validator: (_rule, value: RuleEnumConclusionValue | undefined) => {
+                    if (!value || value.options.length === 0) {
+                      return Promise.reject(
+                        new Error(t("knowledgeNetwork.ruleEnumOptionRequired")),
+                      );
+                    }
+                    if (value.branches.length === 0) {
+                      return Promise.reject(
+                        new Error(t("knowledgeNetwork.ruleEnumBranchRequired")),
+                      );
+                    }
+                    if (!value.defaultResult) {
+                      return Promise.reject(
+                        new Error(t("knowledgeNetwork.ruleEnumDefaultRequired")),
+                      );
+                    }
+                    return Promise.resolve();
+                  },
                 },
-              },
-            ]}
-          >
-            <RuleConditionBuilder properties={properties} />
-          </Form.Item>
-          <Form.Item
-            extra={t("knowledgeNetwork.ruleTemplateHint")}
-            label={t("knowledgeNetwork.ruleTitleTemplateLabel")}
-            name="titleTemplate"
-          >
-            <Input maxLength={255} />
-          </Form.Item>
-          <Form.Item
-            extra={t("knowledgeNetwork.ruleTemplateHint")}
-            label={t("knowledgeNetwork.ruleMessageTemplateLabel")}
-            name="messageTemplate"
-          >
-            <Input.TextArea autoSize={{ maxRows: 6, minRows: 3 }} maxLength={2000} />
-          </Form.Item>
+              ]}
+            >
+              <RuleEnumConclusionEditor properties={properties} />
+            </Form.Item>
+          )}
           <Form.Item label="risk_type_id" name="riskTypeId" hidden>
             <Input />
           </Form.Item>

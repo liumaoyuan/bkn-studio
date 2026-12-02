@@ -48,6 +48,31 @@
   gap: 4px;
 }
 
+.branchList {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.branchItem {
+  align-items: center;
+  display: flex;
+  gap: 8px;
+}
+
+.branchIndex {
+  color: var(--color-text-tertiary, #8c8c8c);
+  width: 18px;
+}
+
+.expressionInline {
+  background: var(--color-fill-quaternary, #fafafa);
+  border-radius: 4px;
+  font-family: var(--font-family-code, monospace);
+  font-size: 12px;
+  padding: 2px 6px;
+}
+
 .evaluateSummary {
   display: flex;
   gap: 24px;

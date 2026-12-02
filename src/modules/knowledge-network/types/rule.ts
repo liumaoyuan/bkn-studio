@@ -5,6 +5,7 @@
  * Conditions. See LICENSE for the full text.
  */
 
+export type RuleConclusionType = "alert" | "enum";
 export type RuleLevel = "low" | "medium" | "high" | "critical";
 export type RuleStatus = "draft" | "enabled" | "disabled";
 export type RuleAlertStatus = "new" | "confirmed" | "ignored";
@@ -29,6 +30,17 @@ export type RulePropertyOption = {
   type: string;
 };
 
+export type RuleEnumOption = {
+  value: string;
+  label: string;
+  color?: string;
+};
+
+export type RuleBranch = {
+  condition: RuleCondition;
+  result: string;
+};
+
 export type KnowledgeNetworkRule = {
   id: string;
   name: string;
@@ -42,7 +54,10 @@ export type KnowledgeNetworkRule = {
   riskTypeId: string;
   triggerCondition: string;
   condition?: RuleCondition;
-  conclusionType: string;
+  conclusionType: RuleConclusionType;
+  enumOptions: RuleEnumOption[];
+  branches: RuleBranch[];
+  defaultResult: string;
   titleTemplate: string;
   messageTemplate: string;
   level: RuleLevel;
@@ -60,7 +75,11 @@ export type RuleMutationPayload = {
   objectTypeId: string;
   riskTypeId: string;
   triggerCondition: string;
-  condition: RuleCondition;
+  condition?: RuleCondition;
+  conclusionType: RuleConclusionType;
+  enumOptions: RuleEnumOption[];
+  branches: RuleBranch[];
+  defaultResult: string;
   titleTemplate: string;
   messageTemplate: string;
   level: RuleLevel;
@@ -84,6 +103,9 @@ export type RuleExecutionRecord = {
   evaluationTime: number;
   triggerSource: RuleTriggerSource;
   matched: boolean;
+  result: string;
+  resultLabel: string;
+  branchIndex: number;
   status: RuleExecutionStatus;
   errorMessage?: string;
   createTime: number;
@@ -109,6 +131,8 @@ export type RuleEvaluateTraceEntry = {
   instanceId: string;
   instanceDisplay: string;
   matched: boolean;
+  result: string;
+  branchIndex: number;
   detail?: string;
 };
 
@@ -128,6 +152,7 @@ export type RuleExecuteResult = {
   scanned: number;
   matched: number;
   alertsCreated: number;
+  resultCounts: Record<string, number>;
   skipped: number;
   trace: RuleEvaluateTraceEntry[];
 };

@@ -283,6 +283,16 @@ export function RuleListPanel({ networkId }: RuleListPanelProps) {
         render: (value: string) => objectTypeNames[value] ?? value ?? "--",
       },
       {
+        dataIndex: "conclusionType",
+        key: "conclusionType",
+        title: t("knowledgeNetwork.ruleConclusionColumn"),
+        width: 120,
+        render: (value: KnowledgeNetworkRule["conclusionType"]) =>
+          value === "enum"
+            ? t("knowledgeNetwork.ruleConclusionEnum")
+            : t("knowledgeNetwork.ruleConclusionAlert"),
+      },
+      {
         dataIndex: "level",
         key: "level",
         title: t("knowledgeNetwork.ruleLevelLabel"),
@@ -623,6 +633,21 @@ export function RuleListPanel({ networkId }: RuleListPanelProps) {
                     key: "matched",
                     title: t("knowledgeNetwork.ruleExecutionMatched"),
                     render: (value: boolean) => (value ? "✓" : "—"),
+                    width: 80,
+                  },
+                  {
+                    dataIndex: "result",
+                    key: "result",
+                    title: t("knowledgeNetwork.ruleResultColumn"),
+                    render: (value: string, record) =>
+                      value || (record.branchIndex >= 0 ? "" : "—"),
+                    width: 120,
+                  },
+                  {
+                    dataIndex: "branchIndex",
+                    key: "branchIndex",
+                    title: t("knowledgeNetwork.ruleBranchColumn"),
+                    render: (value: number) => (value >= 0 ? String(value + 1) : "—"),
                     width: 80,
                   },
                 ]}
