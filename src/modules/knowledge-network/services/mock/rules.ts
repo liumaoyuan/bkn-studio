@@ -54,7 +54,6 @@ function toRule(
     color: base?.color ?? "",
     knId: networkId,
     branch: "main",
-    ruleCategory: base?.ruleCategory ?? "quality",
     objectTypeId: payload.objectTypeId,
     riskTypeId: payload.riskTypeId ?? "",
     triggerCondition: payload.triggerCondition ?? "",
@@ -81,8 +80,7 @@ export async function listMockRules(networkId: string, query: RuleListQuery) {
         rule.name.toLowerCase().includes(keyword);
       const matchesObjectType = !query.objectTypeId || rule.objectTypeId === query.objectTypeId;
       const matchesStatus = !query.status || rule.status === query.status;
-      const matchesCategory = !query.category || rule.ruleCategory === query.category;
-      return matchesKeyword && matchesObjectType && matchesStatus && matchesCategory;
+      return matchesKeyword && matchesObjectType && matchesStatus;
     })
     .sort((left, right) => right.updateTime - left.updateTime);
   const page = query.page ?? 1;

@@ -5,7 +5,6 @@
  * Conditions. See LICENSE for the full text.
  */
 
-export type RuleCategory = "quality" | "compliance" | "risk";
 export type RuleLevel = "low" | "medium" | "high" | "critical";
 export type RuleStatus = "draft" | "enabled" | "disabled";
 export type RuleAlertStatus = "new" | "confirmed" | "ignored";
@@ -39,7 +38,6 @@ export type KnowledgeNetworkRule = {
   color: string;
   knId: string;
   branch: string;
-  ruleCategory: RuleCategory;
   objectTypeId: string;
   riskTypeId: string;
   triggerCondition: string;
@@ -73,7 +71,6 @@ export type RuleListQuery = {
   keyword?: string;
   objectTypeId?: string;
   status?: RuleStatus;
-  category?: RuleCategory;
   page?: number;
   pageSize?: number;
 };

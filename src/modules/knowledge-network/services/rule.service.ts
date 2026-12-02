@@ -46,7 +46,6 @@ type BackendRule = {
   color?: string;
   kn_id?: string;
   branch?: string;
-  rule_category?: "quality" | "compliance" | "risk";
   object_type_id?: string;
   risk_type_id?: string;
   trigger_condition?: string;
@@ -130,7 +129,6 @@ function mapRule(record: BackendRule): KnowledgeNetworkRule {
     color: record.color ?? "",
     knId: record.kn_id ?? "",
     branch: record.branch ?? "main",
-    ruleCategory: record.rule_category ?? "quality",
     objectTypeId: record.object_type_id ?? "",
     riskTypeId: record.risk_type_id ?? "",
     triggerCondition: record.trigger_condition ?? "",
@@ -194,8 +192,6 @@ function toBackendPayload(payload: RuleMutationPayload) {
     name: payload.name,
     tags: payload.tags,
     comment: payload.comment,
-    // Rule categories are no longer part of the product; keep the backend default stable.
-    rule_category: "quality",
     object_type_id: payload.objectTypeId,
     risk_type_id: payload.riskTypeId,
     trigger_condition: payload.triggerCondition,
@@ -228,7 +224,6 @@ export async function listKnowledgeNetworkRules(
         name_pattern: query.keyword?.trim() || undefined,
         object_type_id: query.objectTypeId || undefined,
         offset: (page - 1) * pageSize,
-        rule_category: query.category || undefined,
         sort: "update_time",
         status: query.status || undefined,
       },
