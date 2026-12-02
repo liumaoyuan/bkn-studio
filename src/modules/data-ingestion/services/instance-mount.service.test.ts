@@ -83,6 +83,44 @@ describe("instance-mount service", () => {
     });
   });
 
+  it("accounts for batch items omitted by the backend", async () => {
+    http.post.mockResolvedValue({
+      data: {
+        items: [{ index: 0, mount: { id: "mount-1" }, error: "" }],
+        succeeded: 1,
+        failed: 0,
+      },
+    });
+
+    const items = await instanceMountService.batchCreateAll([
+      {
+        source_space_id: "default",
+        dataset_id: "dataset-1",
+        record_id: "record-1",
+        stable_record_id: "stable-1",
+        target_kn_id: "kn-1",
+        target_object_type_id: "device",
+        target_instance_key: { device_code: "EQ-001" },
+      },
+      {
+        source_space_id: "default",
+        dataset_id: "dataset-1",
+        record_id: "record-2",
+        stable_record_id: "stable-2",
+        target_kn_id: "kn-1",
+        target_object_type_id: "device",
+        target_instance_key: { device_code: "EQ-002" },
+      },
+    ]);
+
+    expect(items).toHaveLength(2);
+    expect(items[1]).toMatchObject({
+      error: "批量接口未返回该记录的挂载结果",
+      index: 1,
+      mount: null,
+    });
+  });
+
   it("queries mounts by canonical instance identity", async () => {
     await instanceMountService.listByInstance({
       targetKnId: "kn-1",

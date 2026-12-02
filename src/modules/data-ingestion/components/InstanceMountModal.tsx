@@ -27,7 +27,6 @@ import { instanceMountService } from "@/modules/data-ingestion/services/instance
 import type {
   DataIngestionDataset,
   DataIngestionDatasetRecord,
-  DataIngestionInstanceMount,
   DataIngestionMountKind,
 } from "@/modules/data-ingestion/types/data-ingestion";
 import {
@@ -494,20 +493,7 @@ export function InstanceMountModal({
             ? formatSampleRowLabel(target.row, objectType.primaryKeys, objectType.displayKey)
             : selectedObjectType.name,
       }));
-      const batchItems: Array<{
-        error: string;
-        index: number;
-        mount: DataIngestionInstanceMount | null;
-      }> = [];
-      for (let offset = 0; offset < payloads.length; offset += 200) {
-        const batch = await instanceMountService.batchCreate(payloads.slice(offset, offset + 200));
-        batchItems.push(
-          ...batch.items.map((item) => ({
-            ...item,
-            index: offset + item.index,
-          })),
-        );
-      }
+      const batchItems = await instanceMountService.batchCreateAll(payloads);
       const mounts = batchItems.flatMap((item) => (item.mount ? [item.mount] : []));
       const failureItems = batchItems.filter((item) => !item.mount);
       const failures = failureItems.length;

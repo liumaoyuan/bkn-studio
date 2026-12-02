@@ -470,41 +470,30 @@ export function DataImportWizard({
     }));
     try {
       setMountProgress({ completed: 0, failed: 0, mounted: 0, total: mountTargets.length });
-      const batchSize = 200;
-      for (let index = 0; index < payloads.length; index += batchSize) {
-        const chunk = payloads.slice(index, index + batchSize);
-        try {
-          const batch = await instanceMountService.batchCreate(chunk);
-          for (const item of batch.items) {
-            if (item.mount) {
-              summary.mounted += 1;
-              if (
-                (item.mount.media_sync_status === "partial" ||
-                  item.mount.media_sync_status === "failed") &&
-                item.mount.media_sync_error
-              ) {
-                summary.errors.push(item.mount.media_sync_error);
-              }
-            } else {
-              summary.failed += 1;
-              summary.errors.push(item.error || `记录 ${index + item.index + 1} 挂载失败`);
-            }
+      const batchItems = await instanceMountService.batchCreateAll(payloads);
+      for (const item of batchItems) {
+        if (item.mount) {
+          summary.mounted += 1;
+          if (
+            (item.mount.media_sync_status === "partial" ||
+              item.mount.media_sync_status === "failed") &&
+            item.mount.media_sync_error
+          ) {
+            summary.errors.push(item.mount.media_sync_error);
           }
-        } catch (batchError) {
-          summary.failed += chunk.length;
-          summary.errors.push(
-            batchError instanceof Error ? batchError.message : String(batchError),
-          );
+        } else {
+          summary.failed += 1;
+          summary.errors.push(item.error || `记录 ${item.index + 1} 挂载失败`);
         }
-        setMountProgress({
-          completed: summary.mounted + summary.failed,
-          failed: summary.failed,
-          mounted: summary.mounted,
-          total: mountTargets.length,
-        });
       }
+      setMountProgress({
+        completed: summary.mounted + summary.failed,
+        failed: summary.failed,
+        mounted: summary.mounted,
+        total: mountTargets.length,
+      });
     } catch (mountError) {
-      summary.failed += 1;
+      summary.failed = mountTargets.length - summary.mounted;
       summary.errors.push(mountError instanceof Error ? mountError.message : String(mountError));
     }
     summary.errors = Array.from(new Set(summary.errors.filter(Boolean))).slice(0, 5);

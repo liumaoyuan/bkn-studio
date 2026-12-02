@@ -8,6 +8,7 @@
 import { http } from "@/framework/request/http";
 import type {
   DataIngestionInstanceMount,
+  DataIngestionInstanceMountBatchItem,
   DataIngestionInstanceMountBatchResult,
   DataIngestionInstanceMountCreate,
   DataIngestionInstanceMountPage,
@@ -28,6 +29,29 @@ export const instanceMountService = {
         mounts,
       })
       .then((response) => response.data),
+
+  async batchCreateAll(mounts: DataIngestionInstanceMountCreate[]) {
+    const items: DataIngestionInstanceMountBatchItem[] = [];
+    for (let offset = 0; offset < mounts.length; offset += 200) {
+      const chunk = mounts.slice(offset, offset + 200);
+      const result = await instanceMountService.batchCreate(chunk);
+      const returnedIndexes = new Set<number>();
+      for (const item of result.items) {
+        returnedIndexes.add(item.index);
+        items.push({ ...item, index: offset + item.index });
+      }
+      for (let index = 0; index < chunk.length; index += 1) {
+        if (!returnedIndexes.has(index)) {
+          items.push({
+            error: "批量接口未返回该记录的挂载结果",
+            index: offset + index,
+            mount: null,
+          });
+        }
+      }
+    }
+    return items;
+  },
 
   listByRecord: (params: {
     sourceSpaceId: string;

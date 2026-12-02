@@ -301,20 +301,7 @@ export function InstanceDataMountModal({
       target_scope: targetScope,
     }));
     try {
-      const batchItems: Array<{
-        error: string;
-        index: number;
-        mount: DataIngestionInstanceMount | null;
-      }> = [];
-      for (let offset = 0; offset < payloads.length; offset += 200) {
-        const batch = await instanceMountService.batchCreate(payloads.slice(offset, offset + 200));
-        batchItems.push(
-          ...batch.items.map((item) => ({
-            ...item,
-            index: offset + item.index,
-          })),
-        );
-      }
+      const batchItems = await instanceMountService.batchCreateAll(payloads);
       const mounts = batchItems.flatMap((item): DataIngestionInstanceMount[] =>
         item.mount ? [item.mount] : [],
       );
