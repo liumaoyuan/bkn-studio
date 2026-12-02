@@ -5,7 +5,7 @@
  * Conditions. See LICENSE for the full text.
  */
 
-import { Alert, Form, Input, Select, Spin } from "antd";
+import { Alert, Form, Input, Spin } from "antd";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useLocation, useNavigate, useParams, useSearchParams } from "react-router-dom";
@@ -15,10 +15,6 @@ import { extractRequestErrorMessage } from "@/framework/request/error-message";
 import { AppButton } from "@/framework/ui/common/AppButton";
 import { RuleEnumConclusionEditor } from "@/modules/knowledge-network/components/rule/RuleEnumConclusionEditor";
 import { KnowledgeNetworkResourceConfigShell } from "@/modules/knowledge-network/components/shared/KnowledgeNetworkResourceConfigShell";
-import {
-  ResourceTagsSelect,
-  validateKnowledgeNetworkTags,
-} from "@/modules/knowledge-network/components/shared/ResourceTagsSelect";
 import {
   emptyRuleEnumConclusion,
   type RuleEnumConclusionValue,
@@ -81,7 +77,6 @@ export function RuleFormScene({ mode }: RuleFormSceneProps) {
         setObjectTypeId(rule.objectTypeId);
         form.setFieldsValue({
           name: rule.name,
-          tags: rule.tags,
           comment: rule.comment,
           riskTypeId: rule.riskTypeId,
           triggerCondition: rule.triggerCondition,
@@ -90,7 +85,6 @@ export function RuleFormScene({ mode }: RuleFormSceneProps) {
             branches: rule.branches,
             defaultResult: rule.defaultResult,
           },
-          status: rule.status,
         });
         setPageTitle(rule.name);
       })
@@ -160,6 +154,8 @@ export function RuleFormScene({ mode }: RuleFormSceneProps) {
       objectTypeId,
       condition: undefined,
       conclusionType: "enum",
+      status: "enabled",
+      tags: [],
       enumOptions: enumConclusion.options.map((option) => ({
         ...option,
         label: option.label || option.value,
@@ -234,8 +230,6 @@ export function RuleFormScene({ mode }: RuleFormSceneProps) {
             comment: "",
             enumConclusion: emptyRuleEnumConclusion(),
             name: "",
-            status: "draft",
-            tags: [],
             triggerCondition: "",
           }}
           labelAlign="left"
@@ -254,20 +248,6 @@ export function RuleFormScene({ mode }: RuleFormSceneProps) {
           </Form.Item>
           <Form.Item label={t("knowledgeNetwork.ruleObjectTypeLabel")}>
             <Input disabled value={objectTypeName || objectTypeId} />
-          </Form.Item>
-          <Form.Item label={t("knowledgeNetwork.ruleStatusLabel")} name="status">
-            <RuleStatusSelect />
-          </Form.Item>
-          <Form.Item
-            label={t("common.tag")}
-            name="tags"
-            rules={[
-              {
-                validator: (rule, value) => validateKnowledgeNetworkTags(t, rule, value),
-              },
-            ]}
-          >
-            <ResourceTagsSelect />
           </Form.Item>
           <Form.Item label={t("knowledgeNetwork.ruleDescriptionLabel")} name="comment">
             <Input.TextArea autoSize={{ maxRows: 6, minRows: 3 }} maxLength={1000} showCount />
@@ -312,21 +292,4 @@ export function RuleFormScene({ mode }: RuleFormSceneProps) {
       </div>
     </KnowledgeNetworkResourceConfigShell>
   );
-}
-
-function RuleStatusSelect() {
-  const { t } = useTranslation();
-  return (
-    <SelectPlaceholder
-      options={[
-        { label: t("knowledgeNetwork.ruleStatusDraft"), value: "draft" },
-        { label: t("knowledgeNetwork.ruleStatusEnabled"), value: "enabled" },
-        { label: t("knowledgeNetwork.ruleStatusDisabled"), value: "disabled" },
-      ]}
-    />
-  );
-}
-
-function SelectPlaceholder({ options }: { options: Array<{ label: string; value: string }> }) {
-  return <Select options={options} />;
 }

@@ -250,13 +250,6 @@ export function RuleDetailScene() {
               children: rule.objectTypeId || "--",
             },
             {
-              key: "status",
-              label: t("knowledgeNetwork.ruleStatusLabel"),
-              children: t(
-                `knowledgeNetwork.ruleStatus${rule.status[0].toUpperCase()}${rule.status.slice(1)}`,
-              ),
-            },
-            {
               key: "version",
               label: t("knowledgeNetwork.ruleVersionLabel"),
               children: `v${rule.ruleVersion}`,
@@ -281,21 +274,6 @@ export function RuleDetailScene() {
               key: "triggerCondition",
               label: t("knowledgeNetwork.ruleTriggerConditionLabel"),
               children: rule.triggerCondition || "--",
-              span: 2,
-            },
-            {
-              key: "tags",
-              label: t("common.tag"),
-              children:
-                rule.tags.length > 0 ? (
-                  <div className={styles.tagRow}>
-                    {rule.tags.map((tag) => (
-                      <Tag key={tag}>{tag}</Tag>
-                    ))}
-                  </div>
-                ) : (
-                  "--"
-                ),
               span: 2,
             },
           ]}

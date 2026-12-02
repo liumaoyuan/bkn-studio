@@ -34,7 +34,6 @@ import type {
   RuleAlertStatus,
   RuleEvaluateResult,
   RuleLevel,
-  RuleStatus,
 } from "@/modules/knowledge-network/types/rule";
 
 import styles from "./RuleListPanel.module.css";
@@ -50,12 +49,6 @@ const LEVEL_TAG_COLORS: Record<RuleLevel, string> = {
   medium: "gold",
 };
 
-const STATUS_TAG_COLORS: Record<RuleStatus, string> = {
-  disabled: "default",
-  draft: "default",
-  enabled: "success",
-};
-
 const ALERT_STATUS_TAG_COLORS: Record<RuleAlertStatus, string> = {
   confirmed: "success",
   ignored: "default",
@@ -69,7 +62,6 @@ export function RuleListPanel({ networkId }: RuleListPanelProps) {
   const [tab, setTab] = useState<"rules" | "alerts">("rules");
   const [keyword, setKeyword] = useState("");
   const debouncedKeyword = useDebouncedValue(keyword.trim(), 250);
-  const [statusFilter, setStatusFilter] = useState<RuleStatus>();
   const [objectTypeFilter, setObjectTypeFilter] = useState("all");
   const [levelFilter, setLevelFilter] = useState<RuleLevel>();
   const [alertStatusFilter, setAlertStatusFilter] = useState<RuleAlertStatus>();
@@ -99,7 +91,6 @@ export function RuleListPanel({ networkId }: RuleListPanelProps) {
       objectTypeId: objectTypeFilter === "all" ? undefined : objectTypeFilter,
       page,
       pageSize,
-      status: statusFilter,
     })
       .then((result) => {
         if (cancelled) return;
@@ -118,16 +109,7 @@ export function RuleListPanel({ networkId }: RuleListPanelProps) {
     return () => {
       cancelled = true;
     };
-  }, [
-    debouncedKeyword,
-    message,
-    networkId,
-    objectTypeFilter,
-    page,
-    pageSize,
-    refreshVersion,
-    statusFilter,
-  ]);
+  }, [debouncedKeyword, message, networkId, objectTypeFilter, page, pageSize, refreshVersion]);
 
   useEffect(() => {
     if (tab !== "alerts") {
@@ -281,17 +263,6 @@ export function RuleListPanel({ networkId }: RuleListPanelProps) {
         title: t("knowledgeNetwork.ruleObjectTypeLabel"),
         width: 180,
         render: (value: string) => objectTypeNames[value] ?? value ?? "--",
-      },
-      {
-        dataIndex: "status",
-        key: "status",
-        title: t("knowledgeNetwork.ruleStatusLabel"),
-        width: 100,
-        render: (value: RuleStatus) => (
-          <Tag color={STATUS_TAG_COLORS[value]}>
-            {t(`knowledgeNetwork.ruleStatus${value[0].toUpperCase()}${value.slice(1)}`)}
-          </Tag>
-        ),
       },
       {
         dataIndex: "ruleVersion",
@@ -466,20 +437,6 @@ export function RuleListPanel({ networkId }: RuleListPanelProps) {
                   resetPage();
                 }}
                 value={objectTypeFilter}
-              />
-              <Select
-                allowClear
-                className={listStyles.filterSelect}
-                onChange={(value) => {
-                  setStatusFilter(value);
-                  resetPage();
-                }}
-                options={(["draft", "enabled", "disabled"] as RuleStatus[]).map((value) => ({
-                  label: t(`knowledgeNetwork.ruleStatus${value[0].toUpperCase()}${value.slice(1)}`),
-                  value,
-                }))}
-                placeholder={t("knowledgeNetwork.ruleAllStatus")}
-                value={statusFilter}
               />
             </>
           ) : (
