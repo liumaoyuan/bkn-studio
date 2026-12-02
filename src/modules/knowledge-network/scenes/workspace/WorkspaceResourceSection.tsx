@@ -15,6 +15,7 @@ import { ConceptGroupListPanel } from "@/modules/knowledge-network/components/co
 import { ObjectMetricListPanel } from "@/modules/knowledge-network/components/object-metric/ObjectMetricListPanel";
 import { ObjectTypeListPanel } from "@/modules/knowledge-network/components/object-type/ObjectTypeListPanel";
 import { RelationTypeListPanel } from "@/modules/knowledge-network/components/relation-type/RelationTypeListPanel";
+import { RuleListPanel } from "@/modules/knowledge-network/components/rule/RuleListPanel";
 import {
   deleteKnowledgeNetworkActionType,
   deleteKnowledgeNetworkConceptGroup,
@@ -129,6 +130,8 @@ export function WorkspaceResourceSection({
           }}
         />
       );
+    case "rules":
+      return <RuleListPanel key={networkId} networkId={networkId} />;
     case "metrics":
       return (
         <ObjectMetricListPanel

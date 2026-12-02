@@ -124,6 +124,21 @@ export const MetricDetailPage = lazyNamedExport(
   "MetricDetailPage",
 );
 
+export const RuleCreatePage = lazyNamedExport(
+  () => import("@/modules/knowledge-network/pages/RuleCreatePage"),
+  "RuleCreatePage",
+);
+
+export const RuleEditPage = lazyNamedExport(
+  () => import("@/modules/knowledge-network/pages/RuleEditPage"),
+  "RuleEditPage",
+);
+
+export const RuleDetailPage = lazyNamedExport(
+  () => import("@/modules/knowledge-network/pages/RuleDetailPage"),
+  "RuleDetailPage",
+);
+
 export function workspaceSectionPage(section: KnowledgeNetworkWorkspaceSection) {
   return <KnowledgeNetworkWorkspaceStandalonePage section={section} />;
 }

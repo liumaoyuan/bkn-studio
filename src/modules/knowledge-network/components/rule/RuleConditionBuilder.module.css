@@ -1,0 +1,79 @@
+/**
+ * Copyright (c) 2026 OpenBKN
+ * SPDX-License-Identifier: LicenseRef-OpenBKN
+ * Licensed under the OpenBKN License, a modified Apache 2.0 with Additional
+ * Conditions. See LICENSE for the full text.
+ */
+
+.rootGroup,
+.nestedGroup {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.nestedGroup {
+  background: var(--color-fill-quaternary, #fafafa);
+  border: 1px dashed var(--color-border-secondary, #d9d9d9);
+  border-radius: 6px;
+  flex: 1;
+  padding: 8px 12px;
+}
+
+.groupHeader {
+  align-items: center;
+  display: flex;
+  gap: 8px;
+  justify-content: space-between;
+}
+
+.children {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.leafContainer,
+.nestedRow {
+  align-items: flex-start;
+  display: flex;
+  gap: 8px;
+}
+
+.leafRow {
+  flex: 1;
+}
+
+.fieldSelect {
+  min-width: 180px;
+}
+
+.operatorSelect {
+  min-width: 140px;
+}
+
+.valueInput {
+  min-width: 180px;
+}
+
+.valueSelect {
+  min-width: 220px;
+}
+
+.pairInput {
+  width: 120px;
+}
+
+.pairSeparator {
+  color: var(--color-text-tertiary, #8c8c8c);
+}
+
+.removeLeafButton,
+.removeGroupButton {
+  flex: none;
+}
+
+.emptyHint {
+  color: var(--color-text-tertiary, #8c8c8c);
+  font-size: 12px;
+}

@@ -22,6 +22,9 @@ import {
   MetricDetailPage,
   MetricEditPage,
   ObjectTypeCreatePage,
+  RuleCreatePage,
+  RuleDetailPage,
+  RuleEditPage,
   ObjectTypeAuthorizationPage,
   ObjectTypeDetailPage,
   ObjectTypeEditPage,
@@ -227,6 +230,38 @@ export const knowledgeNetworkStandaloneRoutes: RouteObject[] = [
       titleKey: "knowledgeNetwork.metricDetailTitle",
     },
     objectMetricsRoute(<MetricDetailPage />),
+  ),
+  createKnowledgeNetworkRoute(
+    "/knowledge-network/workspace/:networkId/rules",
+    {
+      descriptionKey: "knowledgeNetwork.ruleListDescription",
+      titleKey: "knowledgeNetwork.workspaceRules",
+    },
+    workspaceSectionPage("rules"),
+  ),
+  createKnowledgeNetworkRoute(
+    "/knowledge-network/workspace/:networkId/rules/create",
+    {
+      descriptionKey: "knowledgeNetwork.ruleCreateDescription",
+      titleKey: "knowledgeNetwork.ruleCreateTitle",
+    },
+    modifyRoute(<RuleCreatePage />),
+  ),
+  createKnowledgeNetworkRoute(
+    "/knowledge-network/workspace/:networkId/rules/:ruleId/edit",
+    {
+      descriptionKey: "knowledgeNetwork.ruleEditDescription",
+      titleKey: "knowledgeNetwork.ruleEditTitle",
+    },
+    modifyRoute(<RuleEditPage />),
+  ),
+  createKnowledgeNetworkRoute(
+    "/knowledge-network/workspace/:networkId/rules/:ruleId/detail",
+    {
+      descriptionKey: "knowledgeNetwork.ruleDetailDescription",
+      titleKey: "knowledgeNetwork.ruleDetailTitle",
+    },
+    <RuleDetailPage />,
   ),
   createKnowledgeNetworkRoute(
     "/knowledge-network/workspace/:networkId/object-types/create",
