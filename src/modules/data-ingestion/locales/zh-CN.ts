@@ -396,6 +396,7 @@ export const dataIngestionZhCN = {
       uploadFormats:
         "支持 CSV、XLSX/XLSM、PDF、DOCX、图片和视频，单文件最大 128 MB；多个文件会逐个预览并串行执行入库管线。",
       dataset: "目标数据集",
+      excelDatasetBasis: "Excel 数据集命名基准",
       template: "入库管线",
       source: "数据来源",
       preview: "数据预览",
@@ -405,6 +406,20 @@ export const dataIngestionZhCN = {
       previewStatus: "预览状态",
       previewErrors: "部分文件无法预览",
       noFiles: "尚未选择文件",
+      noSelectedSheets: "请至少选择一个要入库的工作表",
+      excelSheetSplitTitle: "Excel 按工作表拆分入库",
+      excelSheetSplitHint:
+        "每个勾选的工作表会创建独立数据集和独立物理表。所选「{{dataset}}」只用作数据类型、主键和命名基准，不会把 Sheet 数据混入其中。",
+      sourceExcelSheetHint:
+        "文件型数据源中的 Excel 会按可见工作表自动拆分；所选数据集作为命名、主键和默认管线基准。",
+      sheetSelection: "选择要入库的工作表",
+      hiddenSheet: "隐藏工作表",
+      sheetDatasetPreview: "命名预览：{{base}} / {{sheets}}",
+      sheetRows_one: "{{count}} 行",
+      sheetRows_other: "{{count}} 行",
+      sheetColumns_one: "{{count}} 列",
+      sheetColumns_other: "{{count}} 列",
+      sheetRunCount: "{{count}} 个 Sheet 入库任务",
       waitForPreview: "请等待所有文件完成预览后再开始入库。",
       pipelineUnsupportedFiles: "当前入库管线不能处理全部已选文件，请调整文件或更换管线。",
       uploadStatus: {
@@ -659,6 +674,7 @@ export const dataIngestionZhCN = {
       description: "管理入库后的数据集与规范记录；数据集同时会出现在所属数据连接的统一数据目录中。",
       editTitle: "编辑数据集",
       datasetName: "数据集名称",
+      excelSheetBadge: "Excel Sheet",
       dataType: "数据类型",
       storageMode: "存储方式",
       oneDatasetOneTable: "每个数据集固定对应一张独立数据表。",

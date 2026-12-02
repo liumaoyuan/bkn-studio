@@ -417,6 +417,7 @@ export const dataIngestionEnUS = {
       uploadFormats:
         "CSV, XLSX/XLSM, PDF, DOCX, images, and video are supported up to 128 MB each. Files are previewed and ingested one at a time.",
       dataset: "Target Dataset",
+      excelDatasetBasis: "Excel dataset naming basis",
       template: "Pipeline",
       source: "Data Source",
       preview: "Data Preview",
@@ -426,6 +427,20 @@ export const dataIngestionEnUS = {
       previewStatus: "Preview status",
       previewErrors: "Some files could not be previewed",
       noFiles: "No files selected",
+      noSelectedSheets: "Select at least one worksheet to ingest",
+      excelSheetSplitTitle: "Split Excel worksheets into datasets",
+      excelSheetSplitHint:
+        "Each selected worksheet becomes an independent dataset and physical table. “{{dataset}}” only supplies the data type, keys and naming basis; worksheet rows are not mixed into it.",
+      sourceExcelSheetHint:
+        "Excel files from file sources are split by visible worksheet automatically. The selected dataset supplies naming, keys and the default pipeline.",
+      sheetSelection: "Worksheets to ingest",
+      hiddenSheet: "Hidden worksheet",
+      sheetDatasetPreview: "Naming preview: {{base}} / {{sheets}}",
+      sheetRows_one: "{{count}} row",
+      sheetRows_other: "{{count}} rows",
+      sheetColumns_one: "{{count}} column",
+      sheetColumns_other: "{{count}} columns",
+      sheetRunCount: "{{count}} worksheet ingestion jobs",
       waitForPreview: "Wait for every file to finish previewing before starting ingestion.",
       pipelineUnsupportedFiles:
         "The selected pipeline cannot process every file. Adjust the files or choose another pipeline.",
@@ -702,6 +717,7 @@ export const dataIngestionEnUS = {
         "Manage ingested datasets and canonical records. Each dataset also appears under its source connection in the unified Data Catalog.",
       editTitle: "Edit Dataset",
       datasetName: "Dataset name",
+      excelSheetBadge: "Excel worksheet",
       dataType: "Data type",
       storageMode: "Storage mode",
       oneDatasetOneTable: "Each dataset maps to one dedicated data table.",

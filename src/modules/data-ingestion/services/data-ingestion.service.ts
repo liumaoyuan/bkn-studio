@@ -34,6 +34,7 @@ import type {
   DataIngestionDatasetPublication,
   DataIngestionDatasetRecord,
   DataIngestionDatasetSchema,
+  DataIngestionExcelSheetRunItem,
   DataIngestionQualityReport,
   DataIngestionInspection,
   DataIngestionOverview,
@@ -514,6 +515,26 @@ export const dataIngestionService = {
       body.append("source_id", payload.sourceId);
     }
     return scopedHttp.post<DataIngestionRun>(`${PREFIX}/runs`, body).then((r) => r.data);
+  },
+
+  createExcelSheetRuns: (payload: {
+    file: File;
+    datasetId: string;
+    templateCode: string;
+    sourceId?: string;
+    sheetNames: string[];
+  }) => {
+    const body = new FormData();
+    body.append("file", payload.file);
+    body.append("dataset_id", payload.datasetId);
+    body.append("template_code", payload.templateCode);
+    body.append("sheet_names", JSON.stringify(payload.sheetNames));
+    if (payload.sourceId) {
+      body.append("source_id", payload.sourceId);
+    }
+    return scopedHttp
+      .post<{ items: DataIngestionExcelSheetRunItem[] }>(`${PREFIX}/runs/excel-sheets`, body)
+      .then((r) => r.data.items);
   },
 
   listRuns: (params?: { status?: string; datasetId?: string; limit?: number }) =>

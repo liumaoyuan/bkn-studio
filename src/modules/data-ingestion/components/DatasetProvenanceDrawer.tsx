@@ -237,7 +237,9 @@ export function DatasetProvenanceDrawer({
   const sheetName =
     typeof selectedRecord?.payload.__sheet_name === "string"
       ? selectedRecord.payload.__sheet_name
-      : "";
+      : typeof locator.sheet_name === "string"
+        ? locator.sheet_name
+        : "";
   const selectedSource = useMemo(
     () => sources.find((source) => source.id === effectiveSourceId),
     [effectiveSourceId, sources],

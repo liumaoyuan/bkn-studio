@@ -87,11 +87,18 @@ export interface DataIngestionDataset {
   target_table: string;
   storage_mode?: "auto" | "shared" | "dedicated";
   upsert_keys?: string[];
+  source_metadata?: JsonObject | null;
   physical_table?: string;
   partition_mode?: string;
   record_count: number;
   last_ingested_at: string | null;
   created_at: string;
+}
+
+export interface DataIngestionExcelSheetRunItem {
+  dataset: DataIngestionDataset;
+  run: DataIngestionRun;
+  duplicate: boolean;
 }
 
 export interface DataIngestionStage {
@@ -222,7 +229,7 @@ export interface DataIngestionRun {
 
 export type DataIngestionRunListItem = Omit<
   DataIngestionRun,
-  "media_type" | "fingerprint" | "source_context" | "stages"
+  "media_type" | "fingerprint" | "stages"
 >;
 
 export interface DataIngestionDatasetRecord {
