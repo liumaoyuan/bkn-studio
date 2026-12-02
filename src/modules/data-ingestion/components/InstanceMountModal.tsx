@@ -27,6 +27,7 @@ import { instanceMountService } from "@/modules/data-ingestion/services/instance
 import type {
   DataIngestionDataset,
   DataIngestionDatasetRecord,
+  DataIngestionInstanceMount,
   DataIngestionMountKind,
 } from "@/modules/data-ingestion/types/data-ingestion";
 import {
@@ -52,7 +53,7 @@ type InstanceRow = Record<string, string | number>;
 interface InstanceMountModalProps {
   dataset: DataIngestionDataset;
   onCancel: () => void;
-  onMounted: () => void;
+  onMounted: (complete: boolean) => void;
   open: boolean;
   record: DataIngestionDatasetRecord | null;
   spaceId: string;
@@ -484,23 +485,32 @@ export function InstanceMountModal({
                 row: {},
               },
             ];
-      const results = await Promise.allSettled(
-        targets.map((target) =>
-          instanceMountService.create({
-            ...commonPayload,
-            target_scope: targetScope,
-            target_instance_key: target.identity,
-            target_instance_display:
-              targetScope === "instance"
-                ? formatSampleRowLabel(target.row, objectType.primaryKeys, objectType.displayKey)
-                : selectedObjectType.name,
-          }),
-        ),
-      );
-      const mounts = results.flatMap((result) =>
-        result.status === "fulfilled" ? [result.value] : [],
-      );
-      const failures = results.length - mounts.length;
+      const payloads = targets.map((target) => ({
+        ...commonPayload,
+        target_scope: targetScope,
+        target_instance_key: target.identity,
+        target_instance_display:
+          targetScope === "instance"
+            ? formatSampleRowLabel(target.row, objectType.primaryKeys, objectType.displayKey)
+            : selectedObjectType.name,
+      }));
+      const batchItems: Array<{
+        error: string;
+        index: number;
+        mount: DataIngestionInstanceMount | null;
+      }> = [];
+      for (let offset = 0; offset < payloads.length; offset += 200) {
+        const batch = await instanceMountService.batchCreate(payloads.slice(offset, offset + 200));
+        batchItems.push(
+          ...batch.items.map((item) => ({
+            ...item,
+            index: offset + item.index,
+          })),
+        );
+      }
+      const mounts = batchItems.flatMap((item) => (item.mount ? [item.mount] : []));
+      const failureItems = batchItems.filter((item) => !item.mount);
+      const failures = failureItems.length;
       if (mounts.length) {
         message.success(
           t("dataIngestion.instanceMount.mountedCount", {
@@ -524,18 +534,28 @@ export function InstanceMountModal({
         message.success(t("dataIngestion.instanceMount.mediaEvidenceSynced"));
       }
       if (failures) {
-        const firstFailure = results.find(
-          (result): result is PromiseRejectedResult => result.status === "rejected",
-        );
+        if (targetScope === "instance") {
+          const failedKeys = new Set(
+            failureItems.flatMap((item) => {
+              const target = targets[item.index];
+              return target ? [target.key] : [];
+            }),
+          );
+          setSelectedRowsByKey((current) =>
+            Object.fromEntries(Object.entries(current).filter(([key]) => failedKeys.has(key))),
+          );
+        }
         setError(
           t("dataIngestion.instanceMount.partialFailure", {
             failed: failures,
             success: mounts.length,
-            error: extractRequestErrorMessage(firstFailure?.reason),
+            error: failureItems[0]?.error || "-",
           }),
         );
       }
-      onMounted();
+      if (mounts.length) {
+        onMounted(failures === 0);
+      }
     } catch (submitError) {
       setError(extractRequestErrorMessage(submitError));
     } finally {

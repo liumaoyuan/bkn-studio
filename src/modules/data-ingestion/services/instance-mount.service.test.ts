@@ -47,6 +47,42 @@ describe("instance-mount service", () => {
     });
   });
 
+  it("creates multiple mounts through the batch endpoint", async () => {
+    const mounts = [
+      {
+        source_space_id: "default",
+        dataset_id: "dataset-1",
+        record_id: "record-1",
+        stable_record_id: "stable-1",
+        target_kn_id: "kn-1",
+        target_object_type_id: "device",
+        target_instance_key: { device_code: "EQ-001" },
+      },
+      {
+        source_space_id: "default",
+        dataset_id: "dataset-1",
+        record_id: "record-2",
+        stable_record_id: "stable-2",
+        target_kn_id: "kn-1",
+        target_object_type_id: "device",
+        target_instance_key: { device_code: "EQ-002" },
+      },
+    ];
+
+    http.post.mockResolvedValue({
+      data: { items: [], succeeded: 2, failed: 0 },
+    });
+
+    await expect(instanceMountService.batchCreate(mounts)).resolves.toEqual({
+      items: [],
+      succeeded: 2,
+      failed: 0,
+    });
+    expect(http.post).toHaveBeenCalledWith("/data-ingestion/instance-mounts/batch", {
+      mounts,
+    });
+  });
+
   it("queries mounts by canonical instance identity", async () => {
     await instanceMountService.listByInstance({
       targetKnId: "kn-1",

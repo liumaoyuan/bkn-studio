@@ -32,7 +32,7 @@ interface InstanceDataMountModalProps {
   objectTypeId: string;
   objectTypeName: string;
   onCancel: () => void;
-  onMounted: () => void;
+  onMounted: (complete: boolean) => void;
   open: boolean;
 }
 
@@ -67,32 +67,6 @@ function formatTime(value: string) {
   if (!value) return "-";
   const date = new Date(value);
   return Number.isNaN(date.getTime()) ? value : date.toLocaleString();
-}
-
-async function settleWithConcurrency<T, R>(
-  items: T[],
-  limit: number,
-  worker: (item: T) => Promise<R>,
-): Promise<PromiseSettledResult<R>[]> {
-  const results = new Array<PromiseSettledResult<R>>(items.length);
-  let cursor = 0;
-
-  async function run() {
-    while (cursor < items.length) {
-      const index = cursor;
-      cursor += 1;
-      try {
-        results[index] = { status: "fulfilled", value: await worker(items[index]) };
-      } catch (reason) {
-        results[index] = { reason, status: "rejected" };
-      }
-    }
-  }
-
-  await Promise.all(
-    Array.from({ length: Math.min(Math.max(limit, 1), items.length) }, () => run()),
-  );
-  return results;
 }
 
 export function InstanceDataMountModal({
@@ -296,43 +270,56 @@ export function InstanceDataMountModal({
     }
     setSubmitting(true);
     setError("");
-    const targetScope = instanceIdentity ? "instance" : "object_type";
-    const results = await settleWithConcurrency(selectedRecords, 4, (record) =>
-      instanceMountService.create({
-        asset_path: record.asset_path,
-        content_preview: recordPreview(record),
-        dataset_id: selectedDataset.id,
-        dataset_name: selectedDataset.name,
-        file_size:
-          typeof record.payload.size === "number"
-            ? record.payload.size
-            : typeof record.payload.file_size === "number"
-              ? record.payload.file_size
-              : 0,
-        media_type: payloadString(record, "media_type"),
-        mount_kind: mountKind,
-        origin: "manual",
-        reason: mountReason.trim(),
-        record_id: record.id,
-        run_id: record.run_id,
-        source_kind: record.data_type || "record",
-        source_object: record.source_object,
-        source_space_id: selectedSpace.id,
-        source_space_name: selectedSpace.name,
-        source_title: recordTitle(record),
-        stable_record_id: record.stable_record_id,
-        target_instance_display: instanceIdentity ? instanceDisplay : objectTypeName,
-        target_instance_key: instanceIdentity ?? {},
-        target_kn_id: networkId,
-        target_object_type_id: objectTypeId,
-        target_scope: targetScope,
-      }),
-    );
-    const mounts = results.flatMap((result): DataIngestionInstanceMount[] =>
-      result.status === "fulfilled" ? [result.value] : [],
-    );
-    const failures = results.length - mounts.length;
+    const targetScope: "instance" | "object_type" = instanceIdentity ? "instance" : "object_type";
+    const payloads = selectedRecords.map((record) => ({
+      asset_path: record.asset_path,
+      content_preview: recordPreview(record),
+      dataset_id: selectedDataset.id,
+      dataset_name: selectedDataset.name,
+      file_size:
+        typeof record.payload.size === "number"
+          ? record.payload.size
+          : typeof record.payload.file_size === "number"
+            ? record.payload.file_size
+            : 0,
+      media_type: payloadString(record, "media_type"),
+      mount_kind: mountKind,
+      origin: "manual" as const,
+      reason: mountReason.trim(),
+      record_id: record.id,
+      run_id: record.run_id,
+      source_kind: record.data_type || "record",
+      source_object: record.source_object,
+      source_space_id: selectedSpace.id,
+      source_space_name: selectedSpace.name,
+      source_title: recordTitle(record),
+      stable_record_id: record.stable_record_id,
+      target_instance_display: instanceIdentity ? instanceDisplay : objectTypeName,
+      target_instance_key: instanceIdentity ?? {},
+      target_kn_id: networkId,
+      target_object_type_id: objectTypeId,
+      target_scope: targetScope,
+    }));
     try {
+      const batchItems: Array<{
+        error: string;
+        index: number;
+        mount: DataIngestionInstanceMount | null;
+      }> = [];
+      for (let offset = 0; offset < payloads.length; offset += 200) {
+        const batch = await instanceMountService.batchCreate(payloads.slice(offset, offset + 200));
+        batchItems.push(
+          ...batch.items.map((item) => ({
+            ...item,
+            index: offset + item.index,
+          })),
+        );
+      }
+      const mounts = batchItems.flatMap((item): DataIngestionInstanceMount[] =>
+        item.mount ? [item.mount] : [],
+      );
+      const failureItems = batchItems.filter((item) => !item.mount);
+      const failures = failureItems.length;
       if (mounts.length) {
         message.success(
           t("dataIngestion.instanceMount.mountedCount", {
@@ -354,19 +341,24 @@ export function InstanceDataMountModal({
         );
       }
       if (failures) {
-        const firstFailure = results.find(
-          (result): result is PromiseRejectedResult => result.status === "rejected",
+        setSelectedRecordsByKey(
+          Object.fromEntries(
+            failureItems.flatMap((item) => {
+              const record = selectedRecords[item.index];
+              return record ? [[record.id, record]] : [];
+            }),
+          ),
         );
         setError(
           t("dataIngestion.instanceMount.partialFailure", {
-            error: extractRequestErrorMessage(firstFailure?.reason),
+            error: failureItems[0]?.error || "-",
             failed: failures,
             success: mounts.length,
           }),
         );
       }
       if (mounts.length) {
-        onMounted();
+        onMounted(failures === 0);
       }
     } finally {
       setSubmitting(false);

@@ -154,8 +154,14 @@ export type DataImportObjectReport = {
   resourceId?: string;
   resourceName?: string;
   watermark?: string;
-  instanceKeys?: string[];
+  mountTargets?: DataImportMountTarget[];
   error?: string;
+};
+
+export type DataImportMountTarget = {
+  instanceKey: string;
+  recordId: string;
+  stableRecordId: string;
 };
 
 export type DataImportRelationReport = {

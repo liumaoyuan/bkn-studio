@@ -5,7 +5,13 @@
  * Conditions. See LICENSE for the full text.
  */
 
-import { DownloadOutlined, FileTextOutlined, LinkOutlined, SyncOutlined } from "@ant-design/icons";
+import {
+  DeleteOutlined,
+  DownloadOutlined,
+  FileTextOutlined,
+  LinkOutlined,
+  SyncOutlined,
+} from "@ant-design/icons";
 import {
   Alert,
   Button,
@@ -14,6 +20,7 @@ import {
   Drawer,
   Empty,
   Pagination,
+  Popconfirm,
   Space,
   Spin,
   Tag,
@@ -162,6 +169,7 @@ export function InstanceRelatedDataDrawer({
   const [loading, setLoading] = useState(false);
   const [reconciling, setReconciling] = useState(false);
   const [syncingMountId, setSyncingMountId] = useState("");
+  const [unmountingMountId, setUnmountingMountId] = useState("");
   const [mountModalOpen, setMountModalOpen] = useState(false);
   const [error, setError] = useState("");
 
@@ -263,6 +271,24 @@ export function InstanceRelatedDataDrawer({
     }
   }
 
+  async function removeMount(mount: DataIngestionInstanceMount) {
+    setUnmountingMountId(mount.id);
+    setError("");
+    try {
+      await instanceMountService.remove(mount.id);
+      message.success(t("dataIngestion.instanceMount.unmounted"));
+      if (mounts.length === 1 && page > 1) {
+        setPage(page - 1);
+      } else {
+        await loadMounts();
+      }
+    } catch (removeError) {
+      setError(extractRequestErrorMessage(removeError));
+    } finally {
+      setUnmountingMountId("");
+    }
+  }
+
   return (
     <>
       <Drawer
@@ -347,6 +373,21 @@ export function InstanceRelatedDataDrawer({
                   <Card
                     extra={
                       <Space>
+                        <Popconfirm
+                          cancelText={t("dataIngestion.instanceMount.cancel")}
+                          okText={t("dataIngestion.instanceMount.unmountAction")}
+                          onConfirm={() => void removeMount(mount)}
+                          title={t("dataIngestion.instanceMount.unmountAction")}
+                        >
+                          <Button
+                            danger
+                            icon={<DeleteOutlined />}
+                            loading={unmountingMountId === mount.id}
+                            size="small"
+                          >
+                            {t("dataIngestion.instanceMount.unmountAction")}
+                          </Button>
+                        </Popconfirm>
                         {mount.media_sync_status === "partial" ||
                         mount.media_sync_status === "failed" ? (
                           <Button
@@ -450,7 +491,8 @@ export function InstanceRelatedDataDrawer({
                               mount.media_sync_status === "synced"
                                 ? "success"
                                 : mount.media_sync_status === "partial" ||
-                                    mount.media_sync_status === "failed"
+                                    mount.media_sync_status === "failed" ||
+                                    mount.media_sync_status === "delete_failed"
                                   ? "error"
                                   : "default"
                             }
@@ -472,7 +514,8 @@ export function InstanceRelatedDataDrawer({
                                         )}
                           </Tag>
                           {(mount.media_sync_status === "partial" ||
-                            mount.media_sync_status === "failed") &&
+                            mount.media_sync_status === "failed" ||
+                            mount.media_sync_status === "delete_failed") &&
                           mount.media_sync_error ? (
                             <Text type="danger" style={{ marginLeft: 8 }}>
                               {mount.media_sync_error}
@@ -521,8 +564,10 @@ export function InstanceRelatedDataDrawer({
         objectTypeId={objectTypeId}
         objectTypeName={objectTypeName}
         onCancel={() => setMountModalOpen(false)}
-        onMounted={() => {
-          setMountModalOpen(false);
+        onMounted={(complete) => {
+          if (complete) {
+            setMountModalOpen(false);
+          }
           if (page === 1) {
             void loadMounts();
           } else {

@@ -350,7 +350,8 @@ export const dataIngestionZhCN = {
       mountReasonPlaceholder: "例如：2026 年维修现场照片、设备验收附件",
       mountStatus: "状态",
       mountedCount: "已成功挂载 {{count}} 个目标",
-      partialFailure: "成功 {{success}} 个，失败 {{failed}} 个：{{error}}",
+      partialFailure:
+        "成功 {{success}} 个，失败 {{failed}} 个：{{error}}。失败目标已保留，可直接再次点击挂载重试。",
       alreadyMounted: "已挂载",
       notMounted: "未挂载",
       objectTypeAlreadyMounted: "该数据记录已挂载到当前对象类型",
@@ -389,7 +390,7 @@ export const dataIngestionZhCN = {
       noMountedInstances: "当前记录尚未挂载到本体对象或实例",
       mountAction: "挂载到本体",
       unmountAction: "解除挂载",
-      reconcileAction: "检查关联状态",
+      reconcileAction: "检查本页关联状态",
       reconciling: "检查中",
       reconcileResult:
         "检查完成：正常 {{active}}，源记录失效 {{stale}}，目标实例失效 {{orphaned}}，文件缺失 {{missingAsset}}，未检查 {{skipped}}",

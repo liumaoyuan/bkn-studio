@@ -409,7 +409,7 @@ export const networkPart = {
   instanceRelatedDataMountedAt: "Mounted at",
   instanceRelatedDataOrigin: "Mount origin",
   instanceRelatedDataEmpty: "No data is mounted to this instance",
-  instanceRelatedDataReconcile: "Check relationship status",
+  instanceRelatedDataReconcile: "Check current-page relationships",
   instanceRelatedDataReconcileResult:
     "Check complete: {{active}} active, {{stale}} stale, {{orphaned}} orphaned, {{missingAsset}} missing assets, {{skipped}} skipped",
   instanceRelatedDataStatusActive: "Active",

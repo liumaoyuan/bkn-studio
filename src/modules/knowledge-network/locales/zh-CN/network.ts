@@ -384,7 +384,7 @@ export const networkPart = {
   instanceRelatedDataMountedAt: "挂载时间",
   instanceRelatedDataOrigin: "挂载来源",
   instanceRelatedDataEmpty: "暂无挂载到该实例的数据",
-  instanceRelatedDataReconcile: "检查关联状态",
+  instanceRelatedDataReconcile: "检查本页关联状态",
   instanceRelatedDataReconcileResult:
     "检查完成：正常 {{active}}，源记录失效 {{stale}}，目标实例失效 {{orphaned}}，文件缺失 {{missingAsset}}，未检查 {{skipped}}",
   instanceRelatedDataStatusActive: "正常",

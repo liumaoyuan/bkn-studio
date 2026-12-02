@@ -327,6 +327,18 @@ export interface DataIngestionInstanceMountCreate {
   reason?: string;
 }
 
+export interface DataIngestionInstanceMountBatchItem {
+  index: number;
+  mount: DataIngestionInstanceMount | null;
+  error: string;
+}
+
+export interface DataIngestionInstanceMountBatchResult {
+  items: DataIngestionInstanceMountBatchItem[];
+  succeeded: number;
+  failed: number;
+}
+
 export interface DataIngestionInstanceMountReconcileIssue {
   mount_id: string;
   status: string;

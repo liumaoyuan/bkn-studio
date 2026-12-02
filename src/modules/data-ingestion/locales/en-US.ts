@@ -367,7 +367,8 @@ export const dataIngestionEnUS = {
       mountReasonPlaceholder: "For example: 2026 repair photo or equipment acceptance attachment",
       mountStatus: "Status",
       mountedCount: "Mounted to {{count}} targets",
-      partialFailure: "{{success}} succeeded, {{failed}} failed: {{error}}",
+      partialFailure:
+        "{{success}} succeeded, {{failed}} failed: {{error}}. Failed targets remain selected so you can retry directly.",
       alreadyMounted: "Mounted",
       notMounted: "Not mounted",
       objectTypeAlreadyMounted: "This record is already mounted to the current object type",
@@ -407,7 +408,7 @@ export const dataIngestionEnUS = {
       noMountedInstances: "This record has not been mounted to an ontology object or instance",
       mountAction: "Mount to ontology",
       unmountAction: "Unmount",
-      reconcileAction: "Check relationship status",
+      reconcileAction: "Check current-page relationships",
       reconciling: "Checking",
       reconcileResult:
         "Check complete: {{active}} active, {{stale}} stale, {{orphaned}} orphaned, {{missingAsset}} missing assets, {{skipped}} skipped",

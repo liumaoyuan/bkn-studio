@@ -898,8 +898,10 @@ export function DatasetProvenanceDrawer({
         <InstanceMountModal
           dataset={dataset}
           onCancel={() => setMountModalOpen(false)}
-          onMounted={() => {
-            setMountModalOpen(false);
+          onMounted={(complete) => {
+            if (complete) {
+              setMountModalOpen(false);
+            }
             if (mountPage === 1) {
               void loadRecordMounts(1);
             } else {

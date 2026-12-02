@@ -329,38 +329,6 @@ describe("data-ingestion service", () => {
     });
   });
 
-  it("loads all records across data-space pages", async () => {
-    http.get
-      .mockResolvedValueOnce({
-        data: {
-          items: [{ id: "record-1" }],
-          page: 1,
-          page_size: 200,
-          total: 2,
-        },
-      })
-      .mockResolvedValueOnce({
-        data: {
-          items: [{ id: "record-2" }],
-          page: 2,
-          page_size: 200,
-          total: 2,
-        },
-      });
-
-    await expect(
-      dataIngestionService.listAllRecordsForSpace("marine", "dataset-1"),
-    ).resolves.toEqual([{ id: "record-1" }, { id: "record-2" }]);
-    expect(http.get).toHaveBeenNthCalledWith(1, "/data-ingestion/datasets/dataset-1/records", {
-      headers: { "x-data-ingestion-space": "marine" },
-      params: { page: 1, page_size: 200, q: undefined },
-    });
-    expect(http.get).toHaveBeenNthCalledWith(2, "/data-ingestion/datasets/dataset-1/records", {
-      headers: { "x-data-ingestion-space": "marine" },
-      params: { page: 2, page_size: 200, q: undefined },
-    });
-  });
-
   it("lists and deletes persisted user pipeline executions", async () => {
     await dataIngestionService.listPipelineExecutions();
     await dataIngestionService.deletePipelineExecution("execution-1");

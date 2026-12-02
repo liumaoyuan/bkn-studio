@@ -25,13 +25,8 @@ import { UploadOutlined } from "@ant-design/icons";
 import { useTranslation } from "react-i18next";
 
 import { AppButton } from "@/framework/ui/common/AppButton";
-import { dataIngestionService } from "@/modules/data-ingestion/services/data-ingestion.service";
 import { instanceMountService } from "@/modules/data-ingestion/services/instance-mount.service";
-import type {
-  DataIngestionDatasetRecord,
-  DataIngestionMountKind,
-} from "@/modules/data-ingestion/types/data-ingestion";
-import { buildMappedImportMountCandidates } from "@/modules/knowledge-network/components/data-import/data-import-mount";
+import type { DataIngestionMountKind } from "@/modules/data-ingestion/types/data-ingestion";
 import {
   listDataImportDatasets,
   listDataImportSheets,
@@ -53,6 +48,7 @@ import {
   type DataImportTable,
   type DataImportFilePreview,
   type DataImportMapping,
+  type DataImportMountTarget,
   type DataImportMountSummary,
   type DataImportPreview,
   type DataImportRelationMapping,
@@ -84,24 +80,6 @@ type MountProgress = {
   mounted: number;
   total: number;
 };
-
-function payloadString(record: DataIngestionDatasetRecord, key: string) {
-  const value = record.payload[key];
-  return typeof value === "string" ? value : "";
-}
-
-function recordPreview(record: DataIngestionDatasetRecord) {
-  const textPreview =
-    payloadString(record, "text_preview") || payloadString(record, "recognized_text");
-  if (textPreview) {
-    return textPreview.slice(0, 1200);
-  }
-  try {
-    return JSON.stringify(record.payload).slice(0, 1200);
-  } catch {
-    return "";
-  }
-}
 
 export function DataImportWizard({
   initialObjectTypeId,
@@ -459,12 +437,10 @@ export function DataImportWizard({
 
   const mountImportedRecords = async (
     objectType: NonNullable<typeof mountObjectType>,
-    primaryKeyColumn: string,
-    allowedPrimaryKeyValues?: ReadonlySet<string>,
+    mountTargets: DataImportMountTarget[],
   ): Promise<DataImportMountSummary> => {
-    const selectedSpace = spaces.find((space) => space.id === spaceId);
     const summary: DataImportMountSummary = {
-      candidates: 0,
+      candidates: mountTargets.length,
       duplicateRows: 0,
       errors: [],
       failed: 0,
@@ -472,92 +448,59 @@ export function DataImportWizard({
       mounted: 0,
       skipped: 0,
     };
+    if (mountTargets.length === 0) {
+      summary.errors.push(t("knowledgeNetwork.dataImportMountNoCandidates"));
+      return summary;
+    }
+    const payloads = mountTargets.map((target) => ({
+      dataset_id: datasetId,
+      mount_kind: mountKind,
+      origin: "auto" as const,
+      reason: mountReason.trim(),
+      record_id: target.recordId,
+      source_space_id: spaceId,
+      stable_record_id: target.stableRecordId,
+      target_instance_display: target.instanceKey,
+      target_instance_key: {
+        [objectType.primaryKey as string]: target.instanceKey,
+      },
+      target_kn_id: networkId,
+      target_object_type_id: objectType.id,
+      target_scope: "instance" as const,
+    }));
     try {
-      const records = await dataIngestionService.listAllRecordsForSpace(spaceId, datasetId);
-      const built = buildMappedImportMountCandidates(records, {
-        allowedPrimaryKeyValues,
-        primaryKeyColumn,
-        primaryKeyProperty: objectType.primaryKey as string,
-        sheetName: sheetName || undefined,
-      });
-      summary.candidates = built.candidates.length;
-      summary.duplicateRows = built.duplicateCount;
-      summary.missingPrimaryKeyRows = built.missingPrimaryKeyCount;
-      summary.skipped = built.duplicateCount + built.missingPrimaryKeyCount;
-      if (built.candidates.length === 0) {
-        summary.errors.push(t("knowledgeNetwork.dataImportMountNoCandidates"));
-        return summary;
-      }
-
-      setMountProgress({
-        completed: 0,
-        failed: 0,
-        mounted: 0,
-        total: built.candidates.length,
-      });
-      const concurrency = 4;
-      for (let index = 0; index < built.candidates.length; index += concurrency) {
-        const chunk = built.candidates.slice(index, index + concurrency);
-        const results = await Promise.allSettled(
-          chunk.map(({ identity, record }) =>
-            instanceMountService.create({
-              asset_path: record.asset_path,
-              content_preview: recordPreview(record),
-              dataset_id: datasetId,
-              dataset_name: datasets.find((dataset) => dataset.id === datasetId)?.name ?? datasetId,
-              file_size:
-                typeof record.payload.size === "number"
-                  ? record.payload.size
-                  : typeof record.payload.file_size === "number"
-                    ? record.payload.file_size
-                    : 0,
-              media_type: payloadString(record, "media_type"),
-              mount_kind: mountKind,
-              origin: "manual",
-              reason: mountReason.trim(),
-              record_id: record.id,
-              run_id: record.run_id,
-              source_kind: record.data_type || "record",
-              source_object: record.source_object,
-              source_space_id: spaceId,
-              source_space_name: selectedSpace?.name ?? spaceId,
-              source_title:
-                payloadString(record, "filename") ||
-                record.source_object ||
-                record.stable_record_id ||
-                datasetId,
-              stable_record_id: record.stable_record_id,
-              target_instance_display:
-                identity[objectType.primaryKey as string] ?? record.stable_record_id,
-              target_instance_key: identity,
-              target_kn_id: networkId,
-              target_object_type_id: objectType.id,
-              target_scope: "instance",
-            }),
-          ),
-        );
-        for (const result of results) {
-          if (result.status === "fulfilled") {
-            summary.mounted += 1;
-            if (
-              (result.value.media_sync_status === "partial" ||
-                result.value.media_sync_status === "failed") &&
-              result.value.media_sync_error
-            ) {
-              summary.errors.push(result.value.media_sync_error);
+      setMountProgress({ completed: 0, failed: 0, mounted: 0, total: mountTargets.length });
+      const batchSize = 200;
+      for (let index = 0; index < payloads.length; index += batchSize) {
+        const chunk = payloads.slice(index, index + batchSize);
+        try {
+          const batch = await instanceMountService.batchCreate(chunk);
+          for (const item of batch.items) {
+            if (item.mount) {
+              summary.mounted += 1;
+              if (
+                (item.mount.media_sync_status === "partial" ||
+                  item.mount.media_sync_status === "failed") &&
+                item.mount.media_sync_error
+              ) {
+                summary.errors.push(item.mount.media_sync_error);
+              }
+            } else {
+              summary.failed += 1;
+              summary.errors.push(item.error || `记录 ${index + item.index + 1} 挂载失败`);
             }
-          } else {
-            summary.failed += 1;
-            summary.errors.push(
-              result.reason instanceof Error ? result.reason.message : String(result.reason),
-            );
           }
+        } catch (batchError) {
+          summary.failed += chunk.length;
+          summary.errors.push(
+            batchError instanceof Error ? batchError.message : String(batchError),
+          );
         }
         setMountProgress({
           completed: summary.mounted + summary.failed,
           failed: summary.failed,
           mounted: summary.mounted,
-          total: built.candidates.length,
+          total: mountTargets.length,
         });
       }
     } catch (mountError) {
@@ -654,22 +597,23 @@ export function DataImportWizard({
                 sheetName: sheetName || undefined,
                 options,
               });
-      const importedInstanceKeys = mountObjectType
+      const importedMountTargets = mountObjectType
         ? importedReport.objects.find((item) => item.objectTypeId === mountObjectType.id)
-            ?.instanceKeys
+            ?.mountTargets
         : undefined;
+      const skippedRows =
+        (importedReport.routing?.skipped ?? 0) + (importedReport.routing?.deduped ?? 0);
       const result =
         mountAfterImport &&
-        importedReport.ok &&
         mountObjectType?.primaryKey &&
-        mountPrimaryKeyColumn
+        mountPrimaryKeyColumn &&
+        importedMountTargets?.length
           ? {
               ...importedReport,
-              mountSummary: await mountImportedRecords(
-                mountObjectType,
-                mountPrimaryKeyColumn,
-                importedInstanceKeys === undefined ? undefined : new Set(importedInstanceKeys),
-              ),
+              mountSummary: {
+                ...(await mountImportedRecords(mountObjectType, importedMountTargets)),
+                skipped: skippedRows,
+              },
             }
           : importedReport;
       setReport(result);

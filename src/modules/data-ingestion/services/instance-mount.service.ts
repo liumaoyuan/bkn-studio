@@ -8,6 +8,7 @@
 import { http } from "@/framework/request/http";
 import type {
   DataIngestionInstanceMount,
+  DataIngestionInstanceMountBatchResult,
   DataIngestionInstanceMountCreate,
   DataIngestionInstanceMountPage,
   DataIngestionInstanceMountReconcileResult,
@@ -19,6 +20,13 @@ export const instanceMountService = {
   create: (payload: DataIngestionInstanceMountCreate) =>
     http
       .post<DataIngestionInstanceMount>(`${PREFIX}/instance-mounts`, payload)
+      .then((response) => response.data),
+
+  batchCreate: (mounts: DataIngestionInstanceMountCreate[]) =>
+    http
+      .post<DataIngestionInstanceMountBatchResult>(`${PREFIX}/instance-mounts/batch`, {
+        mounts,
+      })
       .then((response) => response.data),
 
   listByRecord: (params: {
