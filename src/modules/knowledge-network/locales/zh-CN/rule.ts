@@ -56,7 +56,7 @@ export const rulePart = {
   ruleConditionRootRequired: "请至少配置一个条件",
   ruleTitleTemplateLabel: "预警标题模板",
   ruleMessageTemplateLabel: "预警内容模板",
-  ruleTemplateHint: "支持 {{属性名}} 占位符，例如：订单 {{order_id}} 金额超限",
+  ruleTemplateHint: "支持 {{property}} 占位符，例如：订单 {{order_id}} 金额超限",
   ruleEvaluateAction: "试跑",
   ruleExecuteAction: "执行",
   ruleEditAction: "编辑",
