@@ -2156,7 +2156,7 @@ export function ObjectTypeDetailScene() {
                     <ObjectTypeRulesPanel networkId={networkId} objectTypeId={objectTypeId} />
                   ),
                   key: "rules",
-                  label: t("knowledgeNetwork.objectTypeTabRules"),
+                  label: t("knowledgeNetwork.ruleObjectTypeTabRules"),
                 },
               ]}
               onChange={handleTabChange}
