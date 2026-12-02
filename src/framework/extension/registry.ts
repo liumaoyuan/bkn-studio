@@ -117,27 +117,45 @@ export function isExtensionInstalled(capability: string): boolean {
   return installed.some((extension) => extension.capability === capability);
 }
 
-export function extensionRoutes(): RouteObject[] {
-  return installed.flatMap((extension) => gated(extension, extension.routes));
+const NO_HIDDEN_CAPABILITIES: ReadonlySet<string> = new Set();
+
+export function extensionRoutes(
+  hiddenCapabilities: ReadonlySet<string> = NO_HIDDEN_CAPABILITIES,
+): RouteObject[] {
+  return installed
+    .filter((extension) => !hiddenCapabilities.has(extension.capability))
+    .flatMap((extension) => gated(extension, extension.routes));
 }
 
-export function extensionStandaloneRoutes(): RouteObject[] {
-  return installed.flatMap((extension) => gated(extension, extension.standaloneRoutes));
+export function extensionStandaloneRoutes(
+  hiddenCapabilities: ReadonlySet<string> = NO_HIDDEN_CAPABILITIES,
+): RouteObject[] {
+  return installed
+    .filter((extension) => !hiddenCapabilities.has(extension.capability))
+    .flatMap((extension) => gated(extension, extension.standaloneRoutes));
 }
 
-export function extensionWorkspaceActions(): (WorkspaceAction & { key: string })[] {
+export function extensionWorkspaceActions(): (WorkspaceAction & {
+  capability: string;
+  key: string;
+})[] {
   return installed.flatMap((extension) =>
     (extension.workspaceActions ?? []).map((action) => ({
       ...action,
+      capability: extension.capability,
       key: `${extension.id}:${action.id}`,
     })),
   );
 }
 
-export function extensionWorkspaceNavItems(): (WorkspaceNavEntry & { key: string })[] {
+export function extensionWorkspaceNavItems(): (WorkspaceNavEntry & {
+  capability: string;
+  key: string;
+})[] {
   return installed.flatMap((extension) =>
     (extension.workspaceNavItems ?? []).map((item) => ({
       ...item,
+      capability: extension.capability,
       key: `${extension.id}:${item.id}`,
     })),
   );

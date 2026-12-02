@@ -11,6 +11,7 @@ import { extractRequestErrorMessage } from "@/framework/request/error-message";
 import { CAPABILITIES } from "@/framework/entitlement/capabilities";
 import { useCapability } from "@/framework/entitlement/use-entitlement";
 import type { KnowledgeNetworkWorkspaceSection } from "@/modules/knowledge-network/contracts/scenes";
+import { KNOWLEDGE_NETWORK_FEATURE_VISIBILITY } from "@/modules/knowledge-network/feature-visibility";
 import {
   getKnowledgeNetwork,
   getKnowledgeNetworkStatistics,
@@ -120,7 +121,9 @@ function sectionCacheKey(networkId: string, section: KnowledgeNetworkWorkspaceSe
 }
 
 export function useWorkspaceData(networkId: string, section: KnowledgeNetworkWorkspaceSection) {
-  const objectMetricsAvailable = useCapability(CAPABILITIES.OBJECT_METRICS) === "available";
+  const objectMetricsCapability = useCapability(CAPABILITIES.OBJECT_METRICS);
+  const objectMetricsAvailable =
+    KNOWLEDGE_NETWORK_FEATURE_VISIBILITY.objectMetrics && objectMetricsCapability === "available";
   const [detail, setDetail] = useState<KnowledgeNetworkRecord | null>(null);
   const [recentObjects, setRecentObjects] = useState<KnowledgeNetworkRecentObject[]>([]);
   const [metrics, setMetrics] = useState<ObjectMetricRecordV1[]>([]);

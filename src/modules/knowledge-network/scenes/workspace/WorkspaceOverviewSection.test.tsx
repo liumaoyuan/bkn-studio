@@ -174,8 +174,7 @@ describe("WorkspaceOverviewSection extension actions", () => {
     expect(screen.queryByTestId(/^workspace-action-/)).toBeNull();
   });
 
-  it("opens a registered page for this network in a new tab", () => {
-    const open = vi.spyOn(window, "open").mockReturnValue(null);
+  it("hides graph explorer actions contributed by a hidden capability", () => {
     registerExtension({
       capability: "graph_explorer",
       id: "graph-explorer",
@@ -189,14 +188,6 @@ describe("WorkspaceOverviewSection extension actions", () => {
     });
     renderOverview("/studio");
 
-    fireEvent.click(
-      screen.getByRole("button", { name: "knowledgeNetwork.graphExplorer.openAction" }),
-    );
-
-    expect(open).toHaveBeenCalledWith(
-      "/studio/knowledge-network/workspace/network-1/graph-explorer",
-      "_blank",
-      "noopener,noreferrer",
-    );
+    expect(screen.queryByTestId(/^workspace-action-/)).toBeNull();
   });
 });

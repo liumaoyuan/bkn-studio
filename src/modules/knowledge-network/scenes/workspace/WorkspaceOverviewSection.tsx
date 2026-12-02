@@ -37,6 +37,7 @@ import { hasKnowledgeNetworkRecordOperation } from "@/modules/knowledge-network/
 import { ObjectAuthorizeDrawer } from "@/modules/system-admin/components/ObjectAuthorizeDrawer";
 import { DataImportWizard } from "@/modules/knowledge-network/components/data-import/DataImportWizard";
 import { DataProvenanceDrawer } from "@/modules/knowledge-network/components/data-import/DataProvenanceDrawer";
+import { HIDDEN_EXTENSION_CAPABILITIES } from "@/modules/knowledge-network/feature-visibility";
 import { NetworkEditModal } from "@/modules/knowledge-network/components/network-edit/NetworkEditModal";
 import { OverviewOntologyBlock } from "@/modules/knowledge-network/components/preview/OverviewOntologyBlock";
 import { MarkdownText } from "@/framework/ui/common/MarkdownText";
@@ -195,9 +196,11 @@ export function WorkspaceOverviewSection({
               <div className={styles.overviewHeaderName}>{detail?.name}</div>
             </div>
             <div className={styles.overviewHeaderTitleRight}>
-              {extensionWorkspaceActions().map((action) => (
-                <ExtensionActionButton action={action} key={action.key} networkId={networkId} />
-              ))}
+              {extensionWorkspaceActions()
+                .filter((action) => !HIDDEN_EXTENSION_CAPABILITIES.has(action.capability))
+                .map((action) => (
+                  <ExtensionActionButton action={action} key={action.key} networkId={networkId} />
+                ))}
               {detail ? (
                 <AppButton icon={<ApartmentOutlined />} onClick={() => setProvenanceOpen(true)}>
                   {t("knowledgeNetwork.dataProvenanceTitle")}

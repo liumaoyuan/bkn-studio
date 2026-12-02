@@ -46,6 +46,7 @@ import {
 import { useObjectTypePropertyTableState } from "@/modules/knowledge-network/components/object-type/useObjectTypePropertyTableState";
 import { ObjectTypeDetailLogicPropertyTrialPanel } from "@/modules/knowledge-network/components/object-type/detail/ObjectTypeDetailLogicPropertyTrialPanel";
 import { ObjectTypeMetricParticipantPanel } from "@/modules/knowledge-network/components/object-type/detail/ObjectTypeMetricParticipantPanel";
+import { KNOWLEDGE_NETWORK_FEATURE_VISIBILITY } from "@/modules/knowledge-network/feature-visibility";
 import { ObjectTypeRulesPanel } from "@/modules/knowledge-network/components/rule/ObjectTypeRulesPanel";
 import { buildSampleRowKey } from "@/modules/knowledge-network/lib/object-type-instance-identity";
 import { isMetricLogicProperty } from "@/modules/knowledge-network/lib/object-type-trial-metrics";
@@ -184,7 +185,9 @@ function parsePermissionRequestValues(value: string | null) {
 export function ObjectTypeDetailScene() {
   const entitlement = useEntitlement();
   const policyScopeCapability = useCapability(CAPABILITIES.PERM_OBJECT_LEVEL);
-  const objectMetricsAvailable = useCapability(CAPABILITIES.OBJECT_METRICS) === "available";
+  const objectMetricsCapability = useCapability(CAPABILITIES.OBJECT_METRICS);
+  const objectMetricsAvailable =
+    KNOWLEDGE_NETWORK_FEATURE_VISIBILITY.objectMetrics && objectMetricsCapability === "available";
   const permissionRequestsEnabled = !isCommunityBuild(entitlement);
   const policyScopePreviewsEnabled =
     canPreviewObjectTypePolicyScope(policyScopeCapability) &&
@@ -1158,38 +1161,40 @@ export function ObjectTypeDetailScene() {
                 <dt>{t("common.id")}</dt>
                 <dd>{detail.id}</dd>
               </div>
-              <div className={styles.overviewMetaItem}>
-                <dt>{t("knowledgeNetwork.objectTypeConceptGroups")}</dt>
-                <dd>
-                  {detail.conceptGroupIds.length > 0 ? (
-                    <div className={styles.tagRow}>
-                      {detail.conceptGroupIds.map((conceptGroupId, index) => (
-                        <button
-                          className={styles.conceptGroupLink}
-                          key={conceptGroupId}
-                          onClick={() => {
-                            void navigate(
-                              `/knowledge-network/workspace/${networkId}/concept-groups/${conceptGroupId}/detail`,
-                              {
-                                state: {
-                                  knowledgeNetworkReturnTo: detailPath,
+              {KNOWLEDGE_NETWORK_FEATURE_VISIBILITY.conceptGroups ? (
+                <div className={styles.overviewMetaItem}>
+                  <dt>{t("knowledgeNetwork.objectTypeConceptGroups")}</dt>
+                  <dd>
+                    {detail.conceptGroupIds.length > 0 ? (
+                      <div className={styles.tagRow}>
+                        {detail.conceptGroupIds.map((conceptGroupId, index) => (
+                          <button
+                            className={styles.conceptGroupLink}
+                            key={conceptGroupId}
+                            onClick={() => {
+                              void navigate(
+                                `/knowledge-network/workspace/${networkId}/concept-groups/${conceptGroupId}/detail`,
+                                {
+                                  state: {
+                                    knowledgeNetworkReturnTo: detailPath,
+                                  },
                                 },
-                              },
-                            );
-                          }}
-                          type="button"
-                        >
-                          {detail.conceptGroupNames[index] || conceptGroupId}
-                        </button>
-                      ))}
-                    </div>
-                  ) : (
-                    <span className={styles.placeholder}>
-                      {t("knowledgeNetwork.objectTypeNoConceptGroups")}
-                    </span>
-                  )}
-                </dd>
-              </div>
+                              );
+                            }}
+                            type="button"
+                          >
+                            {detail.conceptGroupNames[index] || conceptGroupId}
+                          </button>
+                        ))}
+                      </div>
+                    ) : (
+                      <span className={styles.placeholder}>
+                        {t("knowledgeNetwork.objectTypeNoConceptGroups")}
+                      </span>
+                    )}
+                  </dd>
+                </div>
+              ) : null}
             </dl>
             <dl className={`${styles.overviewMetaList} ${styles.overviewMetaListAudit}`}>
               <div className={`${styles.overviewMetaItem} ${styles.overviewMetaItemAudit}`}>

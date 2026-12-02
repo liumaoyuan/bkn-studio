@@ -18,6 +18,7 @@ import { NotFoundPage } from "@/app/router/NotFoundPage";
 import { RouteErrorPage } from "@/app/router/RouteErrorPage";
 import { RouteLoading } from "@/app/router/RouteLoading";
 import { extensionRoutes, extensionStandaloneRoutes } from "@/framework/extension/registry";
+import { HIDDEN_EXTENSION_CAPABILITIES } from "@/modules/knowledge-network/feature-visibility";
 
 const AppShell = lazy(async () => {
   const module = await import("@/app/router/shell");
@@ -27,7 +28,10 @@ const AppShell = lazy(async () => {
 export function createAppRouter(basename?: string) {
   return createBrowserRouter(
     [
-      ...[...standaloneModuleRoutes, ...extensionStandaloneRoutes()].map((route) => ({
+      ...[
+        ...standaloneModuleRoutes,
+        ...extensionStandaloneRoutes(HIDDEN_EXTENSION_CAPABILITIES),
+      ].map((route) => ({
         ...route,
         errorElement: <RouteErrorPage />,
       })),
@@ -45,7 +49,7 @@ export function createAppRouter(basename?: string) {
             element: <Navigate replace to={defaultModuleRoutePath} />,
           },
           ...moduleRoutes,
-          ...extensionRoutes(),
+          ...extensionRoutes(HIDDEN_EXTENSION_CAPABILITIES),
           {
             path: "*",
             element: <NotFoundPage />,

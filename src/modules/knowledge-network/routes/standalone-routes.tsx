@@ -10,6 +10,7 @@ import type { ReactNode } from "react";
 
 import { CAPABILITIES } from "@/framework/entitlement/capabilities";
 import { RequireCapability } from "@/framework/entitlement/RequireCapability";
+import { KNOWLEDGE_NETWORK_FEATURE_VISIBILITY } from "@/modules/knowledge-network/feature-visibility";
 import {
   ActionTypeCreatePage,
   ActionTypeDetailPage,
@@ -111,38 +112,46 @@ export const knowledgeNetworkStandaloneRoutes: RouteObject[] = [
     },
     workspaceSectionPage("experience-cypher"),
   ),
-  createKnowledgeNetworkRoute(
-    "/knowledge-network/workspace/:networkId/concept-groups",
-    {
-      descriptionKey: "knowledgeNetwork.conceptGroupsDescription",
-      titleKey: "knowledgeNetwork.workspaceConceptGroups",
-    },
-    workspaceSectionPage("concept-groups"),
-  ),
-  createKnowledgeNetworkRoute(
-    "/knowledge-network/workspace/:networkId/concept-groups/create",
-    {
-      descriptionKey: "knowledgeNetwork.conceptGroupCreateDescription",
-      titleKey: "knowledgeNetwork.conceptGroupCreateTitle",
-    },
-    modifyRoute(<ConceptGroupCreatePage />),
-  ),
-  createKnowledgeNetworkRoute(
-    "/knowledge-network/workspace/:networkId/concept-groups/:conceptGroupId/edit",
-    {
-      descriptionKey: "knowledgeNetwork.conceptGroupEditDescription",
-      titleKey: "knowledgeNetwork.conceptGroupEditTitle",
-    },
-    childModifyRoute(<ConceptGroupEditPage />, "conceptGroupId", getKnowledgeNetworkConceptGroup),
-  ),
-  createKnowledgeNetworkRoute(
-    "/knowledge-network/workspace/:networkId/concept-groups/:conceptGroupId/detail",
-    {
-      descriptionKey: "knowledgeNetwork.conceptGroupDetailDescription",
-      titleKey: "knowledgeNetwork.conceptGroupDetailTitle",
-    },
-    <ConceptGroupDetailPage />,
-  ),
+  ...(KNOWLEDGE_NETWORK_FEATURE_VISIBILITY.conceptGroups
+    ? [
+        createKnowledgeNetworkRoute(
+          "/knowledge-network/workspace/:networkId/concept-groups",
+          {
+            descriptionKey: "knowledgeNetwork.conceptGroupsDescription",
+            titleKey: "knowledgeNetwork.workspaceConceptGroups",
+          },
+          workspaceSectionPage("concept-groups"),
+        ),
+        createKnowledgeNetworkRoute(
+          "/knowledge-network/workspace/:networkId/concept-groups/create",
+          {
+            descriptionKey: "knowledgeNetwork.conceptGroupCreateDescription",
+            titleKey: "knowledgeNetwork.conceptGroupCreateTitle",
+          },
+          modifyRoute(<ConceptGroupCreatePage />),
+        ),
+        createKnowledgeNetworkRoute(
+          "/knowledge-network/workspace/:networkId/concept-groups/:conceptGroupId/edit",
+          {
+            descriptionKey: "knowledgeNetwork.conceptGroupEditDescription",
+            titleKey: "knowledgeNetwork.conceptGroupEditTitle",
+          },
+          childModifyRoute(
+            <ConceptGroupEditPage />,
+            "conceptGroupId",
+            getKnowledgeNetworkConceptGroup,
+          ),
+        ),
+        createKnowledgeNetworkRoute(
+          "/knowledge-network/workspace/:networkId/concept-groups/:conceptGroupId/detail",
+          {
+            descriptionKey: "knowledgeNetwork.conceptGroupDetailDescription",
+            titleKey: "knowledgeNetwork.conceptGroupDetailTitle",
+          },
+          <ConceptGroupDetailPage />,
+        ),
+      ]
+    : []),
   createKnowledgeNetworkRoute(
     "/knowledge-network/workspace/:networkId/object-types",
     {
@@ -199,38 +208,42 @@ export const knowledgeNetworkStandaloneRoutes: RouteObject[] = [
     },
     workspaceSectionPage("skills"),
   ),
-  createKnowledgeNetworkRoute(
-    "/knowledge-network/workspace/:networkId/metrics",
-    {
-      descriptionKey: "knowledgeNetwork.metricsDescription",
-      titleKey: "knowledgeNetwork.workspaceMetrics",
-    },
-    objectMetricsRoute(workspaceSectionPage("metrics")),
-  ),
-  createKnowledgeNetworkRoute(
-    "/knowledge-network/workspace/:networkId/metrics/create",
-    {
-      descriptionKey: "knowledgeNetwork.metricCreateDescription",
-      titleKey: "knowledgeNetwork.metricCreateTitle",
-    },
-    objectMetricsRoute(modifyRoute(<MetricCreatePage />)),
-  ),
-  createKnowledgeNetworkRoute(
-    "/knowledge-network/workspace/:networkId/metrics/:metricId/edit",
-    {
-      descriptionKey: "knowledgeNetwork.metricEditDescription",
-      titleKey: "knowledgeNetwork.metricEditTitle",
-    },
-    objectMetricsRoute(modifyRoute(<MetricEditPage />)),
-  ),
-  createKnowledgeNetworkRoute(
-    "/knowledge-network/workspace/:networkId/metrics/:metricId/detail",
-    {
-      descriptionKey: "knowledgeNetwork.metricDetailDescription",
-      titleKey: "knowledgeNetwork.metricDetailTitle",
-    },
-    objectMetricsRoute(<MetricDetailPage />),
-  ),
+  ...(KNOWLEDGE_NETWORK_FEATURE_VISIBILITY.objectMetrics
+    ? [
+        createKnowledgeNetworkRoute(
+          "/knowledge-network/workspace/:networkId/metrics",
+          {
+            descriptionKey: "knowledgeNetwork.metricsDescription",
+            titleKey: "knowledgeNetwork.workspaceMetrics",
+          },
+          objectMetricsRoute(workspaceSectionPage("metrics")),
+        ),
+        createKnowledgeNetworkRoute(
+          "/knowledge-network/workspace/:networkId/metrics/create",
+          {
+            descriptionKey: "knowledgeNetwork.metricCreateDescription",
+            titleKey: "knowledgeNetwork.metricCreateTitle",
+          },
+          objectMetricsRoute(modifyRoute(<MetricCreatePage />)),
+        ),
+        createKnowledgeNetworkRoute(
+          "/knowledge-network/workspace/:networkId/metrics/:metricId/edit",
+          {
+            descriptionKey: "knowledgeNetwork.metricEditDescription",
+            titleKey: "knowledgeNetwork.metricEditTitle",
+          },
+          objectMetricsRoute(modifyRoute(<MetricEditPage />)),
+        ),
+        createKnowledgeNetworkRoute(
+          "/knowledge-network/workspace/:networkId/metrics/:metricId/detail",
+          {
+            descriptionKey: "knowledgeNetwork.metricDetailDescription",
+            titleKey: "knowledgeNetwork.metricDetailTitle",
+          },
+          objectMetricsRoute(<MetricDetailPage />),
+        ),
+      ]
+    : []),
   createKnowledgeNetworkRoute(
     "/knowledge-network/workspace/:networkId/rules",
     {

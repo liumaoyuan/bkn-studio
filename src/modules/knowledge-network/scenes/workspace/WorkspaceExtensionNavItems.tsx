@@ -19,6 +19,10 @@ import {
   type WorkspaceNavEntry,
 } from "@/framework/extension/registry";
 import { buildReturnToState } from "@/modules/execution-factory/utils/back-navigation";
+import {
+  HIDDEN_EXTENSION_CAPABILITIES,
+  KNOWLEDGE_NETWORK_FEATURE_VISIBILITY,
+} from "@/modules/knowledge-network/feature-visibility";
 import { capabilityMinEdition } from "@/modules/subscription/capability-catalog";
 
 import styles from "../KnowledgeNetworkWorkspaceScene.module.css";
@@ -49,12 +53,23 @@ export function WorkspaceExtensionNavItems({
 }) {
   return (
     <>
-      {extensionWorkspaceNavItems().map((item) => (
-        <ExtensionNavItem collapsed={collapsed} item={item} key={item.key} networkId={networkId} />
-      ))}
-      {UPGRADE_ENTRIES.filter((entry) => !isExtensionInstalled(entry.capability)).map((entry) => (
-        <UpgradeNavItem collapsed={collapsed} entry={entry} key={entry.capability} />
-      ))}
+      {extensionWorkspaceNavItems()
+        .filter((item) => !HIDDEN_EXTENSION_CAPABILITIES.has(item.capability))
+        .map((item) => (
+          <ExtensionNavItem
+            collapsed={collapsed}
+            item={item}
+            key={item.key}
+            networkId={networkId}
+          />
+        ))}
+      {KNOWLEDGE_NETWORK_FEATURE_VISIBILITY.graphExplorer
+        ? UPGRADE_ENTRIES.filter((entry) => !isExtensionInstalled(entry.capability)).map(
+            (entry) => (
+              <UpgradeNavItem collapsed={collapsed} entry={entry} key={entry.capability} />
+            ),
+          )
+        : null}
     </>
   );
 }

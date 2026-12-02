@@ -5,7 +5,7 @@
  * Conditions. See LICENSE for the full text.
  */
 
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import { render, screen } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { EntitlementContext } from "@/framework/entitlement/entitlement-context";
@@ -27,6 +27,7 @@ vi.mock("react-i18next", async (importOriginal) => {
         ({
           "common.entitlement.editions.professional": "专业版",
           "common.entitlement.editionsShort.professional": "专业版",
+          "knowledgeNetwork.workspaceConceptGroups": "概念分组",
           "knowledgeNetwork.workspaceMetrics": "对象指标",
         })[key] ?? key,
     }),
@@ -106,42 +107,19 @@ function renderScene(snapshot: Entitlement) {
   );
 }
 
-describe("KnowledgeNetworkWorkspaceScene object metric navigation", () => {
+describe("KnowledgeNetworkWorkspaceScene feature visibility", () => {
   beforeEach(() => {
     mocks.navigate.mockReset();
   });
 
-  it("opens the upgrade dialog without a count when object metrics are not installed", () => {
+  it("hides concept groups and object metrics from the sidebar", () => {
     renderScene(entitlement());
 
-    const entry = screen.getByRole("button", { name: /对象指标/ });
-    expect(within(entry).getByText("专业版")).toBeTruthy();
-    expect(within(entry).queryByText("0")).toBeNull();
-
-    fireEvent.click(entry);
-
-    expect(screen.getByRole("dialog")).toBeTruthy();
-    expect(mocks.navigate).not.toHaveBeenCalled();
+    expect(screen.queryByRole("button", { name: /概念分组/ })).toBeNull();
+    expect(screen.queryByRole("button", { name: /对象指标/ })).toBeNull();
   });
 
-  it("opens the upgrade dialog without a count when object metrics are not licensed", () => {
-    renderScene(
-      entitlement({
-        extensions: [CAPABILITIES.OBJECT_METRICS],
-      }),
-    );
-
-    const entry = screen.getByRole("button", { name: /对象指标/ });
-    expect(within(entry).getByText("专业版")).toBeTruthy();
-    expect(within(entry).queryByText("0")).toBeNull();
-
-    fireEvent.click(entry);
-
-    expect(screen.getByRole("dialog")).toBeTruthy();
-    expect(mocks.navigate).not.toHaveBeenCalled();
-  });
-
-  it("navigates with a count and no badge when object metrics are available", () => {
+  it("hides object metrics even when the capability is licensed", () => {
     renderScene(
       entitlement({
         capabilities: [CAPABILITIES.OBJECT_METRICS],
@@ -152,12 +130,15 @@ describe("KnowledgeNetworkWorkspaceScene object metric navigation", () => {
       }),
     );
 
-    const entry = screen.getByRole("button", { name: /对象指标/ });
-    expect(within(entry).queryByText("专业版")).toBeNull();
-    expect(within(entry).getByText("0")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /对象指标/ })).toBeNull();
+  });
 
-    fireEvent.click(entry);
+  it("keeps the remaining resource navigation entries", () => {
+    renderScene(entitlement());
 
-    expect(mocks.navigate).toHaveBeenCalledWith("/knowledge-network/workspace/network-1/metrics");
+    expect(
+      screen.getByRole("button", { name: /knowledgeNetwork.workspaceObjectTypes/ }),
+    ).toBeTruthy();
+    expect(screen.getByRole("button", { name: /knowledgeNetwork.workspaceRules/ })).toBeTruthy();
   });
 });

@@ -31,6 +31,7 @@ import {
   ObjectTypeResourceGraph,
   type ObjectTypeGraphSelectedResource,
 } from "@/modules/knowledge-network/components/object-type/ObjectTypeResourceGraph";
+import { KNOWLEDGE_NETWORK_FEATURE_VISIBILITY } from "@/modules/knowledge-network/feature-visibility";
 import { formatKnowledgeNetworkObjectTypeIndexStateLabel } from "@/modules/knowledge-network/utils/resource-index-state";
 import { useKnowledgeNetworkCanOperate } from "@/modules/knowledge-network/hooks/useKnowledgeNetworkCanModify";
 import {
@@ -100,7 +101,9 @@ export function ObjectTypeListPanel({
 }: ObjectTypeListPanelProps) {
   const entitlement = useEntitlement();
   const policyScopeCapability = useCapability(CAPABILITIES.PERM_OBJECT_LEVEL);
-  const objectMetricsAvailable = useCapability(CAPABILITIES.OBJECT_METRICS) === "available";
+  const objectMetricsCapability = useCapability(CAPABILITIES.OBJECT_METRICS);
+  const objectMetricsAvailable =
+    KNOWLEDGE_NETWORK_FEATURE_VISIBILITY.objectMetrics && objectMetricsCapability === "available";
   const permissionRequestsEnabled = !isCommunityBuild(entitlement);
   const policyScopePreviewsEnabled =
     canPreviewObjectTypePolicyScope(policyScopeCapability) &&

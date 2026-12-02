@@ -38,6 +38,7 @@ import type {
   KnowledgeNetworkWorkspaceSection,
 } from "@/modules/knowledge-network/contracts/scenes";
 import { KnowledgeNetworkFormModal } from "@/modules/knowledge-network/components/network/KnowledgeNetworkFormModal";
+import { KNOWLEDGE_NETWORK_FEATURE_VISIBILITY } from "@/modules/knowledge-network/feature-visibility";
 import { SkillsSparkIcon } from "@/modules/knowledge-network/components/shared/SkillsSparkIcon";
 import { useWorkspaceData } from "@/modules/knowledge-network/scenes/workspace/useWorkspaceData";
 import { ExperienceScene } from "@/modules/knowledge-network/scenes/ExperienceScene";
@@ -201,7 +202,15 @@ export function KnowledgeNetworkWorkspaceScene({
       },
     ];
 
-    return items;
+    return items.filter((item) => {
+      if (item.key === "concept-groups") {
+        return KNOWLEDGE_NETWORK_FEATURE_VISIBILITY.conceptGroups;
+      }
+      if (item.key === "metrics") {
+        return KNOWLEDGE_NETWORK_FEATURE_VISIBILITY.objectMetrics;
+      }
+      return true;
+    });
   }, [activeNetworkId, detail, objectMetricsCapability, t]);
 
   const primaryNavItems = navigationItems.filter((item) => item.key === "overview");
