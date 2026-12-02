@@ -283,27 +283,6 @@ export function RuleListPanel({ networkId }: RuleListPanelProps) {
         render: (value: string) => objectTypeNames[value] ?? value ?? "--",
       },
       {
-        dataIndex: "conclusionType",
-        key: "conclusionType",
-        title: t("knowledgeNetwork.ruleConclusionColumn"),
-        width: 120,
-        render: (value: KnowledgeNetworkRule["conclusionType"]) =>
-          value === "enum"
-            ? t("knowledgeNetwork.ruleConclusionEnum")
-            : t("knowledgeNetwork.ruleConclusionAlert"),
-      },
-      {
-        dataIndex: "level",
-        key: "level",
-        title: t("knowledgeNetwork.ruleLevelLabel"),
-        width: 100,
-        render: (value: RuleLevel) => (
-          <Tag color={LEVEL_TAG_COLORS[value]}>
-            {t(`knowledgeNetwork.ruleLevel${value[0].toUpperCase()}${value.slice(1)}`)}
-          </Tag>
-        ),
-      },
-      {
         dataIndex: "status",
         key: "status",
         title: t("knowledgeNetwork.ruleStatusLabel"),

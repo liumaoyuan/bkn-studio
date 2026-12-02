@@ -250,25 +250,6 @@ export function RuleDetailScene() {
               children: rule.objectTypeId || "--",
             },
             {
-              key: "conclusionType",
-              label: t("knowledgeNetwork.ruleConclusionTypeLabel"),
-              children:
-                rule.conclusionType === "enum"
-                  ? t("knowledgeNetwork.ruleConclusionEnum")
-                  : t("knowledgeNetwork.ruleConclusionAlert"),
-            },
-            {
-              key: "level",
-              label: t("knowledgeNetwork.ruleLevelLabel"),
-              children: (
-                <Tag color={LEVEL_TAG_COLORS[rule.level]}>
-                  {t(
-                    `knowledgeNetwork.ruleLevel${rule.level[0].toUpperCase()}${rule.level.slice(1)}`,
-                  )}
-                </Tag>
-              ),
-            },
-            {
               key: "status",
               label: t("knowledgeNetwork.ruleStatusLabel"),
               children: t(
@@ -320,66 +301,47 @@ export function RuleDetailScene() {
           ]}
         />
       </section>
-      {rule.conclusionType === "enum" ? (
-        <section className={styles.section}>
-          <h3 className={styles.sectionTitle}>{t("knowledgeNetwork.ruleEnumConclusionLabel")}</h3>
-          <Descriptions
-            column={1}
-            items={[
-              {
-                key: "options",
-                label: t("knowledgeNetwork.ruleEnumOptionsLabel"),
-                children: (
-                  <div className={styles.tagRow}>
-                    {rule.enumOptions.map((option) => (
-                      <Tag key={option.value}>{option.label || option.value}</Tag>
-                    ))}
-                  </div>
-                ),
-              },
-              {
-                key: "default",
-                label: t("knowledgeNetwork.ruleEnumDefaultLabel"),
-                children: rule.defaultResult || "--",
-              },
-              {
-                key: "branches",
-                label: t("knowledgeNetwork.ruleEnumBranchesLabel"),
-                children: (
-                  <div className={styles.branchList}>
-                    {rule.branches.map((branch, index) => (
-                      <div className={styles.branchItem} key={index}>
-                        <span className={styles.branchIndex}>{index + 1}</span>
-                        <code className={styles.expressionInline}>
-                          {ruleConditionToText(branch.condition) || "--"}
-                        </code>
-                        <Tag>{branch.result}</Tag>
-                      </div>
-                    ))}
-                  </div>
-                ),
-              },
-            ]}
-          />
-        </section>
-      ) : (
-        <>
-          <section className={styles.section}>
-            <h3 className={styles.sectionTitle}>
-              {t("knowledgeNetwork.ruleStructuredConditionLabel")}
-            </h3>
-            <pre className={styles.expression}>{ruleConditionToText(rule.condition) || "--"}</pre>
-          </section>
-          <section className={styles.section}>
-            <h3 className={styles.sectionTitle}>{t("knowledgeNetwork.ruleTitleTemplateLabel")}</h3>
-            <pre className={styles.expression}>{rule.titleTemplate || "--"}</pre>
-            <h3 className={styles.sectionTitle} style={{ marginTop: 16 }}>
-              {t("knowledgeNetwork.ruleMessageTemplateLabel")}
-            </h3>
-            <pre className={styles.expression}>{rule.messageTemplate || "--"}</pre>
-          </section>
-        </>
-      )}
+      <section className={styles.section}>
+        <h3 className={styles.sectionTitle}>{t("knowledgeNetwork.ruleEnumConclusionLabel")}</h3>
+        <Descriptions
+          column={1}
+          items={[
+            {
+              key: "options",
+              label: t("knowledgeNetwork.ruleEnumOptionsLabel"),
+              children: (
+                <div className={styles.tagRow}>
+                  {rule.enumOptions.map((option) => (
+                    <Tag key={option.value}>{option.label || option.value}</Tag>
+                  ))}
+                </div>
+              ),
+            },
+            {
+              key: "default",
+              label: t("knowledgeNetwork.ruleEnumDefaultLabel"),
+              children: rule.defaultResult || "--",
+            },
+            {
+              key: "branches",
+              label: t("knowledgeNetwork.ruleEnumBranchesLabel"),
+              children: (
+                <div className={styles.branchList}>
+                  {rule.branches.map((branch, index) => (
+                    <div className={styles.branchItem} key={index}>
+                      <span className={styles.branchIndex}>{index + 1}</span>
+                      <code className={styles.expressionInline}>
+                        {ruleConditionToText(branch.condition) || "--"}
+                      </code>
+                      <Tag>{branch.result}</Tag>
+                    </div>
+                  ))}
+                </div>
+              ),
+            },
+          ]}
+        />
+      </section>
     </div>
   );
 
