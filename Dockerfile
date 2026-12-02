@@ -1,4 +1,6 @@
-# syntax=docker/dockerfile:1
+# The `# syntax=docker/dockerfile:1` directive is deliberately omitted: the offline
+# packaging stack cannot resolve docker/dockerfile from a registry mirror, and BuildKit's
+# embedded frontend already supports every instruction used below (including cache mounts).
 # Copyright (c) 2026 OpenBKN
 # SPDX-License-Identifier: LicenseRef-OpenBKN
 # Licensed under the OpenBKN License, a modified Apache 2.0 with Additional
