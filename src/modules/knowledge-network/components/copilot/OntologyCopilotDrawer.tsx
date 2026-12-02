@@ -15,6 +15,7 @@ import {
   TableOutlined,
   DeleteOutlined,
   DownloadOutlined,
+  EditOutlined,
   PlusOutlined,
   RedoOutlined,
   RobotOutlined,
@@ -22,6 +23,7 @@ import {
   ThunderboltOutlined,
   UndoOutlined,
   CheckCircleOutlined,
+  SwapOutlined,
   UnorderedListOutlined,
   WarningOutlined,
 } from "@ant-design/icons";
@@ -35,7 +37,10 @@ import type {
   AnalyzeCopilotResult,
   CopilotAnalyzeStep,
   CopilotBindingDetails,
+  CopilotIntrospectSampling,
   CopilotIntrospectTarget,
+  CopilotSshConfig,
+  CopilotSslMode,
   CopilotIndexPlan,
   CopilotSchemaStats,
   CopilotBindingStats,
@@ -45,6 +50,9 @@ import type {
   CopilotIrObjectType,
   CopilotIrProperty,
   CopilotIrRelation,
+  CopilotSynonymGroup,
+  CopilotSynonymMerge,
+  CopilotMergeMaterialSummary,
 } from "@/modules/knowledge-network/services/ontology-copilot.service";
 import { CopilotProgressPanel, type CopilotProgressSummary } from "./CopilotProgressPanel";
 import {
@@ -57,6 +65,9 @@ import {
   createCopilotSessionId,
   downloadCopilotBindingKit,
   downloadCopilotPackage,
+  findCopilotSynonyms,
+  mergeCopilotMaterial,
+  mergeCopilotSynonyms,
   introspectCopilotDatabase,
   attachCopilotDataSource,
   compileCopilotAttachPlan,
@@ -83,6 +94,12 @@ import {
   COPILOT_DATABASE_OPTIONS,
   getCopilotDatabaseMeta,
 } from "@/modules/knowledge-network/lib/copilot-databases";
+import {
+  buildSavedConnection,
+  readSavedConnections,
+  writeSavedConnections,
+  type SavedCopilotConnection,
+} from "../../lib/copilot-connections";
 
 import styles from "./OntologyCopilotDrawer.module.css";
 import { CopilotModelSettingsModal } from "./CopilotModelSettingsModal";
@@ -225,6 +242,69 @@ export function OntologyCopilotDrawer({
       setSelfChecking(false);
     }
   }, [draft, selfChecking]);
+
+  const [synonymsOpen, setSynonymsOpen] = useState(false);
+  const [synonymGroups, setSynonymGroups] = useState<CopilotSynonymGroup[]>([]);
+  const [synonymBusy, setSynonymBusy] = useState(false);
+  const [synonymError, setSynonymError] = useState("");
+  const [synonymSelected, setSynonymSelected] = useState<Record<string, boolean>>({});
+  const [synonymCanonical, setSynonymCanonical] = useState<Record<string, string>>({});
+
+  const openSynonyms = useCallback(async () => {
+    if (!draft || synonymBusy) return;
+    setSynonymBusy(true);
+    setSynonymError("");
+    try {
+      const result = await findCopilotSynonyms(draft);
+      if (!result.ok) {
+        setSynonymError(result.errors.join("；"));
+        return;
+      }
+      const selected: Record<string, boolean> = {};
+      const canonical: Record<string, string> = {};
+      for (const group of result.groups) {
+        selected[group.id] = group.confidence !== "low";
+        canonical[group.id] = group.canonicalId;
+      }
+      setSynonymGroups(result.groups);
+      setSynonymSelected(selected);
+      setSynonymCanonical(canonical);
+      setSynonymsOpen(true);
+    } catch (error) {
+      setSynonymError(extractRequestErrorMessage(error) || String(error));
+    } finally {
+      setSynonymBusy(false);
+    }
+  }, [draft, synonymBusy]);
+
+  const pendingSynonymGroups = useMemo(
+    () => synonymGroups.filter((group) => synonymSelected[group.id]),
+    [synonymGroups, synonymSelected],
+  );
+
+  const confirmSynonyms = useCallback(async () => {
+    if (!draft || pendingSynonymGroups.length === 0 || synonymBusy) return;
+    setSynonymBusy(true);
+    setSynonymError("");
+    try {
+      const merges: CopilotSynonymMerge[] = pendingSynonymGroups.map((group) => ({
+        objectIds: group.members.map((member) => member.objectId),
+        canonicalId: synonymCanonical[group.id] ?? group.canonicalId,
+      }));
+      const result = await mergeCopilotSynonyms(draft, merges);
+      if (!result.ok) {
+        setSynonymError(result.errors.join("；"));
+        return;
+      }
+      setDraftState(result.ir);
+      setSynonymsOpen(false);
+    } catch (error) {
+      setSynonymError(extractRequestErrorMessage(error) || String(error));
+    } finally {
+      setSynonymBusy(false);
+    }
+  }, [draft, pendingSynonymGroups, synonymBusy, synonymCanonical]);
+
   const [draftMode, setDraftMode] = useState<"llm" | "heuristic">("heuristic");
   const [binding, setBinding] = useState<CopilotBindingStats | null>(null);
   const [bindingDetails, setBindingDetails] = useState<CopilotBindingDetails | null>(null);
@@ -330,7 +410,20 @@ export function OntologyCopilotDrawer({
     database: "",
     user: "",
     password: "",
+    sampling: "standard",
+    sslMode: "prefer",
   });
+  const [introspectSsh, setIntrospectSsh] = useState<CopilotSshConfig & { enabled: boolean }>({
+    enabled: false,
+    host: "",
+    port: 22,
+    user: "",
+    password: "",
+    privateKey: "",
+  });
+  const [savedConnections, setSavedConnections] = useState<SavedCopilotConnection[]>(() =>
+    readSavedConnections(),
+  );
   const [ingestionOpen, setIngestionOpen] = useState(false);
   const [ingestionLoading, setIngestionLoading] = useState(false);
   const [ingestionBusy, setIngestionBusy] = useState(false);
@@ -371,6 +464,132 @@ export function OntologyCopilotDrawer({
   );
 
   /** 不记历史、直接清空草案（「清空」按钮用）。 */
+  const [relationEditingId, setRelationEditingId] = useState<string | null>(null);
+  const [relationForm, setRelationForm] = useState({
+    name: "",
+    source: "",
+    target: "",
+    cardinality: "",
+    description: "",
+  });
+  const [relationError, setRelationError] = useState("");
+  const [materialOpen, setMaterialOpen] = useState(false);
+  const [materialText, setMaterialText] = useState("");
+  const [materialFiles, setMaterialFiles] = useState<File[]>([]);
+  const [materialBusy, setMaterialBusy] = useState(false);
+  const [materialError, setMaterialError] = useState("");
+  const [materialSummary, setMaterialSummary] = useState<CopilotMergeMaterialSummary | null>(null);
+  const materialUploadRef = useRef<HTMLInputElement | null>(null);
+
+  const editingRelation = draft?.relations.find((item) => item.id === relationEditingId) ?? null;
+
+  const openRelationEditor = useCallback(
+    (relationId: string) => {
+      const relation = draft?.relations.find((item) => item.id === relationId);
+      if (!relation) return;
+      setRelationEditingId(relationId);
+      setRelationError("");
+      setRelationForm({
+        name: relation.name,
+        source: relation.source,
+        target: relation.target,
+        cardinality: relation.cardinality ?? "",
+        description: relation.description ?? "",
+      });
+    },
+    [draft],
+  );
+
+  const closeRelationEditor = useCallback(() => {
+    setRelationEditingId(null);
+    setRelationError("");
+  }, []);
+
+  const saveRelationEditor = useCallback(() => {
+    if (!draft || !relationEditingId) return;
+    const name = relationForm.name.trim();
+    if (!name) {
+      setRelationError(t("knowledgeNetwork.copilotRelationNameRequired"));
+      return;
+    }
+    if (
+      !relationForm.source ||
+      !relationForm.target ||
+      relationForm.source === relationForm.target
+    ) {
+      setRelationError(t("knowledgeNetwork.copilotRelationEndpointInvalid"));
+      return;
+    }
+    setDraft((current) =>
+      current
+        ? {
+            ...current,
+            relations: current.relations.map((item) =>
+              item.id === relationEditingId
+                ? {
+                    ...item,
+                    name,
+                    source: relationForm.source,
+                    target: relationForm.target,
+                    cardinality:
+                      relationForm.cardinality === ""
+                        ? undefined
+                        : (relationForm.cardinality as CopilotIrRelation["cardinality"]),
+                    description: relationForm.description.trim(),
+                  }
+                : item,
+            ),
+          }
+        : current,
+    );
+    closeRelationEditor();
+  }, [draft, relationEditingId, relationForm, setDraft, closeRelationEditor, t]);
+
+  const pickMaterialFile = useCallback((file: File) => {
+    setMaterialFiles((current) =>
+      current.some((item) => item.name === file.name) ? current : [...current, file],
+    );
+    return false;
+  }, []);
+
+  const handleAbsorbMaterial = useCallback(async () => {
+    if (!draft || materialBusy) return;
+    setMaterialBusy(true);
+    setMaterialError("");
+    setMaterialSummary(null);
+    try {
+      const reportFiles = materialFiles.filter((file) =>
+        /.(docx?|pdf|pptx?|md|markdown|txt|html?)$/i.test(file.name),
+      );
+      const dataFiles = materialFiles.filter((file) =>
+        /.(xlsx?|csv|tsv|json|sql|ya?ml|ddl)$/i.test(file.name),
+      );
+      const analyzed = await analyzeCopilot({
+        dataFiles,
+        networkName: draft.networkName,
+        reportFiles,
+        text: materialText,
+      });
+      if (!analyzed.ok) {
+        setMaterialError(analyzed.errors.join("；"));
+        return;
+      }
+      const merged = await mergeCopilotMaterial(draft, analyzed.ir);
+      if (!merged.ok) {
+        setMaterialError(merged.errors.join("；"));
+        return;
+      }
+      setDraft(merged.ir);
+      setMaterialSummary(merged.summary);
+      setMaterialText("");
+      setMaterialFiles([]);
+    } catch (error) {
+      setMaterialError(extractRequestErrorMessage(error) || String(error));
+    } finally {
+      setMaterialBusy(false);
+    }
+  }, [draft, materialBusy, materialFiles, materialText, setDraft]);
+
   const resetDraft = useCallback(() => {
     draftPastRef.current = [];
     draftFutureRef.current = [];
@@ -768,6 +987,114 @@ export function OntologyCopilotDrawer({
     setIntrospectOpen(true);
   }, []);
 
+  /** 把表单里的 schema 输入拆成多 schema（逗号分隔），供后端跨 schema 读取。 */
+  const buildIntrospectTarget = useCallback(
+    (overrides?: Partial<CopilotIntrospectTarget>): CopilotIntrospectTarget => {
+      const raw = (introspectForm.schema ?? "").trim();
+      const schemaList = raw
+        .split(/[,，]/)
+        .map((item) => item.trim())
+        .filter(Boolean);
+      return {
+        dialect: introspectForm.dialect,
+        flavor: introspectForm.flavor,
+        host: introspectForm.host,
+        port: introspectForm.port,
+        database: introspectForm.database,
+        user: introspectForm.user,
+        password: introspectForm.password,
+        schema: schemaList[0],
+        schemas: schemaList.length > 0 ? schemaList : undefined,
+        sampling: introspectForm.sampling ?? "standard",
+        sslMode: introspectForm.sslMode ?? "prefer",
+        sslCa: (introspectForm.sslCa ?? "").trim() || undefined,
+        ssh:
+          introspectSsh.enabled && introspectSsh.host.trim() && introspectSsh.user.trim()
+            ? {
+                host: introspectSsh.host.trim(),
+                port: introspectSsh.port ?? 22,
+                user: introspectSsh.user.trim(),
+                password: introspectSsh.password || undefined,
+                privateKey: introspectSsh.privateKey?.trim() || undefined,
+                passphrase: introspectSsh.passphrase || undefined,
+              }
+            : undefined,
+        ...overrides,
+      };
+    },
+    [introspectForm, introspectSsh],
+  );
+
+  /** 记住当前连接（不保存密码）。 */
+  const saveCurrentConnection = () => {
+    const target = buildIntrospectTarget();
+    const record = buildSavedConnection(`${target.user}@${target.host}`, {
+      dialect: target.dialect,
+      flavor: target.flavor,
+      host: target.host,
+      port: target.port,
+      database: target.database,
+      schema: introspectForm.schema,
+      user: target.user,
+      sampling: target.sampling,
+      sslMode: target.sslMode,
+      useSsh: introspectSsh.enabled,
+      sshHost: introspectSsh.host,
+      sshPort: introspectSsh.port,
+      sshUser: introspectSsh.user,
+    });
+    const next = [
+      record,
+      ...savedConnections.filter(
+        (item) =>
+          !(
+            item.host === record.host &&
+            item.user === record.user &&
+            item.dialect === record.dialect
+          ),
+      ),
+    ];
+    setSavedConnections(next);
+    writeSavedConnections(next);
+    setIntrospectMessage(t("knowledgeNetwork.copilotConnectionSaved"));
+  };
+
+  /** 选中一条已保存连接，回填表单（密码仍需手输）。 */
+  const applySavedConnection = (item: SavedCopilotConnection) => {
+    setIntrospectForm((prev) => ({
+      ...prev,
+      dialect: item.dialect,
+      flavor: item.flavor,
+      host: item.host,
+      port: item.port,
+      database: item.database ?? "",
+      schema: item.schema ?? "",
+      user: item.user,
+      sampling: item.sampling ?? prev.sampling,
+      sslMode: item.sslMode ?? "prefer",
+    }));
+    setIntrospectSsh((prev) => ({
+      ...prev,
+      enabled: Boolean(item.useSsh),
+      host: item.sshHost ?? "",
+      port: item.sshPort ?? 22,
+      user: item.sshUser ?? "",
+      password: "",
+      privateKey: "",
+    }));
+    setIntrospectMessage(null);
+    setIntrospectError(null);
+  };
+
+  /** 删除一条已保存连接。 */
+  const deleteSavedConnection = (id: string) => {
+    setSavedConnections((prev) => {
+      const next = prev.filter((item) => item.id !== id);
+      writeSavedConnections(next);
+      return next;
+    });
+  };
+
   /** 测试数据库连接（只读，最多读元数据）。 */
   const handleIntrospectTest = useCallback(async () => {
     if (introspectTesting) {
@@ -777,7 +1104,7 @@ export function OntologyCopilotDrawer({
     setIntrospectError(null);
     setIntrospectMessage(null);
     try {
-      const result = await testCopilotDatabaseConnection(introspectForm);
+      const result = await testCopilotDatabaseConnection(buildIntrospectTarget());
       if (!result.ok) {
         setIntrospectError(result.errors.join("；"));
         return;
@@ -793,7 +1120,7 @@ export function OntologyCopilotDrawer({
     } finally {
       setIntrospectTesting(false);
     }
-  }, [introspectForm, introspectTesting, t]);
+  }, [buildIntrospectTarget, introspectTesting, t]);
 
   /** 自动接入：在平台建数据源与资源 → 编译带资源绑定的载荷 → 直接导入。 */
   const attachAndImport = useCallback(
@@ -907,7 +1234,7 @@ export function OntologyCopilotDrawer({
       setIntrospectError(null);
       setIntrospectMessage(null);
       try {
-        const target = tables && tables.length > 0 ? { ...introspectForm, tables } : introspectForm;
+        const target = buildIntrospectTarget(tables && tables.length > 0 ? { tables } : undefined);
         const result = await introspectCopilotDatabase(target);
         if (!result.ok) {
           setIntrospectError(
@@ -926,7 +1253,7 @@ export function OntologyCopilotDrawer({
         setIntrospectBusy(false);
       }
     },
-    [applyAnalyzeResult, attachAndImport, autoAttach, introspectBusy, introspectForm, t],
+    [applyAnalyzeResult, attachAndImport, autoAttach, buildIntrospectTarget, introspectBusy, t],
   );
 
   /** 先列出可读表，让用户勾选后再生成（表很多时避免一次读全库）。 */
@@ -939,7 +1266,7 @@ export function OntologyCopilotDrawer({
     setTablePickerLoading(true);
     setTablePickerError(null);
     try {
-      const listed = await listCopilotDatabaseTables(introspectForm);
+      const listed = await listCopilotDatabaseTables(buildIntrospectTarget());
       if (!listed.ok) {
         setIntrospectError(
           listed.errors.join("；") || t("knowledgeNetwork.copilotIntrospectFailed"),
@@ -955,7 +1282,7 @@ export function OntologyCopilotDrawer({
     } finally {
       setTablePickerLoading(false);
     }
-  }, [introspectBusy, introspectForm, tablePickerLoading, t]);
+  }, [buildIntrospectTarget, introspectBusy, tablePickerLoading, t]);
 
   const confirmTablePicker = useCallback(() => {
     if (tableSelected.length === 0) {
@@ -1741,6 +2068,27 @@ export function OntologyCopilotDrawer({
                     <RedoOutlined />
                   </AppButton>
                   <AppButton
+                    aria-label={t("knowledgeNetwork.copilotAbsorbMaterial")}
+                    icon={<CloudUploadOutlined />}
+                    onClick={() => {
+                      setMaterialOpen(true);
+                    }}
+                    size="small"
+                    title={t("knowledgeNetwork.copilotAbsorbMaterial")}
+                    type="text"
+                  />
+                  <AppButton
+                    aria-label={t("knowledgeNetwork.copilotSynonyms")}
+                    icon={<SwapOutlined />}
+                    loading={synonymBusy}
+                    onClick={() => {
+                      void openSynonyms();
+                    }}
+                    size="small"
+                    title={t("knowledgeNetwork.copilotSynonyms")}
+                    type="text"
+                  />
+                  <AppButton
                     aria-label={t("knowledgeNetwork.copilotSelfCheck")}
                     icon={<CheckCircleOutlined />}
                     loading={selfChecking}
@@ -2206,6 +2554,14 @@ export function OntologyCopilotDrawer({
                             value={relation.target}
                           />
                           <AppButton
+                            aria-label={`${t("knowledgeNetwork.copilotEditRelation")} ${relation.name}`}
+                            className={styles.draftDelete}
+                            icon={<EditOutlined />}
+                            onClick={() => openRelationEditor(relation.id)}
+                            size="small"
+                            type="text"
+                          />
+                          <AppButton
                             aria-label={`${t("knowledgeNetwork.copilotDelete")} ${relation.name}`}
                             className={styles.draftDelete}
                             icon={<DeleteOutlined />}
@@ -2604,12 +2960,35 @@ export function OntologyCopilotDrawer({
           open={introspectOpen}
           style={{ top: 100 }}
           title={t("knowledgeNetwork.copilotIntrospectTitle")}
-          width={520}
+          width={588}
         >
           <div className={styles.introspectBody}>
             <div className={styles.introspectHint}>
               {t("knowledgeNetwork.copilotIntrospectHint")}
             </div>
+            {savedConnections.length > 0 ? (
+              <div className={styles.savedRow}>
+                {savedConnections.map((item) => (
+                  <Tag
+                    className={styles.savedTag}
+                    closable
+                    key={item.id}
+                    onClose={(event) => {
+                      event.preventDefault();
+                      deleteSavedConnection(item.id);
+                    }}
+                  >
+                    <button
+                      className={styles.savedName}
+                      onClick={() => applySavedConnection(item)}
+                      type="button"
+                    >
+                      {item.name}
+                    </button>
+                  </Tag>
+                ))}
+              </div>
+            ) : null}
             <div className={styles.introspectRow}>
               <Select
                 onChange={(value: string) => {
@@ -2661,6 +3040,23 @@ export function OntologyCopilotDrawer({
               />
             </div>
             <div className={styles.introspectRow}>
+              <Select
+                onChange={(value: CopilotIntrospectSampling) =>
+                  setIntrospectForm((prev) => ({ ...prev, sampling: value }))
+                }
+                options={[
+                  { value: "fast", label: t("knowledgeNetwork.copilotSamplingFast") },
+                  { value: "standard", label: t("knowledgeNetwork.copilotSamplingStandard") },
+                  { value: "deep", label: t("knowledgeNetwork.copilotSamplingDeep") },
+                ]}
+                style={{ width: 220 }}
+                value={introspectForm.sampling ?? "standard"}
+              />
+              <span className={styles.introspectHint}>
+                {t("knowledgeNetwork.copilotSamplingHint")}
+              </span>
+            </div>
+            <div className={styles.introspectRow}>
               <Input
                 onChange={(event) =>
                   setIntrospectForm((prev) => ({ ...prev, user: event.target.value }))
@@ -2675,6 +3071,115 @@ export function OntologyCopilotDrawer({
                 placeholder={t("knowledgeNetwork.copilotIntrospectPassword")}
                 value={introspectForm.password}
               />
+            </div>
+            <div className={styles.introspectRow}>
+              <Select
+                onChange={(value: CopilotSslMode) =>
+                  setIntrospectForm((prev) => ({ ...prev, sslMode: value }))
+                }
+                options={[
+                  { label: t("knowledgeNetwork.copilotSslDisable"), value: "disable" },
+                  { label: t("knowledgeNetwork.copilotSslPrefer"), value: "prefer" },
+                  { label: t("knowledgeNetwork.copilotSslRequire"), value: "require" },
+                  { label: t("knowledgeNetwork.copilotSslVerifyCa"), value: "verify-ca" },
+                  { label: t("knowledgeNetwork.copilotSslVerifyFull"), value: "verify-full" },
+                ]}
+                style={{ minWidth: 168 }}
+                value={introspectForm.sslMode ?? "prefer"}
+              />
+              <span className={styles.introspectFieldHint}>
+                {t("knowledgeNetwork.copilotSslHint")}
+              </span>
+            </div>
+            {(introspectForm.sslMode ?? "prefer") !== "disable" ? (
+              <div className={styles.introspectRow}>
+                <Input.TextArea
+                  autoSize={{ minRows: 1, maxRows: 3 }}
+                  onChange={(event) =>
+                    setIntrospectForm((prev) => ({ ...prev, sslCa: event.target.value }))
+                  }
+                  placeholder={t("knowledgeNetwork.copilotSslCa")}
+                  value={introspectForm.sslCa ?? ""}
+                />
+              </div>
+            ) : null}
+            <div className={styles.introspectAttachRow}>
+              <Checkbox
+                checked={introspectSsh.enabled}
+                onChange={(event) =>
+                  setIntrospectSsh((prev) => ({ ...prev, enabled: event.target.checked }))
+                }
+              >
+                {t("knowledgeNetwork.copilotSshEnable")}
+              </Checkbox>
+            </div>
+            {introspectSsh.enabled ? (
+              <>
+                <div className={styles.introspectRow}>
+                  <Input
+                    onChange={(event) =>
+                      setIntrospectSsh((prev) => ({ ...prev, host: event.target.value }))
+                    }
+                    placeholder={t("knowledgeNetwork.copilotSshHost")}
+                    value={introspectSsh.host}
+                  />
+                  <Input
+                    onChange={(event) =>
+                      setIntrospectSsh((prev) => ({
+                        ...prev,
+                        port: Number(event.target.value) || 22,
+                      }))
+                    }
+                    placeholder={t("knowledgeNetwork.copilotSshPort")}
+                    value={introspectSsh.port ?? 22}
+                  />
+                </div>
+                <div className={styles.introspectRow}>
+                  <Input
+                    onChange={(event) =>
+                      setIntrospectSsh((prev) => ({ ...prev, user: event.target.value }))
+                    }
+                    placeholder={t("knowledgeNetwork.copilotSshUser")}
+                    value={introspectSsh.user}
+                  />
+                  <Input.Password
+                    onChange={(event) =>
+                      setIntrospectSsh((prev) => ({
+                        ...prev,
+                        password: event.target.value,
+                      }))
+                    }
+                    placeholder={t("knowledgeNetwork.copilotSshPassword")}
+                    value={introspectSsh.password ?? ""}
+                  />
+                </div>
+                <div className={styles.introspectRow}>
+                  <Input.TextArea
+                    autoSize={{ minRows: 2, maxRows: 4 }}
+                    onChange={(event) =>
+                      setIntrospectSsh((prev) => ({
+                        ...prev,
+                        privateKey: event.target.value,
+                      }))
+                    }
+                    placeholder={t("knowledgeNetwork.copilotSshPrivateKey")}
+                    value={introspectSsh.privateKey ?? ""}
+                  />
+                </div>
+                <div className={styles.introspectAttachRow}>
+                  <span className={styles.introspectFieldHint}>
+                    {t("knowledgeNetwork.copilotSshHint")}
+                  </span>
+                </div>
+              </>
+            ) : null}
+            <div className={styles.introspectAttachRow}>
+              <AppButton onClick={saveCurrentConnection}>
+                {t("knowledgeNetwork.copilotConnectionSave")}
+              </AppButton>
+              <span className={styles.introspectFieldHint}>
+                {t("knowledgeNetwork.copilotConnectionSaveHint")}
+              </span>
             </div>
             {introspectMessage ? (
               <div className={styles.introspectOk}>{introspectMessage}</div>
@@ -2952,6 +3457,261 @@ export function OntologyCopilotDrawer({
               </AppButton>
               <AppButton onClick={savePropertyEditor} type="primary">
                 {t("knowledgeNetwork.copilotSaveProperties")}
+              </AppButton>
+            </div>
+          </div>
+        </Modal>
+        <Modal
+          footer={null}
+          onCancel={() => setSynonymsOpen(false)}
+          open={synonymsOpen}
+          title={t("knowledgeNetwork.copilotSynonymTitle")}
+          width={680}
+        >
+          <div className={styles.synonymBody}>
+            <p className={styles.synonymHint}>
+              {t("knowledgeNetwork.copilotSynonymHint", { count: synonymGroups.length })}
+            </p>
+            {synonymError ? <div className={styles.importError}>{synonymError}</div> : null}
+            {synonymGroups.length === 0 ? (
+              <p className={styles.synonymHint}>{t("knowledgeNetwork.copilotSynonymEmpty")}</p>
+            ) : (
+              <div className={styles.synonymList}>
+                {synonymGroups.map((group) => (
+                  <div className={styles.synonymItem} key={group.id}>
+                    <div className={styles.synonymHeader}>
+                      <Checkbox
+                        checked={Boolean(synonymSelected[group.id])}
+                        onChange={(event) =>
+                          setSynonymSelected((current) => ({
+                            ...current,
+                            [group.id]: event.target.checked,
+                          }))
+                        }
+                      >
+                        <span className={styles.synonymNames}>
+                          {group.members.map((member) => member.name).join(" / ")}
+                        </span>
+                      </Checkbox>
+                      <Tag
+                        color={
+                          group.confidence === "high"
+                            ? "green"
+                            : group.confidence === "medium"
+                              ? "gold"
+                              : "default"
+                        }
+                      >
+                        {group.confidence === "high"
+                          ? t("knowledgeNetwork.copilotSynonymHigh")
+                          : group.confidence === "medium"
+                            ? t("knowledgeNetwork.copilotSynonymMedium")
+                            : t("knowledgeNetwork.copilotSynonymLow")}
+                      </Tag>
+                    </div>
+                    <div className={styles.synonymKeepRow}>
+                      <span>{t("knowledgeNetwork.copilotSynonymKeep")}</span>
+                      <Select
+                        onChange={(value) =>
+                          setSynonymCanonical((current) => ({ ...current, [group.id]: value }))
+                        }
+                        options={group.members.map((member) => ({
+                          label: member.name,
+                          value: member.objectId,
+                        }))}
+                        size="small"
+                        style={{ width: 160 }}
+                        value={synonymCanonical[group.id] ?? group.canonicalId}
+                      />
+                      <span className={styles.synonymReason}>
+                        {group.members
+                          .filter(
+                            (member) =>
+                              member.objectId !== (synonymCanonical[group.id] ?? group.canonicalId),
+                          )
+                          .map((member) => `${member.name}：${member.reason}`)
+                          .join("；")}
+                      </span>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+            <div className={styles.propertyActions}>
+              <span className={styles.synonymSelectedCount}>
+                {t("knowledgeNetwork.copilotSynonymSelected", {
+                  count: pendingSynonymGroups.length,
+                })}
+              </span>
+              <AppButton onClick={() => setSynonymsOpen(false)}>
+                {t("knowledgeNetwork.copilotIntrospectCancel")}
+              </AppButton>
+              <AppButton
+                disabled={pendingSynonymGroups.length === 0}
+                loading={synonymBusy}
+                onClick={() => {
+                  void confirmSynonyms();
+                }}
+                type="primary"
+              >
+                {t("knowledgeNetwork.copilotSynonymConfirm")}
+              </AppButton>
+            </div>
+          </div>
+        </Modal>
+        <Modal
+          footer={null}
+          onCancel={closeRelationEditor}
+          open={Boolean(relationEditingId)}
+          title={`${t("knowledgeNetwork.copilotRelationTitle")}：${editingRelation?.name ?? ""}`}
+          width={560}
+        >
+          <div className={styles.relationBody}>
+            <label className={styles.relationField}>
+              <span>{t("knowledgeNetwork.copilotRelationName")}</span>
+              <Input
+                onChange={(event) =>
+                  setRelationForm((current) => ({ ...current, name: event.target.value }))
+                }
+                value={relationForm.name}
+              />
+            </label>
+            <div className={styles.relationRow}>
+              <label className={styles.relationField}>
+                <span>{t("knowledgeNetwork.copilotRelationSource")}</span>
+                <Select
+                  onChange={(value: string) =>
+                    setRelationForm((current) => ({ ...current, source: value }))
+                  }
+                  options={objectOptions}
+                  value={relationForm.source}
+                />
+              </label>
+              <label className={styles.relationField}>
+                <span>{t("knowledgeNetwork.copilotRelationTarget")}</span>
+                <Select
+                  onChange={(value: string) =>
+                    setRelationForm((current) => ({ ...current, target: value }))
+                  }
+                  options={objectOptions}
+                  value={relationForm.target}
+                />
+              </label>
+            </div>
+            <label className={styles.relationField}>
+              <span>{t("knowledgeNetwork.copilotRelationCardinality")}</span>
+              <Select
+                onChange={(value: string) =>
+                  setRelationForm((current) => ({ ...current, cardinality: value }))
+                }
+                options={[
+                  { label: t("knowledgeNetwork.copilotRelationCardinalityUnset"), value: "" },
+                  { label: "1:1", value: "1:1" },
+                  { label: "1:N", value: "1:N" },
+                  { label: "N:1", value: "N:1" },
+                  { label: "N:N", value: "N:N" },
+                ]}
+                value={relationForm.cardinality}
+              />
+            </label>
+            <label className={styles.relationField}>
+              <span>{t("knowledgeNetwork.copilotRelationDescription")}</span>
+              <Input.TextArea
+                autoSize={{ maxRows: 4, minRows: 2 }}
+                onChange={(event) =>
+                  setRelationForm((current) => ({ ...current, description: event.target.value }))
+                }
+                placeholder={t("knowledgeNetwork.copilotRelationDescription")}
+                value={relationForm.description}
+              />
+            </label>
+            {relationError ? <div className={styles.importError}>{relationError}</div> : null}
+            <div className={styles.propertyActions}>
+              <AppButton onClick={closeRelationEditor}>
+                {t("knowledgeNetwork.copilotIntrospectCancel")}
+              </AppButton>
+              <AppButton onClick={saveRelationEditor} type="primary">
+                {t("knowledgeNetwork.copilotSaveProperties")}
+              </AppButton>
+            </div>
+          </div>
+        </Modal>
+        <Modal
+          footer={null}
+          onCancel={() => setMaterialOpen(false)}
+          open={materialOpen}
+          title={t("knowledgeNetwork.copilotAbsorbTitle")}
+          width={640}
+        >
+          <div className={styles.relationBody}>
+            <p className={styles.synonymHint}>{t("knowledgeNetwork.copilotAbsorbHint")}</p>
+            <Input.TextArea
+              autoSize={{ maxRows: 6, minRows: 3 }}
+              onChange={(event) => setMaterialText(event.target.value)}
+              placeholder={t("knowledgeNetwork.copilotAbsorbText")}
+              value={materialText}
+            />
+            <div className={styles.materialFileRow}>
+              <AppButton
+                icon={<CloudUploadOutlined />}
+                onClick={() => materialUploadRef.current?.click()}
+                size="small"
+              >
+                {t("knowledgeNetwork.copilotAbsorbFile")}
+              </AppButton>
+              {materialFiles.map((file) => (
+                <Tag
+                  closable
+                  key={file.name}
+                  onClose={() =>
+                    setMaterialFiles((current) => current.filter((item) => item.name !== file.name))
+                  }
+                >
+                  {file.name}
+                </Tag>
+              ))}
+              <input
+                hidden
+                onChange={(event) => {
+                  const file = event.target.files?.[0];
+                  if (file) pickMaterialFile(file);
+                  event.target.value = "";
+                }}
+                ref={materialUploadRef}
+                type="file"
+              />
+            </div>
+            {materialError ? <div className={styles.importError}>{materialError}</div> : null}
+            {materialSummary ? (
+              <div className={styles.importOk}>
+                <span>
+                  {t("knowledgeNetwork.copilotAbsorbSummary", {
+                    actions: materialSummary.addedActions,
+                    conceptGroups: materialSummary.addedConceptGroups,
+                    objects: materialSummary.addedObjects,
+                    properties: materialSummary.addedProperties,
+                    relations: materialSummary.addedRelations,
+                    risks: materialSummary.addedRisks,
+                  })}
+                </span>
+                <span className={styles.importOkAction}>
+                  {t("knowledgeNetwork.copilotAbsorbKept")}
+                </span>
+              </div>
+            ) : null}
+            <div className={styles.propertyActions}>
+              <AppButton onClick={() => setMaterialOpen(false)}>
+                {t("knowledgeNetwork.copilotIntrospectCancel")}
+              </AppButton>
+              <AppButton
+                disabled={materialText.trim() === "" && materialFiles.length === 0}
+                loading={materialBusy}
+                onClick={() => {
+                  void handleAbsorbMaterial();
+                }}
+                type="primary"
+              >
+                {t("knowledgeNetwork.copilotAbsorbRun")}
               </AppButton>
             </div>
           </div>

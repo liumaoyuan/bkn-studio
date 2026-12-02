@@ -42,6 +42,9 @@ const {
   listCopilotEmbeddingModels,
   listCopilotIngestionDatasets,
   buildCopilotIngestionSample,
+  findCopilotSynonyms,
+  mergeCopilotSynonyms,
+  mergeCopilotMaterial,
 } = vi.hoisted(() => ({
   streamCopilotChat:
     vi.fn<
@@ -79,6 +82,9 @@ const {
   listCopilotEmbeddingModels: vi.fn(),
   listCopilotIngestionDatasets: vi.fn(),
   buildCopilotIngestionSample: vi.fn(),
+  findCopilotSynonyms: vi.fn(),
+  mergeCopilotSynonyms: vi.fn(),
+  mergeCopilotMaterial: vi.fn(),
 }));
 
 vi.mock("@/modules/knowledge-network/services/ontology-copilot.service", () => ({
@@ -103,6 +109,9 @@ vi.mock("@/modules/knowledge-network/services/ontology-copilot.service", () => (
   compileCopilotIndexPlan,
   applyCopilotIndexPlan,
   listCopilotEmbeddingModels,
+  findCopilotSynonyms,
+  mergeCopilotSynonyms,
+  mergeCopilotMaterial,
   createCopilotSessionId: () => "test-session",
 }));
 
@@ -1557,5 +1566,244 @@ describe("OntologyCopilotDrawer", () => {
     expect(payload.dataFiles?.map((file) => file.name)).toEqual(["海洋观测.csv"]);
     expect(payload.text).toContain("海洋观测");
     await waitFor(() => expect(screen.getByDisplayValue("设备")).toBeInTheDocument());
+  });
+
+  it("merges synonym groups into the canonical object", async () => {
+    const synonymIr: CopilotIr = {
+      networkId: "kn_demo",
+      networkName: "设备运维网络",
+      objectTypes: [
+        { id: "device", name: "设备", properties: [{ name: "equipment_id", type: "string" }] },
+        { id: "equipment", name: "装备", properties: [{ name: "rated_power", type: "number" }] },
+        { id: "component", name: "部件", properties: [] },
+      ],
+      relations: [
+        { id: "r1", name: "包含部件", source: "device", target: "component" },
+        { id: "r2", name: "包含部件", source: "equipment", target: "component" },
+      ],
+    };
+    const mergedIr: CopilotIr = {
+      ...synonymIr,
+      objectTypes: [
+        {
+          id: "device",
+          name: "设备",
+          properties: [
+            { name: "equipment_id", type: "string" },
+            { name: "rated_power", type: "number" },
+          ],
+        },
+        { id: "component", name: "部件", properties: [] },
+      ],
+      relations: [{ id: "r1", name: "包含部件", source: "device", target: "component" }],
+    };
+    analyzeCopilot.mockResolvedValue({ ok: true, mode: "heuristic", ir: synonymIr, warnings: [] });
+    findCopilotSynonyms.mockResolvedValue({
+      ok: true,
+      groups: [
+        {
+          id: "syn_device",
+          canonicalId: "device",
+          canonicalName: "设备",
+          confidence: "high",
+          members: [
+            { objectId: "device", name: "设备", reason: "保留为主对象" },
+            { objectId: "equipment", name: "装备", reason: "常见同义词族" },
+          ],
+        },
+      ],
+    });
+    mergeCopilotSynonyms.mockResolvedValue({
+      ok: true,
+      ir: mergedIr,
+      mergedCount: 1,
+      removedObjects: 1,
+      warnings: [],
+    });
+
+    render(
+      <App>
+        <OntologyCopilotDrawer onClose={() => undefined} open />
+      </App>,
+    );
+
+    const input = await screen.findByPlaceholderText(
+      i18n.t("knowledgeNetwork.copilotInputPlaceholder"),
+    );
+    fireEvent.change(input, { target: { value: "设备与装备" } });
+    fireEvent.click(screen.getByText(i18n.t("knowledgeNetwork.copilotGenerate")));
+
+    await waitFor(() => expect(screen.getByDisplayValue("装备")).toBeInTheDocument());
+    fireEvent.click(screen.getByLabelText(i18n.t("knowledgeNetwork.copilotSynonyms")));
+    await waitFor(() => expect(findCopilotSynonyms).toHaveBeenCalledTimes(1));
+    await screen.findByText(i18n.t("knowledgeNetwork.copilotSynonymTitle"));
+
+    fireEvent.click(screen.getByRole("button", { name: /合并所选|Merge selected/ }));
+
+    await waitFor(() => expect(mergeCopilotSynonyms).toHaveBeenCalledTimes(1));
+    expect(mergeCopilotSynonyms).toHaveBeenCalledWith(
+      expect.objectContaining({ networkId: "kn_demo" }),
+      [
+        expect.objectContaining({
+          objectIds: ["device", "equipment"],
+          canonicalId: "device",
+        }),
+      ],
+    );
+    await waitFor(() => expect(screen.queryByDisplayValue("装备")).not.toBeInTheDocument());
+
+    fireEvent.click(screen.getByText(i18n.t("knowledgeNetwork.copilotDownload")));
+    await waitFor(() => expect(downloadCopilotPackage).toHaveBeenCalled());
+    const payload = downloadCopilotPackage.mock.calls[0][0] as CopilotIr;
+    expect(payload.objectTypes.map((object) => object.id)).toEqual(["device", "component"]);
+  });
+
+  it("edits relation cardinality and description", async () => {
+    const relationIr: CopilotIr = {
+      networkId: "kn_demo",
+      networkName: "设备运维网络",
+      objectTypes: [
+        { id: "device", name: "设备", properties: [{ name: "equipment_id", type: "string" }] },
+        { id: "component", name: "部件", properties: [{ name: "component_id", type: "string" }] },
+      ],
+      relations: [{ id: "r1", name: "包含部件", source: "device", target: "component" }],
+    };
+    analyzeCopilot.mockResolvedValue({ ok: true, mode: "heuristic", ir: relationIr, warnings: [] });
+    downloadCopilotPackage.mockResolvedValue(undefined);
+
+    render(
+      <App>
+        <OntologyCopilotDrawer onClose={() => undefined} open />
+      </App>,
+    );
+
+    const input = await screen.findByPlaceholderText(
+      i18n.t("knowledgeNetwork.copilotInputPlaceholder"),
+    );
+    fireEvent.change(input, { target: { value: "设备包含部件" } });
+    fireEvent.click(screen.getByText(i18n.t("knowledgeNetwork.copilotGenerate")));
+
+    await waitFor(() => expect(screen.getByDisplayValue("包含部件")).toBeInTheDocument());
+    fireEvent.click(
+      screen.getByLabelText(`${i18n.t("knowledgeNetwork.copilotEditRelation")} 包含部件`),
+    );
+
+    const description = await screen.findByPlaceholderText(
+      i18n.t("knowledgeNetwork.copilotRelationDescription"),
+    );
+    fireEvent.change(description, { target: { value: "设备由多个部件组成" } });
+
+    const selectors = Array.from(document.querySelectorAll(".ant-modal .ant-select-selector"));
+    fireEvent.mouseDown(selectors[2]);
+    fireEvent.click(await screen.findByText("1:N"));
+
+    const saveButtons = screen.getAllByRole("button", { name: /保\s*存|Save/ });
+    fireEvent.click(saveButtons[saveButtons.length - 1]);
+
+    fireEvent.click(screen.getByText(i18n.t("knowledgeNetwork.copilotDownload")));
+
+    await waitFor(() =>
+      expect(downloadCopilotPackage).toHaveBeenCalledWith(
+        expect.objectContaining({
+          relations: [
+            expect.objectContaining({
+              cardinality: "1:N",
+              description: "设备由多个部件组成",
+              name: "包含部件",
+            }),
+          ],
+        }),
+      ),
+    );
+  });
+
+  it("absorbs new material while keeping manual edits", async () => {
+    const baseIr: CopilotIr = {
+      networkId: "kn_demo",
+      networkName: "设备运维网络",
+      objectTypes: [
+        {
+          id: "device",
+          name: "设备",
+          properties: [{ name: "equipment_id", displayName: "设备编号（改）", type: "string" }],
+        },
+      ],
+      relations: [],
+    };
+    const materialIr: CopilotIr = {
+      networkId: "kn_material",
+      networkName: "新材料",
+      objectTypes: [
+        { id: "device2", name: "设备", properties: [{ name: "workshop", type: "string" }] },
+        { id: "gantry", name: "龙门吊", properties: [{ name: "gantry_id", type: "string" }] },
+      ],
+      relations: [{ id: "nr", name: "设备使用龙门吊", source: "device2", target: "gantry" }],
+    };
+    const mergedIr: CopilotIr = {
+      ...baseIr,
+      objectTypes: [
+        {
+          id: "device",
+          name: "设备",
+          properties: [
+            { name: "equipment_id", displayName: "设备编号（改）", type: "string" },
+            { name: "workshop", type: "string" },
+          ],
+        },
+        { id: "gantry", name: "龙门吊", properties: [{ name: "gantry_id", type: "string" }] },
+      ],
+      relations: [{ id: "nr", name: "设备使用龙门吊", source: "device", target: "gantry" }],
+    };
+    analyzeCopilot
+      .mockResolvedValueOnce({ ok: true, mode: "heuristic", ir: baseIr, warnings: [] })
+      .mockResolvedValueOnce({ ok: true, mode: "heuristic", ir: materialIr, warnings: [] });
+    mergeCopilotMaterial.mockResolvedValue({
+      ok: true,
+      ir: mergedIr,
+      summary: {
+        addedObjects: 1,
+        addedProperties: 1,
+        addedRelations: 1,
+        addedActions: 0,
+        addedConceptGroups: 0,
+        addedRisks: 0,
+        updatedObjects: 1,
+      },
+    });
+
+    render(
+      <App>
+        <OntologyCopilotDrawer onClose={() => undefined} open />
+      </App>,
+    );
+
+    const input = await screen.findByPlaceholderText(
+      i18n.t("knowledgeNetwork.copilotInputPlaceholder"),
+    );
+    fireEvent.change(input, { target: { value: "设备台账" } });
+    fireEvent.click(screen.getByText(i18n.t("knowledgeNetwork.copilotGenerate")));
+    await waitFor(() => expect(screen.getByDisplayValue("设备")).toBeInTheDocument());
+
+    fireEvent.click(screen.getByLabelText(i18n.t("knowledgeNetwork.copilotAbsorbMaterial")));
+    const materialText = await screen.findByPlaceholderText(
+      i18n.t("knowledgeNetwork.copilotAbsorbText"),
+    );
+    fireEvent.change(materialText, { target: { value: "现场还有龙门吊，设备会使用龙门吊" } });
+    fireEvent.click(screen.getByRole("button", { name: /解析并合并|Parse and merge/ }));
+
+    await waitFor(() => expect(mergeCopilotMaterial).toHaveBeenCalledTimes(1));
+    // 传给合并的「当前草案」必须带上人工改过的 displayName，证明没有用模型结果覆盖
+    expect(mergeCopilotMaterial).toHaveBeenCalledWith(
+      expect.objectContaining({
+        objectTypes: [
+          expect.objectContaining({
+            properties: [expect.objectContaining({ displayName: "设备编号（改）" })],
+          }),
+        ],
+      }),
+      expect.objectContaining({ objectTypes: expect.any(Array) as unknown }),
+    );
+    await waitFor(() => expect(screen.getByDisplayValue("龙门吊")).toBeInTheDocument());
+    expect(screen.getByText(/已合并|Merged/)).toBeInTheDocument();
   });
 });

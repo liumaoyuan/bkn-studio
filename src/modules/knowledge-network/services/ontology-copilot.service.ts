@@ -85,6 +85,7 @@ export type CopilotIrRelation = {
   source: string;
   target: string;
   description?: string;
+  cardinality?: "1:1" | "1:N" | "N:1" | "N:N";
   mapping?: Array<{ sourceProperty: string; targetProperty: string }>;
   evidence?: CopilotEvidence[];
 };
@@ -198,6 +199,7 @@ export type AnalyzeCopilotResult =
       /** 直连数据库内省时：读到的表数量与数据库版本。 */
       scannedTables?: number;
       serverVersion?: string;
+      sampling?: { mode: CopilotIntrospectSampling; tables: number; rows: number };
     }
   | { ok: false; errors: string[] };
 
@@ -232,6 +234,19 @@ export type CopilotIntrospectFlavor =
   | "dameng"
   | "hana";
 
+export type CopilotIntrospectSampling = "fast" | "standard" | "deep";
+
+export type CopilotSslMode = "disable" | "prefer" | "require" | "verify-ca" | "verify-full";
+
+export type CopilotSshConfig = {
+  host: string;
+  port?: number;
+  user: string;
+  password?: string;
+  privateKey?: string;
+  passphrase?: string;
+};
+
 export type CopilotIntrospectTarget = {
   dialect: CopilotIntrospectDialect;
   /** 具体数据库产品，仅用于默认端口与展示。 */
@@ -243,12 +258,27 @@ export type CopilotIntrospectTarget = {
   user: string;
   password: string;
   schema?: string;
+  /** 多 schema（MySQL 为多个 database）；由页面把逗号分隔输入拆成数组。 */
+  schemas?: string[];
   /** 只读取这些表；留空表示按后端上限全量读取。 */
   tables?: string[];
+  /** SSL 模式；缺省 prefer。 */
+  sslMode?: CopilotSslMode;
+  /** 自签 CA 证书 PEM。 */
+  sslCa?: string;
+  /** 经跳板机连接时的 SSH 参数。 */
+  ssh?: CopilotSshConfig;
+  /** 取样深度：fast=30 表×5 行、standard=60 表×20 行、deep=150 表×50 行。 */
+  sampling?: CopilotIntrospectSampling;
 };
 
 /** 可读表摘要（用于“先选表再生成”）。 */
-export type CopilotIntrospectTable = { name: string; comment?: string; columns: number };
+export type CopilotIntrospectTable = {
+  name: string;
+  schema?: string;
+  comment?: string;
+  columns: number;
+};
 
 /** 轻量列出可选表（只读元数据，不抽样数据）。 */
 export async function listCopilotDatabaseTables(
@@ -469,6 +499,86 @@ export async function checkCopilotIr(ir: CopilotIr): Promise<CopilotIrCheckResul
     summary: payload.summary ?? { errors: 0, warnings: 0, fixed: 0 },
   };
 }
+export type CopilotSynonymMember = {
+  objectId: string;
+  name: string;
+  reason: string;
+};
+
+export type CopilotSynonymGroup = {
+  id: string;
+  canonicalId: string;
+  canonicalName: string;
+  members: CopilotSynonymMember[];
+  confidence: "high" | "medium" | "low";
+};
+
+export type CopilotSynonymMerge = {
+  objectIds: string[];
+  canonicalId: string;
+};
+
+export type CopilotSynonymResult =
+  { ok: true; groups: CopilotSynonymGroup[] } | { ok: false; errors: string[] };
+
+/** 找出草案里"同一概念、多个叫法"的对象类型（服务端规则聚类）。 */
+export async function findCopilotSynonyms(ir: CopilotIr): Promise<CopilotSynonymResult> {
+  const response = await fetch("/api/copilot/ir/synonyms", {
+    method: "POST",
+    headers: { ...withAuthHeaders(), "content-type": "application/json" },
+    body: JSON.stringify({ ir }),
+  });
+  const payload = (await response.json()) as {
+    ok?: boolean;
+    groups?: CopilotSynonymGroup[];
+    errors?: string[];
+  };
+  if (!response.ok || !payload.ok) {
+    return { ok: false, errors: payload.errors ?? [`HTTP ${response.status}`] };
+  }
+  return { ok: true, groups: payload.groups ?? [] };
+}
+
+export type CopilotSynonymMergeResult =
+  | {
+      ok: true;
+      ir: CopilotIr;
+      mergedCount: number;
+      removedObjects: number;
+      warnings: string[];
+    }
+  | { ok: false; errors: string[] };
+
+/** 按用户确认的合并方案，把同义对象合并为主对象。 */
+export async function mergeCopilotSynonyms(
+  ir: CopilotIr,
+  merges: CopilotSynonymMerge[],
+): Promise<CopilotSynonymMergeResult> {
+  const response = await fetch("/api/copilot/ir/merge-synonyms", {
+    method: "POST",
+    headers: { ...withAuthHeaders(), "content-type": "application/json" },
+    body: JSON.stringify({ ir, merges }),
+  });
+  const payload = (await response.json()) as {
+    ok?: boolean;
+    ir?: CopilotIr;
+    mergedCount?: number;
+    removedObjects?: number;
+    warnings?: string[];
+    errors?: string[];
+  };
+  if (!response.ok || !payload.ok || !payload.ir) {
+    return { ok: false, errors: payload.errors ?? [`HTTP ${response.status}`] };
+  }
+  return {
+    ok: true,
+    ir: payload.ir,
+    mergedCount: payload.mergedCount ?? merges.length,
+    removedObjects: payload.removedObjects ?? 0,
+    warnings: payload.warnings ?? [],
+  };
+}
+
 /** 下载编译好的 .bkn 资源包。 */
 export async function downloadCopilotPackage(ir: CopilotIr): Promise<void> {
   const response = await fetch(DOWNLOAD_PATH, {
@@ -549,6 +659,10 @@ export async function introspectCopilotDatabase(
     openQuestions: Array.isArray(payload.openQuestions) ? payload.openQuestions.map(String) : [],
     scannedTables: typeof payload.scannedTables === "number" ? payload.scannedTables : undefined,
     serverVersion: typeof payload.serverVersion === "string" ? payload.serverVersion : undefined,
+    sampling:
+      payload.sampling && typeof payload.sampling === "object"
+        ? (payload.sampling as { mode: CopilotIntrospectSampling; tables: number; rows: number })
+        : undefined,
   };
 }
 
@@ -1304,4 +1418,39 @@ export async function analyzeCopilotStream({
   }
 
   return final ?? { ok: false, errors: ["未收到分析结果"] };
+}
+
+export type CopilotMergeMaterialSummary = {
+  addedObjects: number;
+  updatedObjects: number;
+  addedProperties: number;
+  addedRelations: number;
+  addedActions: number;
+  addedRisks: number;
+  addedConceptGroups: number;
+};
+
+export type CopilotMergeMaterialResult =
+  | { ok: true; ir: CopilotIr; summary: CopilotMergeMaterialSummary }
+  | { ok: false; errors: string[] };
+
+export async function mergeCopilotMaterial(
+  base: CopilotIr,
+  incoming: CopilotIr,
+): Promise<CopilotMergeMaterialResult> {
+  const response = await fetch("/api/copilot/ir/merge-material", {
+    body: JSON.stringify({ base, incoming }),
+    headers: { "Content-Type": "application/json" },
+    method: "POST",
+  });
+  const payload = (await response.json().catch(() => ({}))) as {
+    ok?: boolean;
+    ir?: CopilotIr;
+    summary?: CopilotMergeMaterialSummary;
+    errors?: string[];
+  };
+  if (!response.ok || !payload.ok || !payload.ir || !payload.summary) {
+    return { ok: false, errors: payload.errors ?? ["合并失败，请稍后重试"] };
+  }
+  return { ok: true, ir: payload.ir, summary: payload.summary };
 }

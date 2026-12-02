@@ -848,3 +848,123 @@
   color: var(--color-text-tertiary);
   font-size: 12px;
 }
+
+.synonymBody {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.synonymHint {
+  margin: 0;
+  color: var(--color-text-secondary);
+  font-size: 12px;
+}
+
+.synonymList {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-height: 46vh;
+  overflow-y: auto;
+}
+
+.synonymItem {
+  padding: 8px 10px;
+  border: 1px solid var(--color-border-secondary);
+  border-radius: 8px;
+  background: var(--color-bg-container);
+}
+
+.synonymHeader {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.synonymNames {
+  font-weight: 500;
+}
+
+.synonymKeepRow {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 6px;
+  color: var(--color-text-secondary);
+  font-size: 12px;
+}
+
+.synonymReason {
+  flex: 1;
+  overflow: hidden;
+  color: var(--color-text-tertiary);
+  font-size: 12px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.synonymSelectedCount {
+  margin-right: auto;
+  color: var(--color-text-secondary);
+  font-size: 12px;
+}
+
+.relationBody {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.relationRow {
+  display: grid;
+  gap: 10px;
+  grid-template-columns: 1fr 1fr;
+}
+
+.relationField {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 12px;
+  color: var(--color-text-secondary);
+}
+
+.materialFileRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+/* 草案标题保持单行，避免被右侧工具按钮挤压换行 */
+.draftTitle {
+  flex: 0 0 auto;
+  white-space: nowrap;
+}
+
+.savedRow {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 4px;
+}
+
+.savedTag {
+  margin: 0;
+}
+
+.savedName {
+  border: none;
+  background: none;
+  color: inherit;
+  cursor: pointer;
+  font-size: 12px;
+  padding: 0;
+}
+
+.introspectFieldHint {
+  color: var(--color-text-secondary);
+  font-size: 12px;
+}
