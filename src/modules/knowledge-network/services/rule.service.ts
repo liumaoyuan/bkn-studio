@@ -46,7 +46,7 @@ type BackendRule = {
   color?: string;
   kn_id?: string;
   branch?: string;
-  rule_category?: RuleMutationPayload["ruleCategory"];
+  rule_category?: "quality" | "compliance" | "risk";
   object_type_id?: string;
   risk_type_id?: string;
   trigger_condition?: string;
@@ -194,7 +194,8 @@ function toBackendPayload(payload: RuleMutationPayload) {
     name: payload.name,
     tags: payload.tags,
     comment: payload.comment,
-    rule_category: payload.ruleCategory,
+    // Rule categories are no longer part of the product; keep the backend default stable.
+    rule_category: "quality",
     object_type_id: payload.objectTypeId,
     risk_type_id: payload.riskTypeId,
     trigger_condition: payload.triggerCondition,

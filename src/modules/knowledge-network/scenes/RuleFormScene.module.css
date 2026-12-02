@@ -18,6 +18,10 @@
   padding: 24px;
 }
 
+.objectTypeMissing {
+  margin-bottom: 12px;
+}
+
 .conditionSection {
   border: 1px solid var(--color-border-secondary, #f0f0f0);
   border-radius: 8px;

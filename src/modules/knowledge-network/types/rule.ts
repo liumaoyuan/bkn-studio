@@ -59,7 +59,6 @@ export type RuleMutationPayload = {
   name: string;
   tags: string[];
   comment: string;
-  ruleCategory: RuleCategory;
   objectTypeId: string;
   riskTypeId: string;
   triggerCondition: string;

@@ -15,7 +15,6 @@ import { extractRequestErrorMessage } from "@/framework/request/error-message";
 import { AppButton } from "@/framework/ui/common/AppButton";
 import { RuleConditionBuilder } from "@/modules/knowledge-network/components/rule/RuleConditionBuilder";
 import { KnowledgeNetworkResourceConfigShell } from "@/modules/knowledge-network/components/shared/KnowledgeNetworkResourceConfigShell";
-import { ObjectTypeRemoteFilter } from "@/modules/knowledge-network/components/shared/ObjectTypeRemoteFilter";
 import {
   ResourceTagsSelect,
   validateKnowledgeNetworkTags,
@@ -58,7 +57,8 @@ export function RuleFormScene({ mode }: RuleFormSceneProps) {
   const [loadError, setLoadError] = useState<string | null>(null);
   const [pageTitle, setPageTitle] = useState(t("knowledgeNetwork.ruleCreateTitle"));
   const [properties, setProperties] = useState<RulePropertyOption[]>([]);
-  const objectTypeId = Form.useWatch("objectTypeId", form);
+  const [objectTypeId, setObjectTypeId] = useState(() => searchParams.get("objectTypeId") ?? "");
+  const [objectTypeName, setObjectTypeName] = useState("");
 
   const listPath = `/knowledge-network/workspace/${networkId}/rules`;
   const returnPath = knowledgeNetworkReturnPath(networkId, location.state, listPath);
@@ -77,12 +77,11 @@ export function RuleFormScene({ mode }: RuleFormSceneProps) {
         if (!rule) {
           throw new Error(t("common.notFound"));
         }
+        setObjectTypeId(rule.objectTypeId);
         form.setFieldsValue({
           name: rule.name,
           tags: rule.tags,
           comment: rule.comment,
-          ruleCategory: rule.ruleCategory,
-          objectTypeId: rule.objectTypeId,
           riskTypeId: rule.riskTypeId,
           triggerCondition: rule.triggerCondition,
           condition: rule.condition ?? DEFAULT_CONDITION,
@@ -109,21 +108,16 @@ export function RuleFormScene({ mode }: RuleFormSceneProps) {
   }, [form, mode, networkId, ruleId, t]);
 
   useEffect(() => {
-    const initialObjectTypeId = searchParams.get("objectTypeId");
-    if (mode === "create" && initialObjectTypeId) {
-      form.setFieldsValue({ objectTypeId: initialObjectTypeId });
-    }
-  }, [form, mode, searchParams]);
-
-  useEffect(() => {
-    if (!networkId || !objectTypeId || objectTypeId === "all") {
+    if (!networkId || !objectTypeId) {
       setProperties([]);
+      setObjectTypeName("");
       return;
     }
     let cancelled = false;
     void getKnowledgeNetworkObjectTypeDetail(networkId, objectTypeId)
       .then((detail) => {
         if (cancelled) return;
+        setObjectTypeName(detail?.name ?? "");
         setProperties(
           (detail?.dataProperties ?? []).map((property) => ({
             name: property.name,
@@ -133,7 +127,10 @@ export function RuleFormScene({ mode }: RuleFormSceneProps) {
         );
       })
       .catch(() => {
-        if (!cancelled) setProperties([]);
+        if (!cancelled) {
+          setObjectTypeName("");
+          setProperties([]);
+        }
       });
     return () => {
       cancelled = true;
@@ -161,7 +158,7 @@ export function RuleFormScene({ mode }: RuleFormSceneProps) {
 
     const payload: RuleMutationPayload = {
       ...values,
-      objectTypeId: values.objectTypeId === "all" ? "" : values.objectTypeId,
+      objectTypeId,
       condition,
     };
 
@@ -192,7 +189,12 @@ export function RuleFormScene({ mode }: RuleFormSceneProps) {
   return (
     <KnowledgeNetworkResourceConfigShell
       actions={
-        <AppButton loading={submitting} onClick={() => void handleSubmit()} type="primary">
+        <AppButton
+          disabled={!objectTypeId}
+          loading={submitting}
+          onClick={() => void handleSubmit()}
+          type="primary"
+        >
           {t("common.save")}
         </AppButton>
       }
@@ -207,6 +209,14 @@ export function RuleFormScene({ mode }: RuleFormSceneProps) {
       title={pageTitle}
     >
       {loadError ? <Alert message={loadError} showIcon type="error" /> : null}
+      {!objectTypeId ? (
+        <Alert
+          className={styles.objectTypeMissing}
+          message={t("knowledgeNetwork.ruleSelectObjectTypeFirst")}
+          showIcon
+          type="warning"
+        />
+      ) : null}
       <div className={styles.formPanel}>
         <Form
           colon={false}
@@ -217,7 +227,6 @@ export function RuleFormScene({ mode }: RuleFormSceneProps) {
             level: "medium",
             messageTemplate: "",
             name: "",
-            ruleCategory: "quality",
             status: "draft",
             tags: [],
             titleTemplate: "",
@@ -226,11 +235,6 @@ export function RuleFormScene({ mode }: RuleFormSceneProps) {
           labelAlign="left"
           labelCol={{ flex: "160px" }}
           wrapperCol={{ flex: "auto" }}
-          onValuesChange={(changedValues: Partial<RuleMutationPayload>) => {
-            if (changedValues.objectTypeId !== undefined) {
-              form.setFieldsValue({ condition: DEFAULT_CONDITION });
-            }
-          }}
         >
           <Form.Item
             label={t("knowledgeNetwork.ruleNameLabel")}
@@ -242,20 +246,8 @@ export function RuleFormScene({ mode }: RuleFormSceneProps) {
           >
             <Input maxLength={40} showCount />
           </Form.Item>
-          <Form.Item
-            label={t("knowledgeNetwork.ruleObjectTypeLabel")}
-            name="objectTypeId"
-            rules={[
-              {
-                message: t("knowledgeNetwork.ruleSelectObjectTypeFirst"),
-                required: true,
-              },
-            ]}
-          >
-            <ObjectTypeField networkId={networkId} />
-          </Form.Item>
-          <Form.Item label={t("knowledgeNetwork.ruleCategoryLabel")} name="ruleCategory">
-            <RuleCategorySelect />
+          <Form.Item label={t("knowledgeNetwork.ruleObjectTypeLabel")}>
+            <Input disabled value={objectTypeName || objectTypeId} />
           </Form.Item>
           <Form.Item label={t("knowledgeNetwork.ruleLevelLabel")} name="level">
             <RuleLevelSelect />
@@ -326,39 +318,6 @@ export function RuleFormScene({ mode }: RuleFormSceneProps) {
         </Form>
       </div>
     </KnowledgeNetworkResourceConfigShell>
-  );
-}
-
-function ObjectTypeField({
-  networkId,
-  onChange,
-  value,
-}: {
-  networkId: string;
-  onChange?: (value: string) => void;
-  value?: string;
-}) {
-  const { t } = useTranslation();
-  return (
-    <ObjectTypeRemoteFilter
-      label={t("knowledgeNetwork.ruleObjectTypeLabel")}
-      networkId={networkId}
-      onChange={(nextValue) => onChange?.(nextValue)}
-      value={value ?? "all"}
-    />
-  );
-}
-
-function RuleCategorySelect() {
-  const { t } = useTranslation();
-  return (
-    <SelectPlaceholder
-      options={[
-        { label: t("knowledgeNetwork.ruleCategoryQuality"), value: "quality" },
-        { label: t("knowledgeNetwork.ruleCategoryCompliance"), value: "compliance" },
-        { label: t("knowledgeNetwork.ruleCategoryRisk"), value: "risk" },
-      ]}
-    />
   );
 }
 

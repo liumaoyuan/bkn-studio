@@ -54,7 +54,7 @@ function toRule(
     color: base?.color ?? "",
     knId: networkId,
     branch: "main",
-    ruleCategory: payload.ruleCategory,
+    ruleCategory: base?.ruleCategory ?? "quality",
     objectTypeId: payload.objectTypeId,
     riskTypeId: payload.riskTypeId ?? "",
     triggerCondition: payload.triggerCondition ?? "",

@@ -5,7 +5,7 @@
  * Conditions. See LICENSE for the full text.
  */
 
-import { PlusOutlined, ReloadOutlined, SearchOutlined } from "@ant-design/icons";
+import { ReloadOutlined, SearchOutlined } from "@ant-design/icons";
 import { Button, Empty, Input, Modal, Segmented, Select, Space, Spin, Table, Tag } from "antd";
 import type { TableProps } from "antd";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -15,7 +15,6 @@ import { useNavigate } from "react-router-dom";
 import { useAppServices } from "@/framework/context/use-app-services";
 import { useDebouncedValue } from "@/framework/hooks/use-debounced-value";
 import { extractRequestErrorMessage } from "@/framework/request/error-message";
-import { AppButton } from "@/framework/ui/common/AppButton";
 import { TablePaginationBar } from "@/framework/ui/common/TablePaginationBar";
 import { ObjectTypeRemoteFilter } from "@/modules/knowledge-network/components/shared/ObjectTypeRemoteFilter";
 import listStyles from "@/modules/knowledge-network/components/shared/ResourceListPanel.module.css";
@@ -33,7 +32,6 @@ import type {
   KnowledgeNetworkRule,
   RuleAlertRecord,
   RuleAlertStatus,
-  RuleCategory,
   RuleEvaluateResult,
   RuleLevel,
   RuleStatus,
@@ -72,7 +70,6 @@ export function RuleListPanel({ networkId }: RuleListPanelProps) {
   const [keyword, setKeyword] = useState("");
   const debouncedKeyword = useDebouncedValue(keyword.trim(), 250);
   const [statusFilter, setStatusFilter] = useState<RuleStatus>();
-  const [categoryFilter, setCategoryFilter] = useState<RuleCategory>();
   const [objectTypeFilter, setObjectTypeFilter] = useState("all");
   const [levelFilter, setLevelFilter] = useState<RuleLevel>();
   const [alertStatusFilter, setAlertStatusFilter] = useState<RuleAlertStatus>();
@@ -98,7 +95,6 @@ export function RuleListPanel({ networkId }: RuleListPanelProps) {
     let cancelled = false;
     setRulesLoading(true);
     void listKnowledgeNetworkRules(networkId, {
-      category: categoryFilter,
       keyword: debouncedKeyword,
       objectTypeId: objectTypeFilter === "all" ? undefined : objectTypeFilter,
       page,
@@ -123,7 +119,6 @@ export function RuleListPanel({ networkId }: RuleListPanelProps) {
       cancelled = true;
     };
   }, [
-    categoryFilter,
     debouncedKeyword,
     message,
     networkId,
@@ -286,14 +281,6 @@ export function RuleListPanel({ networkId }: RuleListPanelProps) {
         title: t("knowledgeNetwork.ruleObjectTypeLabel"),
         width: 180,
         render: (value: string) => objectTypeNames[value] ?? value ?? "--",
-      },
-      {
-        dataIndex: "ruleCategory",
-        key: "ruleCategory",
-        title: t("knowledgeNetwork.ruleCategoryLabel"),
-        width: 110,
-        render: (value: RuleCategory) =>
-          t(`knowledgeNetwork.ruleCategory${value[0].toUpperCase()}${value.slice(1)}`),
       },
       {
         dataIndex: "level",
@@ -467,20 +454,6 @@ export function RuleListPanel({ networkId }: RuleListPanelProps) {
             ]}
             value={tab}
           />
-          {tab === "rules" ? (
-            <AppButton
-              className={listStyles.toolbarButton}
-              icon={<PlusOutlined />}
-              onClick={() =>
-                void navigate(`${listPath}/create`, {
-                  state: { knowledgeNetworkReturnTo: listPath },
-                })
-              }
-              type="primary"
-            >
-              {t("knowledgeNetwork.ruleCreateAction")}
-            </AppButton>
-          ) : null}
         </div>
         <div className={styles.toolbarSide}>
           {tab === "rules" ? (
@@ -518,22 +491,6 @@ export function RuleListPanel({ networkId }: RuleListPanelProps) {
                 }))}
                 placeholder={t("knowledgeNetwork.ruleAllStatus")}
                 value={statusFilter}
-              />
-              <Select
-                allowClear
-                className={listStyles.filterSelect}
-                onChange={(value) => {
-                  setCategoryFilter(value);
-                  resetPage();
-                }}
-                options={(["quality", "compliance", "risk"] as RuleCategory[]).map((value) => ({
-                  label: t(
-                    `knowledgeNetwork.ruleCategory${value[0].toUpperCase()}${value.slice(1)}`,
-                  ),
-                  value,
-                }))}
-                placeholder={t("knowledgeNetwork.ruleAllCategories")}
-                value={categoryFilter}
               />
             </>
           ) : (

@@ -250,13 +250,6 @@ export function RuleDetailScene() {
               children: rule.objectTypeId || "--",
             },
             {
-              key: "category",
-              label: t("knowledgeNetwork.ruleCategoryLabel"),
-              children: t(
-                `knowledgeNetwork.ruleCategory${rule.ruleCategory[0].toUpperCase()}${rule.ruleCategory.slice(1)}`,
-              ),
-            },
-            {
               key: "level",
               label: t("knowledgeNetwork.ruleLevelLabel"),
               children: (
