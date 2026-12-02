@@ -671,6 +671,27 @@ export const dataIngestionService = {
       })
       .then((r) => r.data),
 
+  listRecordsForSpace: (
+    spaceId: string,
+    datasetId: string,
+    params?: { page?: number; pageSize?: number; query?: string },
+  ) =>
+    http
+      .get<{
+        total: number;
+        page: number;
+        page_size: number;
+        items: DataIngestionDatasetRecord[];
+      }>(`${PREFIX}/datasets/${encodeURIComponent(datasetId)}/records`, {
+        headers: { "x-data-ingestion-space": spaceId },
+        params: {
+          page: params?.page ?? 1,
+          page_size: params?.pageSize ?? 20,
+          q: params?.query || undefined,
+        },
+      })
+      .then((r) => r.data),
+
   listScanJobs: () =>
     scopedHttp.get<DataIngestionAutoScanJob[]>(`${PREFIX}/auto-scan/jobs`).then((r) => r.data),
 

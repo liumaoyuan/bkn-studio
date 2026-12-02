@@ -296,6 +296,9 @@ export interface DataIngestionInstanceMountPage {
   page_size: number;
 }
 
+export type DataIngestionMountKind =
+  "evidence" | "supporting_data" | "source_attachment" | "reference";
+
 export interface DataIngestionInstanceMountCreate {
   source_space_id: string;
   source_space_name?: string;
@@ -318,7 +321,7 @@ export interface DataIngestionInstanceMountCreate {
   target_scope?: "object_type" | "instance";
   target_instance_key: Record<string, string | number | boolean>;
   target_instance_display?: string;
-  mount_kind?: "evidence" | "supporting_data";
+  mount_kind?: DataIngestionMountKind;
   origin?: "manual" | "auto" | "ai";
   confidence?: number;
   reason?: string;

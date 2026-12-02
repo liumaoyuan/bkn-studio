@@ -16,10 +16,9 @@ import {
   Space,
   Table,
   Tag,
-  Typography,
 } from "antd";
 import type { ColumnsType } from "antd/es/table";
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { useAppServices } from "@/framework/context/use-app-services";
@@ -28,6 +27,7 @@ import { instanceMountService } from "@/modules/data-ingestion/services/instance
 import type {
   DataIngestionDataset,
   DataIngestionDatasetRecord,
+  DataIngestionMountKind,
 } from "@/modules/data-ingestion/types/data-ingestion";
 import {
   buildInstanceIdentityFromSampleRow,
@@ -45,7 +45,6 @@ import type {
   ObjectTypeDetail,
 } from "@/modules/knowledge-network/types/knowledge-network";
 
-const { Text } = Typography;
 const INSTANCE_PAGE_SIZE = 20;
 
 type InstanceRow = Record<string, string | number>;
@@ -98,6 +97,21 @@ function displayCellValue(value: unknown) {
   }
 }
 
+function mountTargetKey(
+  networkId: string,
+  objectTypeId: string,
+  identity: Record<string, unknown>,
+  targetScope: "object_type" | "instance",
+  mountKind: DataIngestionMountKind,
+) {
+  const canonical = Object.fromEntries(
+    Object.entries(identity)
+      .map(([key, value]) => [key, String(value ?? "")] as const)
+      .sort(([left], [right]) => left.localeCompare(right)),
+  );
+  return `${targetScope}:${mountKind}:${networkId}:${objectTypeId}:${JSON.stringify(canonical)}`;
+}
+
 export function InstanceMountModal({
   dataset,
   onCancel,
@@ -118,13 +132,16 @@ export function InstanceMountModal({
   const [instanceRows, setInstanceRows] = useState<InstanceRow[]>([]);
   const [instancePage, setInstancePage] = useState(1);
   const [instanceTotal, setInstanceTotal] = useState(0);
-  const [selectedRowKey, setSelectedRowKey] = useState("");
+  const [selectedRowsByKey, setSelectedRowsByKey] = useState<Record<string, InstanceRow>>({});
+  const [existingMountKeys, setExistingMountKeys] = useState<Set<string>>(new Set());
   const [keyword, setKeyword] = useState("");
   const [loadingNetworks, setLoadingNetworks] = useState(false);
   const [loadingObjectTypes, setLoadingObjectTypes] = useState(false);
   const [loadingInstances, setLoadingInstances] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState("");
+  const [mountKind, setMountKind] = useState<DataIngestionMountKind>("evidence");
+  const [mountReason, setMountReason] = useState("");
 
   useEffect(() => {
     if (!open) {
@@ -138,9 +155,12 @@ export function InstanceMountModal({
     setInstanceRows([]);
     setInstancePage(1);
     setInstanceTotal(0);
-    setSelectedRowKey("");
+    setSelectedRowsByKey({});
+    setExistingMountKeys(new Set());
     setKeyword("");
     setError("");
+    setMountKind("evidence");
+    setMountReason("");
     setLoadingNetworks(true);
     let active = true;
     void listKnowledgeNetworks({
@@ -164,6 +184,43 @@ export function InstanceMountModal({
   }, [open]);
 
   useEffect(() => {
+    if (!open || !record) {
+      setExistingMountKeys(new Set());
+      return;
+    }
+    let active = true;
+    void instanceMountService
+      .listByRecord({
+        sourceSpaceId: spaceId,
+        datasetId: dataset.id,
+        recordId: record.id,
+        stableRecordId: record.stable_record_id,
+      })
+      .then((mounts) => {
+        if (!active) return;
+        setExistingMountKeys(
+          new Set(
+            mounts.map((mount) =>
+              mountTargetKey(
+                mount.target_kn_id,
+                mount.target_object_type_id,
+                mount.target_instance_key,
+                mount.target_scope,
+                mount.mount_kind as DataIngestionMountKind,
+              ),
+            ),
+          ),
+        );
+      })
+      .catch((loadError) => {
+        if (active) setError(extractRequestErrorMessage(loadError));
+      });
+    return () => {
+      active = false;
+    };
+  }, [dataset.id, open, record, spaceId]);
+
+  useEffect(() => {
     if (!open || !networkId) {
       setObjectTypes([]);
       return;
@@ -174,7 +231,7 @@ export function InstanceMountModal({
     setInstanceRows([]);
     setInstancePage(1);
     setInstanceTotal(0);
-    setSelectedRowKey("");
+    setSelectedRowsByKey({});
     setError("");
     let active = true;
     void listKnowledgeNetworkObjectTypes(networkId, { skipErrorToast: true })
@@ -203,7 +260,7 @@ export function InstanceMountModal({
     setInstanceRows([]);
     setInstancePage(1);
     setInstanceTotal(0);
-    setSelectedRowKey("");
+    setSelectedRowsByKey({});
     setError("");
     let active = true;
     void getKnowledgeNetworkObjectTypeDetail(networkId, objectTypeId)
@@ -290,15 +347,15 @@ export function InstanceMountModal({
     targetScope,
   ]);
 
-  const selectedIdentity = useMemo(() => {
-    if (!selectedRowKey || !objectType) {
-      return null;
-    }
-    const row = instanceRows.find(
-      (item) => buildInstanceIdentityFromApproxKey(item, objectType.primaryKeys) === selectedRowKey,
-    );
-    return row ? buildInstanceIdentityFromSampleRow(row, objectType.primaryKeys) : null;
-  }, [instanceRows, objectType, selectedRowKey]);
+  const selectedInstances = useMemo(
+    () =>
+      Object.entries(selectedRowsByKey).flatMap(([key, row]) => {
+        if (!objectType) return [];
+        const identity = buildInstanceIdentityFromSampleRow(row, objectType.primaryKeys);
+        return identity ? [{ key, identity, row }] : [];
+      }),
+    [objectType, selectedRowsByKey],
+  );
 
   const filteredRows = useMemo(() => {
     const normalized = keyword.trim().toLowerCase();
@@ -314,20 +371,23 @@ export function InstanceMountModal({
     );
   }, [instanceRows, keyword]);
 
-  const selectedRow = useMemo(() => {
-    if (!selectedRowKey || !objectType) {
-      return null;
-    }
-    return (
-      instanceRows.find(
-        (item) =>
-          buildInstanceIdentityFromApproxKey(item, objectType.primaryKeys) === selectedRowKey,
-      ) ?? null
-    );
-  }, [instanceRows, objectType, selectedRowKey]);
-
   const selectedNetwork = networks.find((item) => item.id === networkId) ?? null;
   const selectedObjectType = objectTypes.find((item) => item.id === objectTypeId) ?? null;
+  const objectTypeAlreadyMounted =
+    Boolean(networkId && objectTypeId) &&
+    existingMountKeys.has(mountTargetKey(networkId, objectTypeId, {}, "object_type", mountKind));
+
+  const isMounted = useCallback(
+    (row: InstanceRow) => {
+      if (!objectType || !networkId || !objectTypeId) return false;
+      const identity = buildInstanceIdentityFromSampleRow(row, objectType.primaryKeys);
+      if (!identity) return false;
+      return existingMountKeys.has(
+        mountTargetKey(networkId, objectTypeId, identity, "instance", mountKind),
+      );
+    },
+    [existingMountKeys, mountKind, networkId, objectType, objectTypeId],
+  );
 
   const columns = useMemo<ColumnsType<InstanceRow>>(() => {
     if (!objectType) {
@@ -340,15 +400,33 @@ export function InstanceMountModal({
         ...(instanceRows[0] ? Object.keys(instanceRows[0]).slice(0, 8) : []),
       ]),
     );
-    return fields.slice(0, 8).map((field) => ({
-      dataIndex: field,
-      ellipsis: true,
-      key: field,
-      render: displayCellValue,
-      title:
-        objectType.dataProperties.find((property) => property.name === field)?.displayName || field,
-    }));
-  }, [instanceRows, objectType]);
+    return [
+      ...fields.slice(0, 7).map((field) => ({
+        dataIndex: field,
+        ellipsis: true,
+        key: field,
+        render: displayCellValue,
+        title:
+          objectType.dataProperties.find((property) => property.name === field)?.displayName ||
+          field,
+      })),
+      {
+        key: "mount-status",
+        render: (_: unknown, row: InstanceRow) =>
+          isMounted(row) ? (
+            <Tag color="success">{t("dataIngestion.instanceMount.alreadyMounted")}</Tag>
+          ) : (
+            <Tag>{t("dataIngestion.instanceMount.notMounted")}</Tag>
+          ),
+        title: t("dataIngestion.instanceMount.mountStatus"),
+        width: 110,
+      },
+    ];
+  }, [instanceRows, isMounted, objectType, t]);
+
+  useEffect(() => {
+    setSelectedRowsByKey({});
+  }, [mountKind]);
 
   async function submit() {
     if (
@@ -356,14 +434,14 @@ export function InstanceMountModal({
       !objectType ||
       !selectedNetwork ||
       !selectedObjectType ||
-      (targetScope === "instance" && !selectedIdentity)
+      (targetScope === "instance" && selectedInstances.length === 0)
     ) {
       return;
     }
     setSubmitting(true);
     setError("");
     try {
-      const mount = await instanceMountService.create({
+      const commonPayload = {
         source_space_id: spaceId,
         source_space_name: spaceName,
         dataset_id: dataset.id,
@@ -391,25 +469,71 @@ export function InstanceMountModal({
         target_kn_name: selectedNetwork.name,
         target_object_type_id: selectedObjectType.id,
         target_object_type_name: selectedObjectType.name,
-        target_scope: targetScope,
-        target_instance_key: targetScope === "instance" ? (selectedIdentity ?? {}) : {},
-        target_instance_display:
-          targetScope === "instance" && selectedRow && objectType
-            ? formatSampleRowLabel(selectedRow, objectType.primaryKeys, objectType.displayKey)
-            : selectedObjectType.name,
-        mount_kind: "evidence",
+        mount_kind: mountKind,
         origin: "manual",
         confidence: 1,
-      });
-      message.success(t("dataIngestion.instanceMount.mounted"));
-      if (mount.media_sync_status === "partial" || mount.media_sync_status === "failed") {
-        message.warning(
-          t("dataIngestion.instanceMount.mediaEvidenceSyncFailed", {
-            error: mount.media_sync_error,
+        reason: mountReason.trim(),
+      } as const;
+      const targets =
+        targetScope === "instance"
+          ? selectedInstances
+          : [
+              {
+                identity: {},
+                key: "",
+                row: {},
+              },
+            ];
+      const results = await Promise.allSettled(
+        targets.map((target) =>
+          instanceMountService.create({
+            ...commonPayload,
+            target_scope: targetScope,
+            target_instance_key: target.identity,
+            target_instance_display:
+              targetScope === "instance"
+                ? formatSampleRowLabel(target.row, objectType.primaryKeys, objectType.displayKey)
+                : selectedObjectType.name,
+          }),
+        ),
+      );
+      const mounts = results.flatMap((result) =>
+        result.status === "fulfilled" ? [result.value] : [],
+      );
+      const failures = results.length - mounts.length;
+      if (mounts.length) {
+        message.success(
+          t("dataIngestion.instanceMount.mountedCount", {
+            count: mounts.length,
           }),
         );
-      } else if (mount.media_sync_status === "synced") {
+      }
+      const syncFailures = mounts.filter(
+        (mount) => mount.media_sync_status === "partial" || mount.media_sync_status === "failed",
+      );
+      if (syncFailures.length) {
+        message.warning(
+          t("dataIngestion.instanceMount.mediaEvidenceSyncFailed", {
+            error: syncFailures
+              .map((mount) => mount.media_sync_error)
+              .filter(Boolean)
+              .join("; "),
+          }),
+        );
+      } else if (mounts.some((mount) => mount.media_sync_status === "synced")) {
         message.success(t("dataIngestion.instanceMount.mediaEvidenceSynced"));
+      }
+      if (failures) {
+        const firstFailure = results.find(
+          (result): result is PromiseRejectedResult => result.status === "rejected",
+        );
+        setError(
+          t("dataIngestion.instanceMount.partialFailure", {
+            failed: failures,
+            success: mounts.length,
+            error: extractRequestErrorMessage(firstFailure?.reason),
+          }),
+        );
       }
       onMounted();
     } catch (submitError) {
@@ -430,7 +554,8 @@ export function InstanceMountModal({
           !objectTypeId ||
           !objectType ||
           (targetScope === "instance" &&
-            (!selectedIdentity || objectType.primaryKeys.length === 0)),
+            (selectedInstances.length === 0 || objectType.primaryKeys.length === 0)) ||
+          (targetScope === "object_type" && objectTypeAlreadyMounted),
       }}
       okText={t("dataIngestion.instanceMount.confirm")}
       onCancel={onCancel}
@@ -485,7 +610,7 @@ export function InstanceMountModal({
             <Radio.Group
               onChange={(event) => {
                 setTargetScope(event.target.value as "object_type" | "instance");
-                setSelectedRowKey("");
+                setSelectedRowsByKey({});
                 setInstancePage(1);
               }}
               options={[
@@ -500,6 +625,14 @@ export function InstanceMountModal({
               ]}
               value={targetScope}
             />
+            {targetScope === "object_type" && objectTypeAlreadyMounted ? (
+              <Alert
+                message={t("dataIngestion.instanceMount.objectTypeAlreadyMounted")}
+                showIcon
+                style={{ marginTop: 12 }}
+                type="info"
+              />
+            ) : null}
           </Descriptions.Item>
         </Descriptions>
 
@@ -519,7 +652,7 @@ export function InstanceMountModal({
               onChange={(event) => {
                 setKeyword(event.target.value);
                 setInstancePage(1);
-                setSelectedRowKey("");
+                setSelectedRowsByKey({});
               }}
               placeholder={t("dataIngestion.instanceMount.searchPlaceholder")}
               value={keyword}
@@ -537,9 +670,37 @@ export function InstanceMountModal({
                   : JSON.stringify(row)
               }
               rowSelection={{
-                onChange: (keys) => setSelectedRowKey(String(keys[0] ?? "")),
-                selectedRowKeys: selectedRowKey ? [selectedRowKey] : [],
-                type: "radio",
+                getCheckboxProps: (row) => ({
+                  disabled: isMounted(row),
+                }),
+                onSelect: (row, selected) => {
+                  if (!objectType) return;
+                  const key = buildInstanceIdentityFromApproxKey(row, objectType.primaryKeys);
+                  setSelectedRowsByKey((current) => {
+                    const next = { ...current };
+                    if (selected) next[key] = row;
+                    else delete next[key];
+                    return next;
+                  });
+                },
+                onSelectAll: (selected, _rows, changedRows) => {
+                  if (!objectType) return;
+                  setSelectedRowsByKey((current) => {
+                    const next = { ...current };
+                    for (const row of changedRows) {
+                      const key = buildInstanceIdentityFromApproxKey(row, objectType.primaryKeys);
+                      if (selected && !isMounted(row)) {
+                        next[key] = row;
+                      } else {
+                        delete next[key];
+                      }
+                    }
+                    return next;
+                  });
+                },
+                preserveSelectedRowKeys: true,
+                selectedRowKeys: Object.keys(selectedRowsByKey),
+                type: "checkbox",
               }}
               scroll={{ x: 760 }}
               size="small"
@@ -550,14 +711,13 @@ export function InstanceMountModal({
               showSizeChanger={false}
               total={instanceTotal}
               onChange={(page) => {
-                setSelectedRowKey("");
                 setInstancePage(page);
               }}
             />
           </>
         ) : null}
 
-        {targetScope === "instance" && selectedIdentity ? (
+        {targetScope === "instance" && selectedInstances.length ? (
           <Descriptions
             bordered
             column={1}
@@ -565,17 +725,14 @@ export function InstanceMountModal({
             title={t("dataIngestion.instanceMount.target")}
           >
             <Descriptions.Item label={t("dataIngestion.instanceMount.instance")}>
-              <Text strong>
-                {selectedRow && objectType
-                  ? formatSampleRowLabel(selectedRow, objectType.primaryKeys, objectType.displayKey)
-                  : "-"}
-              </Text>
-            </Descriptions.Item>
-            <Descriptions.Item label={t("dataIngestion.instanceMount.identity")}>
               <Space wrap>
-                {Object.entries(selectedIdentity).map(([key, value]) => (
-                  <Tag key={key}>
-                    {key}: {String(value)}
+                {selectedInstances.map((target) => (
+                  <Tag color="blue" key={target.key}>
+                    {formatSampleRowLabel(
+                      target.row,
+                      objectType?.primaryKeys ?? [],
+                      objectType?.displayKey,
+                    )}
                   </Tag>
                 ))}
               </Space>
@@ -593,6 +750,37 @@ export function InstanceMountModal({
             </Descriptions.Item>
           </Descriptions>
         ) : null}
+
+        <Descriptions
+          bordered
+          column={1}
+          size="small"
+          title={t("dataIngestion.instanceMount.relationSemantics")}
+        >
+          <Descriptions.Item label={t("dataIngestion.instanceMount.mountKind")}>
+            <Select<DataIngestionMountKind>
+              onChange={setMountKind}
+              options={(
+                ["evidence", "supporting_data", "source_attachment", "reference"] as const
+              ).map((value) => ({
+                label: t(`dataIngestion.instanceMount.kinds.${value}`),
+                value,
+              }))}
+              style={{ width: "100%" }}
+              value={mountKind}
+            />
+          </Descriptions.Item>
+          <Descriptions.Item label={t("dataIngestion.instanceMount.mountReason")}>
+            <Input.TextArea
+              maxLength={1000}
+              onChange={(event) => setMountReason(event.target.value)}
+              placeholder={t("dataIngestion.instanceMount.mountReasonPlaceholder")}
+              rows={2}
+              showCount
+              value={mountReason}
+            />
+          </Descriptions.Item>
+        </Descriptions>
       </Space>
     </Modal>
   );

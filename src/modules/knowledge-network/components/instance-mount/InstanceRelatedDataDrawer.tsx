@@ -5,7 +5,7 @@
  * Conditions. See LICENSE for the full text.
  */
 
-import { DownloadOutlined, FileTextOutlined, SyncOutlined } from "@ant-design/icons";
+import { DownloadOutlined, FileTextOutlined, LinkOutlined, SyncOutlined } from "@ant-design/icons";
 import {
   Alert,
   Button,
@@ -30,6 +30,7 @@ import { useAppServices } from "@/framework/context/use-app-services";
 import { extractRequestErrorMessage } from "@/framework/request/error-message";
 import { instanceMountService } from "@/modules/data-ingestion/services/instance-mount.service";
 import type { DataIngestionInstanceMount } from "@/modules/data-ingestion/types/data-ingestion";
+import { InstanceDataMountModal } from "@/modules/knowledge-network/components/instance-mount/InstanceDataMountModal";
 import type { ObjectTypeDataProperty } from "@/modules/knowledge-network/types/object-type";
 
 const { Paragraph, Text } = Typography;
@@ -161,6 +162,7 @@ export function InstanceRelatedDataDrawer({
   const [loading, setLoading] = useState(false);
   const [reconciling, setReconciling] = useState(false);
   const [syncingMountId, setSyncingMountId] = useState("");
+  const [mountModalOpen, setMountModalOpen] = useState(false);
   const [error, setError] = useState("");
 
   const loadMounts = useCallback(async () => {
@@ -193,6 +195,12 @@ export function InstanceRelatedDataDrawer({
   useEffect(() => {
     setPage(1);
   }, [instanceIdentity, networkId, objectTypeId, open]);
+
+  useEffect(() => {
+    if (!open) {
+      setMountModalOpen(false);
+    }
+  }, [open]);
 
   useEffect(() => {
     void loadMounts();
@@ -256,228 +264,273 @@ export function InstanceRelatedDataDrawer({
   }
 
   return (
-    <Drawer
-      destroyOnClose
-      onClose={onClose}
-      open={open}
-      title={`${t(
-        instanceIdentity
-          ? "knowledgeNetwork.instanceRelatedDataTitle"
-          : "knowledgeNetwork.objectTypeRelatedDataTitle",
-      )} · ${instanceDisplay}`}
-      width="min(980px, 94vw)"
-    >
-      <Space direction="vertical" size={16} style={{ width: "100%" }}>
-        {instanceIdentity ? (
-          <Descriptions bordered column={2} size="small" title={objectTypeName}>
-            <Descriptions.Item label={t("knowledgeNetwork.instanceIdentity")} span={2}>
-              <Space wrap>
-                {Object.entries(instanceIdentity).map(([key, value]) => (
-                  <Tag key={key}>
-                    {key}: {String(value)}
-                  </Tag>
-                ))}
-              </Space>
-            </Descriptions.Item>
-            {(properties ?? []).slice(0, 10).map((property) => (
-              <Descriptions.Item key={property.name} label={property.displayName || property.name}>
-                {String(instanceRow?.[property.name] ?? "-")}
+    <>
+      <Drawer
+        destroyOnClose
+        onClose={onClose}
+        open={open}
+        title={`${t(
+          instanceIdentity
+            ? "knowledgeNetwork.instanceRelatedDataTitle"
+            : "knowledgeNetwork.objectTypeRelatedDataTitle",
+        )} · ${instanceDisplay}`}
+        width="min(980px, 94vw)"
+      >
+        <Space direction="vertical" size={16} style={{ width: "100%" }}>
+          {instanceIdentity ? (
+            <Descriptions bordered column={2} size="small" title={objectTypeName}>
+              <Descriptions.Item label={t("knowledgeNetwork.instanceIdentity")} span={2}>
+                <Space wrap>
+                  {Object.entries(instanceIdentity).map(([key, value]) => (
+                    <Tag key={key}>
+                      {key}: {String(value)}
+                    </Tag>
+                  ))}
+                </Space>
               </Descriptions.Item>
-            ))}
-          </Descriptions>
-        ) : (
-          <Descriptions bordered column={1} size="small" title={objectTypeName}>
-            <Descriptions.Item label={t("knowledgeNetwork.objectType")}>
-              {objectTypeName}
-            </Descriptions.Item>
-          </Descriptions>
-        )}
-
-        <Card
-          extra={
-            <Space>
-              <Button
-                disabled={mounts.length === 0}
-                icon={<SyncOutlined />}
-                loading={reconciling}
-                onClick={() => void reconcileMounts()}
-                size="small"
-              >
-                {t("knowledgeNetwork.instanceRelatedDataReconcile")}
-              </Button>
-              <Button loading={loading} onClick={() => void loadMounts()} size="small">
-                {t("common.refresh")}
-              </Button>
-            </Space>
-          }
-          title={t(
-            instanceIdentity
-              ? "knowledgeNetwork.instanceRelatedDataTitle"
-              : "knowledgeNetwork.objectTypeRelatedDataTitle",
+              {(properties ?? []).slice(0, 10).map((property) => (
+                <Descriptions.Item
+                  key={property.name}
+                  label={property.displayName || property.name}
+                >
+                  {String(instanceRow?.[property.name] ?? "-")}
+                </Descriptions.Item>
+              ))}
+            </Descriptions>
+          ) : (
+            <Descriptions bordered column={1} size="small" title={objectTypeName}>
+              <Descriptions.Item label={t("knowledgeNetwork.objectType")}>
+                {objectTypeName}
+              </Descriptions.Item>
+            </Descriptions>
           )}
-        >
-          {error ? <Alert message={error} showIcon type="error" /> : null}
-          {loading ? (
-            <div style={{ padding: 32, textAlign: "center" }}>
-              <Spin />
-            </div>
-          ) : mounts.length ? (
-            <Space direction="vertical" size={14} style={{ width: "100%" }}>
-              {mounts.map((mount) => (
-                <Card
-                  extra={
-                    <Space>
-                      {mount.media_sync_status === "partial" ||
-                      mount.media_sync_status === "failed" ? (
-                        <Button
-                          icon={<SyncOutlined />}
-                          loading={syncingMountId === mount.id}
-                          onClick={() => void syncMediaEvidence(mount)}
-                          size="small"
-                        >
-                          {t("dataIngestion.instanceMount.mediaEvidenceSync")}
-                        </Button>
-                      ) : null}
-                      {mount.asset_path ? (
-                        <Button
-                          icon={<DownloadOutlined />}
-                          onClick={() => void downloadAsset(mount)}
-                          size="small"
-                        >
-                          {t("knowledgeNetwork.instanceRelatedDataDownload")}
-                        </Button>
-                      ) : null}
-                    </Space>
-                  }
-                  key={mount.id}
+
+          <Card
+            extra={
+              <Space>
+                <Button
+                  icon={<LinkOutlined />}
+                  onClick={() => setMountModalOpen(true)}
                   size="small"
-                  title={
-                    <Space>
-                      <FileTextOutlined />
-                      <span>
-                        {mount.source_title || mount.source_object || mount.stable_record_id}
-                      </span>
-                      <Tag>{mount.source_kind}</Tag>
-                      <Tag color={mount.target_scope === "object_type" ? "blue" : "green"}>
-                        {t(
-                          mount.target_scope === "object_type"
-                            ? "knowledgeNetwork.objectTypeRelatedDataScope"
-                            : "knowledgeNetwork.instanceRelatedDataScope",
-                        )}
-                      </Tag>
-                      {mount.status !== "active" ? (
-                        <Tag color={mount.status === "orphaned" ? "error" : "warning"}>
+                  type="primary"
+                >
+                  {t("dataIngestion.instanceMount.dataSelector.mountData")}
+                </Button>
+                <Button
+                  disabled={mounts.length === 0}
+                  icon={<SyncOutlined />}
+                  loading={reconciling}
+                  onClick={() => void reconcileMounts()}
+                  size="small"
+                >
+                  {t("knowledgeNetwork.instanceRelatedDataReconcile")}
+                </Button>
+                <Button loading={loading} onClick={() => void loadMounts()} size="small">
+                  {t("common.refresh")}
+                </Button>
+              </Space>
+            }
+            title={t(
+              instanceIdentity
+                ? "knowledgeNetwork.instanceRelatedDataTitle"
+                : "knowledgeNetwork.objectTypeRelatedDataTitle",
+            )}
+          >
+            {error ? <Alert message={error} showIcon type="error" /> : null}
+            {loading ? (
+              <div style={{ padding: 32, textAlign: "center" }}>
+                <Spin />
+              </div>
+            ) : mounts.length ? (
+              <Space direction="vertical" size={14} style={{ width: "100%" }}>
+                {mounts.map((mount) => (
+                  <Card
+                    extra={
+                      <Space>
+                        {mount.media_sync_status === "partial" ||
+                        mount.media_sync_status === "failed" ? (
+                          <Button
+                            icon={<SyncOutlined />}
+                            loading={syncingMountId === mount.id}
+                            onClick={() => void syncMediaEvidence(mount)}
+                            size="small"
+                          >
+                            {t("dataIngestion.instanceMount.mediaEvidenceSync")}
+                          </Button>
+                        ) : null}
+                        {mount.asset_path ? (
+                          <Button
+                            icon={<DownloadOutlined />}
+                            onClick={() => void downloadAsset(mount)}
+                            size="small"
+                          >
+                            {t("knowledgeNetwork.instanceRelatedDataDownload")}
+                          </Button>
+                        ) : null}
+                      </Space>
+                    }
+                    key={mount.id}
+                    size="small"
+                    title={
+                      <Space>
+                        <FileTextOutlined />
+                        <span>
+                          {mount.source_title || mount.source_object || mount.stable_record_id}
+                        </span>
+                        <Tag>{mount.source_kind}</Tag>
+                        <Tag>
+                          {t(`dataIngestion.instanceMount.kinds.${mount.mount_kind}`, {
+                            defaultValue: mount.mount_kind,
+                          })}
+                        </Tag>
+                        <Tag color={mount.target_scope === "object_type" ? "blue" : "green"}>
                           {t(
-                            mount.status === "orphaned"
-                              ? "knowledgeNetwork.instanceRelatedDataStatusOrphaned"
-                              : mount.status === "asset_missing"
-                                ? "knowledgeNetwork.instanceRelatedDataStatusMissingAsset"
-                                : "knowledgeNetwork.instanceRelatedDataStatusStale",
+                            mount.target_scope === "object_type"
+                              ? "knowledgeNetwork.objectTypeRelatedDataScope"
+                              : "knowledgeNetwork.instanceRelatedDataScope",
                           )}
                         </Tag>
-                      ) : null}
-                    </Space>
-                  }
-                >
-                  <Space direction="vertical" size={12} style={{ width: "100%" }}>
-                    {mount.status !== "active" ? (
-                      <Alert
-                        message={t(
-                          mount.status === "orphaned"
-                            ? "knowledgeNetwork.instanceRelatedDataOrphanedHint"
-                            : mount.status === "asset_missing"
-                              ? "knowledgeNetwork.instanceRelatedDataMissingAssetHint"
-                              : "knowledgeNetwork.instanceRelatedDataStaleHint",
-                        )}
-                        showIcon
-                        type={mount.status === "orphaned" ? "error" : "warning"}
-                      />
-                    ) : null}
-                    <Descriptions column={2} size="small">
-                      <Descriptions.Item label={t("knowledgeNetwork.instanceRelatedDataDataset")}>
-                        {mount.dataset_name || mount.dataset_id}
-                      </Descriptions.Item>
-                      <Descriptions.Item label={t("knowledgeNetwork.instanceRelatedDataSpace")}>
-                        {mount.source_space_name || mount.source_space_id}
-                      </Descriptions.Item>
-                      <Descriptions.Item label={t("knowledgeNetwork.instanceRelatedDataMountedAt")}>
-                        {formatTime(mount.created_at)}
-                      </Descriptions.Item>
-                      <Descriptions.Item label={t("knowledgeNetwork.instanceRelatedDataOrigin")}>
-                        {mount.origin}
-                      </Descriptions.Item>
-                      <Descriptions.Item
-                        label={t("dataIngestion.instanceMount.mediaEvidenceStatus")}
-                        span={2}
-                      >
-                        <Tag
-                          color={
-                            mount.media_sync_status === "synced"
-                              ? "success"
-                              : mount.media_sync_status === "partial" ||
-                                  mount.media_sync_status === "failed"
-                                ? "error"
-                                : "default"
-                          }
-                        >
-                          {mount.media_sync_status === "synced"
-                            ? t("dataIngestion.instanceMount.mediaEvidenceStatusSynced")
-                            : mount.media_sync_status === "partial"
-                              ? t("dataIngestion.instanceMount.mediaEvidenceStatusPartial")
-                              : mount.media_sync_status === "failed"
-                                ? t("dataIngestion.instanceMount.mediaEvidenceStatusFailed")
-                                : mount.media_sync_status === "disabled"
-                                  ? t("dataIngestion.instanceMount.mediaEvidenceStatusDisabled")
-                                  : mount.media_sync_status === "delete_failed"
-                                    ? t(
-                                        "dataIngestion.instanceMount.mediaEvidenceStatusDeleteFailed",
-                                      )
-                                    : t(
-                                        "dataIngestion.instanceMount.mediaEvidenceStatusNotApplicable",
-                                      )}
-                        </Tag>
-                        {(mount.media_sync_status === "partial" ||
-                          mount.media_sync_status === "failed") &&
-                        mount.media_sync_error ? (
-                          <Text type="danger" style={{ marginLeft: 8 }}>
-                            {mount.media_sync_error}
-                          </Text>
+                        {mount.status !== "active" ? (
+                          <Tag color={mount.status === "orphaned" ? "error" : "warning"}>
+                            {t(
+                              mount.status === "orphaned"
+                                ? "knowledgeNetwork.instanceRelatedDataStatusOrphaned"
+                                : mount.status === "asset_missing"
+                                  ? "knowledgeNetwork.instanceRelatedDataStatusMissingAsset"
+                                  : "knowledgeNetwork.instanceRelatedDataStatusStale",
+                            )}
+                          </Tag>
                         ) : null}
-                      </Descriptions.Item>
-                    </Descriptions>
-                    <AssetPanel mount={mount} t={t} />
-                    {mount.content_preview ? (
-                      <Paragraph
-                        ellipsis={{ rows: 5, expandable: true, symbol: t("common.more") }}
-                        style={{ margin: 0, whiteSpace: "pre-wrap" }}
-                      >
-                        {mount.content_preview}
-                      </Paragraph>
-                    ) : null}
-                    <Text code copyable>
-                      {mount.stable_record_id}
-                    </Text>
-                  </Space>
-                </Card>
-              ))}
-            </Space>
-          ) : (
-            <Empty
-              description={t("knowledgeNetwork.instanceRelatedDataEmpty")}
-              image={Empty.PRESENTED_IMAGE_SIMPLE}
-            />
-          )}
-          {total > MOUNT_PAGE_SIZE ? (
-            <Pagination
-              current={page}
-              pageSize={MOUNT_PAGE_SIZE}
-              showSizeChanger={false}
-              total={total}
-              onChange={setPage}
-            />
-          ) : null}
-        </Card>
-      </Space>
-    </Drawer>
+                      </Space>
+                    }
+                  >
+                    <Space direction="vertical" size={12} style={{ width: "100%" }}>
+                      {mount.status !== "active" ? (
+                        <Alert
+                          message={t(
+                            mount.status === "orphaned"
+                              ? "knowledgeNetwork.instanceRelatedDataOrphanedHint"
+                              : mount.status === "asset_missing"
+                                ? "knowledgeNetwork.instanceRelatedDataMissingAssetHint"
+                                : "knowledgeNetwork.instanceRelatedDataStaleHint",
+                          )}
+                          showIcon
+                          type={mount.status === "orphaned" ? "error" : "warning"}
+                        />
+                      ) : null}
+                      <Descriptions column={2} size="small">
+                        <Descriptions.Item label={t("knowledgeNetwork.instanceRelatedDataDataset")}>
+                          {mount.dataset_name || mount.dataset_id}
+                        </Descriptions.Item>
+                        <Descriptions.Item label={t("knowledgeNetwork.instanceRelatedDataSpace")}>
+                          {mount.source_space_name || mount.source_space_id}
+                        </Descriptions.Item>
+                        <Descriptions.Item
+                          label={t("knowledgeNetwork.instanceRelatedDataMountedAt")}
+                        >
+                          {formatTime(mount.created_at)}
+                        </Descriptions.Item>
+                        <Descriptions.Item label={t("knowledgeNetwork.instanceRelatedDataOrigin")}>
+                          {mount.origin}
+                        </Descriptions.Item>
+                        {mount.reason ? (
+                          <Descriptions.Item
+                            label={t("dataIngestion.instanceMount.mountReason")}
+                            span={2}
+                          >
+                            {mount.reason}
+                          </Descriptions.Item>
+                        ) : null}
+                        <Descriptions.Item
+                          label={t("dataIngestion.instanceMount.mediaEvidenceStatus")}
+                          span={2}
+                        >
+                          <Tag
+                            color={
+                              mount.media_sync_status === "synced"
+                                ? "success"
+                                : mount.media_sync_status === "partial" ||
+                                    mount.media_sync_status === "failed"
+                                  ? "error"
+                                  : "default"
+                            }
+                          >
+                            {mount.media_sync_status === "synced"
+                              ? t("dataIngestion.instanceMount.mediaEvidenceStatusSynced")
+                              : mount.media_sync_status === "partial"
+                                ? t("dataIngestion.instanceMount.mediaEvidenceStatusPartial")
+                                : mount.media_sync_status === "failed"
+                                  ? t("dataIngestion.instanceMount.mediaEvidenceStatusFailed")
+                                  : mount.media_sync_status === "disabled"
+                                    ? t("dataIngestion.instanceMount.mediaEvidenceStatusDisabled")
+                                    : mount.media_sync_status === "delete_failed"
+                                      ? t(
+                                          "dataIngestion.instanceMount.mediaEvidenceStatusDeleteFailed",
+                                        )
+                                      : t(
+                                          "dataIngestion.instanceMount.mediaEvidenceStatusNotApplicable",
+                                        )}
+                          </Tag>
+                          {(mount.media_sync_status === "partial" ||
+                            mount.media_sync_status === "failed") &&
+                          mount.media_sync_error ? (
+                            <Text type="danger" style={{ marginLeft: 8 }}>
+                              {mount.media_sync_error}
+                            </Text>
+                          ) : null}
+                        </Descriptions.Item>
+                      </Descriptions>
+                      <AssetPanel mount={mount} t={t} />
+                      {mount.content_preview ? (
+                        <Paragraph
+                          ellipsis={{ rows: 5, expandable: true, symbol: t("common.more") }}
+                          style={{ margin: 0, whiteSpace: "pre-wrap" }}
+                        >
+                          {mount.content_preview}
+                        </Paragraph>
+                      ) : null}
+                      <Text code copyable>
+                        {mount.stable_record_id}
+                      </Text>
+                    </Space>
+                  </Card>
+                ))}
+              </Space>
+            ) : (
+              <Empty
+                description={t("knowledgeNetwork.instanceRelatedDataEmpty")}
+                image={Empty.PRESENTED_IMAGE_SIMPLE}
+              />
+            )}
+            {total > MOUNT_PAGE_SIZE ? (
+              <Pagination
+                current={page}
+                pageSize={MOUNT_PAGE_SIZE}
+                showSizeChanger={false}
+                total={total}
+                onChange={setPage}
+              />
+            ) : null}
+          </Card>
+        </Space>
+      </Drawer>
+      <InstanceDataMountModal
+        instanceDisplay={instanceDisplay}
+        instanceIdentity={instanceIdentity}
+        networkId={networkId}
+        objectTypeId={objectTypeId}
+        objectTypeName={objectTypeName}
+        onCancel={() => setMountModalOpen(false)}
+        onMounted={() => {
+          setMountModalOpen(false);
+          if (page === 1) {
+            void loadMounts();
+          } else {
+            setPage(1);
+          }
+        }}
+        open={open && mountModalOpen}
+      />
+    </>
   );
 }

@@ -312,6 +312,23 @@ describe("data-ingestion service", () => {
     });
   });
 
+  it("lists records with an explicit data space header", async () => {
+    await dataIngestionService.listRecordsForSpace("marine", "dataset-1", {
+      page: 2,
+      pageSize: 20,
+      query: "pump",
+    });
+
+    expect(http.get).toHaveBeenCalledWith("/data-ingestion/datasets/dataset-1/records", {
+      headers: { "x-data-ingestion-space": "marine" },
+      params: {
+        page: 2,
+        page_size: 20,
+        q: "pump",
+      },
+    });
+  });
+
   it("lists and deletes persisted user pipeline executions", async () => {
     await dataIngestionService.listPipelineExecutions();
     await dataIngestionService.deletePipelineExecution("execution-1");
