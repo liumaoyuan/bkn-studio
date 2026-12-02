@@ -311,7 +311,26 @@ export const networkPart = {
   dataImportNext: "Next",
   dataImportBack: "Back",
   dataImportStart: "Start import",
+  dataImportStartAndMount: "Import and mount",
   dataImportImporting: "Importing…",
+  dataImportMountAfterImport: "Mount source records after import",
+  dataImportMountAfterImportHint:
+    "Match imported ontology instances by the manually mapped primary key and mount the original dataset records under those instances.",
+  dataImportMountReady:
+    "Match instances by {{column}} → {{property}} and mount the source records.",
+  dataImportMountDatasetOnly:
+    "Post-import mounting is available for ingestion dataset sources only.",
+  dataImportMountSingleObjectType:
+    "Select exactly one target object type when mounting after import.",
+  dataImportMountPrimaryKeyPropertyRequired:
+    "The target object type has no primary key and cannot be mounted to specific instances.",
+  dataImportMountPrimaryKeyColumnRequired:
+    "Map the object type primary-key property to a source column first.",
+  dataImportMountNoCandidates: "No mountable records with a valid mapped primary key were found.",
+  dataImportMountProgress:
+    "Completed {{completed}}/{{total}}: {{mounted}} mounted, {{failed}} failed",
+  dataImportMountSummary:
+    "Mounting complete: {{mounted}}/{{candidates}} succeeded, {{failed}} failed, {{skipped}} skipped",
   dataImportStatsRows: "{{count}} rows read",
   dataImportStatsDocuments: "{{count}} documents generated",
   dataImportStatsSkipped: "{{count}} skipped",

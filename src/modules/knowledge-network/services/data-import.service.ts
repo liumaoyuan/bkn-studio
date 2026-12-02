@@ -154,6 +154,7 @@ export type DataImportObjectReport = {
   resourceId?: string;
   resourceName?: string;
   watermark?: string;
+  instanceKeys?: string[];
   error?: string;
 };
 
@@ -165,6 +166,16 @@ export type DataImportRelationReport = {
   edgeCount: number;
   samples: Array<{ sourceId: string; targetId: string }>;
   note?: string;
+};
+
+export type DataImportMountSummary = {
+  candidates: number;
+  duplicateRows: number;
+  failed: number;
+  mounted: number;
+  missingPrimaryKeyRows: number;
+  skipped: number;
+  errors: string[];
 };
 
 export type DataImportReport = {
@@ -188,6 +199,7 @@ export type DataImportReport = {
     skippedReasons?: Record<string, number>;
     deduped?: number;
   };
+  mountSummary?: DataImportMountSummary;
   error?: string;
 };
 

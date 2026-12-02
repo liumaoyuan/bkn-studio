@@ -692,6 +692,26 @@ export const dataIngestionService = {
       })
       .then((r) => r.data),
 
+  async listAllRecordsForSpace(spaceId: string, datasetId: string, params?: { query?: string }) {
+    const items: DataIngestionDatasetRecord[] = [];
+    let page = 1;
+    let total = 0;
+    do {
+      const result = await dataIngestionService.listRecordsForSpace(spaceId, datasetId, {
+        page,
+        pageSize: 200,
+        query: params?.query,
+      });
+      items.push(...result.items);
+      total = result.total;
+      if (!result.items.length) {
+        break;
+      }
+      page += 1;
+    } while (items.length < total);
+    return items;
+  },
+
   listScanJobs: () =>
     scopedHttp.get<DataIngestionAutoScanJob[]>(`${PREFIX}/auto-scan/jobs`).then((r) => r.data),
 

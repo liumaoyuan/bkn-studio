@@ -10,7 +10,9 @@ import {
   Checkbox,
   Collapse,
   Empty,
+  Input,
   Modal,
+  Progress,
   Select,
   Spin,
   Steps,
@@ -23,6 +25,13 @@ import { UploadOutlined } from "@ant-design/icons";
 import { useTranslation } from "react-i18next";
 
 import { AppButton } from "@/framework/ui/common/AppButton";
+import { dataIngestionService } from "@/modules/data-ingestion/services/data-ingestion.service";
+import { instanceMountService } from "@/modules/data-ingestion/services/instance-mount.service";
+import type {
+  DataIngestionDatasetRecord,
+  DataIngestionMountKind,
+} from "@/modules/data-ingestion/types/data-ingestion";
+import { buildMappedImportMountCandidates } from "@/modules/knowledge-network/components/data-import/data-import-mount";
 import {
   listDataImportDatasets,
   listDataImportSheets,
@@ -44,6 +53,7 @@ import {
   type DataImportTable,
   type DataImportFilePreview,
   type DataImportMapping,
+  type DataImportMountSummary,
   type DataImportPreview,
   type DataImportRelationMapping,
   type DataImportRelationReport,
@@ -67,6 +77,31 @@ export type DataImportWizardProps = {
   onImported?: (report: DataImportReport) => void;
   open: boolean;
 };
+
+type MountProgress = {
+  completed: number;
+  failed: number;
+  mounted: number;
+  total: number;
+};
+
+function payloadString(record: DataIngestionDatasetRecord, key: string) {
+  const value = record.payload[key];
+  return typeof value === "string" ? value : "";
+}
+
+function recordPreview(record: DataIngestionDatasetRecord) {
+  const textPreview =
+    payloadString(record, "text_preview") || payloadString(record, "recognized_text");
+  if (textPreview) {
+    return textPreview.slice(0, 1200);
+  }
+  try {
+    return JSON.stringify(record.payload).slice(0, 1200);
+  } catch {
+    return "";
+  }
+}
 
 export function DataImportWizard({
   initialObjectTypeId,
@@ -113,6 +148,10 @@ export function DataImportWizard({
   const [savingRelationId, setSavingRelationId] = useState("");
   const [autoCreateRelationProperty, setAutoCreateRelationProperty] = useState(true);
   const [propertyNotice, setPropertyNotice] = useState("");
+  const [mountAfterImport, setMountAfterImport] = useState(true);
+  const [mountKind, setMountKind] = useState<DataIngestionMountKind>("supporting_data");
+  const [mountReason, setMountReason] = useState("");
+  const [mountProgress, setMountProgress] = useState<MountProgress | null>(null);
 
   const resetState = useCallback(() => {
     setStep(0);
@@ -133,6 +172,10 @@ export function DataImportWizard({
     setWatermarkField("");
     setWatermarkCandidates([]);
     setLastImport(null);
+    setMountAfterImport(true);
+    setMountKind("supporting_data");
+    setMountReason("");
+    setMountProgress(null);
   }, []);
 
   const loadSpaces = useCallback(async () => {
@@ -383,6 +426,148 @@ export function DataImportWizard({
     }
   };
 
+  const sourceFields = useMemo(() => (preview ? availableSourceFields(preview) : []), [preview]);
+
+  const selectedObjectTypes = useMemo(
+    () => (preview?.objectTypes ?? []).filter((objectType) => !excluded[objectType.id]),
+    [excluded, preview?.objectTypes],
+  );
+
+  const mountObjectType = selectedObjectTypes.length === 1 ? selectedObjectTypes[0] : null;
+  const mountPrimaryKeyColumn =
+    mountObjectType?.primaryKey && preview
+      ? sourceFields.find(
+          (field) =>
+            propertyNames[mountObjectType.id]?.[field.name]?.trim() === mountObjectType.primaryKey,
+        )?.name
+      : undefined;
+  const canMountAfterImport =
+    sourceMode === "dataset" &&
+    Boolean(spaceId && datasetId && mountObjectType?.primaryKey && mountPrimaryKeyColumn);
+  const mountUnavailableMessage =
+    sourceMode !== "dataset"
+      ? t("knowledgeNetwork.dataImportMountDatasetOnly")
+      : selectedObjectTypes.length !== 1
+        ? t("knowledgeNetwork.dataImportMountSingleObjectType")
+        : !mountObjectType?.primaryKey
+          ? t("knowledgeNetwork.dataImportMountPrimaryKeyPropertyRequired")
+          : t("knowledgeNetwork.dataImportMountPrimaryKeyColumnRequired");
+  const mountProgressPercent =
+    mountProgress && mountProgress.total > 0
+      ? Math.round(((mountProgress.mounted + mountProgress.failed) / mountProgress.total) * 100)
+      : 0;
+
+  const mountImportedRecords = async (
+    objectType: NonNullable<typeof mountObjectType>,
+    primaryKeyColumn: string,
+    allowedPrimaryKeyValues?: ReadonlySet<string>,
+  ): Promise<DataImportMountSummary> => {
+    const selectedSpace = spaces.find((space) => space.id === spaceId);
+    const summary: DataImportMountSummary = {
+      candidates: 0,
+      duplicateRows: 0,
+      errors: [],
+      failed: 0,
+      missingPrimaryKeyRows: 0,
+      mounted: 0,
+      skipped: 0,
+    };
+    try {
+      const records = await dataIngestionService.listAllRecordsForSpace(spaceId, datasetId);
+      const built = buildMappedImportMountCandidates(records, {
+        allowedPrimaryKeyValues,
+        primaryKeyColumn,
+        primaryKeyProperty: objectType.primaryKey as string,
+        sheetName: sheetName || undefined,
+      });
+      summary.candidates = built.candidates.length;
+      summary.duplicateRows = built.duplicateCount;
+      summary.missingPrimaryKeyRows = built.missingPrimaryKeyCount;
+      summary.skipped = built.duplicateCount + built.missingPrimaryKeyCount;
+      if (built.candidates.length === 0) {
+        summary.errors.push(t("knowledgeNetwork.dataImportMountNoCandidates"));
+        return summary;
+      }
+
+      setMountProgress({
+        completed: 0,
+        failed: 0,
+        mounted: 0,
+        total: built.candidates.length,
+      });
+      const concurrency = 4;
+      for (let index = 0; index < built.candidates.length; index += concurrency) {
+        const chunk = built.candidates.slice(index, index + concurrency);
+        const results = await Promise.allSettled(
+          chunk.map(({ identity, record }) =>
+            instanceMountService.create({
+              asset_path: record.asset_path,
+              content_preview: recordPreview(record),
+              dataset_id: datasetId,
+              dataset_name: datasets.find((dataset) => dataset.id === datasetId)?.name ?? datasetId,
+              file_size:
+                typeof record.payload.size === "number"
+                  ? record.payload.size
+                  : typeof record.payload.file_size === "number"
+                    ? record.payload.file_size
+                    : 0,
+              media_type: payloadString(record, "media_type"),
+              mount_kind: mountKind,
+              origin: "manual",
+              reason: mountReason.trim(),
+              record_id: record.id,
+              run_id: record.run_id,
+              source_kind: record.data_type || "record",
+              source_object: record.source_object,
+              source_space_id: spaceId,
+              source_space_name: selectedSpace?.name ?? spaceId,
+              source_title:
+                payloadString(record, "filename") ||
+                record.source_object ||
+                record.stable_record_id ||
+                datasetId,
+              stable_record_id: record.stable_record_id,
+              target_instance_display:
+                identity[objectType.primaryKey as string] ?? record.stable_record_id,
+              target_instance_key: identity,
+              target_kn_id: networkId,
+              target_object_type_id: objectType.id,
+              target_scope: "instance",
+            }),
+          ),
+        );
+        for (const result of results) {
+          if (result.status === "fulfilled") {
+            summary.mounted += 1;
+            if (
+              (result.value.media_sync_status === "partial" ||
+                result.value.media_sync_status === "failed") &&
+              result.value.media_sync_error
+            ) {
+              summary.errors.push(result.value.media_sync_error);
+            }
+          } else {
+            summary.failed += 1;
+            summary.errors.push(
+              result.reason instanceof Error ? result.reason.message : String(result.reason),
+            );
+          }
+        }
+        setMountProgress({
+          completed: summary.mounted + summary.failed,
+          failed: summary.failed,
+          mounted: summary.mounted,
+          total: built.candidates.length,
+        });
+      }
+    } catch (mountError) {
+      summary.failed += 1;
+      summary.errors.push(mountError instanceof Error ? mountError.message : String(mountError));
+    }
+    summary.errors = Array.from(new Set(summary.errors.filter(Boolean))).slice(0, 5);
+    return summary;
+  };
+
   const buildMapping = (source: DataImportPreview): DataImportMapping => {
     return buildDataImportMapping(source, excluded, propertyNames);
   };
@@ -436,15 +621,20 @@ export function DataImportWizard({
       setError(mappingErrors.join("；"));
       return;
     }
+    if (mountAfterImport && !canMountAfterImport) {
+      setError(mountUnavailableMessage);
+      return;
+    }
     const options: DataImportWriteOptions = { writeMode };
     if (writeMode === "upsert" && watermarkField) {
       options.watermarkField = watermarkField;
       options.watermarkValue = lastImport?.watermark?.value ?? "";
     }
     setImporting(true);
+    setMountProgress(null);
     setError("");
     try {
-      const result =
+      const importedReport =
         sourceMode === "file" && file
           ? await runDataFileImport({ file, networkId, mapping, options })
           : sourceMode === "connection" && connectionId && tableId
@@ -464,6 +654,24 @@ export function DataImportWizard({
                 sheetName: sheetName || undefined,
                 options,
               });
+      const importedInstanceKeys = mountObjectType
+        ? importedReport.objects.find((item) => item.objectTypeId === mountObjectType.id)
+            ?.instanceKeys
+        : undefined;
+      const result =
+        mountAfterImport &&
+        importedReport.ok &&
+        mountObjectType?.primaryKey &&
+        mountPrimaryKeyColumn
+          ? {
+              ...importedReport,
+              mountSummary: await mountImportedRecords(
+                mountObjectType,
+                mountPrimaryKeyColumn,
+                importedInstanceKeys === undefined ? undefined : new Set(importedInstanceKeys),
+              ),
+            }
+          : importedReport;
       setReport(result);
       setStep(2);
       onImported?.(result);
@@ -568,13 +776,6 @@ export function DataImportWizard({
       setSavingRelationId("");
     }
   };
-
-  const sourceFields = useMemo(() => (preview ? availableSourceFields(preview) : []), [preview]);
-
-  const selectedObjectTypes = useMemo(
-    () => (preview?.objectTypes ?? []).filter((objectType) => !excluded[objectType.id]),
-    [excluded, preview?.objectTypes],
-  );
 
   const mappingItems = useMemo(() => {
     if (!preview) {
@@ -783,7 +984,10 @@ export function DataImportWizard({
           <label className={styles.field}>
             <span className={styles.label}>{t("knowledgeNetwork.dataImportSourceType")}</span>
             <Select
-              onChange={(value: "dataset" | "file" | "connection") => setSourceMode(value)}
+              onChange={(value: "dataset" | "file" | "connection") => {
+                setSourceMode(value);
+                setMountAfterImport(value === "dataset");
+              }}
               options={[
                 { label: t("knowledgeNetwork.dataImportSourceDataset"), value: "dataset" },
                 { label: t("knowledgeNetwork.dataImportSourceFile"), value: "file" },
@@ -1139,6 +1343,58 @@ export function DataImportWizard({
             />
             <span className={styles.metaText}>{t("knowledgeNetwork.dataImportMappingHelp")}</span>
           </div>
+          <div className={styles.mountPanel}>
+            <div className={styles.mountHeader}>
+              <Checkbox
+                checked={mountAfterImport}
+                disabled={sourceMode !== "dataset"}
+                onChange={(event) => setMountAfterImport(event.target.checked)}
+              >
+                {t("knowledgeNetwork.dataImportMountAfterImport")}
+              </Checkbox>
+              <span className={styles.metaText}>
+                {t("knowledgeNetwork.dataImportMountAfterImportHint")}
+              </span>
+            </div>
+            {mountAfterImport ? (
+              <>
+                <div className={styles.mountControls}>
+                  <Select<DataIngestionMountKind>
+                    onChange={setMountKind}
+                    options={(
+                      ["evidence", "supporting_data", "source_attachment", "reference"] as const
+                    ).map((value) => ({
+                      label: t(`dataIngestion.instanceMount.kinds.${value}`),
+                      value,
+                    }))}
+                    style={{ width: 180 }}
+                    value={mountKind}
+                  />
+                  <Input.TextArea
+                    maxLength={1000}
+                    onChange={(event) => setMountReason(event.target.value)}
+                    placeholder={t("dataIngestion.instanceMount.mountReasonPlaceholder")}
+                    rows={2}
+                    showCount
+                    style={{ flex: 1, minWidth: 260 }}
+                    value={mountReason}
+                  />
+                </div>
+                <Alert
+                  message={
+                    canMountAfterImport
+                      ? t("knowledgeNetwork.dataImportMountReady", {
+                          column: mountPrimaryKeyColumn,
+                          property: mountObjectType?.primaryKey,
+                        })
+                      : mountUnavailableMessage
+                  }
+                  showIcon
+                  type={canMountAfterImport ? "info" : "warning"}
+                />
+              </>
+            ) : null}
+          </div>
           <Collapse
             defaultActiveKey={selectedObjectTypes.map((item) => item.id)}
             items={mappingItems}
@@ -1160,8 +1416,28 @@ export function DataImportWizard({
               type="info"
             />
           ) : null}
+          {mountProgress ? (
+            <div className={styles.mountProgress}>
+              <Progress percent={mountProgressPercent} size="small" />
+              <span className={styles.metaText}>
+                {t("knowledgeNetwork.dataImportMountProgress", {
+                  completed: mountProgress.completed,
+                  failed: mountProgress.failed,
+                  mounted: mountProgress.mounted,
+                  total: mountProgress.total,
+                })}
+              </span>
+            </div>
+          ) : null}
           <div className={styles.actions}>
-            <AppButton onClick={() => setStep(0)} size="small" type="text">
+            <AppButton
+              onClick={() => {
+                setMountProgress(null);
+                setStep(0);
+              }}
+              size="small"
+              type="text"
+            >
               {t("knowledgeNetwork.dataImportBack")}
             </AppButton>
             <span className={styles.spacer} />
@@ -1173,7 +1449,9 @@ export function DataImportWizard({
             >
               {importing
                 ? t("knowledgeNetwork.dataImportImporting")
-                : t("knowledgeNetwork.dataImportStart")}
+                : mountAfterImport
+                  ? t("knowledgeNetwork.dataImportStartAndMount")
+                  : t("knowledgeNetwork.dataImportStart")}
             </AppButton>
           </div>
         </div>
@@ -1192,6 +1470,36 @@ export function DataImportWizard({
             showIcon
             type={report.ok ? "success" : "error"}
           />
+          {report.mountSummary ? (
+            <Alert
+              className={styles.alert}
+              description={
+                report.mountSummary.errors.length > 0 ? (
+                  <ul className={styles.issueList}>
+                    {report.mountSummary.errors.map((mountError, index) => (
+                      <li key={`${mountError}-${index}`}>{mountError}</li>
+                    ))}
+                  </ul>
+                ) : undefined
+              }
+              message={t("knowledgeNetwork.dataImportMountSummary", {
+                candidates: report.mountSummary.candidates,
+                failed: report.mountSummary.failed,
+                mounted: report.mountSummary.mounted,
+                skipped: report.mountSummary.skipped,
+              })}
+              showIcon
+              type={
+                report.mountSummary.failed > 0
+                  ? report.mountSummary.mounted > 0
+                    ? "warning"
+                    : "error"
+                  : report.mountSummary.errors.length > 0
+                    ? "warning"
+                    : "success"
+              }
+            />
+          ) : null}
           <Table
             columns={reportColumns}
             dataSource={report.objects}
@@ -1248,7 +1556,14 @@ export function DataImportWizard({
           ) : null}
           <div className={styles.actions}>
             <span className={styles.spacer} />
-            <AppButton onClick={() => setStep(1)} size="small" type="text">
+            <AppButton
+              onClick={() => {
+                setMountProgress(null);
+                setStep(1);
+              }}
+              size="small"
+              type="text"
+            >
               {t("knowledgeNetwork.dataImportBackToMapping")}
             </AppButton>
             <AppButton onClick={onClose} size="small" type="primary">

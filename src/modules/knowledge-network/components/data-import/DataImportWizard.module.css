@@ -54,6 +54,36 @@
   gap: 10px;
 }
 
+.mountPanel {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px;
+  border: 1px solid var(--color-border-secondary);
+  border-radius: 8px;
+  background: var(--color-bg-layout);
+}
+
+.mountHeader {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.mountControls {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.mountProgress {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
 .alert {
   margin-top: 8px;
 }
