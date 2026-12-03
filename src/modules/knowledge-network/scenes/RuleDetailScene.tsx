@@ -12,7 +12,7 @@ import { useLocation, useNavigate, useParams } from "react-router-dom";
 
 import { extractRequestErrorMessage } from "@/framework/request/error-message";
 import { KnowledgeNetworkResourceConfigShell } from "@/modules/knowledge-network/components/shared/KnowledgeNetworkResourceConfigShell";
-import { RuleTestModal } from "@/modules/knowledge-network/components/rule/RuleTestModal";
+import { RuleRunModal } from "@/modules/knowledge-network/components/rule/RuleRunModal";
 import { ruleConditionToText } from "@/modules/knowledge-network/lib/rule-condition";
 import { knowledgeNetworkReturnPath } from "@/modules/knowledge-network/lib/knowledge-network-navigation";
 import { formatTimestamp } from "@/modules/knowledge-network/services/shared/runtime";
@@ -29,7 +29,7 @@ export function RuleDetailScene() {
   const [rule, setRule] = useState<KnowledgeNetworkRule | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [testOpen, setTestOpen] = useState(false);
+  const [runOpen, setRunOpen] = useState(false);
 
   const listPath = `/knowledge-network/workspace/${networkId}/rules`;
   const returnPath = knowledgeNetworkReturnPath(networkId, location.state, listPath);
@@ -165,8 +165,8 @@ export function RuleDetailScene() {
       <KnowledgeNetworkResourceConfigShell
         actions={
           <Space>
-            <Button disabled={!enabled} onClick={() => setTestOpen(true)} type="primary">
-              {t("knowledgeNetwork.ruleTestAction")}
+            <Button disabled={!enabled} onClick={() => setRunOpen(true)} type="primary">
+              {t("knowledgeNetwork.ruleRunAction")}
             </Button>
           </Space>
         }
@@ -179,8 +179,8 @@ export function RuleDetailScene() {
         {overviewPanel}
       </KnowledgeNetworkResourceConfigShell>
 
-      {testOpen ? (
-        <RuleTestModal networkId={networkId} onClose={() => setTestOpen(false)} open rule={rule} />
+      {runOpen ? (
+        <RuleRunModal networkId={networkId} onClose={() => setRunOpen(false)} open rule={rule} />
       ) : null}
     </>
   );

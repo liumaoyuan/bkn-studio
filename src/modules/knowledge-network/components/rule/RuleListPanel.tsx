@@ -27,7 +27,7 @@ import { formatTimestamp } from "@/modules/knowledge-network/services/shared/run
 import type { KnowledgeNetworkRule } from "@/modules/knowledge-network/types/rule";
 
 import styles from "./RuleListPanel.module.css";
-import { RuleTestModal } from "./RuleTestModal";
+import { RuleRunModal } from "./RuleRunModal";
 
 type RuleListPanelProps = {
   networkId: string;
@@ -176,7 +176,7 @@ export function RuleListPanel({ networkId }: RuleListPanelProps) {
           <Space size={4}>
             <Tooltip
               title={
-                record.status === "enabled" ? undefined : t("knowledgeNetwork.ruleTestNotEnabled")
+                record.status === "enabled" ? undefined : t("knowledgeNetwork.ruleRunNotEnabled")
               }
             >
               <Button
@@ -185,7 +185,7 @@ export function RuleListPanel({ networkId }: RuleListPanelProps) {
                 size="small"
                 type="link"
               >
-                {t("knowledgeNetwork.ruleTestAction")}
+                {t("knowledgeNetwork.ruleRunAction")}
               </Button>
             </Tooltip>
             <Button danger onClick={() => confirmDelete(record)} size="small" type="link">
@@ -264,7 +264,7 @@ export function RuleListPanel({ networkId }: RuleListPanelProps) {
       </div>
 
       {testTarget ? (
-        <RuleTestModal
+        <RuleRunModal
           networkId={networkId}
           onClose={() => setTestTarget(undefined)}
           open

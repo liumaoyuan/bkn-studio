@@ -31,6 +31,12 @@
   margin: 0;
 }
 
+.identityRow {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
 .primaryKeyRow {
   align-items: flex-end;
   display: flex;

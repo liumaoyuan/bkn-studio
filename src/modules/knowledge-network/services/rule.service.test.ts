@@ -7,6 +7,8 @@
 
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+import type { RuleInstanceIdentity } from "@/modules/knowledge-network/types/rule";
+
 const getMock = vi.hoisted(() => vi.fn());
 const postMock = vi.hoisted(() => vi.fn());
 const putMock = vi.hoisted(() => vi.fn());
@@ -30,46 +32,45 @@ describe("rule.service · skipErrorToast forwarding", () => {
     deleteMock.mockResolvedValue({ data: {} });
   });
 
-  it("sends a single-instance test and forwards skipErrorToast", async () => {
-    const { testKnowledgeNetworkRule } =
+  it("sends one instance to run and forwards skipErrorToast", async () => {
+    const { runKnowledgeNetworkRule } =
       await import("@/modules/knowledge-network/services/rule.service");
 
-    await testKnowledgeNetworkRule(
+    await runKnowledgeNetworkRule(
       "kn-1",
       "rule-1",
-      { includeSource: true, primaryKeyValues: { order_id: "o-1" }, traceLimit: 5 },
+      { includeSource: true, instanceIdentities: [{ order_id: "o-1" }], traceLimit: 5 },
       { skipErrorToast: true },
     );
 
     expect(postMock).toHaveBeenCalledWith(
-      "/bkn-backend/v1/knowledge-networks/kn-1/rules/rule-1/test",
+      "/bkn-backend/v1/knowledge-networks/kn-1/rules/rule-1/run",
       {
         branch: undefined,
-        filter: undefined,
         include_source: true,
-        limit: undefined,
-        primary_key_values: { order_id: "o-1" },
+        instance_identities: [{ order_id: "o-1" }],
         trace_limit: 5,
       },
       { skipErrorToast: true },
     );
   });
 
-  it("sends a batch test with filter and limit", async () => {
-    const { testKnowledgeNetworkRule } =
+  it("sends every listed instance to run", async () => {
+    const { runKnowledgeNetworkRule } =
       await import("@/modules/knowledge-network/services/rule.service");
-    const filter = { field: "amount", operation: ">", value: 1000, value_from: "const" as const };
+    const instanceIdentities: RuleInstanceIdentity[] = [
+      { order_id: "o-1" },
+      { line_no: 3, order_id: "o-2" },
+    ];
 
-    await testKnowledgeNetworkRule("kn-1", "rule-1", { filter, limit: 50 });
+    await runKnowledgeNetworkRule("kn-1", "rule-1", { instanceIdentities });
 
     expect(postMock).toHaveBeenCalledWith(
-      "/bkn-backend/v1/knowledge-networks/kn-1/rules/rule-1/test",
+      "/bkn-backend/v1/knowledge-networks/kn-1/rules/rule-1/run",
       {
         branch: undefined,
-        filter,
         include_source: undefined,
-        limit: 50,
-        primary_key_values: undefined,
+        instance_identities: instanceIdentities,
         trace_limit: undefined,
       },
       { skipErrorToast: undefined },

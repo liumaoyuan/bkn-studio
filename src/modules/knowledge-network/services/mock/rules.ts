@@ -7,10 +7,11 @@
 
 import type {
   KnowledgeNetworkRule,
+  RuleInstanceIdentity,
   RuleListQuery,
   RuleMutationPayload,
-  RuleTestRequest,
-  RuleTestResult,
+  RuleRunRequest,
+  RuleRunResult,
 } from "@/modules/knowledge-network/types/rule";
 
 type MockRuleState = {
@@ -121,42 +122,59 @@ export async function deleteMockRule(networkId: string, ruleId: string) {
   state.rules = state.rules.filter((rule) => rule.id !== ruleId);
 }
 
-export function testMockRule(
+function identityKey(identity: RuleInstanceIdentity) {
+  return Object.keys(identity)
+    .sort()
+    .map((key) => `${key}=${String(identity[key])}`)
+    .join("|");
+}
+
+export function runMockRule(
   networkId: string,
   ruleId: string,
-  request: RuleTestRequest,
-): RuleTestResult {
+  request: RuleRunRequest,
+): RuleRunResult {
   const rule = stateFor(networkId).rules.find((item) => item.id === ruleId);
   const defaultResult = rule?.defaultResult ?? "";
   const resultLabel =
     rule?.enumOptions.find((option) => option.value === defaultResult)?.label ?? defaultResult;
-  const primaryKeyValues = request.primaryKeyValues;
-  const single = primaryKeyValues !== undefined;
-  const instance = single
-    ? {
-        instanceId: Object.values(primaryKeyValues).join("|"),
-        instanceDisplay: Object.values(primaryKeyValues).join("|"),
-        matched: false,
-        result: defaultResult,
-        resultLabel,
-        branchIndex: -1,
-      }
-    : undefined;
+  const seen = new Set<string>();
+  const identities: RuleInstanceIdentity[] = [];
+  for (const identity of request.instanceIdentities) {
+    const key = identityKey(identity);
+    if (seen.has(key)) {
+      continue;
+    }
+    seen.add(key);
+    identities.push(identity);
+  }
+  const single = identities.length === 1;
+  const trace = identities.map((identity) => {
+    const display = Object.values(identity).map(String).join("|");
+    return {
+      instanceId: display,
+      instanceDisplay: display,
+      matched: false,
+      result: defaultResult,
+      resultLabel,
+      branchIndex: -1,
+    };
+  });
 
   return {
-    mode: single ? "single" : "batch",
+    mode: single ? "single" : "list",
     ruleId,
     ruleVersion: rule?.ruleVersion ?? 1,
     objectTypeId: rule?.objectTypeId ?? "",
     indexName: "mock-index",
     defaultResult,
-    scanned: instance ? 1 : 0,
+    scanned: identities.length,
     matched: 0,
-    resultCounts: instance ? { [defaultResult]: 1 } : {},
-    branchCounts: instance ? { "-1": 1 } : {},
-    traceTotal: instance ? 1 : 0,
+    resultCounts: identities.length > 0 ? { [defaultResult]: identities.length } : {},
+    branchCounts: identities.length > 0 ? { "-1": identities.length } : {},
+    traceTotal: identities.length,
     traceTruncated: false,
-    trace: instance ? [instance] : [],
-    instance,
+    trace,
+    instance: single ? trace[0] : undefined,
   };
 }

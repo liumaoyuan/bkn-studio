@@ -14,7 +14,6 @@ import {
   Input,
   InputNumber,
   Modal,
-  Segmented,
   Space,
   Spin,
   Table,
@@ -25,81 +24,90 @@ import { useTranslation } from "react-i18next";
 
 import { useAppServices } from "@/framework/context/use-app-services";
 import { extractRequestErrorMessage } from "@/framework/request/error-message";
-import { RuleConditionBuilder } from "@/modules/knowledge-network/components/rule/RuleConditionBuilder";
 import {
   getKnowledgeNetworkObjectTypeDetail,
   getObjectTypeSampleData,
 } from "@/modules/knowledge-network/services/object-type.service";
-import { testKnowledgeNetworkRule } from "@/modules/knowledge-network/services/rule.service";
+import { runKnowledgeNetworkRule } from "@/modules/knowledge-network/services/rule.service";
 import type {
   ObjectTypeDetail,
   ObjectTypeResourcePreview,
 } from "@/modules/knowledge-network/types/object-type";
 import type {
   KnowledgeNetworkRule,
-  RuleCondition,
-  RulePropertyOption,
-  RuleTestMode,
-  RuleTestResult,
+  RuleInstanceIdentity,
+  RuleRunResult,
 } from "@/modules/knowledge-network/types/rule";
 
-import styles from "./RuleTestModal.module.css";
+import styles from "./RuleRunModal.module.css";
 
-type RuleTestModalProps = {
+type RuleRunModalProps = {
   networkId: string;
   open: boolean;
   rule: KnowledgeNetworkRule;
   onClose: () => void;
 };
 
-function isConditionEmpty(condition?: RuleCondition) {
-  if (!condition) {
-    return true;
-  }
-  return !condition.field && (condition.sub_conditions?.length ?? 0) === 0;
+/** Stable key of one identity, used to drop repeated selections. */
+function identityKey(identity: RuleInstanceIdentity) {
+  return Object.keys(identity)
+    .sort()
+    .map((key) => `${key}=${String(identity[key])}`)
+    .join("|");
 }
 
-export function RuleTestModal({ networkId, open, rule, onClose }: RuleTestModalProps) {
+function formatIdentity(identity: RuleInstanceIdentity) {
+  return Object.entries(identity)
+    .map(([key, value]) => `${key}=${String(value)}`)
+    .join(", ");
+}
+
+export function RuleRunModal({ networkId, open, rule, onClose }: RuleRunModalProps) {
   const { t } = useTranslation();
   const { message } = useAppServices();
-  const [mode, setMode] = useState<RuleTestMode>("single");
   const [objectType, setObjectType] = useState<ObjectTypeDetail | null>(null);
   const [objectTypeLoading, setObjectTypeLoading] = useState(false);
   const [sample, setSample] = useState<ObjectTypeResourcePreview | null>(null);
   const [sampleLoading, setSampleLoading] = useState(false);
   const [sampleFailed, setSampleFailed] = useState(false);
-  const [selectedRow, setSelectedRow] = useState<number>();
-  const [primaryKeyValues, setPrimaryKeyValues] = useState<Record<string, string>>({});
-  const [filter, setFilter] = useState<RuleCondition>();
-  const [limit, setLimit] = useState<number | null>(null);
+  const [selectedRowKeys, setSelectedRowKeys] = useState<string[]>([]);
+  const [manualValues, setManualValues] = useState<Record<string, string>>({});
+  const [manualIdentities, setManualIdentities] = useState<RuleInstanceIdentity[]>([]);
   const [traceLimit, setTraceLimit] = useState<number | null>(null);
   const [includeSource, setIncludeSource] = useState(false);
-  const [testing, setTesting] = useState(false);
-  const [result, setResult] = useState<RuleTestResult>();
+  const [running, setRunning] = useState(false);
+  const [result, setResult] = useState<RuleRunResult>();
 
   const primaryKeys = useMemo(() => objectType?.primaryKeys ?? [], [objectType?.primaryKeys]);
-  const properties = useMemo<RulePropertyOption[]>(
-    () =>
-      (objectType?.dataProperties ?? []).map((property) => ({
-        name: property.name,
-        displayName: property.displayName || property.name,
-        type: property.type,
-      })),
-    [objectType?.dataProperties],
+
+  const identityFromRow = useCallback(
+    (row: Record<string, unknown>): RuleInstanceIdentity | null => {
+      const identity: RuleInstanceIdentity = {};
+      for (const key of primaryKeys) {
+        const value = row[key];
+        if (typeof value !== "string" && typeof value !== "number" && typeof value !== "boolean") {
+          return null;
+        }
+        if (value === "") {
+          return null;
+        }
+        identity[key] = value;
+      }
+      return identity;
+    },
+    [primaryKeys],
   );
 
   useEffect(() => {
     if (!open) {
       return;
     }
-    setMode("single");
     setObjectType(null);
     setSample(null);
     setSampleFailed(false);
-    setSelectedRow(undefined);
-    setPrimaryKeyValues({});
-    setFilter(undefined);
-    setLimit(null);
+    setSelectedRowKeys([]);
+    setManualValues({});
+    setManualIdentities([]);
     setTraceLimit(null);
     setIncludeSource(false);
     setResult(undefined);
@@ -148,73 +156,73 @@ export function RuleTestModal({ networkId, open, rule, onClose }: RuleTestModalP
     };
   }, [message, networkId, open, rule.objectTypeId]);
 
-  const selectSampleRow = useCallback(
-    (index: number) => {
-      setSelectedRow(index);
-      const row = sample?.rows[index];
-      if (!row) {
+  const identities = useMemo(() => {
+    const seen = new Set<string>();
+    const collected: RuleInstanceIdentity[] = [];
+    const push = (identity: RuleInstanceIdentity | null) => {
+      if (!identity) {
         return;
       }
-      const values: Record<string, string> = {};
-      for (const key of primaryKeys) {
-        const value = row[key];
-        values[key] = value === undefined || value === null ? "" : String(value);
-      }
-      setPrimaryKeyValues(values);
-    },
-    [primaryKeys, sample?.rows],
-  );
-
-  const runTest = useCallback(async () => {
-    if (mode === "single") {
-      if (primaryKeys.length === 0) {
-        void message.error(t("knowledgeNetwork.ruleTestNoPrimaryKey"));
+      const key = identityKey(identity);
+      if (seen.has(key)) {
         return;
       }
-      if (primaryKeys.some((key) => !primaryKeyValues[key]?.trim())) {
-        void message.error(t("knowledgeNetwork.ruleTestPrimaryKeyRequired"));
-        return;
-      }
+      seen.add(key);
+      collected.push(identity);
+    };
+    for (const rowKey of selectedRowKeys) {
+      push(identityFromRow(sample?.rows[Number(rowKey)] ?? {}));
     }
-    setTesting(true);
+    for (const identity of manualIdentities) {
+      push(identity);
+    }
+    return collected;
+  }, [identityFromRow, manualIdentities, sample?.rows, selectedRowKeys]);
+
+  const canAddManual = primaryKeys.every((key) => manualValues[key]?.trim());
+
+  const addManualIdentity = useCallback(() => {
+    if (!canAddManual) {
+      void message.error(t("knowledgeNetwork.ruleRunPrimaryKeyRequired"));
+      return;
+    }
+    const identity: RuleInstanceIdentity = {};
+    for (const key of primaryKeys) {
+      identity[key] = manualValues[key].trim();
+    }
+    setManualIdentities((current) => {
+      const known = new Set(current.map(identityKey));
+      return known.has(identityKey(identity)) ? current : [...current, identity];
+    });
+    setManualValues({});
+  }, [canAddManual, manualValues, message, primaryKeys, t]);
+
+  const runRule = useCallback(async () => {
+    if (identities.length === 0) {
+      void message.error(t("knowledgeNetwork.ruleRunEmpty"));
+      return;
+    }
+    setRunning(true);
     setResult(undefined);
     try {
       setResult(
-        await testKnowledgeNetworkRule(
+        await runKnowledgeNetworkRule(
           networkId,
           rule.id,
-          mode === "single"
-            ? {
-                includeSource,
-                primaryKeyValues,
-                traceLimit: traceLimit ?? undefined,
-              }
-            : {
-                filter: isConditionEmpty(filter) ? undefined : filter,
-                limit: limit ?? undefined,
-                traceLimit: traceLimit ?? undefined,
-              },
+          {
+            includeSource: identities.length === 1 ? includeSource : undefined,
+            instanceIdentities: identities,
+            traceLimit: traceLimit ?? undefined,
+          },
           { skipErrorToast: true },
         ),
       );
     } catch (error) {
       void message.error(extractRequestErrorMessage(error));
     } finally {
-      setTesting(false);
+      setRunning(false);
     }
-  }, [
-    filter,
-    includeSource,
-    limit,
-    message,
-    mode,
-    networkId,
-    primaryKeyValues,
-    primaryKeys,
-    rule.id,
-    t,
-    traceLimit,
-  ]);
+  }, [identities, includeSource, message, networkId, rule.id, t, traceLimit]);
 
   const sampleColumns = useMemo(() => {
     const columns = sample?.columns ?? [];
@@ -240,130 +248,96 @@ export function RuleTestModal({ networkId, open, rule, onClose }: RuleTestModalP
           <Button onClick={onClose}>{t("common.cancel")}</Button>
           <Button
             disabled={disabled}
-            loading={testing}
-            onClick={() => void runTest()}
+            loading={running}
+            onClick={() => void runRule()}
             type="primary"
           >
-            {t("knowledgeNetwork.ruleTestRun")}
+            {t("knowledgeNetwork.ruleRunSubmit")}
           </Button>
         </Space>
       }
       onCancel={onClose}
       open={open}
-      title={t("knowledgeNetwork.ruleTestTitle")}
+      title={t("knowledgeNetwork.ruleRunTitle")}
       width={900}
     >
       {disabled ? (
         <Alert
-          message={t("knowledgeNetwork.ruleTestNotEnabled")}
+          message={t("knowledgeNetwork.ruleRunNotEnabled")}
           showIcon
           style={{ marginBottom: 16 }}
           type="warning"
         />
       ) : null}
-      <div className={styles.modeRow}>
-        <span className={styles.modeLabel}>{t("knowledgeNetwork.ruleTestModeLabel")}</span>
-        <Segmented
-          onChange={(value) => {
-            setMode(value as RuleTestMode);
-            setResult(undefined);
-          }}
-          options={[
-            { label: t("knowledgeNetwork.ruleTestModeSingle"), value: "single" },
-            { label: t("knowledgeNetwork.ruleTestModeBatch"), value: "batch" },
-          ]}
-          value={mode}
-        />
-      </div>
 
       {objectTypeLoading ? (
         <Spin />
-      ) : mode === "single" ? (
-        <div className={styles.section}>
-          {primaryKeys.length === 0 ? (
-            <Alert message={t("knowledgeNetwork.ruleTestNoPrimaryKey")} showIcon type="info" />
-          ) : (
-            <>
-              <h4 className={styles.sectionTitle}>{t("knowledgeNetwork.ruleTestSampleTitle")}</h4>
-              {sampleLoading ? (
-                <Spin />
-              ) : sampleColumns.length === 0 || (sample?.rows.length ?? 0) === 0 ? (
-                <Empty
-                  description={
-                    sampleFailed
-                      ? t("knowledgeNetwork.ruleTestSampleLoadFailed")
-                      : t("knowledgeNetwork.ruleTestSampleEmpty")
-                  }
-                />
-              ) : (
-                <Table
-                  columns={sampleColumns}
-                  dataSource={sample?.rows ?? []}
-                  pagination={false}
-                  rowKey={(_row, index) => String(index)}
-                  rowSelection={{
-                    onChange: (_keys, rows) => {
-                      const selected = rows[0];
-                      const index = selected ? (sample?.rows.indexOf(selected) ?? -1) : -1;
-                      if (index >= 0) selectSampleRow(index);
-                    },
-                    selectedRowKeys: selectedRow === undefined ? [] : [String(selectedRow)],
-                    type: "radio",
-                  }}
-                  scroll={{ x: "max-content", y: 220 }}
-                  size="small"
-                />
-              )}
-              <div className={styles.primaryKeyRow}>
-                {primaryKeys.map((key) => (
-                  <label className={styles.primaryKeyField} key={key}>
-                    <span className={styles.modeLabel}>
-                      {t("knowledgeNetwork.ruleTestPrimaryKeyLabel", { key })}
-                    </span>
-                    <Input
-                      onChange={(event) =>
-                        setPrimaryKeyValues((current) => ({
-                          ...current,
-                          [key]: event.target.value,
-                        }))
-                      }
-                      value={primaryKeyValues[key] ?? ""}
-                    />
-                  </label>
-                ))}
-                <Checkbox
-                  checked={includeSource}
-                  onChange={(event) => setIncludeSource(event.target.checked)}
-                >
-                  {t("knowledgeNetwork.ruleTestIncludeSource")}
-                </Checkbox>
-              </div>
-            </>
-          )}
-        </div>
+      ) : primaryKeys.length === 0 ? (
+        <Alert message={t("knowledgeNetwork.ruleRunNoPrimaryKey")} showIcon type="info" />
       ) : (
         <div className={styles.section}>
-          {properties.length === 0 ? (
-            <Alert message={t("knowledgeNetwork.rulePropertyMissing")} showIcon type="info" />
+          <h4 className={styles.sectionTitle}>{t("knowledgeNetwork.ruleRunSampleTitle")}</h4>
+          {sampleLoading ? (
+            <Spin />
+          ) : sampleColumns.length === 0 || (sample?.rows.length ?? 0) === 0 ? (
+            <Empty
+              description={
+                sampleFailed
+                  ? t("knowledgeNetwork.ruleRunSampleLoadFailed")
+                  : t("knowledgeNetwork.ruleRunSampleEmpty")
+              }
+            />
           ) : (
-            <>
-              <h4 className={styles.sectionTitle}>{t("knowledgeNetwork.ruleTestFilterLabel")}</h4>
-              <RuleConditionBuilder onChange={setFilter} properties={properties} value={filter} />
-            </>
+            <Table
+              columns={sampleColumns}
+              dataSource={sample?.rows ?? []}
+              pagination={false}
+              rowKey={(_row, index) => String(index)}
+              rowSelection={{
+                getCheckboxProps: (row) => ({ disabled: identityFromRow(row) === null }),
+                onChange: (keys) => setSelectedRowKeys(keys.map(String)),
+                selectedRowKeys,
+              }}
+              scroll={{ x: "max-content", y: 220 }}
+              size="small"
+            />
           )}
+
+          <h4 className={styles.sectionTitle}>{t("knowledgeNetwork.ruleRunManualTitle")}</h4>
+          <div className={styles.primaryKeyRow}>
+            {primaryKeys.map((key) => (
+              <label className={styles.primaryKeyField} key={key}>
+                <span className={styles.modeLabel}>
+                  {t("knowledgeNetwork.ruleRunPrimaryKeyLabel", { key })}
+                </span>
+                <Input
+                  onChange={(event) =>
+                    setManualValues((current) => ({ ...current, [key]: event.target.value }))
+                  }
+                  value={manualValues[key] ?? ""}
+                />
+              </label>
+            ))}
+            <Button disabled={!canAddManual} onClick={addManualIdentity}>
+              {t("knowledgeNetwork.ruleRunAddInstance")}
+            </Button>
+          </div>
+
+          <div className={styles.identityRow}>
+            <span className={styles.modeLabel}>
+              {t("knowledgeNetwork.ruleRunSelectedInstances", { count: identities.length })}
+            </span>
+            <div className={styles.distribution}>
+              {identities.map((identity) => (
+                <Tag key={identityKey(identity)}>{formatIdentity(identity)}</Tag>
+              ))}
+            </div>
+          </div>
+
           <div className={styles.primaryKeyRow}>
             <label className={styles.primaryKeyField}>
-              <span className={styles.modeLabel}>{t("knowledgeNetwork.ruleTestLimitLabel")}</span>
-              <InputNumber
-                min={1}
-                onChange={(value) => setLimit(value)}
-                placeholder="1000"
-                value={limit}
-              />
-            </label>
-            <label className={styles.primaryKeyField}>
               <span className={styles.modeLabel}>
-                {t("knowledgeNetwork.ruleTestTraceLimitLabel")}
+                {t("knowledgeNetwork.ruleRunTraceLimitLabel")}
               </span>
               <InputNumber
                 min={0}
@@ -372,24 +346,32 @@ export function RuleTestModal({ networkId, open, rule, onClose }: RuleTestModalP
                 value={traceLimit}
               />
             </label>
+            {identities.length <= 1 ? (
+              <Checkbox
+                checked={includeSource}
+                onChange={(event) => setIncludeSource(event.target.checked)}
+              >
+                {t("knowledgeNetwork.ruleRunIncludeSource")}
+              </Checkbox>
+            ) : null}
           </div>
         </div>
       )}
 
       {result ? (
         <div className={styles.resultSection}>
-          <h4 className={styles.sectionTitle}>{t("knowledgeNetwork.ruleTestResultTitle")}</h4>
+          <h4 className={styles.sectionTitle}>{t("knowledgeNetwork.ruleRunResultTitle")}</h4>
           <div className={styles.summary}>
             <div className={styles.summaryItem}>
-              <span className={styles.modeLabel}>{t("knowledgeNetwork.ruleTestScanned")}</span>
+              <span className={styles.modeLabel}>{t("knowledgeNetwork.ruleRunScanned")}</span>
               <span className={styles.summaryValue}>{result.scanned}</span>
             </div>
             <div className={styles.summaryItem}>
-              <span className={styles.modeLabel}>{t("knowledgeNetwork.ruleTestMatched")}</span>
+              <span className={styles.modeLabel}>{t("knowledgeNetwork.ruleRunMatched")}</span>
               <span className={styles.summaryValue}>{result.matched}</span>
             </div>
             <div className={styles.summaryItem}>
-              <span className={styles.modeLabel}>{t("knowledgeNetwork.ruleTestDefaultValue")}</span>
+              <span className={styles.modeLabel}>{t("knowledgeNetwork.ruleRunDefaultValue")}</span>
               <span className={styles.summaryValue}>{result.defaultResult || "—"}</span>
             </div>
           </div>
@@ -400,19 +382,19 @@ export function RuleTestModal({ networkId, open, rule, onClose }: RuleTestModalP
               items={[
                 {
                   key: "instance",
-                  label: t("knowledgeNetwork.ruleTestInstance"),
+                  label: t("knowledgeNetwork.ruleRunInstance"),
                   children: result.instance.instanceDisplay || result.instance.instanceId || "—",
                 },
                 {
                   key: "conclusion",
-                  label: t("knowledgeNetwork.ruleTestInstanceResult"),
+                  label: t("knowledgeNetwork.ruleRunInstanceResult"),
                   children: (
                     <Tag>{result.instance.resultLabel || result.instance.result || "—"}</Tag>
                   ),
                 },
                 {
                   key: "matched",
-                  label: t("knowledgeNetwork.ruleTestMatched"),
+                  label: t("knowledgeNetwork.ruleRunMatched"),
                   children: result.instance.matched ? "✓" : "—",
                 },
                 {
@@ -421,7 +403,7 @@ export function RuleTestModal({ networkId, open, rule, onClose }: RuleTestModalP
                   children:
                     result.instance.branchIndex >= 0
                       ? result.instance.branchIndex + 1
-                      : t("knowledgeNetwork.ruleTestDefaultBranch"),
+                      : t("knowledgeNetwork.ruleRunDefaultBranch"),
                 },
               ]}
               size="small"
@@ -434,35 +416,35 @@ export function RuleTestModal({ networkId, open, rule, onClose }: RuleTestModalP
             ))}
             {Object.entries(result.branchCounts).map(([branch, count]) => (
               <Tag color="blue" key={`branch-${branch}`}>
-                {`${branch === "-1" ? t("knowledgeNetwork.ruleTestDefaultBranch") : `#${Number(branch) + 1}`} × ${count}`}
+                {`${branch === "-1" ? t("knowledgeNetwork.ruleRunDefaultBranch") : `#${Number(branch) + 1}`} × ${count}`}
               </Tag>
             ))}
           </div>
 
           {result.traceTruncated ? (
             <div className={styles.traceHint}>
-              {t("knowledgeNetwork.ruleTestTraceTruncated", { shown: result.trace.length })}
+              {t("knowledgeNetwork.ruleRunTraceTruncated", { shown: result.trace.length })}
             </div>
           ) : null}
           <div className={styles.traceHint}>
-            {t("knowledgeNetwork.ruleTestTraceTotal", { total: result.traceTotal })}
+            {t("knowledgeNetwork.ruleRunTraceTotal", { total: result.traceTotal })}
           </div>
 
           {result.trace.length === 0 ? (
-            <Empty description={t("knowledgeNetwork.ruleTestTraceEmpty")} />
+            <Empty description={t("knowledgeNetwork.ruleRunTraceEmpty")} />
           ) : (
             <Table
               columns={[
                 {
                   dataIndex: "instanceDisplay",
                   key: "instanceDisplay",
-                  title: t("knowledgeNetwork.ruleTestInstance"),
+                  title: t("knowledgeNetwork.ruleRunInstance"),
                   render: (value: string, record) => value || record.instanceId,
                 },
                 {
                   dataIndex: "matched",
                   key: "matched",
-                  title: t("knowledgeNetwork.ruleTestMatched"),
+                  title: t("knowledgeNetwork.ruleRunMatched"),
                   render: (value: boolean) => (value ? "✓" : "—"),
                   width: 90,
                 },
@@ -477,7 +459,7 @@ export function RuleTestModal({ networkId, open, rule, onClose }: RuleTestModalP
                   key: "branchIndex",
                   title: t("knowledgeNetwork.ruleBranchColumn"),
                   render: (value: number) =>
-                    value >= 0 ? value + 1 : t("knowledgeNetwork.ruleTestDefaultBranch"),
+                    value >= 0 ? value + 1 : t("knowledgeNetwork.ruleRunDefaultBranch"),
                   width: 100,
                 },
               ]}

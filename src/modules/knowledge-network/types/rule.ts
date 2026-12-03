@@ -8,7 +8,7 @@
 export type RuleConclusionType = "enum";
 export type RuleLevel = "low" | "medium" | "high" | "critical";
 export type RuleStatus = "draft" | "enabled" | "disabled";
-export type RuleTestMode = "single" | "batch";
+export type RuleRunMode = "single" | "list";
 
 export type RuleConditionValue =
   string | number | boolean | Array<string | number | boolean> | null;
@@ -92,17 +92,18 @@ export type RuleListQuery = {
   pageSize?: number;
 };
 
-export type RuleTestRequest = {
+/** Primary key property name → value for one instance. */
+export type RuleInstanceIdentity = Record<string, string | number | boolean>;
+
+export type RuleRunRequest = {
   branch?: string;
-  /** Primary key property name → value. Supplying it tests a single instance. */
-  primaryKeyValues?: Record<string, string | number | boolean>;
-  filter?: RuleCondition;
-  limit?: number;
+  /** Instances to run the rule against; repeated identities are run once. */
+  instanceIdentities: RuleInstanceIdentity[];
   traceLimit?: number;
   includeSource?: boolean;
 };
 
-export type RuleTestTraceEntry = {
+export type RuleRunTraceEntry = {
   instanceId: string;
   instanceDisplay: string;
   matched: boolean;
@@ -111,7 +112,7 @@ export type RuleTestTraceEntry = {
   branchIndex: number;
 };
 
-export type RuleTestInstance = {
+export type RuleRunInstance = {
   instanceId: string;
   primaryKeyValues?: Record<string, unknown>;
   instanceDisplay: string;
@@ -122,8 +123,8 @@ export type RuleTestInstance = {
   source?: Record<string, unknown>;
 };
 
-export type RuleTestResult = {
-  mode: RuleTestMode;
+export type RuleRunResult = {
+  mode: RuleRunMode;
   ruleId: string;
   ruleVersion: number;
   objectTypeId: string;
@@ -135,8 +136,8 @@ export type RuleTestResult = {
   branchCounts: Record<string, number>;
   traceTotal: number;
   traceTruncated: boolean;
-  trace: RuleTestTraceEntry[];
-  instance?: RuleTestInstance;
+  trace: RuleRunTraceEntry[];
+  instance?: RuleRunInstance;
 };
 
 export type RuleListResult = {

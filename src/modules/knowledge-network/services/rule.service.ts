@@ -16,16 +16,16 @@ import type {
   RuleListQuery,
   RuleListResult,
   RuleMutationPayload,
+  RuleRunRequest,
+  RuleRunResult,
   RuleStatus,
-  RuleTestRequest,
-  RuleTestResult,
 } from "@/modules/knowledge-network/types/rule";
 import {
   createMockRules,
   deleteMockRule,
   getMockRules,
   listMockRules,
-  testMockRule,
+  runMockRule,
   updateMockRule,
 } from "@/modules/knowledge-network/services/mock/rules";
 import { useMock, wait } from "@/modules/knowledge-network/services/shared/runtime";
@@ -61,7 +61,7 @@ type BackendListResponse<T> = {
   total_count?: number;
 };
 
-type BackendTestTraceEntry = {
+type BackendRunTraceEntry = {
   instance_id?: string;
   instance_display?: string;
   matched?: boolean;
@@ -70,13 +70,13 @@ type BackendTestTraceEntry = {
   branch_index?: number;
 };
 
-type BackendTestInstance = BackendTestTraceEntry & {
+type BackendRunInstance = BackendRunTraceEntry & {
   primary_key_values?: Record<string, unknown>;
   source?: Record<string, unknown>;
 };
 
-type BackendTestResult = {
-  mode?: RuleTestResult["mode"];
+type BackendRunResult = {
+  mode?: RuleRunResult["mode"];
   rule_id?: string;
   rule_version?: number;
   object_type_id?: string;
@@ -88,8 +88,8 @@ type BackendTestResult = {
   branch_counts?: Record<string, number>;
   trace_total?: number;
   trace_truncated?: boolean;
-  trace?: BackendTestTraceEntry[];
-  instance?: BackendTestInstance;
+  trace?: BackendRunTraceEntry[];
+  instance?: BackendRunInstance;
 };
 
 function mapRule(record: BackendRule): KnowledgeNetworkRule {
@@ -120,7 +120,7 @@ function mapRule(record: BackendRule): KnowledgeNetworkRule {
   };
 }
 
-function mapTestTraceEntry(entry: BackendTestTraceEntry) {
+function mapRunTraceEntry(entry: BackendRunTraceEntry) {
   return {
     instanceId: entry.instance_id ?? "",
     instanceDisplay: entry.instance_display ?? "",
@@ -131,9 +131,9 @@ function mapTestTraceEntry(entry: BackendTestTraceEntry) {
   };
 }
 
-function mapTestResult(response: BackendTestResult, fallbackRuleId: string): RuleTestResult {
+function mapRunResult(response: BackendRunResult, fallbackRuleId: string): RuleRunResult {
   return {
-    mode: response.mode ?? "batch",
+    mode: response.mode ?? "list",
     ruleId: response.rule_id ?? fallbackRuleId,
     ruleVersion: response.rule_version ?? 1,
     objectTypeId: response.object_type_id ?? "",
@@ -145,10 +145,10 @@ function mapTestResult(response: BackendTestResult, fallbackRuleId: string): Rul
     branchCounts: response.branch_counts ?? {},
     traceTotal: response.trace_total ?? 0,
     traceTruncated: Boolean(response.trace_truncated),
-    trace: (response.trace ?? []).map(mapTestTraceEntry),
+    trace: (response.trace ?? []).map(mapRunTraceEntry),
     instance: response.instance
       ? {
-          ...mapTestTraceEntry(response.instance),
+          ...mapRunTraceEntry(response.instance),
           primaryKeyValues: response.instance.primary_key_values,
           source: response.instance.source,
         }
@@ -280,27 +280,25 @@ export async function deleteKnowledgeNetworkRules(
   });
 }
 
-export async function testKnowledgeNetworkRule(
+export async function runKnowledgeNetworkRule(
   networkId: string,
   ruleId: string,
-  payload: RuleTestRequest = {},
+  payload: RuleRunRequest,
   options: RuleServiceOptions = {},
-): Promise<RuleTestResult> {
+): Promise<RuleRunResult> {
   if (useMock) {
-    return wait(testMockRule(networkId, ruleId, payload));
+    return wait(runMockRule(networkId, ruleId, payload));
   }
 
-  const response = await http.post<BackendTestResult>(
-    `/bkn-backend/v1/knowledge-networks/${networkId}/rules/${ruleId}/test`,
+  const response = await http.post<BackendRunResult>(
+    `/bkn-backend/v1/knowledge-networks/${networkId}/rules/${ruleId}/run`,
     {
       branch: payload.branch || undefined,
-      primary_key_values: payload.primaryKeyValues,
-      filter: payload.filter,
-      limit: payload.limit,
+      instance_identities: payload.instanceIdentities,
       trace_limit: payload.traceLimit,
       include_source: payload.includeSource || undefined,
     },
     { skipErrorToast: options.skipErrorToast },
   );
-  return mapTestResult(response.data, ruleId);
+  return mapRunResult(response.data, ruleId);
 }
