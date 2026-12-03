@@ -383,6 +383,7 @@ export const networkPart = {
   instanceRelatedDataDataset: "入库数据集",
   instanceRelatedDataSpace: "数据空间",
   instanceRelatedDataMountedAt: "挂载时间",
+  instanceRelatedDataSummary: "共 {{count}} 项挂载数据",
   instanceRelatedDataOrigin: "挂载来源",
   instanceRelatedDataEmpty: "暂无挂载到该实例的数据",
   instanceRelatedDataReconcile: "检查本页关联状态",

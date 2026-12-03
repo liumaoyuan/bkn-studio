@@ -402,6 +402,7 @@ export const networkPart = {
   instanceRelatedDataDataset: "Ingestion dataset",
   instanceRelatedDataSpace: "Data space",
   instanceRelatedDataMountedAt: "Mounted at",
+  instanceRelatedDataSummary: "{{count}} mounted items",
   instanceRelatedDataOrigin: "Mount origin",
   instanceRelatedDataEmpty: "No data is mounted to this instance",
   instanceRelatedDataReconcile: "Check current-page relationships",

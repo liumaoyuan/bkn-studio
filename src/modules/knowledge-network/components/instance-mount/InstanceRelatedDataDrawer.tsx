@@ -19,6 +19,7 @@ import {
   Descriptions,
   Drawer,
   Empty,
+  Image,
   Pagination,
   Popconfirm,
   Space,
@@ -122,10 +123,12 @@ function AssetPanel({
   }
   if (isImage && assetUrl) {
     return (
-      <img
+      <Image
         alt={mount.source_title || t("knowledgeNetwork.instanceRelatedDataAsset")}
+        height={190}
+        preview
         src={assetUrl}
-        style={{ borderRadius: 8, display: "block", maxHeight: 360, maxWidth: "100%" }}
+        style={{ borderRadius: 10, objectFit: "cover", width: "100%" }}
       />
     );
   }
@@ -133,7 +136,7 @@ function AssetPanel({
     return (
       <iframe
         src={assetUrl}
-        style={{ border: 0, borderRadius: 8, height: 420, width: "100%" }}
+        style={{ border: 0, borderRadius: 10, height: 230, width: "100%" }}
         title={mount.source_title || t("knowledgeNetwork.instanceRelatedDataAsset")}
       />
     );
@@ -143,7 +146,7 @@ function AssetPanel({
       <video
         controls
         src={assetUrl}
-        style={{ borderRadius: 8, display: "block", maxHeight: 420, maxWidth: "100%" }}
+        style={{ borderRadius: 10, display: "block", maxHeight: 230, width: "100%" }}
       />
     );
   }
@@ -368,216 +371,241 @@ export function InstanceRelatedDataDrawer({
                 <Spin />
               </div>
             ) : mounts.length ? (
-              <Space direction="vertical" size={14} style={{ width: "100%" }}>
-                {mounts.map((mount) => (
-                  <Card
-                    extra={
-                      <Space>
-                        <Popconfirm
-                          cancelText={t("dataIngestion.instanceMount.cancel")}
-                          okText={t("dataIngestion.instanceMount.unmountAction")}
-                          onConfirm={() => void removeMount(mount)}
-                          title={t("dataIngestion.instanceMount.unmountAction")}
-                        >
-                          <Button
-                            danger
-                            icon={<DeleteOutlined />}
-                            loading={unmountingMountId === mount.id}
-                            size="small"
+              <>
+                <Text type="secondary">
+                  {t("knowledgeNetwork.instanceRelatedDataSummary", {
+                    count: total,
+                  })}
+                </Text>
+                <div
+                  style={{
+                    display: "grid",
+                    gap: 14,
+                    gridTemplateColumns: "repeat(auto-fill, minmax(300px, 1fr))",
+                    width: "100%",
+                  }}
+                >
+                  {mounts.map((mount) => (
+                    <Card
+                      extra={
+                        <Space>
+                          <Popconfirm
+                            cancelText={t("dataIngestion.instanceMount.cancel")}
+                            okText={t("dataIngestion.instanceMount.unmountAction")}
+                            onConfirm={() => void removeMount(mount)}
+                            title={t("dataIngestion.instanceMount.unmountAction")}
                           >
-                            {t("dataIngestion.instanceMount.unmountAction")}
-                          </Button>
-                        </Popconfirm>
-                        {mount.media_sync_status === "partial" ||
-                        mount.media_sync_status === "failed" ? (
-                          <Button
-                            icon={<SyncOutlined />}
-                            loading={syncingMountId === mount.id}
-                            onClick={() => void syncMediaEvidence(mount)}
-                            size="small"
+                            <Button
+                              danger
+                              icon={<DeleteOutlined />}
+                              loading={unmountingMountId === mount.id}
+                              size="small"
+                            >
+                              {t("dataIngestion.instanceMount.unmountAction")}
+                            </Button>
+                          </Popconfirm>
+                          {mount.media_sync_status === "partial" ||
+                          mount.media_sync_status === "failed" ? (
+                            <Button
+                              icon={<SyncOutlined />}
+                              loading={syncingMountId === mount.id}
+                              onClick={() => void syncMediaEvidence(mount)}
+                              size="small"
+                            >
+                              {t("dataIngestion.instanceMount.mediaEvidenceSync")}
+                            </Button>
+                          ) : null}
+                          {mount.asset_path ? (
+                            <Button
+                              icon={<DownloadOutlined />}
+                              onClick={() => void downloadAsset(mount)}
+                              size="small"
+                            >
+                              {t("knowledgeNetwork.instanceRelatedDataDownload")}
+                            </Button>
+                          ) : null}
+                        </Space>
+                      }
+                      key={mount.id}
+                      size="small"
+                      title={
+                        <Space>
+                          <FileTextOutlined />
+                          <span
+                            style={{
+                              display: "inline-block",
+                              maxWidth: 320,
+                              overflow: "hidden",
+                              textOverflow: "ellipsis",
+                              verticalAlign: "bottom",
+                              whiteSpace: "nowrap",
+                            }}
                           >
-                            {t("dataIngestion.instanceMount.mediaEvidenceSync")}
-                          </Button>
-                        ) : null}
-                        {mount.asset_path ? (
-                          <Button
-                            icon={<DownloadOutlined />}
-                            onClick={() => void downloadAsset(mount)}
-                            size="small"
-                          >
-                            {t("knowledgeNetwork.instanceRelatedDataDownload")}
-                          </Button>
-                        ) : null}
-                      </Space>
-                    }
-                    key={mount.id}
-                    size="small"
-                    title={
-                      <Space>
-                        <FileTextOutlined />
-                        <span>
-                          {mount.source_title || mount.source_object || mount.stable_record_id}
-                        </span>
-                        <Tag>{mount.source_kind}</Tag>
-                        <Tag>
-                          {t(`dataIngestion.instanceMount.kinds.${mount.mount_kind}`, {
-                            defaultValue: mount.mount_kind,
-                          })}
-                        </Tag>
-                        <Tag color={mount.target_scope === "object_type" ? "blue" : "green"}>
-                          {t(
-                            mount.target_scope === "object_type"
-                              ? "knowledgeNetwork.objectTypeRelatedDataScope"
-                              : "knowledgeNetwork.instanceRelatedDataScope",
-                          )}
-                        </Tag>
-                        {(mount.source_count ?? 0) > 1 ? (
-                          <Tag color="blue">
-                            {t("knowledgeNetwork.mediaEvidenceSourceCount", {
-                              count: mount.source_count,
+                            {mount.source_title || mount.source_object || mount.stable_record_id}
+                          </span>
+                          <Tag>{mount.source_kind}</Tag>
+                          <Tag>
+                            {t(`dataIngestion.instanceMount.kinds.${mount.mount_kind}`, {
+                              defaultValue: mount.mount_kind,
                             })}
                           </Tag>
-                        ) : null}
-                        {mount.status !== "active" ? (
-                          <Tag color={mount.status === "orphaned" ? "error" : "warning"}>
+                          <Tag color={mount.target_scope === "object_type" ? "blue" : "green"}>
                             {t(
-                              mount.status === "orphaned"
-                                ? "knowledgeNetwork.instanceRelatedDataStatusOrphaned"
-                                : mount.status === "asset_missing"
-                                  ? "knowledgeNetwork.instanceRelatedDataStatusMissingAsset"
-                                  : "knowledgeNetwork.instanceRelatedDataStatusStale",
+                              mount.target_scope === "object_type"
+                                ? "knowledgeNetwork.objectTypeRelatedDataScope"
+                                : "knowledgeNetwork.instanceRelatedDataScope",
                             )}
                           </Tag>
-                        ) : null}
-                      </Space>
-                    }
-                  >
-                    <Space direction="vertical" size={12} style={{ width: "100%" }}>
-                      {mount.status !== "active" ? (
-                        <Alert
-                          message={t(
-                            mount.status === "orphaned"
-                              ? "knowledgeNetwork.instanceRelatedDataOrphanedHint"
-                              : mount.status === "asset_missing"
-                                ? "knowledgeNetwork.instanceRelatedDataMissingAssetHint"
-                                : "knowledgeNetwork.instanceRelatedDataStaleHint",
-                          )}
-                          showIcon
-                          type={mount.status === "orphaned" ? "error" : "warning"}
-                        />
-                      ) : null}
-                      <Descriptions column={2} size="small">
-                        {mount.sources?.some((source) => source.status !== "removed") ? (
-                          <Descriptions.Item
-                            label={t("knowledgeNetwork.mediaEvidenceSourceCount", {
-                              count: mount.sources.filter((source) => source.status !== "removed")
-                                .length,
-                            })}
-                            span={2}
-                          >
-                            <Space direction="vertical" size={4}>
-                              {mount.sources
-                                .filter((source) => source.status !== "removed")
-                                .map((source) => (
-                                  <Tag
-                                    color={source.status === "active" ? "blue" : "warning"}
-                                    key={`${source.source_space_id}:${source.stable_record_id}`}
-                                    title={source.record_id}
-                                  >
-                                    {source.source_space_name || source.source_space_id}
-                                    {" / "}
-                                    {source.dataset_name || source.dataset_id}
-                                  </Tag>
-                                ))}
-                            </Space>
-                          </Descriptions.Item>
-                        ) : (
-                          <>
-                            <Descriptions.Item
-                              label={t("knowledgeNetwork.instanceRelatedDataDataset")}
-                            >
-                              {mount.dataset_name || mount.dataset_id}
-                            </Descriptions.Item>
-                            <Descriptions.Item
-                              label={t("knowledgeNetwork.instanceRelatedDataSpace")}
-                            >
-                              {mount.source_space_name || mount.source_space_id}
-                            </Descriptions.Item>
-                          </>
-                        )}
-                        <Descriptions.Item
-                          label={t("knowledgeNetwork.instanceRelatedDataMountedAt")}
-                        >
-                          {formatTime(mount.created_at)}
-                        </Descriptions.Item>
-                        <Descriptions.Item label={t("knowledgeNetwork.instanceRelatedDataOrigin")}>
-                          {mount.origin}
-                        </Descriptions.Item>
-                        {mount.reason ? (
-                          <Descriptions.Item
-                            label={t("dataIngestion.instanceMount.mountReason")}
-                            span={2}
-                          >
-                            {mount.reason}
-                          </Descriptions.Item>
-                        ) : null}
-                        <Descriptions.Item
-                          label={t("dataIngestion.instanceMount.mediaEvidenceStatus")}
-                          span={2}
-                        >
-                          <Tag
-                            color={
-                              mount.media_sync_status === "synced"
-                                ? "success"
-                                : mount.media_sync_status === "partial" ||
-                                    mount.media_sync_status === "failed" ||
-                                    mount.media_sync_status === "delete_failed"
-                                  ? "error"
-                                  : "default"
-                            }
-                          >
-                            {mount.media_sync_status === "synced"
-                              ? t("dataIngestion.instanceMount.mediaEvidenceStatusSynced")
-                              : mount.media_sync_status === "partial"
-                                ? t("dataIngestion.instanceMount.mediaEvidenceStatusPartial")
-                                : mount.media_sync_status === "failed"
-                                  ? t("dataIngestion.instanceMount.mediaEvidenceStatusFailed")
-                                  : mount.media_sync_status === "disabled"
-                                    ? t("dataIngestion.instanceMount.mediaEvidenceStatusDisabled")
-                                    : mount.media_sync_status === "delete_failed"
-                                      ? t(
-                                          "dataIngestion.instanceMount.mediaEvidenceStatusDeleteFailed",
-                                        )
-                                      : t(
-                                          "dataIngestion.instanceMount.mediaEvidenceStatusNotApplicable",
-                                        )}
-                          </Tag>
-                          {(mount.media_sync_status === "partial" ||
-                            mount.media_sync_status === "failed" ||
-                            mount.media_sync_status === "delete_failed") &&
-                          mount.media_sync_error ? (
-                            <Text type="danger" style={{ marginLeft: 8 }}>
-                              {mount.media_sync_error}
-                            </Text>
+                          {(mount.source_count ?? 0) > 1 ? (
+                            <Tag color="blue">
+                              {t("knowledgeNetwork.mediaEvidenceSourceCount", {
+                                count: mount.source_count,
+                              })}
+                            </Tag>
                           ) : null}
-                        </Descriptions.Item>
-                      </Descriptions>
-                      <AssetPanel mount={mount} t={t} />
-                      {mount.content_preview ? (
-                        <Paragraph
-                          ellipsis={{ rows: 5, expandable: true, symbol: t("common.more") }}
-                          style={{ margin: 0, whiteSpace: "pre-wrap" }}
-                        >
-                          {mount.content_preview}
-                        </Paragraph>
-                      ) : null}
-                      <Text code copyable>
-                        {mount.stable_record_id}
-                      </Text>
-                    </Space>
-                  </Card>
-                ))}
-              </Space>
+                          {mount.status !== "active" ? (
+                            <Tag color={mount.status === "orphaned" ? "error" : "warning"}>
+                              {t(
+                                mount.status === "orphaned"
+                                  ? "knowledgeNetwork.instanceRelatedDataStatusOrphaned"
+                                  : mount.status === "asset_missing"
+                                    ? "knowledgeNetwork.instanceRelatedDataStatusMissingAsset"
+                                    : "knowledgeNetwork.instanceRelatedDataStatusStale",
+                              )}
+                            </Tag>
+                          ) : null}
+                        </Space>
+                      }
+                    >
+                      <Space direction="vertical" size={12} style={{ width: "100%" }}>
+                        {mount.status !== "active" ? (
+                          <Alert
+                            message={t(
+                              mount.status === "orphaned"
+                                ? "knowledgeNetwork.instanceRelatedDataOrphanedHint"
+                                : mount.status === "asset_missing"
+                                  ? "knowledgeNetwork.instanceRelatedDataMissingAssetHint"
+                                  : "knowledgeNetwork.instanceRelatedDataStaleHint",
+                            )}
+                            showIcon
+                            type={mount.status === "orphaned" ? "error" : "warning"}
+                          />
+                        ) : null}
+                        <Descriptions column={2} size="small">
+                          {mount.sources?.some((source) => source.status !== "removed") ? (
+                            <Descriptions.Item
+                              label={t("knowledgeNetwork.mediaEvidenceSourceCount", {
+                                count: mount.sources.filter((source) => source.status !== "removed")
+                                  .length,
+                              })}
+                              span={2}
+                            >
+                              <Space direction="vertical" size={4}>
+                                {mount.sources
+                                  .filter((source) => source.status !== "removed")
+                                  .map((source) => (
+                                    <Tag
+                                      color={source.status === "active" ? "blue" : "warning"}
+                                      key={`${source.source_space_id}:${source.stable_record_id}`}
+                                      title={source.record_id}
+                                    >
+                                      {source.source_space_name || source.source_space_id}
+                                      {" / "}
+                                      {source.dataset_name || source.dataset_id}
+                                    </Tag>
+                                  ))}
+                              </Space>
+                            </Descriptions.Item>
+                          ) : (
+                            <>
+                              <Descriptions.Item
+                                label={t("knowledgeNetwork.instanceRelatedDataDataset")}
+                              >
+                                {mount.dataset_name || mount.dataset_id}
+                              </Descriptions.Item>
+                              <Descriptions.Item
+                                label={t("knowledgeNetwork.instanceRelatedDataSpace")}
+                              >
+                                {mount.source_space_name || mount.source_space_id}
+                              </Descriptions.Item>
+                            </>
+                          )}
+                          <Descriptions.Item
+                            label={t("knowledgeNetwork.instanceRelatedDataMountedAt")}
+                          >
+                            {formatTime(mount.created_at)}
+                          </Descriptions.Item>
+                          <Descriptions.Item
+                            label={t("knowledgeNetwork.instanceRelatedDataOrigin")}
+                          >
+                            {mount.origin}
+                          </Descriptions.Item>
+                          {mount.reason ? (
+                            <Descriptions.Item
+                              label={t("dataIngestion.instanceMount.mountReason")}
+                              span={2}
+                            >
+                              {mount.reason}
+                            </Descriptions.Item>
+                          ) : null}
+                          <Descriptions.Item
+                            label={t("dataIngestion.instanceMount.mediaEvidenceStatus")}
+                            span={2}
+                          >
+                            <Tag
+                              color={
+                                mount.media_sync_status === "synced"
+                                  ? "success"
+                                  : mount.media_sync_status === "partial" ||
+                                      mount.media_sync_status === "failed" ||
+                                      mount.media_sync_status === "delete_failed"
+                                    ? "error"
+                                    : "default"
+                              }
+                            >
+                              {mount.media_sync_status === "synced"
+                                ? t("dataIngestion.instanceMount.mediaEvidenceStatusSynced")
+                                : mount.media_sync_status === "partial"
+                                  ? t("dataIngestion.instanceMount.mediaEvidenceStatusPartial")
+                                  : mount.media_sync_status === "failed"
+                                    ? t("dataIngestion.instanceMount.mediaEvidenceStatusFailed")
+                                    : mount.media_sync_status === "disabled"
+                                      ? t("dataIngestion.instanceMount.mediaEvidenceStatusDisabled")
+                                      : mount.media_sync_status === "delete_failed"
+                                        ? t(
+                                            "dataIngestion.instanceMount.mediaEvidenceStatusDeleteFailed",
+                                          )
+                                        : t(
+                                            "dataIngestion.instanceMount.mediaEvidenceStatusNotApplicable",
+                                          )}
+                            </Tag>
+                            {(mount.media_sync_status === "partial" ||
+                              mount.media_sync_status === "failed" ||
+                              mount.media_sync_status === "delete_failed") &&
+                            mount.media_sync_error ? (
+                              <Text type="danger" style={{ marginLeft: 8 }}>
+                                {mount.media_sync_error}
+                              </Text>
+                            ) : null}
+                          </Descriptions.Item>
+                        </Descriptions>
+                        <AssetPanel mount={mount} t={t} />
+                        {mount.content_preview ? (
+                          <Paragraph
+                            ellipsis={{ rows: 5, expandable: true, symbol: t("common.more") }}
+                            style={{ margin: 0, whiteSpace: "pre-wrap" }}
+                          >
+                            {mount.content_preview}
+                          </Paragraph>
+                        ) : null}
+                        <Text code copyable>
+                          {mount.stable_record_id}
+                        </Text>
+                      </Space>
+                    </Card>
+                  ))}
+                </div>
+              </>
             ) : (
               <Empty
                 description={t("knowledgeNetwork.instanceRelatedDataEmpty")}
