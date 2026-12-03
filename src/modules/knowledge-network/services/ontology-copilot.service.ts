@@ -136,6 +136,8 @@ export type AnalyzeCopilotOptions = {
   /** 数据类文件（Excel/CSV/JSON/SQL 等）。 */
   dataFiles?: File[];
   networkName?: string;
+  /** 抽取约束（规模预算与粒度规则）。 */
+  constraints?: CopilotExtractionConstraints;
 };
 
 /** 数据绑定推断统计（来源表/字段/主键/关系键映射）。 */
@@ -181,6 +183,72 @@ export type CopilotSchemaStats = {
   hasComments: boolean;
 };
 
+/** 抽取约束：规模预算与粒度规则。 */
+export type CopilotExtractionPreset = "concise" | "standard" | "detailed" | "custom";
+
+export type CopilotExtractionActions = {
+  demote: boolean;
+  merge: boolean;
+  drop: boolean;
+};
+
+export type CopilotExtractionConstraints = {
+  preset: CopilotExtractionPreset;
+  targetObjects?: { min: number; max: number };
+  targetRelations?: { min: number; max: number };
+  maxPropertiesPerObject?: number;
+  minRelationsPerObject?: number;
+  granularity: {
+    attributesAsProperties: boolean;
+    mergeSynonyms: boolean;
+    keepActionsRisks: boolean;
+  };
+  actions?: CopilotExtractionActions;
+};
+
+export type CopilotAuditMetrics = {
+  objects: number;
+  properties: number;
+  relations: number;
+  propertiesPerObject: number;
+  singlePropertyObjects: number;
+  singlePropertyRatio: number;
+  fieldLeakObjects: number;
+  fieldLeakRatio: number;
+  isolatedObjects: number;
+  isolatedRatio: number;
+  objectsPerTable: number | null;
+  relationsPerObject: number;
+};
+
+export type CopilotAuditSuggestion = {
+  action: "demote" | "merge" | "add-relation";
+  objectIds: string[];
+  reason: string;
+};
+
+export type CopilotExtractionAudit = {
+  verdict: "fine" | "too-fine" | "too-coarse";
+  metrics: CopilotAuditMetrics;
+  reasons: string[];
+  suggestions: CopilotAuditSuggestion[];
+};
+
+export type CopilotExtractionDemotion = { name: string; host: string };
+
+export type CopilotExtractionSummary = {
+  demotedObjects: CopilotExtractionDemotion[];
+  mergedObjects: CopilotExtractionDemotion[];
+  droppedObjects: string[];
+  warnings: string[];
+};
+
+export type CopilotRefinePreview = {
+  summary: CopilotExtractionSummary;
+  before: { objects: number; relations: number };
+  after: { objects: number; relations: number };
+};
+
 export type AnalyzeCopilotResult =
   | {
       ok: true;
@@ -202,6 +270,9 @@ export type AnalyzeCopilotResult =
       sampling?: { mode: CopilotIntrospectSampling; tables: number; rows: number };
       /** 送模型前脱敏的列数与值个数。 */
       masking?: { columns: number; values: number };
+      constraints?: CopilotExtractionConstraints;
+      constraintSummary?: CopilotExtractionSummary;
+      audit?: CopilotExtractionAudit;
     }
   | { ok: false; errors: string[] };
 
@@ -408,11 +479,15 @@ export async function analyzeCopilot({
   reportFiles = [],
   dataFiles = [],
   networkName,
+  constraints,
 }: AnalyzeCopilotOptions): Promise<AnalyzeCopilotResult> {
   const form = new FormData();
   form.append("text", text);
   if (networkName) {
     form.append("networkName", networkName);
+  }
+  if (constraints) {
+    form.append("constraints", JSON.stringify(constraints));
   }
   for (const file of reportFiles) {
     form.append("reportFiles", file, file.name);
@@ -439,6 +514,9 @@ export async function analyzeCopilot({
     schema?: CopilotSchemaStats;
     openQuestions?: string[];
     masking?: { columns: number; values: number };
+    constraints?: CopilotExtractionConstraints;
+    constraintSummary?: CopilotExtractionSummary;
+    audit?: CopilotExtractionAudit;
   };
 
   if (!response.ok || !payload.ok || !payload.ir) {
@@ -457,6 +535,9 @@ export async function analyzeCopilot({
     schema: payload.schema,
     masking: payload.masking,
     openQuestions: payload.openQuestions,
+    constraints: payload.constraints,
+    constraintSummary: payload.constraintSummary,
+    audit: payload.audit,
   };
 }
 
@@ -584,6 +665,80 @@ export async function mergeCopilotSynonyms(
   };
 }
 
+/** 结构自检：判断当前草案粒度是否合理。 */
+export async function auditCopilotIr(
+  ir: CopilotIr,
+): Promise<{ ok: true; audit: CopilotExtractionAudit } | { ok: false; errors: string[] }> {
+  const response = await fetch("/api/copilot/ir/audit", {
+    method: "POST",
+    headers: { ...withAuthHeaders(), "content-type": "application/json" },
+    body: JSON.stringify({ ir }),
+  });
+  const payload = (await response.json()) as {
+    ok?: boolean;
+    audit?: CopilotExtractionAudit;
+    errors?: string[];
+  };
+  if (!response.ok || !payload.ok || !payload.audit) {
+    return { ok: false, errors: payload.errors ?? [`HTTP ${response.status}`] };
+  }
+  return { ok: true, audit: payload.audit };
+}
+
+/** 按约束精炼当前草案（降级/合并/裁剪）。 */
+export async function refineCopilotIr(
+  ir: CopilotIr,
+  constraints: CopilotExtractionConstraints,
+): Promise<
+  | {
+      ok: true;
+      ir: CopilotIr;
+      summary: CopilotExtractionSummary;
+      audit: CopilotExtractionAudit;
+    }
+  | { ok: false; errors: string[] }
+> {
+  const response = await fetch("/api/copilot/ir/refine", {
+    method: "POST",
+    headers: { ...withAuthHeaders(), "content-type": "application/json" },
+    body: JSON.stringify({ ir, constraints }),
+  });
+  const payload = (await response.json()) as {
+    ok?: boolean;
+    ir?: CopilotIr;
+    summary?: CopilotExtractionSummary;
+    audit?: CopilotExtractionAudit;
+    errors?: string[];
+  };
+  if (!response.ok || !payload.ok || !payload.ir || !payload.summary || !payload.audit) {
+    return { ok: false, errors: payload.errors ?? [`HTTP ${response.status}`] };
+  }
+  return { ok: true, ir: payload.ir, summary: payload.summary, audit: payload.audit };
+}
+
+/** 预览按约束精炼的效果（不修改草案）。 */
+export async function previewCopilotRefine(
+  ir: CopilotIr,
+  constraints: CopilotExtractionConstraints,
+): Promise<({ ok: true } & CopilotRefinePreview) | { ok: false; errors: string[] }> {
+  const response = await fetch("/api/copilot/ir/refine/preview", {
+    method: "POST",
+    headers: { ...withAuthHeaders(), "content-type": "application/json" },
+    body: JSON.stringify({ ir, constraints }),
+  });
+  const payload = (await response.json()) as {
+    ok?: boolean;
+    summary?: CopilotExtractionSummary;
+    before?: CopilotRefinePreview["before"];
+    after?: CopilotRefinePreview["after"];
+    errors?: string[];
+  };
+  if (!response.ok || !payload.ok || !payload.summary || !payload.before || !payload.after) {
+    return { ok: false, errors: payload.errors ?? [`HTTP ${response.status}`] };
+  }
+  return { ok: true, summary: payload.summary, before: payload.before, after: payload.after };
+}
+
 /** 下载编译好的 .bkn 资源包。 */
 export async function downloadCopilotPackage(ir: CopilotIr): Promise<void> {
   const response = await fetch(DOWNLOAD_PATH, {
@@ -702,6 +857,18 @@ function mapNdjsonResult(event: NdjsonEvent): AnalyzeCopilotResult {
       sampling:
         event.sampling && typeof event.sampling === "object"
           ? (event.sampling as { mode: CopilotIntrospectSampling; tables: number; rows: number })
+          : undefined,
+      constraints:
+        event.constraints && typeof event.constraints === "object"
+          ? (event.constraints as CopilotExtractionConstraints)
+          : undefined,
+      constraintSummary:
+        event.constraintSummary && typeof event.constraintSummary === "object"
+          ? (event.constraintSummary as CopilotExtractionSummary)
+          : undefined,
+      audit:
+        event.audit && typeof event.audit === "object"
+          ? (event.audit as CopilotExtractionAudit)
           : undefined,
     };
   }
@@ -1486,6 +1653,9 @@ export async function analyzeCopilotStream({
   for (const file of options.dataFiles ?? []) {
     form.append("dataFiles", file, file.name);
   }
+  if (options.constraints) {
+    form.append("constraints", JSON.stringify(options.constraints));
+  }
 
   const response = await fetch("/api/copilot/analyze/stream", {
     method: "POST",
@@ -1497,52 +1667,7 @@ export async function analyzeCopilotStream({
     return { ok: false, errors: [`HTTP ${response.status}`] };
   }
 
-  const reader = response.body.getReader();
-  const decoder = new TextDecoder();
-  let buffer = "";
-  let final: AnalyzeCopilotResult | null = null;
-
-  for (;;) {
-    const { value, done } = await reader.read();
-    if (done) break;
-    buffer += decoder.decode(value, { stream: true });
-    let index = buffer.indexOf("\n");
-    while (index >= 0) {
-      const line = buffer.slice(0, index).trim();
-      buffer = buffer.slice(index + 1);
-      index = buffer.indexOf("\n");
-      if (!line) continue;
-      let event: Record<string, unknown>;
-      try {
-        event = JSON.parse(line) as Record<string, unknown>;
-      } catch {
-        continue;
-      }
-      if (event.type === "step") {
-        onStep?.(event as unknown as CopilotAnalyzeStep);
-      } else if (event.type === "result") {
-        if (event.ok && event.ir) {
-          final = {
-            ok: true,
-            mode: (event.mode as "llm" | "heuristic" | undefined) ?? "heuristic",
-            llmError: event.llmError as string | undefined,
-            ir: event.ir as CopilotIr,
-            warnings: (event.warnings as string[] | undefined) ?? [],
-            binding: event.binding as CopilotBindingStats | undefined,
-            bindingDetails: event.bindingDetails as CopilotBindingDetails | undefined,
-            evidence: event.evidence as CopilotEvidenceStats | undefined,
-            schema: event.schema as CopilotSchemaStats | undefined,
-            openQuestions: event.openQuestions as string[] | undefined,
-            masking: event.masking as { columns: number; values: number } | undefined,
-          };
-        } else {
-          final = { ok: false, errors: (event.errors as string[] | undefined) ?? ["分析失败"] };
-        }
-      }
-    }
-  }
-
-  return final ?? { ok: false, errors: ["未收到分析结果"] };
+  return readNdjsonAnalyzeResult(response, onStep);
 }
 
 export type CopilotMergeMaterialSummary = {

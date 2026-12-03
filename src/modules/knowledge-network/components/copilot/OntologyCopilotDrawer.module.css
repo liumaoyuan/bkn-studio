@@ -980,3 +980,129 @@
   background: var(--color-success-bg);
   border-radius: 6px;
 }
+
+.auditBarTooFine,
+.auditBarTooCoarse {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 8px 0;
+  padding: 8px 10px;
+  border-radius: 6px;
+  font-size: 12px;
+}
+
+.auditBarFine {
+  border-color: var(--color-success-border);
+  background: var(--color-success-bg);
+}
+
+.auditBarTooFine {
+  color: var(--color-warning-text);
+  background: var(--color-warning-bg);
+  border: 1px solid var(--color-warning-border);
+}
+
+.auditBarTooCoarse {
+  color: var(--color-info-text);
+  background: var(--color-info-bg);
+  border: 1px solid var(--color-info-border);
+}
+
+.auditHeader {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-weight: 500;
+}
+
+.auditMetrics,
+.auditReason {
+  opacity: 0.85;
+}
+
+.auditActions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.auditHint {
+  opacity: 0.7;
+}
+
+.constraintBody {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.constraintHint {
+  color: var(--color-text-secondary);
+  font-size: 12px;
+}
+
+.constraintRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.constraintPreset,
+.constraintPresetActive {
+  border-radius: 14px;
+  font-size: 12px;
+}
+
+.constraintPresetActive {
+  color: var(--color-primary);
+  border-color: var(--color-primary);
+  background: var(--color-primary-bg);
+}
+
+.constraintActions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 6px;
+}
+
+.auditBarFine {
+  border: 1px solid var(--color-success-border);
+  background: var(--color-success-bg);
+  border-radius: 6px;
+  padding: 8px 10px;
+  margin-bottom: 8px;
+}
+
+.refinePreviewBody {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.refinePreviewStats {
+  font-size: 12px;
+  color: var(--color-text-secondary);
+}
+
+.refinePreviewSection {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.refinePreviewList {
+  margin: 0;
+  padding-left: 22px;
+  max-height: 120px;
+  overflow: auto;
+  font-size: 12px;
+  color: var(--color-text-secondary);
+}
+
+.constraintError {
+  color: var(--color-error-text);
+  font-size: 12px;
+}

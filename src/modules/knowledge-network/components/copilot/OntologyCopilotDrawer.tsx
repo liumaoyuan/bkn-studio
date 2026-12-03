@@ -24,6 +24,7 @@ import {
   ThunderboltOutlined,
   UndoOutlined,
   CheckCircleOutlined,
+  SlidersOutlined,
   SwapOutlined,
   UnorderedListOutlined,
   WarningOutlined,
@@ -54,11 +55,16 @@ import type {
   CopilotSynonymGroup,
   CopilotSynonymMerge,
   CopilotMergeMaterialSummary,
+  CopilotExtractionAudit,
+  CopilotExtractionConstraints,
+  CopilotExtractionSummary,
 } from "@/modules/knowledge-network/services/ontology-copilot.service";
 import { CopilotProgressPanel, type CopilotProgressSummary } from "./CopilotProgressPanel";
 import {
   analyzeCopilot,
   analyzeCopilotStream,
+  previewCopilotRefine,
+  refineCopilotIr,
   applyCopilotIndexPlan,
   compileCopilotIndexPlan,
   compileCopilotKnPayload,
@@ -250,6 +256,39 @@ export function OntologyCopilotDrawer({
   const [synonymError, setSynonymError] = useState("");
   const [synonymSelected, setSynonymSelected] = useState<Record<string, boolean>>({});
   const [synonymCanonical, setSynonymCanonical] = useState<Record<string, string>>({});
+  const [constraints, setConstraints] = useState<CopilotExtractionConstraints>(() => {
+    const fallback: CopilotExtractionConstraints = {
+      preset: "concise",
+      targetObjects: { min: 4, max: 6 },
+      granularity: { attributesAsProperties: true, mergeSynonyms: true, keepActionsRisks: true },
+    };
+    if (typeof window === "undefined") return fallback;
+    try {
+      const saved = window.localStorage.getItem("bkn-studio:copilot-constraints:v1");
+      if (!saved) return fallback;
+      const parsed = JSON.parse(saved) as Partial<CopilotExtractionConstraints>;
+      return {
+        preset: parsed.preset ?? fallback.preset,
+        targetObjects: parsed.targetObjects ?? fallback.targetObjects,
+        maxPropertiesPerObject: parsed.maxPropertiesPerObject,
+        minRelationsPerObject: parsed.minRelationsPerObject,
+        granularity: { ...fallback.granularity, ...(parsed.granularity ?? {}) },
+      };
+    } catch {
+      return fallback;
+    }
+  });
+  const [constraintOpen, setConstraintOpen] = useState(false);
+  const [customTargets, setCustomTargets] = useState({ min: 4, max: 8 });
+  const [audit, setAudit] = useState<CopilotExtractionAudit | null>(null);
+  const [constraintSummary, setConstraintSummary] = useState<CopilotExtractionSummary | null>(null);
+  const [refining, setRefining] = useState(false);
+  const [refinePreview, setRefinePreview] = useState<
+    | import("@/modules/knowledge-network/services/ontology-copilot.service").CopilotRefinePreview
+    | null
+  >(null);
+  const [refineActions, setRefineActions] = useState({ demote: true, merge: true, drop: true });
+  const [constraintError, setConstraintError] = useState<string | null>(null);
 
   const openSynonyms = useCallback(async () => {
     if (!draft || synonymBusy) return;
@@ -571,6 +610,7 @@ export function OntologyCopilotDrawer({
       );
       const analyzed = await analyzeCopilot({
         dataFiles,
+        constraints,
         networkName: draft.networkName,
         reportFiles,
         text: materialText,
@@ -593,7 +633,7 @@ export function OntologyCopilotDrawer({
     } finally {
       setMaterialBusy(false);
     }
-  }, [draft, materialBusy, materialFiles, materialText, setDraft]);
+  }, [constraints, draft, materialBusy, materialFiles, materialText, setDraft]);
 
   const resetDraft = useCallback(() => {
     draftPastRef.current = [];
@@ -889,6 +929,8 @@ export function OntologyCopilotDrawer({
       setSchemaStats(result.schema ?? null);
       setMasking(result.masking ?? null);
       setOpenQuestions(result.openQuestions ?? []);
+      setAudit(result.audit ?? null);
+      setConstraintSummary(result.constraintSummary ?? null);
       setAnalyzeWarnings(result.warnings);
       setFallbackNotice(result.mode === "heuristic" ? { reason: result.llmError ?? "" } : null);
       setDraftQuery("");
@@ -1297,6 +1339,15 @@ export function OntologyCopilotDrawer({
     }
   }, [buildIntrospectTarget, introspectBusy, tablePickerLoading, t]);
 
+  /** 打开抽取约束弹窗（草稿生成前后都可用）。 */
+  const openConstraints = useCallback(() => {
+    setCustomTargets({
+      min: constraints.targetObjects?.min ?? 4,
+      max: constraints.targetObjects?.max ?? 8,
+    });
+    setConstraintOpen(true);
+  }, [constraints.targetObjects?.max, constraints.targetObjects?.min]);
+
   const confirmTablePicker = useCallback(() => {
     if (tableSelected.length === 0) {
       setTablePickerError(t("knowledgeNetwork.copilotTableNoneSelected"));
@@ -1343,6 +1394,7 @@ export function OntologyCopilotDrawer({
         text: t("knowledgeNetwork.copilotIngestionPrompt", { name: dataset.name }),
         dataFiles: [sample.file],
         networkName: "",
+        constraints,
         onStep: mergeStep,
       });
       if (!result.ok) {
@@ -1361,7 +1413,7 @@ export function OntologyCopilotDrawer({
     } finally {
       setIngestionBusy(false);
     }
-  }, [applyAnalyzeResult, ingestionBusy, ingestionDatasetId, ingestionDatasets, t]);
+  }, [applyAnalyzeResult, constraints, ingestionBusy, ingestionDatasetId, ingestionDatasets, t]);
 
   const handleGenerate = useCallback(async () => {
     if (analyzing) {
@@ -1396,6 +1448,7 @@ export function OntologyCopilotDrawer({
         reportFiles: files.filter((item) => item.kind === "report").map((item) => item.file),
         dataFiles: files.filter((item) => item.kind === "data").map((item) => item.file),
         networkName: "",
+        constraints,
         onStep: mergeStep,
         signal: controller.signal,
       });
@@ -1418,7 +1471,74 @@ export function OntologyCopilotDrawer({
       analyzeAbortRef.current = null;
       setAnalyzing(false);
     }
-  }, [analyzing, applyAnalyzeResult, files, input, messages, t]);
+  }, [analyzing, applyAnalyzeResult, constraints, files, input, messages, t]);
+
+  const handleRefine = useCallback(
+    async (actions?: { demote: boolean; merge: boolean; drop: boolean }) => {
+      if (!draft || refining) return;
+      setRefining(true);
+      try {
+        const effective = {
+          ...constraints,
+          actions: actions ?? constraints.actions ?? { demote: true, merge: true, drop: true },
+        };
+        const refined = await refineCopilotIr(draft, effective);
+        if (!refined.ok) {
+          setAnalyzeError(
+            refined.errors.join("；") || t("knowledgeNetwork.copilotAuditRefineFailed"),
+          );
+          return;
+        }
+        setDraft(refined.ir);
+        setAudit(refined.audit);
+        setConstraintSummary(refined.summary);
+        setSelectedObjects(refined.ir.objectTypes.map((item) => item.id));
+        setSelectedRelations(refined.ir.relations.map((item) => item.id));
+        setAnalyzeError(null);
+      } catch (error) {
+        setAnalyzeError(
+          extractRequestErrorMessage(error) || t("knowledgeNetwork.copilotAuditRefineFailed"),
+        );
+      } finally {
+        setRefining(false);
+      }
+    },
+    [constraints, draft, refining, setDraft, t],
+  );
+
+  /** 打开精炼预览：先看将发生的降级/合并/裁剪，再决定是否应用。 */
+  const openRefinePreview = useCallback(async () => {
+    if (!draft || refining) return;
+    setRefining(true);
+    try {
+      const preview = await previewCopilotRefine(draft, constraints);
+      if (!preview.ok) {
+        setAnalyzeError(
+          preview.errors.join("；") || t("knowledgeNetwork.copilotAuditRefineFailed"),
+        );
+        return;
+      }
+      setRefinePreview({
+        summary: preview.summary,
+        before: preview.before,
+        after: preview.after,
+      });
+      setRefineActions({ demote: true, merge: true, drop: true });
+      setAnalyzeError(null);
+    } catch (error) {
+      setAnalyzeError(
+        extractRequestErrorMessage(error) || t("knowledgeNetwork.copilotAuditRefineFailed"),
+      );
+    } finally {
+      setRefining(false);
+    }
+  }, [constraints, draft, refining, t]);
+
+  /** 应用精炼预览（按勾选的操作类型）。 */
+  const applyRefinePreview = useCallback(async () => {
+    await handleRefine(refineActions);
+    setRefinePreview(null);
+  }, [handleRefine, refineActions]);
 
   const handleCancelAnalyze = useCallback(() => {
     analyzeAbortRef.current?.abort();
@@ -2221,6 +2341,63 @@ export function OntologyCopilotDrawer({
                   ))}
                 </div>
               ) : null}
+              {audit ? (
+                <div
+                  className={
+                    audit.verdict === "too-fine"
+                      ? styles.auditBarTooFine
+                      : audit.verdict === "too-coarse"
+                        ? styles.auditBarTooCoarse
+                        : styles.auditBarFine
+                  }
+                >
+                  <div className={styles.auditHeader}>
+                    <WarningOutlined />
+                    <span>
+                      {audit.verdict === "too-fine"
+                        ? t("knowledgeNetwork.copilotAuditTooFine")
+                        : audit.verdict === "too-coarse"
+                          ? t("knowledgeNetwork.copilotAuditTooCoarse")
+                          : t("knowledgeNetwork.copilotAuditFine")}
+                    </span>
+                  </div>
+                  <div className={styles.auditMetrics}>
+                    {t("knowledgeNetwork.copilotAuditMetrics", {
+                      ratio: audit.metrics.propertiesPerObject,
+                      thin: audit.metrics.singlePropertyObjects,
+                      objects: audit.metrics.objects,
+                    })}
+                  </div>
+                  {audit.reasons[0] ? (
+                    <div className={styles.auditReason}>{audit.reasons[0]}</div>
+                  ) : null}
+                  {constraintSummary ? (
+                    <div className={styles.auditReason}>
+                      {t("knowledgeNetwork.copilotConstraintSummary", {
+                        demoted: constraintSummary.demotedObjects.length,
+                        merged: constraintSummary.mergedObjects.length,
+                        dropped: constraintSummary.droppedObjects.length,
+                      })}
+                    </div>
+                  ) : null}
+                  <div className={styles.auditActions}>
+                    <AppButton
+                      disabled={refining}
+                      loading={refining}
+                      onClick={() => {
+                        void openRefinePreview();
+                      }}
+                      size="small"
+                      type="primary"
+                    >
+                      {t("knowledgeNetwork.copilotAuditRefine")}
+                    </AppButton>
+                    <span className={styles.auditHint}>
+                      {t("knowledgeNetwork.copilotAuditHint")}
+                    </span>
+                  </div>
+                </div>
+              ) : null}
               {schemaStats ? (
                 <div className={styles.schemaBox}>
                   <div className={styles.schemaTitle}>
@@ -2871,6 +3048,9 @@ export function OntologyCopilotDrawer({
             </AppButton>
             <AppButton icon={<InboxOutlined />} onClick={() => void openIngestionPicker()}>
               {t("knowledgeNetwork.copilotIngestionOpen")}
+            </AppButton>
+            <AppButton icon={<SlidersOutlined />} onClick={openConstraints}>
+              {t("knowledgeNetwork.copilotConstraints")}
             </AppButton>
             {files.length > 0 ? (
               <span className={styles.fileList}>
@@ -3750,6 +3930,343 @@ export function OntologyCopilotDrawer({
           </div>
         </Modal>
       </div>
+      <Modal
+        centered
+        footer={null}
+        onCancel={() => setRefinePreview(null)}
+        open={Boolean(refinePreview)}
+        title={t("knowledgeNetwork.copilotRefinePreviewTitle")}
+        width={620}
+      >
+        <div className={styles.refinePreviewBody}>
+          <div className={styles.constraintHint}>
+            {t("knowledgeNetwork.copilotRefinePreviewHint")}
+          </div>
+          {refinePreview ? (
+            <>
+              <div className={styles.refinePreviewStats}>
+                {t("knowledgeNetwork.copilotRefinePreviewStats", {
+                  beforeObjects: refinePreview.before.objects,
+                  afterObjects: refinePreview.after.objects,
+                  beforeRelations: refinePreview.before.relations,
+                  afterRelations: refinePreview.after.relations,
+                })}
+              </div>
+              <div className={styles.refinePreviewSection}>
+                <Checkbox
+                  checked={refineActions.demote}
+                  onChange={(event) =>
+                    setRefineActions((current) => ({ ...current, demote: event.target.checked }))
+                  }
+                >
+                  {t("knowledgeNetwork.copilotRefinePreviewDemote")}（
+                  {refinePreview.summary.demotedObjects.length}）
+                </Checkbox>
+                <ul className={styles.refinePreviewList}>
+                  {refinePreview.summary.demotedObjects.map((item) => (
+                    <li key={item.name}>
+                      {item.name} → {item.host}
+                    </li>
+                  ))}
+                </ul>
+              </div>
+              <div className={styles.refinePreviewSection}>
+                <Checkbox
+                  checked={refineActions.merge}
+                  onChange={(event) =>
+                    setRefineActions((current) => ({ ...current, merge: event.target.checked }))
+                  }
+                >
+                  {t("knowledgeNetwork.copilotRefinePreviewMerge")}（
+                  {refinePreview.summary.mergedObjects.length}）
+                </Checkbox>
+                <ul className={styles.refinePreviewList}>
+                  {refinePreview.summary.mergedObjects.map((item) => (
+                    <li key={item.name}>
+                      {item.name} → {item.host}
+                    </li>
+                  ))}
+                </ul>
+              </div>
+              <div className={styles.refinePreviewSection}>
+                <Checkbox
+                  checked={refineActions.drop}
+                  onChange={(event) =>
+                    setRefineActions((current) => ({ ...current, drop: event.target.checked }))
+                  }
+                >
+                  {t("knowledgeNetwork.copilotRefinePreviewDrop")}（
+                  {refinePreview.summary.droppedObjects.length}）
+                </Checkbox>
+                <ul className={styles.refinePreviewList}>
+                  {refinePreview.summary.droppedObjects.map((item) => (
+                    <li key={item}>{item}</li>
+                  ))}
+                </ul>
+              </div>
+              {refinePreview.summary.demotedObjects.length === 0 &&
+              refinePreview.summary.mergedObjects.length === 0 &&
+              refinePreview.summary.droppedObjects.length === 0 ? (
+                <div className={styles.auditHint}>{t("knowledgeNetwork.copilotRefineEmpty")}</div>
+              ) : null}
+            </>
+          ) : null}
+          <div className={styles.constraintActions}>
+            <AppButton onClick={() => setRefinePreview(null)}>
+              {t("knowledgeNetwork.copilotCancel")}
+            </AppButton>
+            <AppButton loading={refining} type="primary" onClick={() => void applyRefinePreview()}>
+              {t("knowledgeNetwork.copilotRefineApply")}
+            </AppButton>
+          </div>
+        </div>
+      </Modal>
+      <Modal
+        centered
+        footer={null}
+        onCancel={() => setConstraintOpen(false)}
+        open={constraintOpen}
+        title={t("knowledgeNetwork.copilotConstraintsTitle")}
+        width={620}
+      >
+        <div className={styles.constraintBody}>
+          <div className={styles.constraintHint}>
+            {t("knowledgeNetwork.copilotConstraintsHint")}
+          </div>
+          <div className={styles.constraintRow}>
+            {(["concise", "standard", "detailed"] as const).map((preset) => (
+              <AppButton
+                className={
+                  constraints.preset === preset
+                    ? styles.constraintPresetActive
+                    : styles.constraintPreset
+                }
+                key={preset}
+                onClick={() =>
+                  setConstraints((current) => ({
+                    ...current,
+                    preset,
+                    targetObjects:
+                      preset === "concise"
+                        ? { min: 4, max: 6 }
+                        : preset === "standard"
+                          ? { min: 8, max: 12 }
+                          : { min: 12, max: 20 },
+                  }))
+                }
+                size="small"
+              >
+                {t(`knowledgeNetwork.copilotConstraintPreset_${preset}`)}
+              </AppButton>
+            ))}
+            <AppButton
+              className={
+                constraints.preset === "custom"
+                  ? styles.constraintPresetActive
+                  : styles.constraintPreset
+              }
+              onClick={() => {
+                setConstraints((current) => ({
+                  ...current,
+                  preset: "custom",
+                  targetObjects: customTargets,
+                }));
+              }}
+              size="small"
+            >
+              {t("knowledgeNetwork.copilotConstraintPreset_custom")}
+            </AppButton>
+          </div>
+          <div className={styles.constraintRow}>
+            <span>{t("knowledgeNetwork.copilotConstraintTarget")}</span>
+            <Input
+              min={1}
+              onChange={(event) =>
+                setCustomTargets((current) => ({
+                  ...current,
+                  min: Number(event.target.value) || 1,
+                }))
+              }
+              style={{ width: 80 }}
+              type="number"
+              value={customTargets.min}
+            />
+            <span>–</span>
+            <Input
+              min={1}
+              onChange={(event) =>
+                setCustomTargets((current) => ({
+                  ...current,
+                  max: Number(event.target.value) || 1,
+                }))
+              }
+              style={{ width: 80 }}
+              type="number"
+              value={customTargets.max}
+            />
+            <AppButton
+              onClick={() =>
+                setConstraints((current) => ({
+                  ...current,
+                  preset: "custom",
+                  targetObjects: customTargets,
+                }))
+              }
+              size="small"
+              type="link"
+            >
+              {t("knowledgeNetwork.copilotConstraintApplyCustom")}
+            </AppButton>
+          </div>
+          <div className={styles.constraintRow}>
+            <span>{t("knowledgeNetwork.copilotConstraintMaxProperties")}</span>
+            <Input
+              min={1}
+              max={50}
+              onChange={(event) =>
+                setConstraints((current) => ({
+                  ...current,
+                  maxPropertiesPerObject: Number(event.target.value) || undefined,
+                }))
+              }
+              style={{ width: 80 }}
+              type="number"
+              value={constraints.maxPropertiesPerObject ?? ""}
+            />
+          </div>
+          <div className={styles.constraintRow}>
+            <span>{t("knowledgeNetwork.copilotConstraintRelations")}</span>
+            <Input
+              min={0}
+              onChange={(event) =>
+                setConstraints((current) => ({
+                  ...current,
+                  targetRelations: {
+                    min: Number(event.target.value) || 0,
+                    max: current.targetRelations?.max ?? 0,
+                  },
+                }))
+              }
+              style={{ width: 80 }}
+              type="number"
+              value={constraints.targetRelations?.min ?? ""}
+            />
+            <span>–</span>
+            <Input
+              min={0}
+              onChange={(event) =>
+                setConstraints((current) => ({
+                  ...current,
+                  targetRelations: {
+                    min: current.targetRelations?.min ?? 0,
+                    max: Number(event.target.value) || 0,
+                  },
+                }))
+              }
+              style={{ width: 80 }}
+              type="number"
+              value={constraints.targetRelations?.max ?? ""}
+            />
+          </div>
+          <div className={styles.constraintRow}>
+            <Checkbox
+              checked={constraints.granularity.attributesAsProperties}
+              onChange={(event) =>
+                setConstraints((current) => ({
+                  ...current,
+                  granularity: {
+                    ...current.granularity,
+                    attributesAsProperties: event.target.checked,
+                  },
+                }))
+              }
+            >
+              {t("knowledgeNetwork.copilotConstraintAttributes")}
+            </Checkbox>
+          </div>
+          <div className={styles.constraintRow}>
+            <Checkbox
+              checked={constraints.granularity.mergeSynonyms}
+              onChange={(event) =>
+                setConstraints((current) => ({
+                  ...current,
+                  granularity: { ...current.granularity, mergeSynonyms: event.target.checked },
+                }))
+              }
+            >
+              {t("knowledgeNetwork.copilotConstraintMerge")}
+            </Checkbox>
+          </div>
+          <div className={styles.constraintRow}>
+            <Checkbox
+              checked={constraints.granularity.keepActionsRisks}
+              onChange={(event) =>
+                setConstraints((current) => ({
+                  ...current,
+                  granularity: { ...current.granularity, keepActionsRisks: event.target.checked },
+                }))
+              }
+            >
+              {t("knowledgeNetwork.copilotConstraintKeepExtras")}
+            </Checkbox>
+          </div>
+          {constraintError ? <div className={styles.constraintError}>{constraintError}</div> : null}
+          <div className={styles.constraintActions}>
+            <AppButton
+              onClick={() => {
+                setConstraints({
+                  preset: "concise",
+                  targetObjects: { min: 4, max: 6 },
+                  granularity: {
+                    attributesAsProperties: true,
+                    mergeSynonyms: true,
+                    keepActionsRisks: true,
+                  },
+                });
+                setCustomTargets({ min: 4, max: 6 });
+                setConstraintError(null);
+                try {
+                  window.localStorage.removeItem("bkn-studio:copilot-constraints:v1");
+                } catch {
+                  // localStorage 不可用时忽略
+                }
+              }}
+              size="small"
+              type="link"
+            >
+              {t("knowledgeNetwork.copilotConstraintRestore")}
+            </AppButton>
+            <AppButton onClick={() => setConstraintOpen(false)}>
+              {t("knowledgeNetwork.copilotCancel")}
+            </AppButton>
+            <AppButton
+              onClick={() => {
+                const invalidObjects = customTargets.min > customTargets.max;
+                const invalidRelations = constraints.targetRelations
+                  ? constraints.targetRelations.min > constraints.targetRelations.max
+                  : false;
+                if (invalidObjects || invalidRelations) {
+                  setConstraintError(t("knowledgeNetwork.copilotConstraintInvalidRange"));
+                  return;
+                }
+                setConstraintError(null);
+                try {
+                  window.localStorage.setItem(
+                    "bkn-studio:copilot-constraints:v1",
+                    JSON.stringify(constraints),
+                  );
+                } catch {
+                  // localStorage 不可用时忽略
+                }
+                setConstraintOpen(false);
+              }}
+              type="primary"
+            >
+              {t("knowledgeNetwork.copilotSave")}
+            </AppButton>
+          </div>
+        </div>
+      </Modal>
     </Drawer>
   );
 }
