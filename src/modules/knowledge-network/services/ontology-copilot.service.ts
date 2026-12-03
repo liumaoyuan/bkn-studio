@@ -213,6 +213,7 @@ const SETTINGS_PATH = "/api/copilot/settings";
 const KN_PAYLOAD_PATH = "/api/copilot/compile/kn-payload";
 const SETTINGS_TEST_PATH = "/api/copilot/settings/test";
 const INTROSPECT_PATH = "/api/copilot/introspect";
+const INTROSPECT_STREAM_PATH = "/api/copilot/introspect/stream";
 const INTROSPECT_TEST_PATH = "/api/copilot/introspect/test";
 
 /** 直连数据库内省的连接参数（只读）??*/
@@ -674,8 +675,115 @@ export async function introspectCopilotDatabase(
   };
 }
 
-/** 下载数据接入包（views.sql / binding.json / README.md）。 */
-export async function downloadCopilotBindingKit(ir: CopilotIr): Promise<void> {
+type NdjsonEvent = Record<string, unknown>;
+
+/** 把流式结果事件映射成与 /analyze 一致的分析结果。 */
+function mapNdjsonResult(event: NdjsonEvent): AnalyzeCopilotResult {
+  if (event.ok && event.ir) {
+    return {
+      ok: true,
+      mode: (event.mode as "llm" | "heuristic" | undefined) ?? "heuristic",
+      llmError: event.llmError as string | undefined,
+      ir: event.ir as CopilotIr,
+      warnings: (event.warnings as string[] | undefined) ?? [],
+      binding: event.binding as CopilotBindingStats | undefined,
+      bindingDetails: event.bindingDetails as CopilotBindingDetails | undefined,
+      evidence: event.evidence as CopilotEvidenceStats | undefined,
+      schema: event.schema as CopilotSchemaStats | undefined,
+      openQuestions: Array.isArray(event.openQuestions)
+        ? event.openQuestions.map(String)
+        : undefined,
+      masking:
+        event.masking && typeof event.masking === "object"
+          ? (event.masking as { columns: number; values: number })
+          : undefined,
+      scannedTables: typeof event.scannedTables === "number" ? event.scannedTables : undefined,
+      serverVersion: typeof event.serverVersion === "string" ? event.serverVersion : undefined,
+      sampling:
+        event.sampling && typeof event.sampling === "object"
+          ? (event.sampling as { mode: CopilotIntrospectSampling; tables: number; rows: number })
+          : undefined,
+    };
+  }
+  return { ok: false, errors: (event.errors as string[] | undefined) ?? ["分析失败"] };
+}
+
+/** 读取 NDJSON 流，逐步回调阶段事件，最后返回分析结果。 */
+async function readNdjsonAnalyzeResult(
+  response: Response,
+  onStep?: (step: CopilotAnalyzeStep) => void,
+): Promise<AnalyzeCopilotResult> {
+  const reader = response.body?.getReader();
+  if (!reader) {
+    return { ok: false, errors: ["未收到分析结果"] };
+  }
+  const decoder = new TextDecoder();
+  let buffer = "";
+  let final: AnalyzeCopilotResult | null = null;
+
+  for (;;) {
+    const { value, done } = await reader.read();
+    if (done) break;
+    buffer += decoder.decode(value, { stream: true });
+    let index = buffer.indexOf("\n");
+    while (index >= 0) {
+      const line = buffer.slice(0, index).trim();
+      buffer = buffer.slice(index + 1);
+      index = buffer.indexOf("\n");
+      if (!line) continue;
+      let event: NdjsonEvent;
+      try {
+        event = JSON.parse(line) as NdjsonEvent;
+      } catch {
+        continue;
+      }
+      if (event.type === "step") {
+        onStep?.(event as unknown as CopilotAnalyzeStep);
+      } else if (event.type === "result") {
+        final = mapNdjsonResult(event);
+      } else if (event.type === "error") {
+        final = {
+          ok: false,
+          errors: (event.errors as string[] | undefined) ?? ["分析失败"],
+        };
+      }
+    }
+  }
+
+  return final ?? { ok: false, errors: ["未收到分析结果"] };
+}
+
+/** 直连数据库的流式版本：逐段回传连接、读结构、抽样与生成进度。 */
+export async function introspectCopilotDatabaseStream(
+  target: CopilotIntrospectTarget,
+  options: {
+    networkName?: string;
+    onStep?: (step: CopilotAnalyzeStep) => void;
+    signal?: AbortSignal;
+  } = {},
+): Promise<AnalyzeCopilotResult> {
+  try {
+    const response = await fetch(INTROSPECT_STREAM_PATH, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ ...target, networkName: options.networkName ?? "" }),
+      signal: options.signal,
+    });
+    if (!response.ok || !response.body) {
+      return { ok: false, errors: [`HTTP ${response.status}`] };
+    }
+    return await readNdjsonAnalyzeResult(response, options.onStep);
+  } catch (error) {
+    if (error instanceof DOMException && error.name === "AbortError") {
+      return { ok: false, errors: ["已取消"] };
+    }
+    return { ok: false, errors: [error instanceof Error ? error.message : String(error)] };
+  }
+}
+
+/** 下载数据接入包（views.sql / binding.json / README.md）。 */ export async function downloadCopilotBindingKit(
+  ir: CopilotIr,
+): Promise<void> {
   const response = await fetch(BINDING_KIT_PATH, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
@@ -1348,6 +1456,9 @@ export type CopilotAnalyzeStep = {
   id: string;
   status: "running" | "done";
   label: string;
+  /** i18n 键（knowledgeNetwork.* 下的短名），后端步骤事件透传，前端渲染时优先翻译。 */
+  labelKey?: string;
+  labelParams?: Record<string, string | number>;
   detail?: string;
   ms?: number;
   error?: string;

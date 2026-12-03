@@ -69,7 +69,7 @@ import {
   findCopilotSynonyms,
   mergeCopilotMaterial,
   mergeCopilotSynonyms,
-  introspectCopilotDatabase,
+  introspectCopilotDatabaseStream,
   attachCopilotDataSource,
   compileCopilotAttachPlan,
   listCopilotDatabaseTables,
@@ -559,6 +559,9 @@ export function OntologyCopilotDrawer({
     setMaterialBusy(true);
     setMaterialError("");
     setMaterialSummary(null);
+    setAnalyzeSteps([]);
+    setAnalyzeSummary(null);
+    setStepsPersisted(false);
     try {
       const reportFiles = materialFiles.filter((file) =>
         /.(docx?|pdf|pptx?|md|markdown|txt|html?)$/i.test(file.name),
@@ -1236,15 +1239,22 @@ export function OntologyCopilotDrawer({
       setIntrospectBusy(true);
       setIntrospectError(null);
       setIntrospectMessage(null);
+      setAnalyzeSteps([]);
+      setAnalyzeSummary(null);
+      setStepsPersisted(false);
+      const mergeStep = (step: CopilotAnalyzeStep) => {
+        setAnalyzeSteps((prev) => [...prev.filter((item) => item.id !== step.id), step]);
+      };
       try {
         const target = buildIntrospectTarget(tables && tables.length > 0 ? { tables } : undefined);
-        const result = await introspectCopilotDatabase(target);
+        const result = await introspectCopilotDatabaseStream(target, { onStep: mergeStep });
         if (!result.ok) {
           setIntrospectError(
             result.errors.join("；") || t("knowledgeNetwork.copilotIntrospectFailed"),
           );
           return;
         }
+        setAnalyzeSummary(summarizeIr(result.ir));
         applyAnalyzeResult(result);
         setIntrospectOpen(false);
         if (autoAttach) {
@@ -1321,17 +1331,25 @@ export function OntologyCopilotDrawer({
     }
     setIngestionBusy(true);
     setIngestionError(null);
+    setAnalyzeSteps([]);
+    setAnalyzeSummary(null);
+    setStepsPersisted(false);
+    const mergeStep = (step: CopilotAnalyzeStep) => {
+      setAnalyzeSteps((prev) => [...prev.filter((item) => item.id !== step.id), step]);
+    };
     try {
       const sample = await buildCopilotIngestionSample(dataset);
-      const result = await analyzeCopilot({
+      const result = await analyzeCopilotStream({
         text: t("knowledgeNetwork.copilotIngestionPrompt", { name: dataset.name }),
         dataFiles: [sample.file],
         networkName: "",
+        onStep: mergeStep,
       });
       if (!result.ok) {
         setIngestionError(result.errors.join("；"));
         return;
       }
+      setAnalyzeSummary(summarizeIr(result.ir));
       applyAnalyzeResult(result);
       setIngestionOpen(false);
     } catch (error) {

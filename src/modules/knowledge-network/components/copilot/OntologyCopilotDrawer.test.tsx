@@ -31,7 +31,7 @@ const {
   listCopilotPlatformModels,
   listCopilotBaseNetworks,
   loadCopilotBaseDraft,
-  introspectCopilotDatabase,
+  introspectCopilotDatabaseStream,
   listCopilotDatabaseTables,
   testCopilotDatabaseConnection,
   compileCopilotAttachPlan,
@@ -71,7 +71,7 @@ const {
   listCopilotPlatformModels: vi.fn(),
   listCopilotBaseNetworks: vi.fn(),
   loadCopilotBaseDraft: vi.fn(),
-  introspectCopilotDatabase: vi.fn(),
+  introspectCopilotDatabaseStream: vi.fn(),
   listCopilotDatabaseTables: vi.fn(),
   testCopilotDatabaseConnection: vi.fn(),
   compileCopilotAttachPlan: vi.fn(),
@@ -100,7 +100,7 @@ vi.mock("@/modules/knowledge-network/services/ontology-copilot.service", () => (
   clearCopilotModelSettings,
   testCopilotModelSettings,
   listCopilotPlatformModels,
-  introspectCopilotDatabase,
+  introspectCopilotDatabaseStream,
   listCopilotDatabaseTables,
   testCopilotDatabaseConnection,
   compileCopilotAttachPlan,
@@ -1335,14 +1335,28 @@ describe("OntologyCopilotDrawer", () => {
       serverVersion: "11.4.2-MariaDB",
       tables: 6,
     });
-    introspectCopilotDatabase.mockResolvedValue({
-      ok: true,
-      mode: "llm",
-      ir,
-      warnings: [],
-      schema: { dialect: "mysql", tables: 6, columns: 39, commentedTables: 6, foreignKeys: 5 },
-      openQuestions: ["维修人员是否有独立人员表"],
-    });
+    introspectCopilotDatabaseStream.mockImplementation(
+      (
+        _target: unknown,
+        options: { onStep?: (step: Record<string, unknown>) => void } = {},
+      ) => {
+        options.onStep?.({
+          type: "step",
+          id: "connect",
+          status: "done",
+          label: "连接成功：11.4.2-MariaDB",
+          ms: 120,
+        });
+        return Promise.resolve({
+          ok: true,
+          mode: "llm",
+          ir,
+          warnings: [],
+          schema: { dialect: "mysql", tables: 6, columns: 39, commentedTables: 6, foreignKeys: 5 },
+          openQuestions: ["维修人员是否有独立人员表"],
+        });
+      },
+    );
     listCopilotDatabaseTables.mockResolvedValue({
       ok: true,
       serverVersion: "8.0.27",
@@ -1389,14 +1403,19 @@ describe("OntologyCopilotDrawer", () => {
     fireEvent.click(screen.getByText(i18n.t("knowledgeNetwork.copilotIntrospectRun")));
     fireEvent.click(await screen.findByText(i18n.t("knowledgeNetwork.copilotTableConfirm")));
     await waitFor(() => expect(screen.getByDisplayValue("设备")).toBeInTheDocument());
-    expect(introspectCopilotDatabase).toHaveBeenCalledWith(
-      expect.objectContaining({
-        dialect: "mysql",
-        host: "10.0.0.8",
-        database: "erp",
-        user: "reader",
-      }),
-    );
+    const streamCalls = (
+      introspectCopilotDatabaseStream as unknown as {
+        mock: { calls: [Record<string, unknown>, { onStep?: unknown }][] };
+      }
+    ).mock.calls;
+    expect(streamCalls[0]?.[0]).toMatchObject({
+      dialect: "mysql",
+      host: "10.0.0.8",
+      database: "erp",
+      user: "reader",
+    });
+    expect(typeof streamCalls[0]?.[1]?.onStep).toBe("function");
+    expect(screen.getByText(/共\s*1\s*步/)).toBeInTheDocument();
     expect(screen.getByText("设备运维网络")).toBeInTheDocument();
   });
   it("auto-attaches a data source and imports the draft", async () => {
@@ -1405,7 +1424,7 @@ describe("OntologyCopilotDrawer", () => {
       serverVersion: "8.0.27",
       tables: 2,
     });
-    introspectCopilotDatabase.mockResolvedValue({
+    introspectCopilotDatabaseStream.mockResolvedValue({
       ok: true,
       mode: "llm",
       ir,
@@ -1513,7 +1532,7 @@ describe("OntologyCopilotDrawer", () => {
     fireEvent.click(screen.getByText(i18n.t("knowledgeNetwork.copilotIntrospectRun")));
     fireEvent.click(await screen.findByText(i18n.t("knowledgeNetwork.copilotTableConfirm")));
 
-    await waitFor(() => expect(introspectCopilotDatabase).toHaveBeenCalledTimes(1), {
+    await waitFor(() => expect(introspectCopilotDatabaseStream).toHaveBeenCalledTimes(1), {
       timeout: 5000,
     });
     await waitFor(() => expect(compileCopilotAttachPlan).toHaveBeenCalledTimes(1), {
@@ -1575,7 +1594,18 @@ describe("OntologyCopilotDrawer", () => {
       rows: 10,
       columns: ["station_id", "water_temp"],
     });
-    analyzeCopilot.mockResolvedValue({ ok: true, ir, mode: "llm", warnings: [] });
+    analyzeCopilot.mockImplementation(
+      (options: { onStep?: (step: Record<string, unknown>) => void } = {}) => {
+        options.onStep?.({
+          type: "step",
+          id: "parse",
+          status: "done",
+          label: "解析数据入库样例",
+          ms: 90,
+        });
+        return Promise.resolve({ ok: true, ir, mode: "llm", warnings: [] });
+      },
+    );
 
     render(
       <App>
@@ -1589,6 +1619,7 @@ describe("OntologyCopilotDrawer", () => {
     fireEvent.click(screen.getByText(i18n.t("knowledgeNetwork.copilotIngestionRun")));
 
     await waitFor(() => expect(analyzeCopilot).toHaveBeenCalledTimes(1));
+    expect(screen.getByText(/共\s*1\s*步/)).toBeInTheDocument();
     const payload = analyzeCopilot.mock.calls[0][0] as { dataFiles?: File[]; text: string };
     expect(payload.dataFiles?.map((file) => file.name)).toEqual(["海洋观测.csv"]);
     expect(payload.text).toContain("海洋观测");
