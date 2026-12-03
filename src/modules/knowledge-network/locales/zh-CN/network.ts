@@ -308,6 +308,8 @@ export const networkPart = {
   dataImportMountPrimaryKeyColumnRequired: "请先把对象类主键属性映射到一个数据列。",
   dataImportMountNoCandidates: "没有找到可挂载的有效主键记录。",
   dataImportMountProgress: "已完成 {{completed}}/{{total}}：挂载成功 {{mounted}}，失败 {{failed}}",
+  dataImportRetryFailedMounts: "仅重试挂载失败项",
+  dataImportRetryMountHint: "只重新校验并挂载失败项，不会重复写入已成功的实例。",
   dataImportMountSummary:
     "挂载完成：成功 {{mounted}}/{{candidates}}，失败 {{failed}}，跳过 {{skipped}}",
   dataImportStatsRows: "读取 {{count}} 行",

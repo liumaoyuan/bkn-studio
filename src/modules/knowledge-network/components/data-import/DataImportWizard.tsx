@@ -82,6 +82,11 @@ type MountProgress = {
   total: number;
 };
 
+type MountAttemptResult = {
+  failedTargets: DataImportMountTarget[];
+  summary: DataImportMountSummary;
+};
+
 export function DataImportWizard({
   initialObjectTypeId,
   networkId,
@@ -132,6 +137,8 @@ export function DataImportWizard({
   const [mountKind, setMountKind] = useState<DataIngestionMountKind>("supporting_data");
   const [mountReason, setMountReason] = useState("");
   const [mountProgress, setMountProgress] = useState<MountProgress | null>(null);
+  const [retryMountTargets, setRetryMountTargets] = useState<DataImportMountTarget[]>([]);
+  const [retryingMounts, setRetryingMounts] = useState(false);
 
   const resetState = useCallback(() => {
     setStep(0);
@@ -157,6 +164,8 @@ export function DataImportWizard({
     setMountKind("supporting_data");
     setMountReason("");
     setMountProgress(null);
+    setRetryMountTargets([]);
+    setRetryingMounts(false);
   }, []);
 
   const loadSpaces = useCallback(async () => {
@@ -448,7 +457,7 @@ export function DataImportWizard({
   const mountImportedRecords = async (
     objectType: NonNullable<typeof mountObjectType>,
     mountTargets: DataImportMountTarget[],
-  ): Promise<DataImportMountSummary> => {
+  ): Promise<MountAttemptResult> => {
     const summary: DataImportMountSummary = {
       candidates: mountTargets.length,
       duplicateRows: 0,
@@ -460,7 +469,7 @@ export function DataImportWizard({
     };
     if (mountTargets.length === 0) {
       summary.errors.push(t("knowledgeNetwork.dataImportMountNoCandidates"));
-      return summary;
+      return { failedTargets: [], summary };
     }
     const payloads = mountTargets.map((target) => ({
       dataset_id: datasetId,
@@ -478,6 +487,7 @@ export function DataImportWizard({
       target_object_type_id: objectType.id,
       target_scope: "instance" as const,
     }));
+    const failedTargets: DataImportMountTarget[] = [];
     try {
       setMountProgress({ completed: 0, failed: 0, mounted: 0, total: mountTargets.length });
       const batchItems = await instanceMountService.batchCreateAll(payloads);
@@ -494,6 +504,8 @@ export function DataImportWizard({
         } else {
           summary.failed += 1;
           summary.errors.push(item.error || `记录 ${item.index + 1} 挂载失败`);
+          const failedTarget = mountTargets[item.index];
+          if (failedTarget) failedTargets.push(failedTarget);
         }
       }
       setMountProgress({
@@ -504,10 +516,11 @@ export function DataImportWizard({
       });
     } catch (mountError) {
       summary.failed = mountTargets.length - summary.mounted;
+      failedTargets.push(...mountTargets.slice(summary.mounted));
       summary.errors.push(mountError instanceof Error ? mountError.message : String(mountError));
     }
     summary.errors = Array.from(new Set(summary.errors.filter(Boolean))).slice(0, 5);
-    return summary;
+    return { failedTargets, summary };
   };
 
   const buildMapping = (source: DataImportPreview): DataImportMapping => {
@@ -606,16 +619,22 @@ export function DataImportWizard({
         : undefined;
       const skippedRows =
         (importedReport.routing?.skipped ?? 0) + (importedReport.routing?.deduped ?? 0);
-      const result =
-        mountAfterImport && mountObjectType
-          ? {
-              ...importedReport,
-              mountSummary: {
-                ...(await mountImportedRecords(mountObjectType, importedMountTargets ?? [])),
-                skipped: skippedRows,
-              },
-            }
-          : importedReport;
+      let result = importedReport;
+      setRetryMountTargets([]);
+      if (mountAfterImport && mountObjectType) {
+        const mountAttempt = await mountImportedRecords(
+          mountObjectType,
+          importedMountTargets ?? [],
+        );
+        setRetryMountTargets(mountAttempt.failedTargets);
+        result = {
+          ...importedReport,
+          mountSummary: {
+            ...mountAttempt.summary,
+            skipped: skippedRows,
+          },
+        };
+      }
       setReport(result);
       setStep(2);
       onImported?.(result);
@@ -623,6 +642,34 @@ export function DataImportWizard({
       setError(importError instanceof Error ? importError.message : String(importError));
     } finally {
       setImporting(false);
+    }
+  };
+
+  const retryFailedMounts = async () => {
+    if (!mountObjectType || retryMountTargets.length === 0) {
+      return;
+    }
+    setRetryingMounts(true);
+    setError("");
+    try {
+      const mountAttempt = await mountImportedRecords(mountObjectType, retryMountTargets);
+      setRetryMountTargets(mountAttempt.failedTargets);
+      setReport((current) => {
+        if (!current?.mountSummary) {
+          return current;
+        }
+        return {
+          ...current,
+          mountSummary: {
+            ...current.mountSummary,
+            errors: mountAttempt.summary.errors,
+            failed: mountAttempt.summary.failed,
+            mounted: current.mountSummary.mounted + mountAttempt.summary.mounted,
+          },
+        };
+      });
+    } finally {
+      setRetryingMounts(false);
     }
   };
 
@@ -1445,15 +1492,31 @@ export function DataImportWizard({
           />
           {report.mountSummary ? (
             <Alert
+              action={
+                retryMountTargets.length > 0 ? (
+                  <AppButton
+                    loading={retryingMounts}
+                    onClick={() => void retryFailedMounts()}
+                    size="small"
+                  >
+                    {t("knowledgeNetwork.dataImportRetryFailedMounts")}
+                  </AppButton>
+                ) : undefined
+              }
               className={styles.alert}
               description={
-                report.mountSummary.errors.length > 0 ? (
-                  <ul className={styles.issueList}>
-                    {report.mountSummary.errors.map((mountError, index) => (
-                      <li key={`${mountError}-${index}`}>{mountError}</li>
-                    ))}
-                  </ul>
-                ) : undefined
+                <>
+                  {report.mountSummary.errors.length > 0 ? (
+                    <ul className={styles.issueList}>
+                      {report.mountSummary.errors.map((mountError, index) => (
+                        <li key={`${mountError}-${index}`}>{mountError}</li>
+                      ))}
+                    </ul>
+                  ) : null}
+                  {retryMountTargets.length > 0 ? (
+                    <div>{t("knowledgeNetwork.dataImportRetryMountHint")}</div>
+                  ) : null}
+                </>
               }
               message={t("knowledgeNetwork.dataImportMountSummary", {
                 candidates: report.mountSummary.candidates,

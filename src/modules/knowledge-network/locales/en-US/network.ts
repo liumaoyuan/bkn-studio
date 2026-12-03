@@ -331,6 +331,9 @@ export const networkPart = {
   dataImportMountNoCandidates: "No mountable records with a valid mapped primary key were found.",
   dataImportMountProgress:
     "Completed {{completed}}/{{total}}: {{mounted}} mounted, {{failed}} failed",
+  dataImportRetryFailedMounts: "Retry failed mounts only",
+  dataImportRetryMountHint:
+    "Only the failed mounts are validated and retried; successful instances are not written again.",
   dataImportMountSummary:
     "Mounting complete: {{mounted}}/{{candidates}} succeeded, {{failed}} failed, {{skipped}} skipped",
   dataImportStatsRows: "{{count}} rows read",
