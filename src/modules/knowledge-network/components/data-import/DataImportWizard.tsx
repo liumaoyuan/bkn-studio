@@ -10,9 +10,7 @@ import {
   Checkbox,
   Collapse,
   Empty,
-  Input,
   Modal,
-  Progress,
   Radio,
   Select,
   Spin,
@@ -26,8 +24,6 @@ import { UploadOutlined } from "@ant-design/icons";
 import { useTranslation } from "react-i18next";
 
 import { AppButton } from "@/framework/ui/common/AppButton";
-import { instanceMountService } from "@/modules/data-ingestion/services/instance-mount.service";
-import type { DataIngestionMountKind } from "@/modules/data-ingestion/types/data-ingestion";
 import {
   listDataImportDatasets,
   listDataImportSheets,
@@ -49,8 +45,6 @@ import {
   type DataImportTable,
   type DataImportFilePreview,
   type DataImportMapping,
-  type DataImportMountTarget,
-  type DataImportMountSummary,
   type DataImportPreview,
   type DataImportRelationMapping,
   type DataImportRelationReport,
@@ -73,18 +67,6 @@ export type DataImportWizardProps = {
   onClose: () => void;
   onImported?: (report: DataImportReport) => void;
   open: boolean;
-};
-
-type MountProgress = {
-  completed: number;
-  failed: number;
-  mounted: number;
-  total: number;
-};
-
-type MountAttemptResult = {
-  failedTargets: DataImportMountTarget[];
-  summary: DataImportMountSummary;
 };
 
 export function DataImportWizard({
@@ -132,13 +114,7 @@ export function DataImportWizard({
   const [savingRelationId, setSavingRelationId] = useState("");
   const [autoCreateRelationProperty, setAutoCreateRelationProperty] = useState(true);
   const [propertyNotice, setPropertyNotice] = useState("");
-  const [mountAfterImport, setMountAfterImport] = useState(true);
   const [identityMode, setIdentityMode] = useState<"system" | "business">("system");
-  const [mountKind, setMountKind] = useState<DataIngestionMountKind>("supporting_data");
-  const [mountReason, setMountReason] = useState("");
-  const [mountProgress, setMountProgress] = useState<MountProgress | null>(null);
-  const [retryMountTargets, setRetryMountTargets] = useState<DataImportMountTarget[]>([]);
-  const [retryingMounts, setRetryingMounts] = useState(false);
 
   const resetState = useCallback(() => {
     setStep(0);
@@ -159,13 +135,7 @@ export function DataImportWizard({
     setWatermarkField("");
     setWatermarkCandidates([]);
     setLastImport(null);
-    setMountAfterImport(true);
     setIdentityMode("system");
-    setMountKind("supporting_data");
-    setMountReason("");
-    setMountProgress(null);
-    setRetryMountTargets([]);
-    setRetryingMounts(false);
   }, []);
 
   const loadSpaces = useCallback(async () => {
@@ -423,105 +393,7 @@ export function DataImportWizard({
     [excluded, preview?.objectTypes],
   );
 
-  const mountObjectType = selectedObjectTypes.length === 1 ? selectedObjectTypes[0] : null;
-  const mountPrimaryKeyColumn =
-    mountObjectType?.primaryKey && preview
-      ? sourceFields.find(
-          (field) =>
-            propertyNames[mountObjectType.id]?.[field.name]?.trim() === mountObjectType.primaryKey,
-        )?.name
-      : undefined;
-  const canMountAfterImport =
-    sourceMode === "dataset" &&
-    Boolean(
-      spaceId &&
-      datasetId &&
-      mountObjectType &&
-      (identityMode === "system" || (mountObjectType.primaryKey && mountPrimaryKeyColumn)),
-    );
-  const mountUnavailableMessage =
-    sourceMode !== "dataset"
-      ? t("knowledgeNetwork.dataImportMountDatasetOnly")
-      : selectedObjectTypes.length !== 1
-        ? t("knowledgeNetwork.dataImportMountSingleObjectType")
-        : identityMode === "system"
-          ? ""
-          : !mountObjectType?.primaryKey
-            ? t("knowledgeNetwork.dataImportMountPrimaryKeyPropertyRequired")
-            : t("knowledgeNetwork.dataImportMountPrimaryKeyColumnRequired");
-  const mountProgressPercent =
-    mountProgress && mountProgress.total > 0
-      ? Math.round(((mountProgress.mounted + mountProgress.failed) / mountProgress.total) * 100)
-      : 0;
-
-  const mountImportedRecords = async (
-    objectType: NonNullable<typeof mountObjectType>,
-    mountTargets: DataImportMountTarget[],
-  ): Promise<MountAttemptResult> => {
-    const summary: DataImportMountSummary = {
-      candidates: mountTargets.length,
-      duplicateRows: 0,
-      errors: [],
-      failed: 0,
-      missingPrimaryKeyRows: 0,
-      mounted: 0,
-      skipped: 0,
-    };
-    if (mountTargets.length === 0) {
-      summary.errors.push(t("knowledgeNetwork.dataImportMountNoCandidates"));
-      return { failedTargets: [], summary };
-    }
-    const payloads = mountTargets.map((target) => ({
-      dataset_id: datasetId,
-      mount_kind: mountKind,
-      origin: "auto" as const,
-      reason: mountReason.trim(),
-      record_id: target.recordId,
-      source_space_id: spaceId,
-      stable_record_id: target.stableRecordId,
-      target_instance_display: target.instanceKey,
-      target_instance_key: {
-        [target.instanceKeyProperty]: target.instanceKey,
-      },
-      target_kn_id: networkId,
-      target_object_type_id: objectType.id,
-      target_scope: "instance" as const,
-    }));
-    const failedTargets: DataImportMountTarget[] = [];
-    try {
-      setMountProgress({ completed: 0, failed: 0, mounted: 0, total: mountTargets.length });
-      const batchItems = await instanceMountService.batchCreateAll(payloads);
-      for (const item of batchItems) {
-        if (item.mount) {
-          summary.mounted += 1;
-          if (
-            (item.mount.media_sync_status === "partial" ||
-              item.mount.media_sync_status === "failed") &&
-            item.mount.media_sync_error
-          ) {
-            summary.errors.push(item.mount.media_sync_error);
-          }
-        } else {
-          summary.failed += 1;
-          summary.errors.push(item.error || `记录 ${item.index + 1} 挂载失败`);
-          const failedTarget = mountTargets[item.index];
-          if (failedTarget) failedTargets.push(failedTarget);
-        }
-      }
-      setMountProgress({
-        completed: summary.mounted + summary.failed,
-        failed: summary.failed,
-        mounted: summary.mounted,
-        total: mountTargets.length,
-      });
-    } catch (mountError) {
-      summary.failed = mountTargets.length - summary.mounted;
-      failedTargets.push(...mountTargets.slice(summary.mounted));
-      summary.errors.push(mountError instanceof Error ? mountError.message : String(mountError));
-    }
-    summary.errors = Array.from(new Set(summary.errors.filter(Boolean))).slice(0, 5);
-    return { failedTargets, summary };
-  };
+  const singleObjectType = selectedObjectTypes.length === 1 ? selectedObjectTypes[0] : null;
 
   const buildMapping = (source: DataImportPreview): DataImportMapping => {
     return buildDataImportMapping(source, excluded, propertyNames, identityMode);
@@ -580,17 +452,12 @@ export function DataImportWizard({
       setError(mappingErrors.join("；"));
       return;
     }
-    if (mountAfterImport && !canMountAfterImport) {
-      setError(mountUnavailableMessage);
-      return;
-    }
     const options: DataImportWriteOptions = { writeMode };
     if (writeMode === "upsert" && watermarkField) {
       options.watermarkField = watermarkField;
       options.watermarkValue = lastImport?.watermark?.value ?? "";
     }
     setImporting(true);
-    setMountProgress(null);
     setError("");
     try {
       const importedReport =
@@ -613,63 +480,13 @@ export function DataImportWizard({
                 sheetName: sheetName || undefined,
                 options,
               });
-      const importedMountTargets = mountObjectType
-        ? importedReport.objects.find((item) => item.objectTypeId === mountObjectType.id)
-            ?.mountTargets
-        : undefined;
-      const skippedRows =
-        (importedReport.routing?.skipped ?? 0) + (importedReport.routing?.deduped ?? 0);
-      let result = importedReport;
-      setRetryMountTargets([]);
-      if (mountAfterImport && mountObjectType) {
-        const mountAttempt = await mountImportedRecords(
-          mountObjectType,
-          importedMountTargets ?? [],
-        );
-        setRetryMountTargets(mountAttempt.failedTargets);
-        result = {
-          ...importedReport,
-          mountSummary: {
-            ...mountAttempt.summary,
-            skipped: skippedRows,
-          },
-        };
-      }
-      setReport(result);
+      setReport(importedReport);
       setStep(2);
-      onImported?.(result);
+      onImported?.(importedReport);
     } catch (importError) {
       setError(importError instanceof Error ? importError.message : String(importError));
     } finally {
       setImporting(false);
-    }
-  };
-
-  const retryFailedMounts = async () => {
-    if (!mountObjectType || retryMountTargets.length === 0) {
-      return;
-    }
-    setRetryingMounts(true);
-    setError("");
-    try {
-      const mountAttempt = await mountImportedRecords(mountObjectType, retryMountTargets);
-      setRetryMountTargets(mountAttempt.failedTargets);
-      setReport((current) => {
-        if (!current?.mountSummary) {
-          return current;
-        }
-        return {
-          ...current,
-          mountSummary: {
-            ...current.mountSummary,
-            errors: mountAttempt.summary.errors,
-            failed: mountAttempt.summary.failed,
-            mounted: current.mountSummary.mounted + mountAttempt.summary.mounted,
-          },
-        };
-      });
-    } finally {
-      setRetryingMounts(false);
     }
   };
 
@@ -979,7 +796,6 @@ export function DataImportWizard({
             <Select
               onChange={(value: "dataset" | "file" | "connection") => {
                 setSourceMode(value);
-                setMountAfterImport(value === "dataset");
               }}
               options={[
                 { label: t("knowledgeNetwork.dataImportSourceDataset"), value: "dataset" },
@@ -1346,7 +1162,7 @@ export function DataImportWizard({
                   value: "system",
                 },
                 {
-                  disabled: !mountObjectType?.primaryKey,
+                  disabled: !singleObjectType?.primaryKey,
                   label: t("knowledgeNetwork.dataImportIdentityBusinessOption"),
                   value: "business",
                 },
@@ -1360,60 +1176,6 @@ export function DataImportWizard({
                   : "knowledgeNetwork.dataImportIdentityBusinessHint",
               )}
             </span>
-          </div>
-          <div className={styles.mountPanel}>
-            <div className={styles.mountHeader}>
-              <Checkbox
-                checked={mountAfterImport}
-                disabled={sourceMode !== "dataset"}
-                onChange={(event) => setMountAfterImport(event.target.checked)}
-              >
-                {t("knowledgeNetwork.dataImportMountAfterImport")}
-              </Checkbox>
-              <span className={styles.metaText}>
-                {t("knowledgeNetwork.dataImportMountAfterImportHint")}
-              </span>
-            </div>
-            {mountAfterImport ? (
-              <>
-                <div className={styles.mountControls}>
-                  <Select<DataIngestionMountKind>
-                    onChange={setMountKind}
-                    options={(
-                      ["evidence", "supporting_data", "source_attachment", "reference"] as const
-                    ).map((value) => ({
-                      label: t(`dataIngestion.instanceMount.kinds.${value}`),
-                      value,
-                    }))}
-                    style={{ width: 180 }}
-                    value={mountKind}
-                  />
-                  <Input.TextArea
-                    maxLength={1000}
-                    onChange={(event) => setMountReason(event.target.value)}
-                    placeholder={t("dataIngestion.instanceMount.mountReasonPlaceholder")}
-                    rows={2}
-                    showCount
-                    style={{ flex: 1, minWidth: 260 }}
-                    value={mountReason}
-                  />
-                </div>
-                <Alert
-                  message={
-                    canMountAfterImport
-                      ? identityMode === "system"
-                        ? t("knowledgeNetwork.dataImportMountReadySystem")
-                        : t("knowledgeNetwork.dataImportMountReady", {
-                            column: mountPrimaryKeyColumn,
-                            property: mountObjectType?.primaryKey,
-                          })
-                      : mountUnavailableMessage
-                  }
-                  showIcon
-                  type={canMountAfterImport ? "info" : "warning"}
-                />
-              </>
-            ) : null}
           </div>
           <Collapse
             defaultActiveKey={selectedObjectTypes.map((item) => item.id)}
@@ -1436,23 +1198,9 @@ export function DataImportWizard({
               type="info"
             />
           ) : null}
-          {mountProgress ? (
-            <div className={styles.mountProgress}>
-              <Progress percent={mountProgressPercent} size="small" />
-              <span className={styles.metaText}>
-                {t("knowledgeNetwork.dataImportMountProgress", {
-                  completed: mountProgress.completed,
-                  failed: mountProgress.failed,
-                  mounted: mountProgress.mounted,
-                  total: mountProgress.total,
-                })}
-              </span>
-            </div>
-          ) : null}
           <div className={styles.actions}>
             <AppButton
               onClick={() => {
-                setMountProgress(null);
                 setStep(0);
               }}
               size="small"
@@ -1469,9 +1217,7 @@ export function DataImportWizard({
             >
               {importing
                 ? t("knowledgeNetwork.dataImportImporting")
-                : mountAfterImport
-                  ? t("knowledgeNetwork.dataImportStartAndMount")
-                  : t("knowledgeNetwork.dataImportStart")}
+                : t("knowledgeNetwork.dataImportStart")}
             </AppButton>
           </div>
         </div>
@@ -1490,52 +1236,6 @@ export function DataImportWizard({
             showIcon
             type={report.ok ? "success" : "error"}
           />
-          {report.mountSummary ? (
-            <Alert
-              action={
-                retryMountTargets.length > 0 ? (
-                  <AppButton
-                    loading={retryingMounts}
-                    onClick={() => void retryFailedMounts()}
-                    size="small"
-                  >
-                    {t("knowledgeNetwork.dataImportRetryFailedMounts")}
-                  </AppButton>
-                ) : undefined
-              }
-              className={styles.alert}
-              description={
-                <>
-                  {report.mountSummary.errors.length > 0 ? (
-                    <ul className={styles.issueList}>
-                      {report.mountSummary.errors.map((mountError, index) => (
-                        <li key={`${mountError}-${index}`}>{mountError}</li>
-                      ))}
-                    </ul>
-                  ) : null}
-                  {retryMountTargets.length > 0 ? (
-                    <div>{t("knowledgeNetwork.dataImportRetryMountHint")}</div>
-                  ) : null}
-                </>
-              }
-              message={t("knowledgeNetwork.dataImportMountSummary", {
-                candidates: report.mountSummary.candidates,
-                failed: report.mountSummary.failed,
-                mounted: report.mountSummary.mounted,
-                skipped: report.mountSummary.skipped,
-              })}
-              showIcon
-              type={
-                report.mountSummary.failed > 0
-                  ? report.mountSummary.mounted > 0
-                    ? "warning"
-                    : "error"
-                  : report.mountSummary.errors.length > 0
-                    ? "warning"
-                    : "success"
-              }
-            />
-          ) : null}
           <Table
             columns={reportColumns}
             dataSource={report.objects}
@@ -1594,7 +1294,6 @@ export function DataImportWizard({
             <span className={styles.spacer} />
             <AppButton
               onClick={() => {
-                setMountProgress(null);
                 setStep(1);
               }}
               size="small"
