@@ -338,26 +338,13 @@ export function KnowledgeNetworkWorkspaceScene({
           <div className={styles.workspaceSideScroll}>
             {primaryNavItems.map((item) => renderSideNavItem(item, { showCount: false }))}
             <div className={styles.sideDivider} />
-            {sideCollapsed ? null : (
-              <div className={styles.sideTitle}>
-                {t("knowledgeNetwork.workspaceAbilityVerification")}
-              </div>
-            )}
             {experienceNavItems.map((item) => renderSideNavItem(item, { showCount: false }))}
             <WorkspaceExtensionNavItems collapsed={sideCollapsed} networkId={activeNetworkId} />
             <div className={styles.sideDivider} />
-            {sideCollapsed ? null : (
-              <div className={styles.sideTitle}>{t("knowledgeNetwork.workspaceConceptModel")}</div>
-            )}
             {resourceNavItems.map((item) => renderSideNavItem(item))}
             {dynamicNavItems.length > 0 ? (
               <>
                 <div className={styles.sideDivider} />
-                {sideCollapsed ? null : (
-                  <div className={styles.sideTitle}>
-                    {t("knowledgeNetwork.workspaceDynamicModel")}
-                  </div>
-                )}
                 {dynamicNavItems.map((item) => renderSideNavItem(item))}
               </>
             ) : null}
