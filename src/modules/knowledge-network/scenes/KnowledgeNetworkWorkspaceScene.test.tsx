@@ -133,12 +133,12 @@ describe("KnowledgeNetworkWorkspaceScene feature visibility", () => {
     expect(screen.queryByRole("button", { name: /对象指标/ })).toBeNull();
   });
 
-  it("keeps the remaining resource navigation entries", () => {
+  it("keeps the remaining resource navigation entries without the rules menu", () => {
     renderScene(entitlement());
 
     expect(
       screen.getByRole("button", { name: /knowledgeNetwork.workspaceObjectTypes/ }),
     ).toBeTruthy();
-    expect(screen.getByRole("button", { name: /knowledgeNetwork.workspaceRules/ })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /knowledgeNetwork.workspaceRules/ })).toBeNull();
   });
 });

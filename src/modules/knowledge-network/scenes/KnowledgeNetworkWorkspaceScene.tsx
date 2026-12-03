@@ -6,7 +6,6 @@
  */
 
 import {
-  AlertOutlined,
   ApiOutlined,
   ApartmentOutlined,
   CloudServerOutlined,
@@ -161,11 +160,6 @@ export function KnowledgeNetworkWorkspaceScene({
         count: detail?.statistics.actionTypesTotal ?? 0,
       },
       {
-        key: "rules",
-        label: t("knowledgeNetwork.workspaceRules"),
-        icon: <AlertOutlined />,
-      },
-      {
         key: "metrics",
         label: t("knowledgeNetwork.workspaceMetrics"),
         icon: <LineChartOutlined />,
@@ -225,8 +219,7 @@ export function KnowledgeNetworkWorkspaceScene({
       item.key === "concept-groups" ||
       item.key === "object-types" ||
       item.key === "relation-types" ||
-      item.key === "action-types" ||
-      item.key === "rules",
+      item.key === "action-types",
   );
   // Metrics, functions and SKILLs are one group: they are what the network can compute and call,
   // as opposed to the concept model that describes what it knows.
