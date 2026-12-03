@@ -484,6 +484,39 @@ export function InstanceDataMountModal({
           onChange={setRecordPage}
         />
 
+        {selectedRecords.length > 0 && selectedDataset ? (
+          <Alert
+            description={
+              <Space direction="vertical" size={2}>
+                <span>
+                  {t("dataIngestion.instanceMount.previewSelectedRecords", {
+                    count: selectedRecords.length,
+                    records: selectedRecords
+                      .slice(0, 5)
+                      .map(recordTitle)
+                      .join("、"),
+                  })}
+                </span>
+                <span>
+                  {t("dataIngestion.instanceMount.previewSource")}: {selectedSpace?.name} /{" "}
+                  {selectedDataset.name}
+                </span>
+                <span>
+                  {t("dataIngestion.instanceMount.previewTarget")}:{" "}
+                  {instanceDisplay || objectTypeName}
+                </span>
+                <span>
+                  {t("dataIngestion.instanceMount.previewRelation")}:{" "}
+                  {t(`dataIngestion.instanceMount.kinds.${mountKind}`)}
+                </span>
+              </Space>
+            }
+            message={t("dataIngestion.instanceMount.previewTitle")}
+            showIcon
+            type="info"
+          />
+        ) : null}
+
         <Space direction="vertical" size={10} style={{ width: "100%" }}>
           <Select<DataIngestionMountKind>
             onChange={setMountKind}

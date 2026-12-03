@@ -5,14 +5,32 @@
  * Conditions. See LICENSE for the full text.
  */
 
-import { ArrowRightOutlined, ReloadOutlined } from "@ant-design/icons";
-import { Alert, Button, Empty, Input, Segmented, Spin, Table, Tabs, Tag, Tooltip } from "antd";
+import {
+  ArrowRightOutlined,
+  DeleteOutlined,
+  ReloadOutlined,
+} from "@ant-design/icons";
+import {
+  Alert,
+  Button,
+  Empty,
+  Input,
+  Popconfirm,
+  Segmented,
+  Space,
+  Spin,
+  Table,
+  Tabs,
+  Tag,
+  Tooltip,
+} from "antd";
 import type { TableProps } from "antd";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useLocation, useNavigate, useParams, useSearchParams } from "react-router-dom";
 
 import { useAppServices } from "@/framework/context/use-app-services";
+import { instanceMountService } from "@/modules/data-ingestion/services/instance-mount.service";
 import { getRuntimeConfig } from "@/framework/runtime/config";
 import { CAPABILITIES } from "@/framework/entitlement/capabilities";
 import { isCommunityBuild } from "@/framework/entitlement/types";
@@ -257,6 +275,7 @@ export function ObjectTypeDetailScene() {
   const [previewError, setPreviewError] = useState<ObjectTypeProxyReadFailure | null>(null);
   const [previewReloadToken, setPreviewReloadToken] = useState(0);
   const [previewKeyword, setPreviewKeyword] = useState("");
+  const [deletingInstanceId, setDeletingInstanceId] = useState("");
   const [relatedDataInstance, setRelatedDataInstance] = useState<RelatedDataInstance | null>(null);
   const [objectTypeRelatedDataOpen, setObjectTypeRelatedDataOpen] = useState(false);
   const [dataImportOpen, setDataImportOpen] = useState(false);
@@ -857,6 +876,49 @@ export function ObjectTypeDetailScene() {
   const pagedRelatedMetrics = relatedMetrics;
   const pagedRelatedActions = relatedActions;
 
+  const deleteInstance = useCallback(async (row: Record<string, string | number>) => {
+    const instanceId = row.id === undefined || row.id === null ? "" : String(row.id);
+    const primaryKeys = detail?.primaryKeys ?? [];
+    const identity = buildInstanceIdentityFromSampleRow(row, primaryKeys);
+    const resourceId = detail?.dataSource?.id ?? "";
+    if (!instanceId || !identity || !resourceId) {
+      message.error(t("knowledgeNetwork.objectTypeInstanceDeleteUnavailable"));
+      return;
+    }
+    setDeletingInstanceId(instanceId);
+    try {
+      const result = await instanceMountService.deleteInstances({
+        targetKnId: networkId,
+        targetObjectTypeId: objectTypeId,
+        resourceId,
+        instanceIds: [instanceId],
+        targetInstanceKeys: [identity],
+      });
+      if (result.media_cleanup_errors.length > 0) {
+        message.warning(
+          t("knowledgeNetwork.objectTypeInstanceDeletedMediaWarning", {
+            error: result.media_cleanup_errors.slice(0, 3).join("; "),
+          }),
+        );
+      } else {
+        message.success(t("knowledgeNetwork.objectTypeInstanceDeleted"));
+      }
+      setSearchParams(
+        (current) => {
+          const next = new URLSearchParams(current);
+          next.delete("sampleRow");
+          return next;
+        },
+        { replace: true },
+      );
+      setPreviewReloadToken((current) => current + 1);
+    } catch (deleteError) {
+      message.error(extractRequestErrorMessage(deleteError));
+    } finally {
+      setDeletingInstanceId("");
+    }
+  }, [detail, message, networkId, objectTypeId, setSearchParams, t]);
+
   const propertyTableVisibleColumnKeys = useMemo(
     () => ["index", ...propertyTableState.tableColumns.map((column) => column.key)],
     [propertyTableState.tableColumns],
@@ -925,22 +987,44 @@ export function ObjectTypeDetailScene() {
         render: (_: unknown, row: Record<string, string | number>) => {
           const primaryKeys = detail?.primaryKeys ?? [];
           const identity = buildInstanceIdentityFromSampleRow(row, primaryKeys);
+          const instanceId = row.id === undefined || row.id === null ? "" : String(row.id);
           return (
-            <Button
-              disabled={!identity}
-              onClick={() => {
-                if (!identity) return;
-                setRelatedDataInstance({
-                  display: formatSampleRowLabel(row, primaryKeys, detail?.displayKey ?? ""),
-                  identity,
-                  row,
-                });
-              }}
-              size="small"
-              type="link"
-            >
-              {t("knowledgeNetwork.instanceRelatedDataAction")}
-            </Button>
+            <Space size={4}>
+              <Button
+                disabled={!identity}
+                onClick={() => {
+                  if (!identity) return;
+                  setRelatedDataInstance({
+                    display: formatSampleRowLabel(row, primaryKeys, detail?.displayKey ?? ""),
+                    identity,
+                    row,
+                  });
+                }}
+                size="small"
+                type="link"
+              >
+                {t("knowledgeNetwork.instanceRelatedDataAction")}
+              </Button>
+              <Popconfirm
+                cancelText={t("common.cancel")}
+                disabled={!instanceId || !identity || !detail?.dataSource?.id}
+                okButtonProps={{ danger: true }}
+                okText={t("common.delete")}
+                onConfirm={() => deleteInstance(row)}
+                title={t("knowledgeNetwork.objectTypeInstanceDeleteConfirm")}
+              >
+                <Button
+                  danger
+                  disabled={!instanceId || !identity || !detail?.dataSource?.id}
+                  icon={<DeleteOutlined />}
+                  loading={deletingInstanceId === instanceId}
+                  size="small"
+                  type="link"
+                >
+                  {t("common.delete")}
+                </Button>
+              </Popconfirm>
+            </Space>
           );
         },
         title: t("knowledgeNetwork.instanceRelatedDataAction"),
@@ -948,8 +1032,11 @@ export function ObjectTypeDetailScene() {
       },
     ];
   }, [
+    deletingInstanceId,
+    detail?.dataSource?.id,
     detail?.displayKey,
     detail?.primaryKeys,
+    deleteInstance,
     objectTypeId,
     pagedPreviewRows,
     preview?.columns,

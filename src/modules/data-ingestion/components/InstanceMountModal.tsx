@@ -377,6 +377,20 @@ export function InstanceMountModal({
   const objectTypeAlreadyMounted =
     Boolean(networkId && objectTypeId) &&
     existingMountKeys.has(mountTargetKey(networkId, objectTypeId, {}, "object_type", mountKind));
+  const previewSourceName =
+    payloadString(record, "filename") || record?.source_object || dataset.name;
+  const previewTargetNames =
+    targetScope === "instance"
+      ? selectedInstances.map((target) =>
+          formatSampleRowLabel(
+            target.row,
+            objectType?.primaryKeys ?? [],
+            objectType?.displayKey,
+          ),
+        )
+      : selectedObjectType
+        ? [selectedObjectType.name]
+        : [];
 
   const isMounted = useCallback(
     (row: InstanceRow) => {
@@ -760,6 +774,31 @@ export function InstanceMountModal({
           >
             <Descriptions.Item label={t("dataIngestion.instanceMount.objectTypeName")}>
               {selectedObjectType.name}
+            </Descriptions.Item>
+          </Descriptions>
+        ) : null}
+
+        {previewTargetNames.length > 0 ? (
+          <Descriptions
+            bordered
+            column={1}
+            size="small"
+            title={t("dataIngestion.instanceMount.previewTitle")}
+          >
+            <Descriptions.Item label={t("dataIngestion.instanceMount.previewSource")}>
+              {spaceName} / {dataset.name} / {previewSourceName}
+            </Descriptions.Item>
+            <Descriptions.Item label={t("dataIngestion.instanceMount.previewTarget")}>
+              <Space wrap>
+                {previewTargetNames.map((name) => (
+                  <Tag color="blue" key={name}>
+                    {name}
+                  </Tag>
+                ))}
+              </Space>
+            </Descriptions.Item>
+            <Descriptions.Item label={t("dataIngestion.instanceMount.previewRelation")}>
+              {t(`dataIngestion.instanceMount.kinds.${mountKind}`)}
             </Descriptions.Item>
           </Descriptions>
         ) : null}

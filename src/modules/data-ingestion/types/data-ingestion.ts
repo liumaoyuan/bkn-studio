@@ -355,6 +355,12 @@ export interface DataIngestionInstanceMountReconcileResult {
   issues: DataIngestionInstanceMountReconcileIssue[];
 }
 
+export interface DataIngestionInstanceDeleteResult {
+  deleted: number;
+  mounts_removed: number;
+  media_cleanup_errors: string[];
+}
+
 export interface DataIngestionDatasetFieldSchema {
   name: string;
   data_type: string;

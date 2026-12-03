@@ -296,6 +296,12 @@ export const networkPart = {
   dataImportBack: "上一步",
   dataImportStart: "开始导入",
   dataImportImporting: "导入中…",
+  dataImportPreviewTitle: "导入结果预览",
+  dataImportPreviewObjectType: "目标对象类",
+  dataImportPreviewNotWritten: "尚未写入",
+  dataImportPreviewHint:
+    "以下内容按当前字段映射实时生成。请先确认 ID、名称、描述等字段是否对应正确，再执行导入。",
+  dataImportPreviewEmpty: "当前映射没有生成可预览的实例",
   dataImportStatsRows: "读取 {{count}} 行",
   dataImportStatsDocuments: "生成 {{count}} 条文档",
   dataImportStatsSkipped: "跳过 {{count}} 条",

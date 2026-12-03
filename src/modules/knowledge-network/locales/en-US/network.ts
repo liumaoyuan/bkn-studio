@@ -312,6 +312,12 @@ export const networkPart = {
   dataImportBack: "Back",
   dataImportStart: "Start import",
   dataImportImporting: "Importing…",
+  dataImportPreviewTitle: "Import result preview",
+  dataImportPreviewObjectType: "Target object type",
+  dataImportPreviewNotWritten: "Not written yet",
+  dataImportPreviewHint:
+    "This preview uses the current field mapping. Verify the ID, name, description, and other fields before importing.",
+  dataImportPreviewEmpty: "The current mapping produces no previewable instances",
   dataImportStatsRows: "{{count}} rows read",
   dataImportStatsDocuments: "{{count}} documents generated",
   dataImportStatsSkipped: "{{count}} skipped",

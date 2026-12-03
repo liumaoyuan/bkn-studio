@@ -83,6 +83,34 @@ describe("instance-mount service", () => {
     });
   });
 
+  it("deletes ontology instances and their mounts through one endpoint", async () => {
+    http.post.mockResolvedValue({
+      data: { deleted: 1, mounts_removed: 2, media_cleanup_errors: [] },
+    });
+
+    await expect(
+      instanceMountService.deleteInstances({
+        targetKnId: "kn-1",
+        targetObjectTypeId: "device",
+        resourceId: "resource-1",
+        instanceIds: ["auto_1"],
+        targetInstanceKeys: [{ id: "auto_1" }],
+      }),
+    ).resolves.toEqual({
+      deleted: 1,
+      mounts_removed: 2,
+      media_cleanup_errors: [],
+    });
+
+    expect(http.post).toHaveBeenCalledWith("/data-ingestion/instance-mounts/instances/delete", {
+      target_kn_id: "kn-1",
+      target_object_type_id: "device",
+      resource_id: "resource-1",
+      instance_ids: ["auto_1"],
+      target_instance_keys: [{ id: "auto_1" }],
+    });
+  });
+
   it("accounts for batch items omitted by the backend", async () => {
     http.post.mockResolvedValue({
       data: {

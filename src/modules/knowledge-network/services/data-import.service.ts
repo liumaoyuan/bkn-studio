@@ -284,9 +284,11 @@ export type DataImportFilePreview = {
 export async function previewDataFile(input: {
   file: File;
   networkId: string;
+  mapping?: DataImportMapping;
 }): Promise<DataImportFilePreview> {
   const form = new FormData();
   form.append("networkId", input.networkId);
+  if (input.mapping) form.append("mapping", JSON.stringify(input.mapping));
   form.append("file", input.file, input.file.name);
   const payload = await requestMultipart<{ ok: boolean } & DataImportFilePreview>(
     "/api/copilot/data/file/preview",
@@ -436,6 +438,7 @@ export async function previewDataConnection(input: {
   catalogId: string;
   resourceId: string;
   tableName: string;
+  mapping?: DataImportMapping;
 }): Promise<DataImportConnectionPreview> {
   const payload = await requestJson<{ ok: boolean } & DataImportConnectionPreview>(
     "/api/copilot/data/connection/preview",

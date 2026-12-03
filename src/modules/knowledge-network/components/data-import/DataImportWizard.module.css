@@ -54,6 +54,22 @@
   gap: 10px;
 }
 
+.previewPanel {
+  display: grid;
+  gap: 10px;
+  margin-top: 16px;
+  padding: 12px;
+  border: 1px solid var(--color-border-secondary);
+  border-radius: 8px;
+  background: var(--color-bg-layout);
+}
+
+.previewHeader {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
 .alert {
   margin-top: 8px;
 }

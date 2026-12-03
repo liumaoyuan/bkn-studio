@@ -70,6 +70,13 @@ export const objecttypePart = {
   objectTypeDataQueryAction: "查询",
   objectTypeDataQueryCollapse: "收起",
   objectTypeDataQueryEmpty: "暂无可预览的样本数据。",
+  objectTypeInstanceDeleteConfirm:
+    "删除这个对象实例吗？该实例下的人工挂载关系也会一并解除，原始数据记录不会被删除。",
+  objectTypeInstanceDeleted: "对象实例已删除",
+  objectTypeInstanceDeletedMediaWarning:
+    "对象实例已删除，但部分媒体证据清理失败：{{error}}",
+  objectTypeInstanceDeleteUnavailable:
+    "当前实例缺少可删除的身份信息或数据资源",
   objectTypeDataQueryResourceName: "对象类",
   objectTypeDataQuerySampleCount: "{{count}} 条样本数据",
   objectTypeDataQuerySampleCount_one: "{{count}} 条样本数据",

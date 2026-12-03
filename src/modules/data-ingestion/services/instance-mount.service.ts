@@ -11,6 +11,7 @@ import type {
   DataIngestionInstanceMountBatchItem,
   DataIngestionInstanceMountBatchResult,
   DataIngestionInstanceMountCreate,
+  DataIngestionInstanceDeleteResult,
   DataIngestionInstanceMountPage,
   DataIngestionInstanceMountReconcileResult,
 } from "@/modules/data-ingestion/types/data-ingestion";
@@ -167,6 +168,23 @@ export const instanceMountService = {
     http
       .post<DataIngestionInstanceMountReconcileResult>(`${PREFIX}/instance-mounts/reconcile`, {
         mount_ids: mountIds,
+      })
+      .then((response) => response.data),
+
+  deleteInstances: (payload: {
+    targetKnId: string;
+    targetObjectTypeId: string;
+    resourceId: string;
+    instanceIds: string[];
+    targetInstanceKeys: Array<Record<string, string | number | boolean>>;
+  }) =>
+    http
+      .post<DataIngestionInstanceDeleteResult>(`${PREFIX}/instance-mounts/instances/delete`, {
+        target_kn_id: payload.targetKnId,
+        target_object_type_id: payload.targetObjectTypeId,
+        resource_id: payload.resourceId,
+        instance_ids: payload.instanceIds,
+        target_instance_keys: payload.targetInstanceKeys,
       })
       .then((response) => response.data),
 
