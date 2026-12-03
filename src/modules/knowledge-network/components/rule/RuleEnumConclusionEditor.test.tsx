@@ -61,9 +61,7 @@ describe("RuleEnumConclusionEditor", () => {
     render(
       <ControlledEditor
         initial={{
-          branches: [
-            { condition: { operation: "and", sub_conditions: [] }, result: "high" },
-          ],
+          branches: [{ condition: { operation: "and", sub_conditions: [] }, result: "high" }],
           defaultResult: "high",
           options: [{ label: "高风险", value: "high" }],
         }}

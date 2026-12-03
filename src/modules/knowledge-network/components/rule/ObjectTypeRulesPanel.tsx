@@ -5,7 +5,7 @@
  * Conditions. See LICENSE for the full text.
  */
 
-import { Button, Empty, Table, Tag } from "antd";
+import { Button, Empty, Table } from "antd";
 import type { TableProps } from "antd";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -14,24 +14,7 @@ import { useNavigate } from "react-router-dom";
 import { extractRequestErrorMessage } from "@/framework/request/error-message";
 import { formatTimestamp } from "@/modules/knowledge-network/services/shared/runtime";
 import { listKnowledgeNetworkRules } from "@/modules/knowledge-network/services/rule.service";
-import type {
-  KnowledgeNetworkRule,
-  RuleLevel,
-  RuleStatus,
-} from "@/modules/knowledge-network/types/rule";
-
-const LEVEL_TAG_COLORS: Record<RuleLevel, string> = {
-  critical: "red",
-  high: "orange",
-  low: "blue",
-  medium: "gold",
-};
-
-const STATUS_TAG_COLORS: Record<RuleStatus, string> = {
-  disabled: "default",
-  draft: "default",
-  enabled: "success",
-};
+import type { KnowledgeNetworkRule } from "@/modules/knowledge-network/types/rule";
 
 type ObjectTypeRulesPanelProps = {
   networkId: string;
@@ -94,28 +77,6 @@ export function ObjectTypeRulesPanel({ networkId, objectTypeId }: ObjectTypeRule
         >
           {value || record.id}
         </Button>
-      ),
-    },
-    {
-      dataIndex: "level",
-      key: "level",
-      title: t("knowledgeNetwork.ruleLevelLabel"),
-      width: 110,
-      render: (value: RuleLevel) => (
-        <Tag color={LEVEL_TAG_COLORS[value]}>
-          {t(`knowledgeNetwork.ruleLevel${value[0].toUpperCase()}${value.slice(1)}`)}
-        </Tag>
-      ),
-    },
-    {
-      dataIndex: "status",
-      key: "status",
-      title: t("knowledgeNetwork.ruleStatusLabel"),
-      width: 110,
-      render: (value: RuleStatus) => (
-        <Tag color={STATUS_TAG_COLORS[value]}>
-          {t(`knowledgeNetwork.ruleStatus${value[0].toUpperCase()}${value.slice(1)}`)}
-        </Tag>
       ),
     },
     {

@@ -21,35 +21,17 @@ import {
   evaluateKnowledgeNetworkRule,
   executeKnowledgeNetworkRule,
   getKnowledgeNetworkRule,
-  listKnowledgeNetworkRuleAlerts,
   listKnowledgeNetworkRuleExecutions,
-  updateKnowledgeNetworkRuleAlert,
 } from "@/modules/knowledge-network/services/rule.service";
 import type {
   KnowledgeNetworkRule,
-  RuleAlertRecord,
-  RuleAlertStatus,
   RuleEvaluateResult,
   RuleExecutionRecord,
-  RuleLevel,
 } from "@/modules/knowledge-network/types/rule";
 
 import styles from "./RuleDetailScene.module.css";
 
-const LEVEL_TAG_COLORS: Record<RuleLevel, string> = {
-  critical: "red",
-  high: "orange",
-  low: "blue",
-  medium: "gold",
-};
-
-const ALERT_STATUS_TAG_COLORS: Record<RuleAlertStatus, string> = {
-  confirmed: "success",
-  ignored: "default",
-  new: "processing",
-};
-
-type RuleDetailTab = "overview" | "executions" | "alerts";
+type RuleDetailTab = "overview" | "executions";
 
 export function RuleDetailScene() {
   const { t } = useTranslation();
@@ -66,11 +48,6 @@ export function RuleDetailScene() {
   const [executionsLoading, setExecutionsLoading] = useState(false);
   const [executionsPage, setExecutionsPage] = useState(1);
   const [executionsPageSize, setExecutionsPageSize] = useState(10);
-  const [alerts, setAlerts] = useState<RuleAlertRecord[]>([]);
-  const [alertsTotal, setAlertsTotal] = useState(0);
-  const [alertsLoading, setAlertsLoading] = useState(false);
-  const [alertsPage, setAlertsPage] = useState(1);
-  const [alertsPageSize, setAlertsPageSize] = useState(10);
   const [evaluateOpen, setEvaluateOpen] = useState(false);
   const [evaluateLoading, setEvaluateLoading] = useState(false);
   const [evaluateResult, setEvaluateResult] = useState<RuleEvaluateResult>();
@@ -136,38 +113,6 @@ export function RuleDetailScene() {
     };
   }, [executionsPage, executionsPageSize, message, networkId, refreshVersion, ruleId, tab]);
 
-  useEffect(() => {
-    if (tab !== "alerts" || !networkId || !ruleId) {
-      return;
-    }
-    let cancelled = false;
-    setAlertsLoading(true);
-    void listKnowledgeNetworkRuleAlerts(networkId, {
-      page: alertsPage,
-      pageSize: alertsPageSize,
-      ruleId,
-    })
-      .then((result) => {
-        if (!cancelled) {
-          setAlerts(result.entries);
-          setAlertsTotal(result.totalCount);
-        }
-      })
-      .catch((nextError) => {
-        if (!cancelled) {
-          setAlerts([]);
-          setAlertsTotal(0);
-          void message.error(extractRequestErrorMessage(nextError));
-        }
-      })
-      .finally(() => {
-        if (!cancelled) setAlertsLoading(false);
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [alertsPage, alertsPageSize, message, networkId, refreshVersion, ruleId, tab]);
-
   const refresh = useCallback(() => setRefreshVersion((current) => current + 1), []);
 
   const openEvaluate = useCallback(async () => {
@@ -191,13 +136,8 @@ export function RuleDetailScene() {
       content: rule.name,
       onOk: async () => {
         try {
-          const result = await executeKnowledgeNetworkRule(networkId, rule.id);
-          void message.success(
-            t("knowledgeNetwork.ruleExecuteSuccess", {
-              count: result.alertsCreated,
-              skipped: result.skipped,
-            }),
-          );
+          await executeKnowledgeNetworkRule(networkId, rule.id);
+          void message.success(t("common.success"));
           refresh();
         } catch (error) {
           void message.error(extractRequestErrorMessage(error));
@@ -207,18 +147,6 @@ export function RuleDetailScene() {
       title: t("knowledgeNetwork.ruleExecuteAction"),
     });
   }, [message, modal, networkId, refresh, rule, t]);
-
-  const changeAlertStatus = useCallback(
-    async (alert: RuleAlertRecord, status: RuleAlertStatus) => {
-      try {
-        await updateKnowledgeNetworkRuleAlert(networkId, alert.id, status);
-        refresh();
-      } catch (error) {
-        void message.error(extractRequestErrorMessage(error));
-      }
-    },
-    [message, networkId, refresh],
-  );
 
   if (loading) {
     return (
@@ -399,103 +327,6 @@ export function RuleDetailScene() {
     </>
   );
 
-  const alertsPanel = (
-    <>
-      <Table<RuleAlertRecord>
-        columns={[
-          {
-            dataIndex: "title",
-            key: "title",
-            title: t("knowledgeNetwork.ruleAlertTitle"),
-            ellipsis: true,
-          },
-          {
-            dataIndex: "instanceDisplay",
-            key: "instanceDisplay",
-            title: t("knowledgeNetwork.ruleAlertInstance"),
-            render: (value: string, record) => value || record.instanceId,
-            width: 200,
-          },
-          {
-            dataIndex: "level",
-            key: "level",
-            title: t("knowledgeNetwork.ruleAlertLevel"),
-            width: 100,
-            render: (value: RuleLevel) => (
-              <Tag color={LEVEL_TAG_COLORS[value]}>
-                {t(`knowledgeNetwork.ruleLevel${value[0].toUpperCase()}${value.slice(1)}`)}
-              </Tag>
-            ),
-          },
-          {
-            dataIndex: "alertTime",
-            key: "alertTime",
-            title: t("knowledgeNetwork.ruleAlertTime"),
-            width: 180,
-            render: (value: number) => formatTimestamp(value),
-          },
-          {
-            dataIndex: "status",
-            key: "status",
-            title: t("knowledgeNetwork.ruleAlertStatus"),
-            width: 110,
-            render: (value: RuleAlertStatus) => (
-              <Tag color={ALERT_STATUS_TAG_COLORS[value]}>
-                {t(`knowledgeNetwork.ruleAlertStatus${value[0].toUpperCase()}${value.slice(1)}`)}
-              </Tag>
-            ),
-          },
-          {
-            key: "actions",
-            title: t("common.actions"),
-            width: 160,
-            render: (_value, record) => (
-              <Space size={4}>
-                <Button
-                  disabled={record.status !== "new"}
-                  onClick={() => void changeAlertStatus(record, "confirmed")}
-                  size="small"
-                  type="link"
-                >
-                  {t("knowledgeNetwork.ruleAlertConfirm")}
-                </Button>
-                <Button
-                  disabled={record.status !== "new"}
-                  onClick={() => void changeAlertStatus(record, "ignored")}
-                  size="small"
-                  type="link"
-                >
-                  {t("knowledgeNetwork.ruleAlertIgnore")}
-                </Button>
-              </Space>
-            ),
-          },
-        ]}
-        dataSource={alerts}
-        loading={alertsLoading}
-        locale={{ emptyText: <Empty description={t("knowledgeNetwork.ruleAlertEmpty")} /> }}
-        pagination={false}
-        rowKey="id"
-        size="small"
-      />
-      {alertsTotal > 0 ? (
-        <div className={styles.paginationBar}>
-          <TablePaginationBar
-            current={alertsPage}
-            onChange={(nextPage, nextPageSize) => {
-              setAlertsPage(nextPage);
-              setAlertsPageSize(nextPageSize);
-            }}
-            pageSize={alertsPageSize}
-            showSizeChanger
-            showTotal={(total) => t("common.total", { total })}
-            total={alertsTotal}
-          />
-        </div>
-      ) : null}
-    </>
-  );
-
   return (
     <>
       <KnowledgeNetworkResourceConfigShell
@@ -527,11 +358,6 @@ export function RuleDetailScene() {
               children: executionsPanel,
               key: "executions",
               label: t("knowledgeNetwork.ruleTabsExecutions"),
-            },
-            {
-              children: alertsPanel,
-              key: "alerts",
-              label: t("knowledgeNetwork.ruleTabsAlerts"),
             },
           ]}
           onChange={(nextTab) => setTab(nextTab as RuleDetailTab)}
@@ -571,7 +397,7 @@ export function RuleDetailScene() {
                   {
                     dataIndex: "instanceDisplay",
                     key: "instanceDisplay",
-                    title: t("knowledgeNetwork.ruleAlertInstance"),
+                    title: t("knowledgeNetwork.ruleExecutionInstance"),
                     render: (value: string, record) => value || record.instanceId,
                   },
                   {

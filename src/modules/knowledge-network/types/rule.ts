@@ -5,10 +5,9 @@
  * Conditions. See LICENSE for the full text.
  */
 
-export type RuleConclusionType = "alert" | "enum";
+export type RuleConclusionType = "enum";
 export type RuleLevel = "low" | "medium" | "high" | "critical";
 export type RuleStatus = "draft" | "enabled" | "disabled";
-export type RuleAlertStatus = "new" | "confirmed" | "ignored";
 export type RuleExecutionStatus = "running" | "succeeded" | "failed" | "skipped";
 export type RuleTriggerSource = "manual" | "schedule";
 
@@ -111,22 +110,6 @@ export type RuleExecutionRecord = {
   createTime: number;
 };
 
-export type RuleAlertRecord = {
-  id: string;
-  ruleId: string;
-  ruleVersion: number;
-  executionId: string;
-  objectTypeId: string;
-  instanceId: string;
-  instanceDisplay: string;
-  riskTypeId: string;
-  level: RuleLevel;
-  title: string;
-  message: string;
-  alertTime: number;
-  status: RuleAlertStatus;
-};
-
 export type RuleEvaluateTraceEntry = {
   instanceId: string;
   instanceDisplay: string;
@@ -151,28 +134,13 @@ export type RuleExecuteResult = {
   evaluationTime: number;
   scanned: number;
   matched: number;
-  alertsCreated: number;
   resultCounts: Record<string, number>;
   skipped: number;
   trace: RuleEvaluateTraceEntry[];
 };
 
-export type RuleAlertQuery = {
-  ruleId?: string;
-  objectTypeId?: string;
-  status?: RuleAlertStatus;
-  level?: RuleLevel;
-  page?: number;
-  pageSize?: number;
-};
-
 export type RuleListResult = {
   entries: KnowledgeNetworkRule[];
-  totalCount: number;
-};
-
-export type RuleAlertListResult = {
-  entries: RuleAlertRecord[];
   totalCount: number;
 };
 

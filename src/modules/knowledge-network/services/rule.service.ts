@@ -8,10 +8,6 @@
 import { http } from "@/framework/request/http";
 import type {
   KnowledgeNetworkRule,
-  RuleAlertListResult,
-  RuleAlertQuery,
-  RuleAlertRecord,
-  RuleAlertStatus,
   RuleBranch,
   RuleConclusionType,
   RuleCondition,
@@ -32,11 +28,9 @@ import {
   evaluateMockRule,
   executeMockRule,
   getMockRules,
-  listMockRuleAlerts,
   listMockRuleExecutions,
   listMockRules,
   updateMockRule,
-  updateMockRuleAlertStatus,
 } from "@/modules/knowledge-network/services/mock/rules";
 import { useMock, wait } from "@/modules/knowledge-network/services/shared/runtime";
 
@@ -83,22 +77,6 @@ type BackendRuleExecution = {
   create_time?: number;
 };
 
-type BackendRuleAlert = {
-  id?: string;
-  rule_id?: string;
-  rule_version?: number;
-  execution_id?: string;
-  object_type_id?: string;
-  instance_id?: string;
-  instance_display?: string;
-  risk_type_id?: string;
-  level?: RuleLevel;
-  title?: string;
-  message?: string;
-  alert_time?: number;
-  status?: RuleAlertStatus;
-};
-
 type BackendListResponse<T> = {
   entries?: T[];
   total_count?: number;
@@ -126,7 +104,6 @@ type BackendEvaluateResult = {
 type BackendExecuteResult = BackendEvaluateResult & {
   batch_id?: string;
   evaluation_time?: number;
-  alerts_created?: number;
   result_counts?: Record<string, number>;
   skipped?: number;
 };
@@ -145,7 +122,7 @@ function mapRule(record: BackendRule): KnowledgeNetworkRule {
     riskTypeId: record.risk_type_id ?? "",
     triggerCondition: record.trigger_condition ?? "",
     condition: record.condition,
-    conclusionType: record.conclusion_type ?? "alert",
+    conclusionType: "enum",
     enumOptions: record.enum_options ?? [],
     branches: record.branches ?? [],
     defaultResult: record.default_result ?? "",
@@ -178,24 +155,6 @@ function mapExecution(record: BackendRuleExecution): RuleExecutionRecord {
   };
 }
 
-function mapAlert(record: BackendRuleAlert): RuleAlertRecord {
-  return {
-    id: record.id ?? "",
-    ruleId: record.rule_id ?? "",
-    ruleVersion: record.rule_version ?? 0,
-    executionId: record.execution_id ?? "",
-    objectTypeId: record.object_type_id ?? "",
-    instanceId: record.instance_id ?? "",
-    instanceDisplay: record.instance_display ?? "",
-    riskTypeId: record.risk_type_id ?? "",
-    level: record.level ?? "medium",
-    title: record.title ?? "",
-    message: record.message ?? "",
-    alertTime: record.alert_time ?? 0,
-    status: record.status ?? "new",
-  };
-}
-
 function mapTrace(entries: BackendEvaluateTraceEntry[] | undefined) {
   return (entries ?? []).map((entry) => ({
     instanceId: entry.instance_id ?? "",
@@ -215,11 +174,11 @@ function toBackendPayload(payload: RuleMutationPayload) {
     object_type_id: payload.objectTypeId,
     risk_type_id: payload.riskTypeId,
     trigger_condition: payload.triggerCondition,
-    condition: payload.conclusionType === "alert" ? payload.condition : undefined,
-    conclusion_type: payload.conclusionType,
-    enum_options: payload.conclusionType === "enum" ? payload.enumOptions : undefined,
-    branches: payload.conclusionType === "enum" ? payload.branches : undefined,
-    default_result: payload.conclusionType === "enum" ? payload.defaultResult : undefined,
+    condition: undefined,
+    conclusion_type: "enum",
+    enum_options: payload.enumOptions,
+    branches: payload.branches,
+    default_result: payload.defaultResult,
     title_template: payload.titleTemplate,
     message_template: payload.messageTemplate,
     level: payload.level,
@@ -361,7 +320,6 @@ export async function executeKnowledgeNetworkRule(
     evaluationTime: response.data.evaluation_time ?? 0,
     scanned: response.data.scanned ?? 0,
     matched: response.data.matched ?? 0,
-    alertsCreated: response.data.alerts_created ?? 0,
     resultCounts: response.data.result_counts ?? {},
     skipped: response.data.skipped ?? 0,
     trace: mapTrace(response.data.trace),
@@ -394,49 +352,4 @@ export async function listKnowledgeNetworkRuleExecutions(
     entries: (response.data.entries ?? []).map(mapExecution),
     totalCount: response.data.total_count ?? 0,
   };
-}
-
-export async function listKnowledgeNetworkRuleAlerts(
-  networkId: string,
-  query: RuleAlertQuery = {},
-): Promise<RuleAlertListResult> {
-  if (useMock) {
-    return wait(await listMockRuleAlerts(networkId));
-  }
-
-  const page = query.page ?? 1;
-  const pageSize = query.pageSize ?? 10;
-  const response = await http.get<BackendListResponse<BackendRuleAlert>>(
-    `/bkn-backend/v1/knowledge-networks/${networkId}/rule-alerts`,
-    {
-      params: {
-        direction: "desc",
-        level: query.level || undefined,
-        limit: pageSize,
-        object_type_id: query.objectTypeId || undefined,
-        offset: (page - 1) * pageSize,
-        rule_id: query.ruleId || undefined,
-        sort: "alert_time",
-        status: query.status || undefined,
-      },
-    },
-  );
-  return {
-    entries: (response.data.entries ?? []).map(mapAlert),
-    totalCount: response.data.total_count ?? 0,
-  };
-}
-
-export async function updateKnowledgeNetworkRuleAlert(
-  networkId: string,
-  alertId: string,
-  status: RuleAlertStatus,
-) {
-  if (useMock) {
-    return wait(await updateMockRuleAlertStatus(networkId, alertId, status));
-  }
-
-  await http.put(`/bkn-backend/v1/knowledge-networks/${networkId}/rule-alerts/${alertId}`, {
-    status,
-  });
 }

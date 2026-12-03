@@ -7,7 +7,6 @@
 
 import type {
   KnowledgeNetworkRule,
-  RuleAlertRecord,
   RuleEvaluateResult,
   RuleExecuteResult,
   RuleExecutionRecord,
@@ -18,7 +17,6 @@ import type {
 type MockRuleState = {
   rules: KnowledgeNetworkRule[];
   executions: RuleExecutionRecord[];
-  alerts: RuleAlertRecord[];
 };
 
 const mockRuleState = new Map<string, MockRuleState>();
@@ -29,7 +27,7 @@ function stateFor(networkId: string): MockRuleState {
   if (existing) {
     return existing;
   }
-  const created: MockRuleState = { rules: [], executions: [], alerts: [] };
+  const created: MockRuleState = { rules: [], executions: [] };
   mockRuleState.set(networkId, created);
   return created;
 }
@@ -144,7 +142,6 @@ export function executeMockRule(): RuleExecuteResult {
     evaluationTime: Date.now(),
     scanned: 0,
     matched: 0,
-    alertsCreated: 0,
     resultCounts: {},
     skipped: 0,
     trace: [],
@@ -155,21 +152,4 @@ export async function listMockRuleExecutions(networkId: string, ruleId: string) 
   const state = stateFor(networkId);
   const entries = state.executions.filter((item) => item.ruleId === ruleId);
   return { entries, totalCount: entries.length };
-}
-
-export async function listMockRuleAlerts(networkId: string) {
-  const state = stateFor(networkId);
-  return { entries: state.alerts, totalCount: state.alerts.length };
-}
-
-export async function updateMockRuleAlertStatus(
-  networkId: string,
-  alertId: string,
-  status: string,
-) {
-  const state = stateFor(networkId);
-  const alert = state.alerts.find((item) => item.id === alertId);
-  if (alert) {
-    alert.status = status as RuleAlertRecord["status"];
-  }
 }
