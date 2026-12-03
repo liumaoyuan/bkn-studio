@@ -5,34 +5,93 @@
  * Conditions. See LICENSE for the full text.
  */
 
-.editor {
-  background: var(--color-bg-surface);
+.root {
   display: flex;
   flex: 1;
   flex-direction: column;
   min-height: 0;
-  width: 100%;
+  overflow: hidden;
 }
 
-.header {
+.infoBar {
   align-items: center;
+  background: var(--color-bg-surface);
   border-bottom: 1px solid var(--color-border);
   display: flex;
   flex-shrink: 0;
-  gap: 16px;
-  justify-content: space-between;
+  gap: 8px;
   min-height: 48px;
   padding: 0 24px;
 }
 
-.hint {
-  color: var(--color-text-tertiary, #8c8c8c);
-  font-size: 12px;
+.infoIcon {
+  align-items: center;
+  border-radius: 4px;
+  color: var(--color-text-inverse);
+  display: inline-flex;
+  flex-shrink: 0;
+  font-size: 14px;
+  height: 28px;
+  justify-content: center;
+  width: 28px;
 }
 
-.body {
+.infoName {
+  color: var(--color-text-primary);
+  font-size: 14px;
+  font-weight: 500;
+}
+
+.content {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+  padding: 10px 30px;
+}
+
+.header {
+  align-items: center;
+  display: flex;
+  margin-bottom: 12px;
+}
+
+.title {
+  color: var(--color-text-primary);
+  font-size: 16px;
+  font-weight: 500;
+  line-height: 22px;
+}
+
+.tableContainer {
   flex: 1;
   min-height: 0;
   overflow: auto;
-  padding: 16px 24px;
+}
+
+.toolbar {
+  align-items: center;
+  display: flex;
+  gap: 8px;
+  justify-content: space-between;
+  margin-bottom: 12px;
+}
+
+.toolbarActions {
+  align-items: center;
+  display: flex;
+  gap: 8px;
+}
+
+.searchInput {
+  width: 280px;
+}
+
+.propertyTable :global(.ant-table-thead > tr > th) {
+  background: var(--color-interface-panel-bg);
+  font-weight: 600;
+}
+
+.propertyTable :global(.ant-empty-description) {
+  text-align: center;
 }

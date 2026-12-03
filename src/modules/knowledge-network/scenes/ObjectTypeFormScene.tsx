@@ -572,6 +572,8 @@ export function ObjectTypeFormScene({ mode }: ObjectTypeFormSceneProps) {
           <ObjectTypeRulesEditor
             networkId={networkId}
             objectTypeId={objectTypeId ?? ""}
+            objectTypeColor={basicValue?.color}
+            objectTypeIcon={basicValue?.icon}
             objectTypeName={basicValue?.name}
             properties={dataProperties.map((property) => ({
               displayName: property.displayName || property.name,

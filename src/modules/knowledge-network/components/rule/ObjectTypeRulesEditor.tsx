@@ -6,15 +6,17 @@
  */
 
 import { PlusOutlined } from "@ant-design/icons";
-import { Button, Empty, Space, Table } from "antd";
+import { Button, Empty, Input, Space, Table } from "antd";
 import type { TableProps } from "antd";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { useAppServices } from "@/framework/context/use-app-services";
 import { extractRequestErrorMessage } from "@/framework/request/error-message";
 import { AppButton } from "@/framework/ui/common/AppButton";
 import { RuleFormDrawer } from "@/modules/knowledge-network/components/rule/RuleFormDrawer";
+import { DEFAULT_RESOURCE_COLOR } from "@/modules/knowledge-network/components/shared/ResourceColorSelect";
+import { renderResourceIcon } from "@/modules/knowledge-network/components/shared/ResourceIconSelect";
 import { formatTimestamp } from "@/modules/knowledge-network/services/shared/runtime";
 import {
   deleteKnowledgeNetworkRules,
@@ -31,6 +33,8 @@ type ObjectTypeRulesEditorProps = {
   networkId: string;
   objectTypeId: string;
   objectTypeName?: string;
+  objectTypeIcon?: string;
+  objectTypeColor?: string;
   properties: RulePropertyOption[];
 };
 
@@ -38,11 +42,14 @@ export function ObjectTypeRulesEditor({
   networkId,
   objectTypeId,
   objectTypeName,
+  objectTypeIcon,
+  objectTypeColor,
   properties,
 }: ObjectTypeRulesEditorProps) {
   const { t } = useTranslation();
   const { message, modal } = useAppServices();
   const [rules, setRules] = useState<KnowledgeNetworkRule[]>([]);
+  const [searchInput, setSearchInput] = useState("");
   const [loading, setLoading] = useState(false);
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [editingRule, setEditingRule] = useState<KnowledgeNetworkRule | null>(null);
@@ -94,6 +101,17 @@ export function ObjectTypeRulesEditor({
     });
   };
 
+  const filteredRules = useMemo(() => {
+    const keyword = searchInput.trim().toLowerCase();
+    if (!keyword) {
+      return rules;
+    }
+    return rules.filter(
+      (rule) =>
+        rule.name.toLowerCase().includes(keyword) || rule.id.toLowerCase().includes(keyword),
+    );
+  }, [rules, searchInput]);
+
   const columns: TableProps<KnowledgeNetworkRule>["columns"] = [
     {
       dataIndex: "name",
@@ -133,23 +151,46 @@ export function ObjectTypeRulesEditor({
   ];
 
   return (
-    <div className={styles.editor}>
-      <div className={styles.header}>
-        <span className={styles.hint}>{t("knowledgeNetwork.ruleListDescription")}</span>
-        <AppButton icon={<PlusOutlined />} onClick={openCreate} type="primary">
-          {t("knowledgeNetwork.ruleCreateAction")}
-        </AppButton>
+    <div className={styles.root}>
+      <div className={styles.infoBar}>
+        <span
+          className={styles.infoIcon}
+          style={{ backgroundColor: objectTypeColor || DEFAULT_RESOURCE_COLOR }}
+        >
+          {renderResourceIcon(objectTypeIcon)}
+        </span>
+        <span className={styles.infoName}>{objectTypeName || objectTypeId}</span>
       </div>
-      <div className={styles.body}>
-        <Table<KnowledgeNetworkRule>
-          columns={columns}
-          dataSource={rules}
-          loading={loading}
-          locale={{ emptyText: <Empty description={t("knowledgeNetwork.ruleListEmpty")} /> }}
-          pagination={false}
-          rowKey="id"
-          size="small"
-        />
+      <div className={styles.content}>
+        <div className={styles.header}>
+          <div className={styles.title}>{t("knowledgeNetwork.ruleSectionRules")}</div>
+        </div>
+        <div className={styles.tableContainer}>
+          <div className={styles.toolbar}>
+            <div className={styles.toolbarActions}>
+              <AppButton icon={<PlusOutlined />} onClick={openCreate} type="primary">
+                {t("knowledgeNetwork.ruleCreateAction")}
+              </AppButton>
+            </div>
+            <Input
+              allowClear
+              className={styles.searchInput}
+              onChange={(event) => setSearchInput(event.target.value)}
+              placeholder={t("common.search")}
+              value={searchInput}
+            />
+          </div>
+          <Table<KnowledgeNetworkRule>
+            className={styles.propertyTable}
+            columns={columns}
+            dataSource={filteredRules}
+            loading={loading}
+            locale={{ emptyText: <Empty description={t("knowledgeNetwork.ruleListEmpty")} /> }}
+            pagination={false}
+            rowKey="id"
+            size="small"
+          />
+        </div>
       </div>
       <RuleFormDrawer
         networkId={networkId}
