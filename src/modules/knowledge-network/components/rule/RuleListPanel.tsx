@@ -301,17 +301,6 @@ export function RuleListPanel({ networkId }: RuleListPanelProps) {
             >
               {t("knowledgeNetwork.ruleExecuteAction")}
             </Button>
-            <Button
-              onClick={() =>
-                void navigate(`${listPath}/${record.id}/edit`, {
-                  state: { knowledgeNetworkReturnTo: listPath },
-                })
-              }
-              size="small"
-              type="link"
-            >
-              {t("knowledgeNetwork.ruleEditAction")}
-            </Button>
             <Button danger onClick={() => confirmDelete(record)} size="small" type="link">
               {t("knowledgeNetwork.ruleDeleteAction")}
             </Button>

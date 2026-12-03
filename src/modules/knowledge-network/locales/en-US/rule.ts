@@ -37,6 +37,7 @@ export const rulePart = {
   ruleEnumResultPlaceholder: "Select a value",
   ruleEnumDefaultLabel: "Default value (returned when no branch matches)",
   ruleEnumDefaultPlaceholder: "Select the default value",
+  rulePropertyMissing: "The object type has no data properties; configure them first",
   ruleEnumOptionRequired: "Add at least one enum option",
   ruleEnumBranchRequired: "Add at least one branch",
   ruleEnumDefaultRequired: "Select the default enum value",

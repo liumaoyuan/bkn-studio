@@ -5,15 +5,13 @@
  * Conditions. See LICENSE for the full text.
  */
 
-import { PlusOutlined } from "@ant-design/icons";
-import { Button, Empty, Space, Table, Tag } from "antd";
+import { Button, Empty, Table, Tag } from "antd";
 import type { TableProps } from "antd";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useNavigate } from "react-router-dom";
 
 import { extractRequestErrorMessage } from "@/framework/request/error-message";
-import { AppButton } from "@/framework/ui/common/AppButton";
 import { formatTimestamp } from "@/modules/knowledge-network/services/shared/runtime";
 import { listKnowledgeNetworkRules } from "@/modules/knowledge-network/services/rule.service";
 import type {
@@ -138,23 +136,6 @@ export function ObjectTypeRulesPanel({ networkId, objectTypeId }: ObjectTypeRule
 
   return (
     <>
-      <div style={{ marginBottom: 12 }}>
-        <Space>
-          <AppButton
-            icon={<PlusOutlined />}
-            onClick={() =>
-              void navigate(`${listPath}/create?objectTypeId=${encodeURIComponent(objectTypeId)}`, {
-                state: {
-                  knowledgeNetworkReturnTo: `/knowledge-network/workspace/${networkId}/object-types/${objectTypeId}/detail?tab=rules`,
-                },
-              })
-            }
-            type="primary"
-          >
-            {t("knowledgeNetwork.ruleObjectTypeRuleCreate")}
-          </AppButton>
-        </Space>
-      </div>
       <Table<KnowledgeNetworkRule>
         columns={columns}
         dataSource={rules}

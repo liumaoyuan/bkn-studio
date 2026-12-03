@@ -15,10 +15,7 @@ import { extractRequestErrorMessage } from "@/framework/request/error-message";
 import { TablePaginationBar } from "@/framework/ui/common/TablePaginationBar";
 import { KnowledgeNetworkResourceConfigShell } from "@/modules/knowledge-network/components/shared/KnowledgeNetworkResourceConfigShell";
 import { ruleConditionToText } from "@/modules/knowledge-network/lib/rule-condition";
-import {
-  knowledgeNetworkReturnPath,
-  knowledgeNetworkReturnState,
-} from "@/modules/knowledge-network/lib/knowledge-network-navigation";
+import { knowledgeNetworkReturnPath } from "@/modules/knowledge-network/lib/knowledge-network-navigation";
 import { formatTimestamp } from "@/modules/knowledge-network/services/shared/runtime";
 import {
   evaluateKnowledgeNetworkRule,
@@ -509,15 +506,6 @@ export function RuleDetailScene() {
             </Button>
             <Button disabled={!enabled} onClick={confirmExecute} type="primary">
               {t("knowledgeNetwork.ruleExecuteAction")}
-            </Button>
-            <Button
-              onClick={() =>
-                void navigate(`${listPath}/${rule.id}/edit`, {
-                  state: knowledgeNetworkReturnState(returnPath),
-                })
-              }
-            >
-              {t("common.edit")}
             </Button>
           </Space>
         }

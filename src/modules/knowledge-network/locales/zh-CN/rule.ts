@@ -36,6 +36,7 @@ export const rulePart = {
   ruleEnumResultPlaceholder: "选择枚举值",
   ruleEnumDefaultLabel: "默认枚举值（未命中任何分支时返回）",
   ruleEnumDefaultPlaceholder: "选择默认枚举值",
+  rulePropertyMissing: "对象类暂无数据属性，请先在对象类中配置数据属性",
   ruleEnumOptionRequired: "至少添加一个枚举值",
   ruleEnumBranchRequired: "至少添加一个分支",
   ruleEnumDefaultRequired: "请选择默认枚举值",
