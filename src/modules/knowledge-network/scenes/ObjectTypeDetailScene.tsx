@@ -2549,6 +2549,10 @@ export function ObjectTypeDetailScene() {
         initialObjectTypeId={objectTypeId}
         networkId={networkId}
         onClose={() => setDataImportOpen(false)}
+        onImported={() => {
+          setPreviewReloadToken((current) => current + 1);
+          void loadData();
+        }}
         open={dataImportOpen}
       />
     </>

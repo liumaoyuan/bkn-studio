@@ -63,6 +63,26 @@ afterEach(() => {
 });
 
 describe("OverviewOntologyBlock resource authorization regression", () => {
+  it("reloads the overview graph when an external refresh version changes", async () => {
+    getKnowledgeNetworkOverviewGraph.mockResolvedValue({
+      graph: {
+        edges: [],
+        nodes: [{ id: "object-customer", name: "Customer" }],
+      },
+      objectTypeTotal: 1,
+      relationTypeTotal: 0,
+      snapshot: "snapshot-1",
+      truncated: false,
+    });
+
+    const { rerender } = render(<OverviewOntologyBlock networkId="network-1" refreshVersion={0} />);
+    await waitFor(() => expect(getKnowledgeNetworkOverviewGraph).toHaveBeenCalledTimes(1));
+
+    rerender(<OverviewOntologyBlock networkId="network-1" refreshVersion={1} />);
+
+    await waitFor(() => expect(getKnowledgeNetworkOverviewGraph).toHaveBeenCalledTimes(2));
+  });
+
   it("uses authorized index statuses without reading resource details when a bound resource is denied", async () => {
     getKnowledgeNetworkOverviewGraph.mockResolvedValue({
       graph: {

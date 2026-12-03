@@ -38,6 +38,7 @@ type OverviewOntologyBlockProps = {
   detailsExpanded?: boolean;
   networkId: string;
   onToggleDetails?: () => void;
+  refreshVersion?: number;
 };
 
 const DEFAULT_COLOR = "#2e68ff";
@@ -94,6 +95,7 @@ export function OverviewOntologyBlock({
   detailsExpanded = false,
   networkId,
   onToggleDetails,
+  refreshVersion = 0,
 }: OverviewOntologyBlockProps) {
   const { t } = useTranslation();
 
@@ -156,7 +158,7 @@ export function OverviewOntologyBlock({
     return () => {
       cancelled = true;
     };
-  }, [networkId]);
+  }, [networkId, refreshVersion]);
 
   const objectTypes = useMemo<KnowledgeNetworkObjectTypeRecord[]>(
     () =>
