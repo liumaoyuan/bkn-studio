@@ -58,6 +58,7 @@ export function buildDataImportMapping(
   source: DataImportPreview,
   excluded: Record<string, boolean>,
   propertyNames: Record<string, Record<string, string>>,
+  identityMode: "system" | "business" = "business",
 ): DataImportMapping {
   const sourceFields = availableSourceFields(source);
   const objects: DataImportObjectMapping[] = source.objectTypes
@@ -79,11 +80,14 @@ export function buildDataImportMapping(
       return {
         objectTypeId: objectType.id,
         objectTypeName: objectType.name,
-        primaryKeyColumn: objectType.primaryKey
-          ? fields.find((field) => field.propertyName === objectType.primaryKey)?.sourceColumn
-          : existing?.primaryKeyColumn,
+        primaryKeyColumn:
+          identityMode === "business"
+            ? objectType.primaryKey
+              ? fields.find((field) => field.propertyName === objectType.primaryKey)?.sourceColumn
+              : existing?.primaryKeyColumn
+            : undefined,
         fields,
       };
     });
-  return { objects };
+  return { identityMode, objects };
 }

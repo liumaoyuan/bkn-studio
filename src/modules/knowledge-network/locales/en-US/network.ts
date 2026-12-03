@@ -318,6 +318,8 @@ export const networkPart = {
     "Match imported ontology instances by the manually mapped primary key and mount the original dataset records under those instances.",
   dataImportMountReady:
     "Match instances by {{column}} → {{property}} and mount the source records.",
+  dataImportMountReadySystem:
+    "Match this import by generated instance ID and mount the source records.",
   dataImportMountDatasetOnly:
     "Post-import mounting is available for ingestion dataset sources only.",
   dataImportMountSingleObjectType:
@@ -352,6 +354,14 @@ export const networkPart = {
   dataImportTargetObjectTypesPlaceholder: "Select object types",
   dataImportMappingHelp:
     "Map each source column to an ontology property. A property can be mapped once per object type.",
+  dataImportIdentityStrategy: "Instance identity",
+  dataImportIdentitySystemOption: "System-generated ID (recommended)",
+  dataImportIdentityBusinessOption: "Use a business key",
+  dataImportIdentitySystemHint:
+    "No business key is required. The instance identity is generated from the source record's stable ID.",
+  dataImportIdentityBusinessHint:
+    "Use a stable business field such as device or customer number for cross-file updates and precise matching.",
+  dataImportIdentitySystem: "System-generated ID",
   dataImportObjectMappingEmpty: 'Object type "{{objectType}}" has no mapped fields',
   dataImportPropertyDuplicate:
     'Object type "{{objectType}}" contains duplicate target-property mappings',

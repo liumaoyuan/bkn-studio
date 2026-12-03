@@ -301,6 +301,7 @@ export const networkPart = {
   dataImportMountAfterImportHint:
     "按人工映射的主键匹配导入后生成的本体实例，并把数据集中的原记录挂到实例下。",
   dataImportMountReady: "将按 {{column}} → {{property}} 匹配实例，并挂载原数据记录。",
+  dataImportMountReadySystem: "将按系统生成的实例 ID 匹配本次导入记录，并挂载原数据记录。",
   dataImportMountDatasetOnly: "只有“数据入库数据集”来源支持导入后挂载。",
   dataImportMountSingleObjectType: "导入后挂载时请只选择一个目标对象类。",
   dataImportMountPrimaryKeyPropertyRequired: "目标对象类没有主键，暂时不能挂载到具体实例。",
@@ -329,6 +330,14 @@ export const networkPart = {
   dataImportTargetObjectTypes: "导入到对象类",
   dataImportTargetObjectTypesPlaceholder: "选择要导入的对象类",
   dataImportMappingHelp: "可手动选择每个数据列对应的本体属性；同一对象类内一个属性只能映射一次。",
+  dataImportIdentityStrategy: "实例身份策略",
+  dataImportIdentitySystemOption: "系统自动编号（推荐）",
+  dataImportIdentityBusinessOption: "使用业务主键",
+  dataImportIdentitySystemHint:
+    "无需设置业务主键，系统根据数据记录稳定 ID 生成实例身份，适合快速导入。",
+  dataImportIdentityBusinessHint:
+    "使用设备编号、客户编号等业务字段识别实例，适合跨文件更新和精确匹配。",
+  dataImportIdentitySystem: "系统自动编号",
   dataImportObjectMappingEmpty: "对象类「{{objectType}}」尚未映射任何字段",
   dataImportPropertyDuplicate: "对象类「{{objectType}}」存在重复的目标属性映射",
   dataImportType: "类型",

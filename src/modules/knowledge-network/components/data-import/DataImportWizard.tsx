@@ -13,6 +13,7 @@ import {
   Input,
   Modal,
   Progress,
+  Radio,
   Select,
   Spin,
   Steps,
@@ -127,6 +128,7 @@ export function DataImportWizard({
   const [autoCreateRelationProperty, setAutoCreateRelationProperty] = useState(true);
   const [propertyNotice, setPropertyNotice] = useState("");
   const [mountAfterImport, setMountAfterImport] = useState(true);
+  const [identityMode, setIdentityMode] = useState<"system" | "business">("system");
   const [mountKind, setMountKind] = useState<DataIngestionMountKind>("supporting_data");
   const [mountReason, setMountReason] = useState("");
   const [mountProgress, setMountProgress] = useState<MountProgress | null>(null);
@@ -151,6 +153,7 @@ export function DataImportWizard({
     setWatermarkCandidates([]);
     setLastImport(null);
     setMountAfterImport(true);
+    setIdentityMode("system");
     setMountKind("supporting_data");
     setMountReason("");
     setMountProgress(null);
@@ -421,15 +424,22 @@ export function DataImportWizard({
       : undefined;
   const canMountAfterImport =
     sourceMode === "dataset" &&
-    Boolean(spaceId && datasetId && mountObjectType?.primaryKey && mountPrimaryKeyColumn);
+    Boolean(
+      spaceId &&
+      datasetId &&
+      mountObjectType &&
+      (identityMode === "system" || (mountObjectType.primaryKey && mountPrimaryKeyColumn)),
+    );
   const mountUnavailableMessage =
     sourceMode !== "dataset"
       ? t("knowledgeNetwork.dataImportMountDatasetOnly")
       : selectedObjectTypes.length !== 1
         ? t("knowledgeNetwork.dataImportMountSingleObjectType")
-        : !mountObjectType?.primaryKey
-          ? t("knowledgeNetwork.dataImportMountPrimaryKeyPropertyRequired")
-          : t("knowledgeNetwork.dataImportMountPrimaryKeyColumnRequired");
+        : identityMode === "system"
+          ? ""
+          : !mountObjectType?.primaryKey
+            ? t("knowledgeNetwork.dataImportMountPrimaryKeyPropertyRequired")
+            : t("knowledgeNetwork.dataImportMountPrimaryKeyColumnRequired");
   const mountProgressPercent =
     mountProgress && mountProgress.total > 0
       ? Math.round(((mountProgress.mounted + mountProgress.failed) / mountProgress.total) * 100)
@@ -462,7 +472,7 @@ export function DataImportWizard({
       stable_record_id: target.stableRecordId,
       target_instance_display: target.instanceKey,
       target_instance_key: {
-        [objectType.primaryKey as string]: target.instanceKey,
+        [target.instanceKeyProperty]: target.instanceKey,
       },
       target_kn_id: networkId,
       target_object_type_id: objectType.id,
@@ -501,7 +511,7 @@ export function DataImportWizard({
   };
 
   const buildMapping = (source: DataImportPreview): DataImportMapping => {
-    return buildDataImportMapping(source, excluded, propertyNames);
+    return buildDataImportMapping(source, excluded, propertyNames, identityMode);
   };
 
   const handleImport = async () => {
@@ -541,7 +551,11 @@ export function DataImportWizard({
           }),
         );
       }
-      if (objectType?.primaryKey && !objectMapping.primaryKeyColumn) {
+      if (
+        identityMode === "business" &&
+        objectType?.primaryKey &&
+        !objectMapping.primaryKeyColumn
+      ) {
         mappingErrors.push(
           t("knowledgeNetwork.dataImportPrimaryKeyRequired", {
             property: objectType.primaryKey,
@@ -593,10 +607,7 @@ export function DataImportWizard({
       const skippedRows =
         (importedReport.routing?.skipped ?? 0) + (importedReport.routing?.deduped ?? 0);
       const result =
-        mountAfterImport &&
-        mountObjectType?.primaryKey &&
-        mountPrimaryKeyColumn &&
-        importedMountTargets?.length
+        mountAfterImport && mountObjectType && importedMountTargets?.length
           ? {
               ...importedReport,
               mountSummary: {
@@ -794,7 +805,9 @@ export function DataImportWizard({
             <span className={styles.metaText}>
               {t("knowledgeNetwork.dataImportFieldCount", { count: mappedCount })}
             </span>
-            {primaryKeyColumn ? (
+            {identityMode === "system" ? (
+              <Tag color="green">{t("knowledgeNetwork.dataImportIdentitySystem")}</Tag>
+            ) : primaryKeyColumn ? (
               <Tag color="blue">
                 {t("knowledgeNetwork.dataImportPrimaryKey", {
                   column: primaryKeyColumn,
@@ -820,7 +833,7 @@ export function DataImportWizard({
         ),
       };
     });
-  }, [preview, propertyNames, selectedObjectTypes, sourceFields, t]);
+  }, [identityMode, preview, propertyNames, selectedObjectTypes, sourceFields, t]);
 
   const relationColumns = useMemo(
     () => [
@@ -1276,6 +1289,31 @@ export function DataImportWizard({
             />
             <span className={styles.metaText}>{t("knowledgeNetwork.dataImportMappingHelp")}</span>
           </div>
+          <div className={styles.field}>
+            <span className={styles.label}>{t("knowledgeNetwork.dataImportIdentityStrategy")}</span>
+            <Radio.Group
+              onChange={(event) => setIdentityMode(event.target.value as "system" | "business")}
+              options={[
+                {
+                  label: t("knowledgeNetwork.dataImportIdentitySystemOption"),
+                  value: "system",
+                },
+                {
+                  disabled: !mountObjectType?.primaryKey,
+                  label: t("knowledgeNetwork.dataImportIdentityBusinessOption"),
+                  value: "business",
+                },
+              ]}
+              value={identityMode}
+            />
+            <span className={styles.metaText}>
+              {t(
+                identityMode === "system"
+                  ? "knowledgeNetwork.dataImportIdentitySystemHint"
+                  : "knowledgeNetwork.dataImportIdentityBusinessHint",
+              )}
+            </span>
+          </div>
           <div className={styles.mountPanel}>
             <div className={styles.mountHeader}>
               <Checkbox
@@ -1316,10 +1354,12 @@ export function DataImportWizard({
                 <Alert
                   message={
                     canMountAfterImport
-                      ? t("knowledgeNetwork.dataImportMountReady", {
-                          column: mountPrimaryKeyColumn,
-                          property: mountObjectType?.primaryKey,
-                        })
+                      ? identityMode === "system"
+                        ? t("knowledgeNetwork.dataImportMountReadySystem")
+                        : t("knowledgeNetwork.dataImportMountReady", {
+                            column: mountPrimaryKeyColumn,
+                            property: mountObjectType?.primaryKey,
+                          })
                       : mountUnavailableMessage
                   }
                   showIcon

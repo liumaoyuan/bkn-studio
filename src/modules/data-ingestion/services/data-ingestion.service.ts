@@ -674,7 +674,7 @@ export const dataIngestionService = {
   listRecordsForSpace: (
     spaceId: string,
     datasetId: string,
-    params?: { page?: number; pageSize?: number; query?: string },
+    params?: { page?: number; pageSize?: number; query?: string; runId?: string },
   ) =>
     http
       .get<{
@@ -688,6 +688,7 @@ export const dataIngestionService = {
           page: params?.page ?? 1,
           page_size: params?.pageSize ?? 20,
           q: params?.query || undefined,
+          ...(params?.runId ? { run_id: params.runId } : {}),
         },
       })
       .then((r) => r.data),

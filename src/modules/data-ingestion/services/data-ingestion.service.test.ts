@@ -329,6 +329,24 @@ describe("data-ingestion service", () => {
     });
   });
 
+  it("lists records from one ingestion run", async () => {
+    await dataIngestionService.listRecordsForSpace("default", "dataset-1", {
+      page: 1,
+      pageSize: 20,
+      runId: "run-1",
+    });
+
+    expect(http.get).toHaveBeenCalledWith("/data-ingestion/datasets/dataset-1/records", {
+      headers: { "x-data-ingestion-space": "default" },
+      params: {
+        page: 1,
+        page_size: 20,
+        q: undefined,
+        run_id: "run-1",
+      },
+    });
+  });
+
   it("lists and deletes persisted user pipeline executions", async () => {
     await dataIngestionService.listPipelineExecutions();
     await dataIngestionService.deletePipelineExecution("execution-1");

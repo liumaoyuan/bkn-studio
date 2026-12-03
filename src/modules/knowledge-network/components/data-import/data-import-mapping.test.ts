@@ -82,6 +82,7 @@ describe("buildDataImportMapping", () => {
       },
     );
 
+    expect(mapping.identityMode).toBe("business");
     expect(mapping.objects).toEqual([
       {
         objectTypeId: "device",
@@ -127,5 +128,21 @@ describe("buildDataImportMapping", () => {
       },
     ]);
     expect(mapping.objects[0].primaryKeyColumn).toBe("设备编号");
+  });
+
+  it("uses a system identity without requiring a business primary key", () => {
+    const mapping = buildDataImportMapping(
+      preview(),
+      { device: false, ignored: true },
+      {
+        device: {
+          设备名称: "device_name",
+        },
+      },
+      "system",
+    );
+
+    expect(mapping.identityMode).toBe("system");
+    expect(mapping.objects[0].primaryKeyColumn).toBeUndefined();
   });
 });

@@ -92,6 +92,7 @@ export type DataImportObjectMapping = {
 };
 
 export type DataImportMapping = {
+  identityMode?: "system" | "business";
   objects: DataImportObjectMapping[];
 };
 
@@ -159,6 +160,7 @@ export type DataImportObjectReport = {
 };
 
 export type DataImportMountTarget = {
+  instanceKeyProperty: string;
   instanceKey: string;
   recordId: string;
   stableRecordId: string;
