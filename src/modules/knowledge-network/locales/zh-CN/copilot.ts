@@ -183,6 +183,7 @@ export const copilotPart = {
   copilotSamplingFast: "快速（30 表 × 5 行）",
   copilotSamplingStandard: "标准（60 表 × 20 行）",
   copilotSamplingDeep: "深度（150 表 × 50 行）",
+  copilotMaskedHint: "送模型前已脱敏：{{columns}} 列 / {{values}} 个值",
   copilotSamplingHint: "取样越深，枚举值与外键推断越准，但读取更慢。",
   copilotIntrospectUser: "用户名",
   copilotIntrospectPassword: "密码",

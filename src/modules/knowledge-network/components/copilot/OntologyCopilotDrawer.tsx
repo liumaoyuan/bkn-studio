@@ -19,6 +19,7 @@ import {
   PlusOutlined,
   RedoOutlined,
   RobotOutlined,
+  SafetyOutlined,
   SettingOutlined,
   ThunderboltOutlined,
   UndoOutlined,
@@ -312,6 +313,7 @@ export function OntologyCopilotDrawer({
   const [evidence, setEvidence] = useState<CopilotEvidenceStats | null>(null);
   const [evidenceOpen, setEvidenceOpen] = useState(false);
   const [schemaStats, setSchemaStats] = useState<CopilotSchemaStats | null>(null);
+  const [masking, setMasking] = useState<{ columns: number; values: number } | null>(null);
   const [openQuestions, setOpenQuestions] = useState<string[]>([]);
   const [baseNetwork, setBaseNetwork] = useState<CopilotBaseNetwork | null>(null);
   const [basePickerOpen, setBasePickerOpen] = useState(false);
@@ -882,6 +884,7 @@ export function OntologyCopilotDrawer({
       setEvidence(result.evidence ?? null);
       setEvidenceOpen(false);
       setSchemaStats(result.schema ?? null);
+      setMasking(result.masking ?? null);
       setOpenQuestions(result.openQuestions ?? []);
       setAnalyzeWarnings(result.warnings);
       setFallbackNotice(result.mode === "heuristic" ? { reason: result.llmError ?? "" } : null);
@@ -1423,6 +1426,7 @@ export function OntologyCopilotDrawer({
     setEvidence(null);
     setEvidenceOpen(false);
     setSchemaStats(null);
+    setMasking(null);
     setOpenQuestions([]);
     setBaseNetwork(null);
     setBaseNetworkId(null);
@@ -2231,6 +2235,17 @@ export function OntologyCopilotDrawer({
                       </ul>
                     </div>
                   ) : null}
+                </div>
+              ) : null}
+              {masking && (masking.columns > 0 || masking.values > 0) ? (
+                <div className={styles.maskNote}>
+                  <SafetyOutlined />
+                  <span>
+                    {t("knowledgeNetwork.copilotMaskedHint", {
+                      columns: masking.columns,
+                      values: masking.values,
+                    })}
+                  </span>
                 </div>
               ) : null}
               {binding && binding.boundObjects > 0 ? (

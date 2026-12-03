@@ -207,6 +207,33 @@ describe("OntologyCopilotDrawer", () => {
     fireEvent.click(screen.getByText(i18n.t("knowledgeNetwork.copilotDownload")));
     await waitFor(() => expect(downloadCopilotPackage).toHaveBeenCalled());
   });
+  it("shows how many columns and values were masked before the model call", async () => {
+    analyzeCopilot.mockResolvedValue({
+      ok: true,
+      mode: "heuristic",
+      ir,
+      warnings: [],
+      masking: { columns: 3, values: 12 },
+    });
+
+    render(
+      <App>
+        <OntologyCopilotDrawer onClose={() => undefined} open />
+      </App>,
+    );
+
+    const input = await screen.findByPlaceholderText(
+      i18n.t("knowledgeNetwork.copilotInputPlaceholder"),
+    );
+    fireEvent.change(input, { target: { value: "设备与故障" } });
+    fireEvent.click(screen.getByText(i18n.t("knowledgeNetwork.copilotGenerate")));
+
+    await waitFor(() =>
+      expect(
+        screen.getByText(i18n.t("knowledgeNetwork.copilotMaskedHint", { columns: 3, values: 12 })),
+      ).toBeInTheDocument(),
+    );
+  });
   it("shows inferred data bindings when the draft carries source tables", async () => {
     const boundIr = {
       ...ir,

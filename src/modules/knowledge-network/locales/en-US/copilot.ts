@@ -193,6 +193,7 @@ export const copilotPart = {
   copilotSamplingFast: "Fast (30 tables × 5 rows)",
   copilotSamplingStandard: "Standard (60 tables × 20 rows)",
   copilotSamplingDeep: "Deep (150 tables × 50 rows)",
+  copilotMaskedHint: "Masked before sending to the model: {{columns}} columns / {{values}} values",
   copilotSamplingHint: "Deeper sampling improves enum and foreign-key inference, but is slower.",
   copilotIntrospectUser: "Username",
   copilotIntrospectPassword: "Password",

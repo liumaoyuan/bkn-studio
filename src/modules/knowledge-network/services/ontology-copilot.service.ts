@@ -200,6 +200,8 @@ export type AnalyzeCopilotResult =
       scannedTables?: number;
       serverVersion?: string;
       sampling?: { mode: CopilotIntrospectSampling; tables: number; rows: number };
+      /** 送模型前脱敏的列数与值个数。 */
+      masking?: { columns: number; values: number };
     }
   | { ok: false; errors: string[] };
 
@@ -435,6 +437,7 @@ export async function analyzeCopilot({
     evidence?: CopilotEvidenceStats;
     schema?: CopilotSchemaStats;
     openQuestions?: string[];
+    masking?: { columns: number; values: number };
   };
 
   if (!response.ok || !payload.ok || !payload.ir) {
@@ -451,6 +454,7 @@ export async function analyzeCopilot({
     bindingDetails: payload.bindingDetails,
     evidence: payload.evidence,
     schema: payload.schema,
+    masking: payload.masking,
     openQuestions: payload.openQuestions,
   };
 }
@@ -662,6 +666,10 @@ export async function introspectCopilotDatabase(
     sampling:
       payload.sampling && typeof payload.sampling === "object"
         ? (payload.sampling as { mode: CopilotIntrospectSampling; tables: number; rows: number })
+        : undefined,
+    masking:
+      payload.masking && typeof payload.masking === "object"
+        ? (payload.masking as { columns: number; values: number })
         : undefined,
   };
 }
@@ -1409,6 +1417,12 @@ export async function analyzeCopilotStream({
             llmError: event.llmError as string | undefined,
             ir: event.ir as CopilotIr,
             warnings: (event.warnings as string[] | undefined) ?? [],
+            binding: event.binding as CopilotBindingStats | undefined,
+            bindingDetails: event.bindingDetails as CopilotBindingDetails | undefined,
+            evidence: event.evidence as CopilotEvidenceStats | undefined,
+            schema: event.schema as CopilotSchemaStats | undefined,
+            openQuestions: event.openQuestions as string[] | undefined,
+            masking: event.masking as { columns: number; values: number } | undefined,
           };
         } else {
           final = { ok: false, errors: (event.errors as string[] | undefined) ?? ["分析失败"] };
