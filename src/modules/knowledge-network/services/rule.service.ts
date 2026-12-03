@@ -12,24 +12,20 @@ import type {
   RuleConclusionType,
   RuleCondition,
   RuleEnumOption,
-  RuleEvaluateResult,
-  RuleExecuteResult,
-  RuleExecutionListResult,
-  RuleExecutionRecord,
   RuleLevel,
   RuleListQuery,
   RuleListResult,
   RuleMutationPayload,
   RuleStatus,
+  RuleTestRequest,
+  RuleTestResult,
 } from "@/modules/knowledge-network/types/rule";
 import {
   createMockRules,
   deleteMockRule,
-  evaluateMockRule,
-  executeMockRule,
   getMockRules,
-  listMockRuleExecutions,
   listMockRules,
+  testMockRule,
   updateMockRule,
 } from "@/modules/knowledge-network/services/mock/rules";
 import { useMock, wait } from "@/modules/knowledge-network/services/shared/runtime";
@@ -60,52 +56,40 @@ type BackendRule = {
   update_time?: number;
 };
 
-type BackendRuleExecution = {
-  id?: string;
-  batch_id?: string;
-  rule_id?: string;
-  rule_version?: number;
-  instance_id?: string;
-  evaluation_time?: number;
-  trigger_source?: RuleExecutionRecord["triggerSource"];
-  matched?: boolean;
-  result?: string;
-  result_label?: string;
-  branch_index?: number;
-  status?: RuleExecutionRecord["status"];
-  error_message?: string;
-  create_time?: number;
-};
-
 type BackendListResponse<T> = {
   entries?: T[];
   total_count?: number;
 };
 
-type BackendEvaluateTraceEntry = {
+type BackendTestTraceEntry = {
   instance_id?: string;
   instance_display?: string;
   matched?: boolean;
   result?: string;
+  result_label?: string;
   branch_index?: number;
-  detail?: string;
 };
 
-type BackendEvaluateResult = {
+type BackendTestInstance = BackendTestTraceEntry & {
+  primary_key_values?: Record<string, unknown>;
+  source?: Record<string, unknown>;
+};
+
+type BackendTestResult = {
+  mode?: RuleTestResult["mode"];
   rule_id?: string;
   rule_version?: number;
   object_type_id?: string;
   index_name?: string;
+  default_result?: string;
   scanned?: number;
   matched?: number;
-  trace?: BackendEvaluateTraceEntry[];
-};
-
-type BackendExecuteResult = BackendEvaluateResult & {
-  batch_id?: string;
-  evaluation_time?: number;
   result_counts?: Record<string, number>;
-  skipped?: number;
+  branch_counts?: Record<string, number>;
+  trace_total?: number;
+  trace_truncated?: boolean;
+  trace?: BackendTestTraceEntry[];
+  instance?: BackendTestInstance;
 };
 
 function mapRule(record: BackendRule): KnowledgeNetworkRule {
@@ -136,35 +120,43 @@ function mapRule(record: BackendRule): KnowledgeNetworkRule {
   };
 }
 
-function mapExecution(record: BackendRuleExecution): RuleExecutionRecord {
+function mapTestTraceEntry(entry: BackendTestTraceEntry) {
   return {
-    id: record.id ?? "",
-    batchId: record.batch_id ?? "",
-    ruleId: record.rule_id ?? "",
-    ruleVersion: record.rule_version ?? 0,
-    instanceId: record.instance_id ?? "",
-    evaluationTime: record.evaluation_time ?? 0,
-    triggerSource: record.trigger_source ?? "manual",
-    matched: Boolean(record.matched),
-    result: record.result ?? "",
-    resultLabel: record.result_label ?? "",
-    branchIndex: record.branch_index ?? -1,
-    status: record.status ?? "succeeded",
-    errorMessage: record.error_message,
-    createTime: record.create_time ?? 0,
-  };
-}
-
-function mapTrace(entries: BackendEvaluateTraceEntry[] | undefined) {
-  return (entries ?? []).map((entry) => ({
     instanceId: entry.instance_id ?? "",
     instanceDisplay: entry.instance_display ?? "",
     matched: Boolean(entry.matched),
     result: entry.result ?? "",
+    resultLabel: entry.result_label ?? "",
     branchIndex: entry.branch_index ?? -1,
-    detail: entry.detail,
-  }));
+  };
 }
+
+function mapTestResult(response: BackendTestResult, fallbackRuleId: string): RuleTestResult {
+  return {
+    mode: response.mode ?? "batch",
+    ruleId: response.rule_id ?? fallbackRuleId,
+    ruleVersion: response.rule_version ?? 1,
+    objectTypeId: response.object_type_id ?? "",
+    indexName: response.index_name ?? "",
+    defaultResult: response.default_result ?? "",
+    scanned: response.scanned ?? 0,
+    matched: response.matched ?? 0,
+    resultCounts: response.result_counts ?? {},
+    branchCounts: response.branch_counts ?? {},
+    traceTotal: response.trace_total ?? 0,
+    traceTruncated: Boolean(response.trace_truncated),
+    trace: (response.trace ?? []).map(mapTestTraceEntry),
+    instance: response.instance
+      ? {
+          ...mapTestTraceEntry(response.instance),
+          primaryKeyValues: response.instance.primary_key_values,
+          source: response.instance.source,
+        }
+      : undefined,
+  };
+}
+
+type RuleServiceOptions = { skipErrorToast?: boolean };
 
 function toBackendPayload(payload: RuleMutationPayload) {
   return {
@@ -241,6 +233,7 @@ export async function getKnowledgeNetworkRule(networkId: string, ruleId: string)
 export async function createKnowledgeNetworkRules(
   networkId: string,
   payloads: RuleMutationPayload[],
+  options: RuleServiceOptions = {},
 ) {
   if (useMock) {
     return wait(await createMockRules(networkId, payloads));
@@ -249,6 +242,7 @@ export async function createKnowledgeNetworkRules(
   const response = await http.post<Array<{ id?: string }>>(
     `/bkn-backend/v1/knowledge-networks/${networkId}/rules`,
     { entries: payloads.map(toBackendPayload) },
+    { skipErrorToast: options.skipErrorToast },
   );
   return response.data.map((entry) => entry.id ?? "").filter(Boolean);
 }
@@ -257,6 +251,7 @@ export async function updateKnowledgeNetworkRule(
   networkId: string,
   ruleId: string,
   payload: RuleMutationPayload,
+  options: RuleServiceOptions = {},
 ) {
   if (useMock) {
     return wait(await updateMockRule(networkId, ruleId, payload));
@@ -265,91 +260,47 @@ export async function updateKnowledgeNetworkRule(
   await http.put(
     `/bkn-backend/v1/knowledge-networks/${networkId}/rules/${ruleId}`,
     toBackendPayload(payload),
+    { skipErrorToast: options.skipErrorToast },
   );
   return null;
 }
 
-export async function deleteKnowledgeNetworkRules(networkId: string, ruleIds: string[]) {
+export async function deleteKnowledgeNetworkRules(
+  networkId: string,
+  ruleIds: string[],
+  options: RuleServiceOptions = {},
+) {
   if (useMock) {
     await Promise.all(ruleIds.map((ruleId) => deleteMockRule(networkId, ruleId)));
     return wait(undefined);
   }
 
-  await http.delete(`/bkn-backend/v1/knowledge-networks/${networkId}/rules/${ruleIds.join(",")}`);
+  await http.delete(`/bkn-backend/v1/knowledge-networks/${networkId}/rules/${ruleIds.join(",")}`, {
+    skipErrorToast: options.skipErrorToast,
+  });
 }
 
-export async function evaluateKnowledgeNetworkRule(
+export async function testKnowledgeNetworkRule(
   networkId: string,
   ruleId: string,
-  limit?: number,
-): Promise<RuleEvaluateResult> {
+  payload: RuleTestRequest = {},
+  options: RuleServiceOptions = {},
+): Promise<RuleTestResult> {
   if (useMock) {
-    return wait(evaluateMockRule(networkId, ruleId));
+    return wait(testMockRule(networkId, ruleId, payload));
   }
 
-  const response = await http.post<BackendEvaluateResult>(
-    `/bkn-backend/v1/knowledge-networks/${networkId}/rules/${ruleId}/evaluate`,
-    { limit },
-  );
-  return {
-    ruleId: response.data.rule_id ?? ruleId,
-    ruleVersion: response.data.rule_version ?? 1,
-    objectTypeId: response.data.object_type_id ?? "",
-    indexName: response.data.index_name ?? "",
-    scanned: response.data.scanned ?? 0,
-    matched: response.data.matched ?? 0,
-    trace: mapTrace(response.data.trace),
-  };
-}
-
-export async function executeKnowledgeNetworkRule(
-  networkId: string,
-  ruleId: string,
-  evaluationTime?: number,
-): Promise<RuleExecuteResult> {
-  if (useMock) {
-    return wait(executeMockRule());
-  }
-
-  const response = await http.post<BackendExecuteResult>(
-    `/bkn-backend/v1/knowledge-networks/${networkId}/rules/${ruleId}/execute`,
-    { evaluation_time: evaluationTime },
-  );
-  return {
-    batchId: response.data.batch_id ?? "",
-    evaluationTime: response.data.evaluation_time ?? 0,
-    scanned: response.data.scanned ?? 0,
-    matched: response.data.matched ?? 0,
-    resultCounts: response.data.result_counts ?? {},
-    skipped: response.data.skipped ?? 0,
-    trace: mapTrace(response.data.trace),
-  };
-}
-
-export async function listKnowledgeNetworkRuleExecutions(
-  networkId: string,
-  ruleId: string,
-  query: { page?: number; pageSize?: number } = {},
-): Promise<RuleExecutionListResult> {
-  if (useMock) {
-    return wait(await listMockRuleExecutions(networkId, ruleId));
-  }
-
-  const page = query.page ?? 1;
-  const pageSize = query.pageSize ?? 10;
-  const response = await http.get<BackendListResponse<BackendRuleExecution>>(
-    `/bkn-backend/v1/knowledge-networks/${networkId}/rules/${ruleId}/executions`,
+  const response = await http.post<BackendTestResult>(
+    `/bkn-backend/v1/knowledge-networks/${networkId}/rules/${ruleId}/test`,
     {
-      params: {
-        direction: "desc",
-        limit: pageSize,
-        offset: (page - 1) * pageSize,
-        sort: "evaluation_time",
-      },
+      branch: payload.branch || undefined,
+      primary_key_values: payload.primaryKeyValues,
+      filter: payload.filter,
+      limit: payload.limit,
+      trace_limit: payload.traceLimit,
+      include_source: payload.includeSource || undefined,
     },
+    { skipErrorToast: options.skipErrorToast },
   );
-  return {
-    entries: (response.data.entries ?? []).map(mapExecution),
-    totalCount: response.data.total_count ?? 0,
-  };
+  return mapTestResult(response.data, ruleId);
 }

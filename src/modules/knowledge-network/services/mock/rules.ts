@@ -7,16 +7,14 @@
 
 import type {
   KnowledgeNetworkRule,
-  RuleEvaluateResult,
-  RuleExecuteResult,
-  RuleExecutionRecord,
   RuleListQuery,
   RuleMutationPayload,
+  RuleTestRequest,
+  RuleTestResult,
 } from "@/modules/knowledge-network/types/rule";
 
 type MockRuleState = {
   rules: KnowledgeNetworkRule[];
-  executions: RuleExecutionRecord[];
 };
 
 const mockRuleState = new Map<string, MockRuleState>();
@@ -27,7 +25,7 @@ function stateFor(networkId: string): MockRuleState {
   if (existing) {
     return existing;
   }
-  const created: MockRuleState = { rules: [], executions: [] };
+  const created: MockRuleState = { rules: [] };
   mockRuleState.set(networkId, created);
   return created;
 }
@@ -123,33 +121,42 @@ export async function deleteMockRule(networkId: string, ruleId: string) {
   state.rules = state.rules.filter((rule) => rule.id !== ruleId);
 }
 
-export function evaluateMockRule(networkId: string, ruleId: string): RuleEvaluateResult {
+export function testMockRule(
+  networkId: string,
+  ruleId: string,
+  request: RuleTestRequest,
+): RuleTestResult {
   const rule = stateFor(networkId).rules.find((item) => item.id === ruleId);
+  const defaultResult = rule?.defaultResult ?? "";
+  const resultLabel =
+    rule?.enumOptions.find((option) => option.value === defaultResult)?.label ?? defaultResult;
+  const primaryKeyValues = request.primaryKeyValues;
+  const single = primaryKeyValues !== undefined;
+  const instance = single
+    ? {
+        instanceId: Object.values(primaryKeyValues).join("|"),
+        instanceDisplay: Object.values(primaryKeyValues).join("|"),
+        matched: false,
+        result: defaultResult,
+        resultLabel,
+        branchIndex: -1,
+      }
+    : undefined;
+
   return {
+    mode: single ? "single" : "batch",
     ruleId,
     ruleVersion: rule?.ruleVersion ?? 1,
     objectTypeId: rule?.objectTypeId ?? "",
     indexName: "mock-index",
-    scanned: 0,
+    defaultResult,
+    scanned: instance ? 1 : 0,
     matched: 0,
-    trace: [],
+    resultCounts: instance ? { [defaultResult]: 1 } : {},
+    branchCounts: instance ? { "-1": 1 } : {},
+    traceTotal: instance ? 1 : 0,
+    traceTruncated: false,
+    trace: instance ? [instance] : [],
+    instance,
   };
-}
-
-export function executeMockRule(): RuleExecuteResult {
-  return {
-    batchId: `mock-batch-${Date.now()}`,
-    evaluationTime: Date.now(),
-    scanned: 0,
-    matched: 0,
-    resultCounts: {},
-    skipped: 0,
-    trace: [],
-  };
-}
-
-export async function listMockRuleExecutions(networkId: string, ruleId: string) {
-  const state = stateFor(networkId);
-  const entries = state.executions.filter((item) => item.ruleId === ruleId);
-  return { entries, totalCount: entries.length };
 }

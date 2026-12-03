@@ -8,8 +8,7 @@
 export type RuleConclusionType = "enum";
 export type RuleLevel = "low" | "medium" | "high" | "critical";
 export type RuleStatus = "draft" | "enabled" | "disabled";
-export type RuleExecutionStatus = "running" | "succeeded" | "failed" | "skipped";
-export type RuleTriggerSource = "manual" | "schedule";
+export type RuleTestMode = "single" | "batch";
 
 export type RuleConditionValue =
   string | number | boolean | Array<string | number | boolean> | null;
@@ -93,58 +92,54 @@ export type RuleListQuery = {
   pageSize?: number;
 };
 
-export type RuleExecutionRecord = {
-  id: string;
-  batchId: string;
-  ruleId: string;
-  ruleVersion: number;
-  instanceId: string;
-  evaluationTime: number;
-  triggerSource: RuleTriggerSource;
-  matched: boolean;
-  result: string;
-  resultLabel: string;
-  branchIndex: number;
-  status: RuleExecutionStatus;
-  errorMessage?: string;
-  createTime: number;
+export type RuleTestRequest = {
+  branch?: string;
+  /** Primary key property name → value. Supplying it tests a single instance. */
+  primaryKeyValues?: Record<string, string | number | boolean>;
+  filter?: RuleCondition;
+  limit?: number;
+  traceLimit?: number;
+  includeSource?: boolean;
 };
 
-export type RuleEvaluateTraceEntry = {
+export type RuleTestTraceEntry = {
   instanceId: string;
   instanceDisplay: string;
   matched: boolean;
   result: string;
+  resultLabel: string;
   branchIndex: number;
-  detail?: string;
 };
 
-export type RuleEvaluateResult = {
+export type RuleTestInstance = {
+  instanceId: string;
+  primaryKeyValues?: Record<string, unknown>;
+  instanceDisplay: string;
+  matched: boolean;
+  result: string;
+  resultLabel: string;
+  branchIndex: number;
+  source?: Record<string, unknown>;
+};
+
+export type RuleTestResult = {
+  mode: RuleTestMode;
   ruleId: string;
   ruleVersion: number;
   objectTypeId: string;
   indexName: string;
-  scanned: number;
-  matched: number;
-  trace: RuleEvaluateTraceEntry[];
-};
-
-export type RuleExecuteResult = {
-  batchId: string;
-  evaluationTime: number;
+  defaultResult: string;
   scanned: number;
   matched: number;
   resultCounts: Record<string, number>;
-  skipped: number;
-  trace: RuleEvaluateTraceEntry[];
+  branchCounts: Record<string, number>;
+  traceTotal: number;
+  traceTruncated: boolean;
+  trace: RuleTestTraceEntry[];
+  instance?: RuleTestInstance;
 };
 
 export type RuleListResult = {
   entries: KnowledgeNetworkRule[];
-  totalCount: number;
-};
-
-export type RuleExecutionListResult = {
-  entries: RuleExecutionRecord[];
   totalCount: number;
 };

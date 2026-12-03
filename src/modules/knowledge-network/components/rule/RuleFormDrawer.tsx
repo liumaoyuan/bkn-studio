@@ -135,9 +135,9 @@ export function RuleFormDrawer({
     setSubmitting(true);
     try {
       if (rule) {
-        await updateKnowledgeNetworkRule(networkId, rule.id, payload);
+        await updateKnowledgeNetworkRule(networkId, rule.id, payload, { skipErrorToast: true });
       } else {
-        await createKnowledgeNetworkRules(networkId, [payload]);
+        await createKnowledgeNetworkRules(networkId, [payload], { skipErrorToast: true });
       }
       void message.success(t("common.success"));
       onSaved();

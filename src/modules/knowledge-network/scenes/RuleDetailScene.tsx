@@ -5,53 +5,31 @@
  * Conditions. See LICENSE for the full text.
  */
 
-import { Alert, Button, Descriptions, Empty, Modal, Space, Spin, Table, Tabs, Tag } from "antd";
-import { useCallback, useEffect, useState } from "react";
+import { Alert, Button, Descriptions, Space, Spin, Tag } from "antd";
+import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useLocation, useNavigate, useParams } from "react-router-dom";
 
-import { useAppServices } from "@/framework/context/use-app-services";
 import { extractRequestErrorMessage } from "@/framework/request/error-message";
-import { TablePaginationBar } from "@/framework/ui/common/TablePaginationBar";
 import { KnowledgeNetworkResourceConfigShell } from "@/modules/knowledge-network/components/shared/KnowledgeNetworkResourceConfigShell";
+import { RuleTestModal } from "@/modules/knowledge-network/components/rule/RuleTestModal";
 import { ruleConditionToText } from "@/modules/knowledge-network/lib/rule-condition";
 import { knowledgeNetworkReturnPath } from "@/modules/knowledge-network/lib/knowledge-network-navigation";
 import { formatTimestamp } from "@/modules/knowledge-network/services/shared/runtime";
-import {
-  evaluateKnowledgeNetworkRule,
-  executeKnowledgeNetworkRule,
-  getKnowledgeNetworkRule,
-  listKnowledgeNetworkRuleExecutions,
-} from "@/modules/knowledge-network/services/rule.service";
-import type {
-  KnowledgeNetworkRule,
-  RuleEvaluateResult,
-  RuleExecutionRecord,
-} from "@/modules/knowledge-network/types/rule";
+import { getKnowledgeNetworkRule } from "@/modules/knowledge-network/services/rule.service";
+import type { KnowledgeNetworkRule } from "@/modules/knowledge-network/types/rule";
 
 import styles from "./RuleDetailScene.module.css";
-
-type RuleDetailTab = "overview" | "executions";
 
 export function RuleDetailScene() {
   const { t } = useTranslation();
   const navigate = useNavigate();
   const location = useLocation();
-  const { message, modal } = useAppServices();
   const { networkId = "", ruleId = "" } = useParams<{ networkId: string; ruleId: string }>();
   const [rule, setRule] = useState<KnowledgeNetworkRule | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [tab, setTab] = useState<RuleDetailTab>("overview");
-  const [executions, setExecutions] = useState<RuleExecutionRecord[]>([]);
-  const [executionsTotal, setExecutionsTotal] = useState(0);
-  const [executionsLoading, setExecutionsLoading] = useState(false);
-  const [executionsPage, setExecutionsPage] = useState(1);
-  const [executionsPageSize, setExecutionsPageSize] = useState(10);
-  const [evaluateOpen, setEvaluateOpen] = useState(false);
-  const [evaluateLoading, setEvaluateLoading] = useState(false);
-  const [evaluateResult, setEvaluateResult] = useState<RuleEvaluateResult>();
-  const [refreshVersion, setRefreshVersion] = useState(0);
+  const [testOpen, setTestOpen] = useState(false);
 
   const listPath = `/knowledge-network/workspace/${networkId}/rules`;
   const returnPath = knowledgeNetworkReturnPath(networkId, location.state, listPath);
@@ -80,73 +58,7 @@ export function RuleDetailScene() {
     return () => {
       cancelled = true;
     };
-  }, [networkId, refreshVersion, ruleId]);
-
-  useEffect(() => {
-    if (tab !== "executions" || !networkId || !ruleId) {
-      return;
-    }
-    let cancelled = false;
-    setExecutionsLoading(true);
-    void listKnowledgeNetworkRuleExecutions(networkId, ruleId, {
-      page: executionsPage,
-      pageSize: executionsPageSize,
-    })
-      .then((result) => {
-        if (!cancelled) {
-          setExecutions(result.entries);
-          setExecutionsTotal(result.totalCount);
-        }
-      })
-      .catch((nextError) => {
-        if (!cancelled) {
-          setExecutions([]);
-          setExecutionsTotal(0);
-          void message.error(extractRequestErrorMessage(nextError));
-        }
-      })
-      .finally(() => {
-        if (!cancelled) setExecutionsLoading(false);
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [executionsPage, executionsPageSize, message, networkId, refreshVersion, ruleId, tab]);
-
-  const refresh = useCallback(() => setRefreshVersion((current) => current + 1), []);
-
-  const openEvaluate = useCallback(async () => {
-    if (!rule) return;
-    setEvaluateOpen(true);
-    setEvaluateResult(undefined);
-    setEvaluateLoading(true);
-    try {
-      setEvaluateResult(await evaluateKnowledgeNetworkRule(networkId, rule.id));
-    } catch (error) {
-      void message.error(extractRequestErrorMessage(error));
-      setEvaluateOpen(false);
-    } finally {
-      setEvaluateLoading(false);
-    }
-  }, [message, networkId, rule]);
-
-  const confirmExecute = useCallback(() => {
-    if (!rule) return;
-    modal.confirm({
-      content: rule.name,
-      onOk: async () => {
-        try {
-          await executeKnowledgeNetworkRule(networkId, rule.id);
-          void message.success(t("common.success"));
-          refresh();
-        } catch (error) {
-          void message.error(extractRequestErrorMessage(error));
-          throw error;
-        }
-      },
-      title: t("knowledgeNetwork.ruleExecuteAction"),
-    });
-  }, [message, modal, networkId, refresh, rule, t]);
+  }, [networkId, ruleId]);
 
   if (loading) {
     return (
@@ -248,95 +160,13 @@ export function RuleDetailScene() {
     </div>
   );
 
-  const executionsPanel = (
-    <>
-      <Table<RuleExecutionRecord>
-        columns={[
-          {
-            dataIndex: "batchId",
-            key: "batchId",
-            title: t("knowledgeNetwork.ruleExecutionBatch"),
-            ellipsis: true,
-            width: 220,
-          },
-          {
-            dataIndex: "instanceId",
-            key: "instanceId",
-            title: t("knowledgeNetwork.ruleExecutionInstance"),
-            ellipsis: true,
-          },
-          {
-            dataIndex: "matched",
-            key: "matched",
-            title: t("knowledgeNetwork.ruleExecutionMatched"),
-            width: 90,
-            render: (value: boolean) => (value ? "✓" : "—"),
-          },
-          {
-            key: "result",
-            title: t("knowledgeNetwork.ruleResultColumn"),
-            render: (_value, record) => record.resultLabel || record.result || "—",
-            width: 140,
-          },
-          {
-            key: "branchIndex",
-            title: t("knowledgeNetwork.ruleBranchColumn"),
-            render: (_value, record) => (record.branchIndex >= 0 ? record.branchIndex + 1 : "—"),
-            width: 80,
-          },
-          {
-            dataIndex: "status",
-            key: "status",
-            title: t("knowledgeNetwork.ruleExecutionStatus"),
-            width: 110,
-            render: (value: RuleExecutionRecord["status"]) =>
-              t(`knowledgeNetwork.ruleExecution${value[0].toUpperCase()}${value.slice(1)}`),
-          },
-          {
-            dataIndex: "evaluationTime",
-            key: "evaluationTime",
-            title: t("knowledgeNetwork.ruleExecutionEvaluationTime"),
-            width: 180,
-            render: (value: number) => formatTimestamp(value),
-          },
-        ]}
-        dataSource={executions}
-        loading={executionsLoading}
-        locale={{
-          emptyText: <Empty description={t("knowledgeNetwork.ruleExecutionEmpty")} />,
-        }}
-        pagination={false}
-        rowKey="id"
-        size="small"
-      />
-      {executionsTotal > 0 ? (
-        <div className={styles.paginationBar}>
-          <TablePaginationBar
-            current={executionsPage}
-            onChange={(nextPage, nextPageSize) => {
-              setExecutionsPage(nextPage);
-              setExecutionsPageSize(nextPageSize);
-            }}
-            pageSize={executionsPageSize}
-            showSizeChanger
-            showTotal={(total) => t("common.total", { total })}
-            total={executionsTotal}
-          />
-        </div>
-      ) : null}
-    </>
-  );
-
   return (
     <>
       <KnowledgeNetworkResourceConfigShell
         actions={
           <Space>
-            <Button disabled={!enabled} onClick={() => void openEvaluate()}>
-              {t("knowledgeNetwork.ruleEvaluateAction")}
-            </Button>
-            <Button disabled={!enabled} onClick={confirmExecute} type="primary">
-              {t("knowledgeNetwork.ruleExecuteAction")}
+            <Button disabled={!enabled} onClick={() => setTestOpen(true)} type="primary">
+              {t("knowledgeNetwork.ruleTestAction")}
             </Button>
           </Space>
         }
@@ -346,91 +176,12 @@ export function RuleDetailScene() {
         subtitle={rule.id}
         title={rule.name}
       >
-        <Tabs
-          activeKey={tab}
-          items={[
-            {
-              children: overviewPanel,
-              key: "overview",
-              label: t("knowledgeNetwork.ruleTabsOverview"),
-            },
-            {
-              children: executionsPanel,
-              key: "executions",
-              label: t("knowledgeNetwork.ruleTabsExecutions"),
-            },
-          ]}
-          onChange={(nextTab) => setTab(nextTab as RuleDetailTab)}
-        />
+        {overviewPanel}
       </KnowledgeNetworkResourceConfigShell>
 
-      <Modal
-        footer={<Button onClick={() => setEvaluateOpen(false)}>{t("common.cancel")}</Button>}
-        onCancel={() => setEvaluateOpen(false)}
-        open={evaluateOpen}
-        title={t("knowledgeNetwork.ruleEvaluateTitle")}
-        width={720}
-      >
-        {evaluateLoading || !evaluateResult ? (
-          <Spin />
-        ) : (
-          <>
-            <div className={styles.evaluateSummary}>
-              <div className={styles.evaluateSummaryItem}>
-                <span className={styles.evaluateSummaryLabel}>
-                  {t("knowledgeNetwork.ruleEvaluateScanned")}
-                </span>
-                <span className={styles.evaluateSummaryValue}>{evaluateResult.scanned}</span>
-              </div>
-              <div className={styles.evaluateSummaryItem}>
-                <span className={styles.evaluateSummaryLabel}>
-                  {t("knowledgeNetwork.ruleEvaluateMatched")}
-                </span>
-                <span className={styles.evaluateSummaryValue}>{evaluateResult.matched}</span>
-              </div>
-            </div>
-            {evaluateResult.trace.length === 0 ? (
-              <Empty description={t("knowledgeNetwork.ruleEvaluateEmpty")} />
-            ) : (
-              <Table
-                columns={[
-                  {
-                    dataIndex: "instanceDisplay",
-                    key: "instanceDisplay",
-                    title: t("knowledgeNetwork.ruleExecutionInstance"),
-                    render: (value: string, record) => value || record.instanceId,
-                  },
-                  {
-                    dataIndex: "matched",
-                    key: "matched",
-                    title: t("knowledgeNetwork.ruleExecutionMatched"),
-                    width: 80,
-                    render: (value: boolean) => (value ? "✓" : "—"),
-                  },
-                  {
-                    dataIndex: "result",
-                    key: "result",
-                    title: t("knowledgeNetwork.ruleResultColumn"),
-                    render: (value: string) => value || "—",
-                    width: 120,
-                  },
-                  {
-                    dataIndex: "branchIndex",
-                    key: "branchIndex",
-                    title: t("knowledgeNetwork.ruleBranchColumn"),
-                    render: (value: number) => (value >= 0 ? value + 1 : "—"),
-                    width: 80,
-                  },
-                ]}
-                dataSource={evaluateResult.trace}
-                pagination={{ pageSize: 10 }}
-                rowKey="instanceId"
-                size="small"
-              />
-            )}
-          </>
-        )}
-      </Modal>
+      {testOpen ? (
+        <RuleTestModal networkId={networkId} onClose={() => setTestOpen(false)} open rule={rule} />
+      ) : null}
     </>
   );
 }

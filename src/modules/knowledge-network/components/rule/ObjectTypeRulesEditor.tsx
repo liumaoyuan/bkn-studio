@@ -60,11 +60,15 @@ export function ObjectTypeRulesEditor({
     }
     setLoading(true);
     try {
-      const result = await listKnowledgeNetworkRules(networkId, {
-        objectTypeId,
-        page: 1,
-        pageSize: 100,
-      });
+      const result = await listKnowledgeNetworkRules(
+        networkId,
+        {
+          objectTypeId,
+          page: 1,
+          pageSize: 100,
+        },
+        { skipErrorToast: true },
+      );
       setRules(result.entries);
     } catch (error) {
       setRules([]);

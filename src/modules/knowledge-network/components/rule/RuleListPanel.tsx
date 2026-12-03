@@ -6,7 +6,7 @@
  */
 
 import { ReloadOutlined, SearchOutlined } from "@ant-design/icons";
-import { Button, Empty, Input, Modal, Space, Spin, Table } from "antd";
+import { Button, Empty, Input, Space, Table, Tooltip } from "antd";
 import type { TableProps } from "antd";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -21,17 +21,13 @@ import listStyles from "@/modules/knowledge-network/components/shared/ResourceLi
 import { getKnowledgeNetworkObjectType } from "@/modules/knowledge-network/services/object-type.service";
 import {
   deleteKnowledgeNetworkRules,
-  evaluateKnowledgeNetworkRule,
-  executeKnowledgeNetworkRule,
   listKnowledgeNetworkRules,
 } from "@/modules/knowledge-network/services/rule.service";
 import { formatTimestamp } from "@/modules/knowledge-network/services/shared/runtime";
-import type {
-  KnowledgeNetworkRule,
-  RuleEvaluateResult,
-} from "@/modules/knowledge-network/types/rule";
+import type { KnowledgeNetworkRule } from "@/modules/knowledge-network/types/rule";
 
 import styles from "./RuleListPanel.module.css";
+import { RuleTestModal } from "./RuleTestModal";
 
 type RuleListPanelProps = {
   networkId: string;
@@ -51,9 +47,7 @@ export function RuleListPanel({ networkId }: RuleListPanelProps) {
   const [rulesLoading, setRulesLoading] = useState(false);
   const [refreshVersion, setRefreshVersion] = useState(0);
   const [objectTypeNames, setObjectTypeNames] = useState<Record<string, string>>({});
-  const [evaluateTarget, setEvaluateTarget] = useState<KnowledgeNetworkRule>();
-  const [evaluateLoading, setEvaluateLoading] = useState(false);
-  const [evaluateResult, setEvaluateResult] = useState<RuleEvaluateResult>();
+  const [testTarget, setTestTarget] = useState<KnowledgeNetworkRule>();
   const objectTypeNameRequests = useRef(new Set<string>());
   const listPath = `/knowledge-network/workspace/${networkId}/rules`;
 
@@ -62,12 +56,16 @@ export function RuleListPanel({ networkId }: RuleListPanelProps) {
   useEffect(() => {
     let cancelled = false;
     setRulesLoading(true);
-    void listKnowledgeNetworkRules(networkId, {
-      keyword: debouncedKeyword,
-      objectTypeId: objectTypeFilter === "all" ? undefined : objectTypeFilter,
-      page,
-      pageSize,
-    })
+    void listKnowledgeNetworkRules(
+      networkId,
+      {
+        keyword: debouncedKeyword,
+        objectTypeId: objectTypeFilter === "all" ? undefined : objectTypeFilter,
+        page,
+        pageSize,
+      },
+      { skipErrorToast: true },
+    )
       .then((result) => {
         if (cancelled) return;
         setRules(result.entries);
@@ -110,43 +108,6 @@ export function RuleListPanel({ networkId }: RuleListPanelProps) {
       cancelled = true;
     };
   }, [networkId, objectTypeNames, rules]);
-
-  const openEvaluate = useCallback(
-    async (rule: KnowledgeNetworkRule) => {
-      setEvaluateTarget(rule);
-      setEvaluateResult(undefined);
-      setEvaluateLoading(true);
-      try {
-        setEvaluateResult(await evaluateKnowledgeNetworkRule(networkId, rule.id));
-      } catch (error) {
-        void message.error(extractRequestErrorMessage(error));
-        setEvaluateTarget(undefined);
-      } finally {
-        setEvaluateLoading(false);
-      }
-    },
-    [message, networkId],
-  );
-
-  const confirmExecute = useCallback(
-    (rule: KnowledgeNetworkRule) => {
-      modal.confirm({
-        content: rule.name,
-        onOk: async () => {
-          try {
-            await executeKnowledgeNetworkRule(networkId, rule.id);
-            void message.success(t("common.success"));
-            refresh();
-          } catch (error) {
-            void message.error(extractRequestErrorMessage(error));
-            throw error;
-          }
-        },
-        title: t("knowledgeNetwork.ruleExecuteAction"),
-      });
-    },
-    [message, modal, networkId, refresh, t],
-  );
 
   const confirmDelete = useCallback(
     (rule: KnowledgeNetworkRule) => {
@@ -209,16 +170,24 @@ export function RuleListPanel({ networkId }: RuleListPanelProps) {
       {
         key: "actions",
         title: t("common.actions"),
-        width: 240,
+        width: 200,
         fixed: "right",
         render: (_value, record) => (
           <Space size={4}>
-            <Button onClick={() => void openEvaluate(record)} size="small" type="link">
-              {t("knowledgeNetwork.ruleEvaluateAction")}
-            </Button>
-            <Button onClick={() => confirmExecute(record)} size="small" type="link">
-              {t("knowledgeNetwork.ruleExecuteAction")}
-            </Button>
+            <Tooltip
+              title={
+                record.status === "enabled" ? undefined : t("knowledgeNetwork.ruleTestNotEnabled")
+              }
+            >
+              <Button
+                disabled={record.status !== "enabled"}
+                onClick={() => setTestTarget(record)}
+                size="small"
+                type="link"
+              >
+                {t("knowledgeNetwork.ruleTestAction")}
+              </Button>
+            </Tooltip>
             <Button danger onClick={() => confirmDelete(record)} size="small" type="link">
               {t("knowledgeNetwork.ruleDeleteAction")}
             </Button>
@@ -226,7 +195,7 @@ export function RuleListPanel({ networkId }: RuleListPanelProps) {
         ),
       },
     ],
-    [confirmDelete, confirmExecute, listPath, navigate, objectTypeNames, openEvaluate, t],
+    [confirmDelete, listPath, navigate, objectTypeNames, t],
   );
 
   return (
@@ -294,66 +263,14 @@ export function RuleListPanel({ networkId }: RuleListPanelProps) {
         ) : null}
       </div>
 
-      <Modal
-        footer={<Button onClick={() => setEvaluateTarget(undefined)}>{t("common.cancel")}</Button>}
-        onCancel={() => setEvaluateTarget(undefined)}
-        open={Boolean(evaluateTarget)}
-        title={t("knowledgeNetwork.ruleEvaluateTitle")}
-        width={720}
-      >
-        {evaluateLoading || !evaluateResult ? (
-          <Spin />
-        ) : (
-          <>
-            <div className={styles.evaluateSummary}>
-              <div className={styles.evaluateSummaryItem}>
-                <span className={styles.evaluateSummaryLabel}>
-                  {t("knowledgeNetwork.ruleEvaluateScanned")}
-                </span>
-                <span className={styles.evaluateSummaryValue}>{evaluateResult.scanned}</span>
-              </div>
-              <div className={styles.evaluateSummaryItem}>
-                <span className={styles.evaluateSummaryLabel}>
-                  {t("knowledgeNetwork.ruleEvaluateMatched")}
-                </span>
-                <span className={styles.evaluateSummaryValue}>{evaluateResult.matched}</span>
-              </div>
-            </div>
-            {evaluateResult.trace.length === 0 ? (
-              <Empty description={t("knowledgeNetwork.ruleEvaluateEmpty")} />
-            ) : (
-              <Table
-                columns={[
-                  {
-                    dataIndex: "instanceDisplay",
-                    key: "instanceDisplay",
-                    title: t("knowledgeNetwork.ruleExecutionInstance"),
-                    render: (value: string, record) => value || record.instanceId,
-                  },
-                  {
-                    dataIndex: "result",
-                    key: "result",
-                    title: t("knowledgeNetwork.ruleResultColumn"),
-                    render: (value: string) => value || "—",
-                    width: 120,
-                  },
-                  {
-                    dataIndex: "branchIndex",
-                    key: "branchIndex",
-                    title: t("knowledgeNetwork.ruleBranchColumn"),
-                    render: (value: number) => (value >= 0 ? value + 1 : "—"),
-                    width: 80,
-                  },
-                ]}
-                dataSource={evaluateResult.trace}
-                pagination={{ pageSize: 10 }}
-                rowKey="instanceId"
-                size="small"
-              />
-            )}
-          </>
-        )}
-      </Modal>
+      {testTarget ? (
+        <RuleTestModal
+          networkId={networkId}
+          onClose={() => setTestTarget(undefined)}
+          open
+          rule={testTarget}
+        />
+      ) : null}
     </section>
   );
 }
