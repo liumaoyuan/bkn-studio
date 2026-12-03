@@ -607,11 +607,11 @@ export function DataImportWizard({
       const skippedRows =
         (importedReport.routing?.skipped ?? 0) + (importedReport.routing?.deduped ?? 0);
       const result =
-        mountAfterImport && mountObjectType && importedMountTargets?.length
+        mountAfterImport && mountObjectType
           ? {
               ...importedReport,
               mountSummary: {
-                ...(await mountImportedRecords(mountObjectType, importedMountTargets)),
+                ...(await mountImportedRecords(mountObjectType, importedMountTargets ?? [])),
                 skipped: skippedRows,
               },
             }

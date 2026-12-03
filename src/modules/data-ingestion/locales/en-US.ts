@@ -357,7 +357,7 @@ export const dataIngestionEnUS = {
       searchPlaceholder: "Search by display value or property",
       emptyInstances: "No queryable instances are available for this object type",
       primaryKeyRequired:
-        "This object type has no primary key and cannot be mounted at instance level yet.",
+        "This object type has no business primary key; its system instance ID will be used for instance-level mounting.",
       target: "Mount target",
       instance: "Instance",
       identity: "Instance key",

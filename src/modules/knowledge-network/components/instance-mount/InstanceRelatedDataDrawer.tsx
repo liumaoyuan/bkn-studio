@@ -109,7 +109,7 @@ function AssetPanel({
       active = false;
       if (url) URL.revokeObjectURL(url);
     };
-  }, [isImage, isPdf, isVideo, mount.asset_path, mount.id]);
+  }, [isImage, isPdf, isVideo, mount.asset_path, mount.id, mount.updated_at]);
 
   if (!mount.asset_path) {
     return null;

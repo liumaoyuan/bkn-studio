@@ -50,7 +50,11 @@ export function buildInstanceIdentityFromSampleRow(
   primaryKeys: string[],
 ): Record<string, string | number> | null {
   if (primaryKeys.length === 0) {
-    return null;
+    const systemId = row.id;
+    if (systemId === undefined || systemId === null || systemId === "") {
+      return null;
+    }
+    return { id: systemId };
   }
 
   const identity: Record<string, string | number> = {};

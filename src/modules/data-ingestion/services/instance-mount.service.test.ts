@@ -121,6 +121,36 @@ describe("instance-mount service", () => {
     });
   });
 
+  it("returns retryable failures when a batch chunk request fails", async () => {
+    http.post.mockRejectedValueOnce(new Error("gateway unavailable"));
+
+    const items = await instanceMountService.batchCreateAll([
+      {
+        source_space_id: "default",
+        dataset_id: "dataset-1",
+        record_id: "record-1",
+        stable_record_id: "stable-1",
+        target_kn_id: "kn-1",
+        target_object_type_id: "device",
+        target_instance_key: { device_code: "EQ-001" },
+      },
+      {
+        source_space_id: "default",
+        dataset_id: "dataset-1",
+        record_id: "record-2",
+        stable_record_id: "stable-2",
+        target_kn_id: "kn-1",
+        target_object_type_id: "device",
+        target_instance_key: { device_code: "EQ-002" },
+      },
+    ]);
+
+    expect(items).toEqual([
+      { error: "gateway unavailable", index: 0, mount: null },
+      { error: "gateway unavailable", index: 1, mount: null },
+    ]);
+  });
+
   it("queries mounts by canonical instance identity", async () => {
     await instanceMountService.listByInstance({
       targetKnId: "kn-1",

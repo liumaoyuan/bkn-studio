@@ -34,7 +34,20 @@ export const instanceMountService = {
     const items: DataIngestionInstanceMountBatchItem[] = [];
     for (let offset = 0; offset < mounts.length; offset += 200) {
       const chunk = mounts.slice(offset, offset + 200);
-      const result = await instanceMountService.batchCreate(chunk);
+      let result: DataIngestionInstanceMountBatchResult;
+      try {
+        result = await instanceMountService.batchCreate(chunk);
+      } catch (error) {
+        const detail = error instanceof Error ? error.message : String(error);
+        for (let index = 0; index < chunk.length; index += 1) {
+          items.push({
+            error: detail || "批量挂载请求失败",
+            index: offset + index,
+            mount: null,
+          });
+        }
+        continue;
+      }
       const returnedIndexes = new Set<number>();
       for (const item of result.items) {
         returnedIndexes.add(item.index);

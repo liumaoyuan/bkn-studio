@@ -283,6 +283,7 @@ export function InstanceMountModal({
       new Set([
         ...(objectType.displayKey ? [objectType.displayKey] : []),
         ...objectType.primaryKeys,
+        ...(objectType.primaryKeys.length === 0 ? ["id"] : []),
         ...objectType.dataProperties.map((property) => property.name),
       ]),
     ).slice(0, 20);
@@ -559,8 +560,7 @@ export function InstanceMountModal({
           !networkId ||
           !objectTypeId ||
           !objectType ||
-          (targetScope === "instance" &&
-            (selectedInstances.length === 0 || objectType.primaryKeys.length === 0)) ||
+          (targetScope === "instance" && selectedInstances.length === 0) ||
           (targetScope === "object_type" && objectTypeAlreadyMounted),
       }}
       okText={t("dataIngestion.instanceMount.confirm")}
@@ -646,7 +646,7 @@ export function InstanceMountModal({
           <Alert
             message={t("dataIngestion.instanceMount.primaryKeyRequired")}
             showIcon
-            type="warning"
+            type="info"
           />
         ) : null}
 
@@ -654,7 +654,7 @@ export function InstanceMountModal({
           <>
             <Input.Search
               allowClear
-              disabled={!objectType || objectType.primaryKeys.length === 0}
+              disabled={!objectType}
               onChange={(event) => {
                 setKeyword(event.target.value);
                 setInstancePage(1);
@@ -677,7 +677,10 @@ export function InstanceMountModal({
               }
               rowSelection={{
                 getCheckboxProps: (row) => ({
-                  disabled: isMounted(row),
+                  disabled:
+                    !objectType ||
+                    !buildInstanceIdentityFromSampleRow(row, objectType.primaryKeys) ||
+                    isMounted(row),
                 }),
                 onSelect: (row, selected) => {
                   if (!objectType) return;
@@ -695,7 +698,11 @@ export function InstanceMountModal({
                     const next = { ...current };
                     for (const row of changedRows) {
                       const key = buildInstanceIdentityFromApproxKey(row, objectType.primaryKeys);
-                      if (selected && !isMounted(row)) {
+                      if (
+                        selected &&
+                        buildInstanceIdentityFromSampleRow(row, objectType.primaryKeys) &&
+                        !isMounted(row)
+                      ) {
                         next[key] = row;
                       } else {
                         delete next[key];
@@ -794,7 +801,7 @@ export function InstanceMountModal({
 
 function buildInstanceIdentityFromApproxKey(row: InstanceRow, primaryKeys: string[]) {
   if (primaryKeys.length === 0) {
-    return JSON.stringify(row);
+    return row.id == null || row.id === "" ? JSON.stringify(row) : String(row.id);
   }
   return primaryKeys.map((key) => `${key}=${String(row[key] ?? "")}`).join("::");
 }

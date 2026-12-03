@@ -340,7 +340,7 @@ export const dataIngestionZhCN = {
       scopeObjectType: "对象类型",
       searchPlaceholder: "搜索实例显示名或属性值",
       emptyInstances: "该对象类型暂无可查询实例",
-      primaryKeyRequired: "该对象类型没有配置主键，暂时不能进行实例级挂载。",
+      primaryKeyRequired: "该对象类型未配置业务主键，将使用系统实例 ID 进行实例级挂载。",
       target: "挂载目标",
       instance: "实例",
       identity: "实例主键",
