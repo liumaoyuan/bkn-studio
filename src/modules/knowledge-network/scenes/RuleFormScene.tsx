@@ -52,6 +52,7 @@ export function RuleFormScene({ mode }: RuleFormSceneProps) {
   const [loading, setLoading] = useState(mode === "edit");
   const [submitting, setSubmitting] = useState(false);
   const [loadError, setLoadError] = useState<string | null>(null);
+  const [enumError, setEnumError] = useState<string | null>(null);
   const [pageTitle, setPageTitle] = useState(t("knowledgeNetwork.ruleCreateTitle"));
   const [properties, setProperties] = useState<RulePropertyOption[]>([]);
   const [objectTypeId, setObjectTypeId] = useState(() => searchParams.get("objectTypeId") ?? "");
@@ -142,12 +143,20 @@ export function RuleFormScene({ mode }: RuleFormSceneProps) {
     }
 
     const enumConclusion = values.enumConclusion;
-    if (!enumConclusion) {
-      form.setFields([
-        { errors: [t("knowledgeNetwork.ruleEnumOptionRequired")], name: "enumConclusion" },
-      ]);
+    const enumValidationError = !enumConclusion
+      ? t("knowledgeNetwork.ruleEnumOptionRequired")
+      : enumConclusion.options.length === 0
+        ? t("knowledgeNetwork.ruleEnumOptionRequired")
+        : enumConclusion.branches.length === 0
+          ? t("knowledgeNetwork.ruleEnumBranchRequired")
+          : !enumConclusion.defaultResult
+            ? t("knowledgeNetwork.ruleEnumDefaultRequired")
+            : null;
+    if (enumValidationError || !enumConclusion) {
+      setEnumError(enumValidationError);
       return;
     }
+    setEnumError(null);
 
     const payload: RuleMutationPayload = {
       ...values,
@@ -235,6 +244,11 @@ export function RuleFormScene({ mode }: RuleFormSceneProps) {
           labelAlign="left"
           labelCol={{ flex: "160px" }}
           wrapperCol={{ flex: "auto" }}
+          onValuesChange={(changedValues: Partial<RuleFormValues>) => {
+            if (changedValues.enumConclusion !== undefined) {
+              setEnumError(null);
+            }
+          }}
         >
           <Form.Item
             label={t("knowledgeNetwork.ruleNameLabel")}
@@ -263,28 +277,10 @@ export function RuleFormScene({ mode }: RuleFormSceneProps) {
               showCount
             />
           </Form.Item>
-          <Form.Item
-            label={t("knowledgeNetwork.ruleEnumConclusionLabel")}
-            name="enumConclusion"
-            rules={[
-              {
-                validator: (_rule, value: RuleEnumConclusionValue | undefined) => {
-                  if (!value || value.options.length === 0) {
-                    return Promise.reject(new Error(t("knowledgeNetwork.ruleEnumOptionRequired")));
-                  }
-                  if (value.branches.length === 0) {
-                    return Promise.reject(new Error(t("knowledgeNetwork.ruleEnumBranchRequired")));
-                  }
-                  if (!value.defaultResult) {
-                    return Promise.reject(new Error(t("knowledgeNetwork.ruleEnumDefaultRequired")));
-                  }
-                  return Promise.resolve();
-                },
-              },
-            ]}
-          >
+          <Form.Item label={t("knowledgeNetwork.ruleEnumConclusionLabel")} name="enumConclusion">
             <RuleEnumConclusionEditor properties={properties} />
           </Form.Item>
+          {enumError ? <Alert message={enumError} showIcon type="error" /> : null}
           <Form.Item label="risk_type_id" name="riskTypeId" hidden>
             <Input />
           </Form.Item>
