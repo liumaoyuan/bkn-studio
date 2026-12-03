@@ -28,6 +28,7 @@ import {
   filterPropertyRows,
   filterViewFieldRows,
   isMappedPropertyConnectionVisible,
+  requiresDataSourceRebindAfterPropertyChange,
   requiresFieldRemappingAfterPropertyUpdate,
 } from "./object-type-data-attribute-editor.utils";
 
@@ -85,6 +86,39 @@ describe("requiresFieldRemappingAfterPropertyUpdate", () => {
       requiresFieldRemappingAfterPropertyUpdate(previous, {
         ...previous,
         comment: "更新说明",
+      }),
+    ).toBe(false);
+  });
+});
+
+describe("requiresDataSourceRebindAfterPropertyChange", () => {
+  const previous = createProperty({
+    displayName: "宽度",
+    mappedField: { displayName: "宽度值", name: "width_value", type: "number" },
+    name: "width",
+    type: "number",
+  });
+
+  it("detects mapping-relevant property changes", () => {
+    expect(
+      requiresDataSourceRebindAfterPropertyChange(previous, {
+        ...previous,
+        type: "string",
+      }),
+    ).toBe(true);
+    expect(
+      requiresDataSourceRebindAfterPropertyChange(previous, {
+        ...previous,
+        name: "height",
+      }),
+    ).toBe(true);
+  });
+
+  it("does not require rebinding for description-only changes", () => {
+    expect(
+      requiresDataSourceRebindAfterPropertyChange(previous, {
+        ...previous,
+        comment: "仅修改说明",
       }),
     ).toBe(false);
   });

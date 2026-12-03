@@ -5,7 +5,7 @@
  * Conditions. See LICENSE for the full text.
  */
 
-import { ArrowRightOutlined } from "@ant-design/icons";
+import { ArrowRightOutlined, ReloadOutlined } from "@ant-design/icons";
 import { Alert, Button, Empty, Input, Segmented, Spin, Table, Tabs, Tag, Tooltip } from "antd";
 import type { TableProps } from "antd";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -257,7 +257,6 @@ export function ObjectTypeDetailScene() {
   const [previewError, setPreviewError] = useState<ObjectTypeProxyReadFailure | null>(null);
   const [previewReloadToken, setPreviewReloadToken] = useState(0);
   const [previewKeyword, setPreviewKeyword] = useState("");
-  const [previewLoadedObjectTypeId, setPreviewLoadedObjectTypeId] = useState<string | null>(null);
   const [relatedDataInstance, setRelatedDataInstance] = useState<RelatedDataInstance | null>(null);
   const [objectTypeRelatedDataOpen, setObjectTypeRelatedDataOpen] = useState(false);
   const [dataImportOpen, setDataImportOpen] = useState(false);
@@ -521,27 +520,17 @@ export function ObjectTypeDetailScene() {
       if (!objectTypeId || !detail?.dataSource?.id) {
         setPreview(null);
         setPreviewError(null);
-        setPreviewLoadedObjectTypeId(null);
       }
       setPreviewLoading(false);
       setPreviewKeyword("");
       return;
     }
 
-    if (previewLoadedObjectTypeId === objectTypeId && preview) {
-      return;
-    }
-
-    if (previewLoadedObjectTypeId && previewLoadedObjectTypeId !== objectTypeId) {
-      setPreview(null);
-      setPreviewError(null);
-      setPreviewLoadedObjectTypeId(null);
-      setPreviewKeyword("");
-    }
-
     let cancelled = false;
 
     const loadPreview = async () => {
+      setPreview(null);
+      setPreviewKeyword("");
       setPreviewLoading(true);
       setPreviewError(null);
 
@@ -549,13 +538,11 @@ export function ObjectTypeDetailScene() {
         const result = await getObjectTypeSampleData(networkId, objectTypeId);
         if (!cancelled) {
           setPreview(result);
-          setPreviewLoadedObjectTypeId(objectTypeId);
         }
       } catch (nextError) {
         if (!cancelled) {
           setPreview(null);
           setPreviewError(classifyObjectTypeProxyReadFailure(nextError));
-          setPreviewLoadedObjectTypeId(null);
         }
       } finally {
         if (!cancelled) {
@@ -573,8 +560,6 @@ export function ObjectTypeDetailScene() {
     detail?.dataSource?.id,
     networkId,
     objectTypeId,
-    preview,
-    previewLoadedObjectTypeId,
     previewReloadToken,
     shouldLoadPreview,
   ]);
@@ -595,7 +580,6 @@ export function ObjectTypeDetailScene() {
     setPreview(null);
     setPreviewError(null);
     setPreviewKeyword("");
-    setPreviewLoadedObjectTypeId(null);
     setPreviewPage(1);
     setRelatedRelations([]);
     setRelatedRelationsTotalCount(0);
@@ -1736,6 +1720,15 @@ export function ObjectTypeDetailScene() {
           <div className={styles.subSectionToolbarActions}>
             {dataSection === "instance" ? (
               <>
+                <Button
+                  disabled={!boundDataView || !canQueryData || previewLoading}
+                  icon={<ReloadOutlined />}
+                  loading={previewLoading}
+                  onClick={() => setPreviewReloadToken((current) => current + 1)}
+                  size="small"
+                >
+                  {t("common.refresh")}
+                </Button>
                 <Input.Search
                   allowClear
                   disabled={!preview || previewLoading}

@@ -347,6 +347,20 @@ export function requiresFieldRemappingAfterPropertyUpdate(
   );
 }
 
+export function requiresDataSourceRebindAfterPropertyChange(
+  previous: ObjectTypeDataProperty,
+  next: ObjectTypeDataProperty,
+): boolean {
+  return (
+    previous.name !== next.name ||
+    previous.displayName !== next.displayName ||
+    previous.type !== next.type ||
+    Boolean(previous.primaryKey) !== Boolean(next.primaryKey) ||
+    Boolean(previous.displayKey) !== Boolean(next.displayKey) ||
+    JSON.stringify(previous.maskRule) !== JSON.stringify(next.maskRule)
+  );
+}
+
 export function areDataSourcesEqual(left?: ObjectTypeDataSource, right?: ObjectTypeDataSource) {
   if (left === right) {
     return true;

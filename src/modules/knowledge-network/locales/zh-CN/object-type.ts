@@ -165,6 +165,12 @@ export const objecttypePart = {
   objectTypeGraphEmpty: "当前分类暂无关联资源",
   objectTypeGraphResourceDetail: "关联资源详情",
   objectTypeGraphObjectDetail: "对象类详情",
+  objectTypeGraphBoundDataTitle: "已绑定实例预览",
+  objectTypeGraphBoundDataCount: "{{count}} 条记录",
+  objectTypeGraphBoundDataNoResource: "当前对象类暂未绑定数据资源。",
+  objectTypeGraphBoundDataForbidden: "当前账号无权预览该对象类的实例数据。",
+  objectTypeGraphBoundDataLoadFailed: "实例数据预览加载失败",
+  objectTypeGraphBoundDataEmpty: "资源已绑定，但当前没有可展示的实例。",
   objectTypeGraphRelationDetail: "关系类详情",
   objectTypeGraphMetricDetail: "指标详情",
   objectTypeGraphActionDetail: "行动类详情",
@@ -319,6 +325,10 @@ export const objecttypePart = {
   objectTypePropertyTypeMismatch: "属性类型与资源字段类型不一致。",
   objectTypeMappedPropertyChanged:
     "已修改已映射属性的显示名或类型，原字段映射已清除，请重新连接对应数据字段。",
+  objectTypeDataSourceRebindRequired: "对象类属性已变更，请重新绑定数据",
+  objectTypeDataSourceRebindDescription:
+    "新增、修改或删除属性后，原数据资源可能无法与最新属性结构对应。请重新选择数据源并检查字段映射，否则数据页可能无法展示实例。",
+  objectTypeDataSourceRebindAction: "重新绑定数据",
   objectTypePropertyMappedField: "映射字段",
   objectTypePropertyIndexFeatures: "数据特征",
   objectTypePropertyPrimaryKey: "主键",

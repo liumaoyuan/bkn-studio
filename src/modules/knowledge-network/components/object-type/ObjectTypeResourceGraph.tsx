@@ -5,7 +5,12 @@
  * Conditions. See LICENSE for the full text.
  */
 
-import { AimOutlined, ZoomInOutlined, ZoomOutOutlined } from "@ant-design/icons";
+import {
+  AimOutlined,
+  ReloadOutlined,
+  ZoomInOutlined,
+  ZoomOutOutlined,
+} from "@ant-design/icons";
 import {
   Alert,
   Button,
@@ -14,6 +19,7 @@ import {
   Empty,
   Segmented,
   Spin,
+  Table,
   Tooltip,
   Typography,
 } from "antd";
@@ -42,6 +48,7 @@ import {
   listKnowledgeNetworkRelationTypePage,
   listObjectMetricsV1,
 } from "@/modules/knowledge-network/services/knowledge-network.service";
+import { getObjectTypeSampleData } from "@/modules/knowledge-network/services/object-type.service";
 import type {
   ActionTypeActionSource,
   ActionTypeCondition,
@@ -51,7 +58,10 @@ import type {
   KnowledgeNetworkRelationTypeRecord,
 } from "@/modules/knowledge-network/types/knowledge-network";
 import type { ObjectMetricRecordV1 } from "@/modules/knowledge-network/types/object-metric";
-import type { ObjectTypeDetail } from "@/modules/knowledge-network/types/object-type";
+import type {
+  ObjectTypeDetail,
+  ObjectTypeResourcePreview,
+} from "@/modules/knowledge-network/types/object-type";
 import { getReadableActionSourceDisplayName } from "@/modules/knowledge-network/utils/action-type-execution";
 import { hasKnowledgeNetworkRecordOperation } from "@/modules/knowledge-network/utils/record-operations";
 
@@ -476,6 +486,11 @@ export function ObjectTypeResourceGraph({
     ActionTypeActionSource | undefined
   >();
   const [selectedActionLoading, setSelectedActionLoading] = useState(false);
+  const [objectDataPreview, setObjectDataPreview] =
+    useState<ObjectTypeResourcePreview | null>(null);
+  const [objectDataPreviewLoading, setObjectDataPreviewLoading] = useState(false);
+  const [objectDataPreviewError, setObjectDataPreviewError] = useState("");
+  const [objectDataPreviewReloadToken, setObjectDataPreviewReloadToken] = useState(0);
   const [metricOwnerObjectType, setMetricOwnerObjectType] = useState<
     ObjectTypeDetail | null | undefined
   >();
@@ -1084,6 +1099,10 @@ export function ObjectTypeResourceGraph({
     allowDeleteObject &&
     selectedObjectRecord !== undefined &&
     hasKnowledgeNetworkRecordOperation(selectedObjectRecord, "delete");
+  const canPreviewSelectedObjectData =
+    selectedObjectRecord !== undefined &&
+    Boolean(selectedObjectRecord.dataSource?.id) &&
+    hasKnowledgeNetworkRecordOperation(selectedObjectRecord, "query_data");
   const selectedRelation = selected?.kind === "relation" ? selected.value : undefined;
   const canMapSelectedRelation =
     selectedRelation !== undefined &&
@@ -1188,6 +1207,52 @@ export function ObjectTypeResourceGraph({
   const selectedActionTags = selectedActionRecord?.tags.length
     ? selectedActionRecord.tags.join("、")
     : t("knowledgeNetwork.noTags");
+  useEffect(() => {
+    if (!selectedObjectRecord || !selectedObjectRecord.dataSource?.id) {
+      setObjectDataPreview(null);
+      setObjectDataPreviewLoading(false);
+      setObjectDataPreviewError("");
+      return undefined;
+    }
+    if (!canPreviewSelectedObjectData) {
+      setObjectDataPreview(null);
+      setObjectDataPreviewLoading(false);
+      setObjectDataPreviewError("");
+      return undefined;
+    }
+
+    let active = true;
+    setObjectDataPreviewLoading(true);
+    setObjectDataPreviewError("");
+    void getObjectTypeSampleData(networkId, selectedObjectRecord.id)
+      .then((preview) => {
+        if (active) {
+          setObjectDataPreview(preview);
+        }
+      })
+      .catch((error) => {
+        if (active) {
+          setObjectDataPreview(null);
+          setObjectDataPreviewError(extractRequestErrorMessage(error));
+        }
+      })
+      .finally(() => {
+        if (active) {
+          setObjectDataPreviewLoading(false);
+        }
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [
+    canPreviewSelectedObjectData,
+    networkId,
+    objectDataPreviewReloadToken,
+    refreshVersion,
+    selectedObjectRecord,
+  ]);
+
   useEffect(() => {
     const missingActions = expandedActions.filter((action) => !actionPresentations[action.id]);
     if (missingActions.length === 0) return undefined;
@@ -2316,6 +2381,100 @@ export function ObjectTypeResourceGraph({
                   </>
                 ) : null}
               </Descriptions>
+              {selected.kind === "object" ? (
+                <div className={styles.drawerDataSection}>
+                  <div className={styles.drawerDataHeader}>
+                    <strong>{t("knowledgeNetwork.objectTypeGraphBoundDataTitle")}</strong>
+                    {selectedObjectRecord?.dataSource ? (
+                      <Typography.Text ellipsis type="secondary">
+                        {selectedObjectRecord.dataSource.name ||
+                          selectedObjectRecord.dataSource.id}
+                      </Typography.Text>
+                    ) : null}
+                    <Button
+                      disabled={
+                        !selectedObjectRecord?.dataSource?.id ||
+                        !canPreviewSelectedObjectData ||
+                        objectDataPreviewLoading
+                      }
+                      icon={<ReloadOutlined />}
+                      loading={objectDataPreviewLoading}
+                      onClick={() => setObjectDataPreviewReloadToken((value) => value + 1)}
+                      size="small"
+                      type="text"
+                    >
+                      {t("common.refresh")}
+                    </Button>
+                  </div>
+                  {!selectedObjectRecord?.dataSource?.id ? (
+                    <Alert
+                      message={t("knowledgeNetwork.objectTypeGraphBoundDataNoResource")}
+                      showIcon
+                      type="info"
+                    />
+                  ) : !canPreviewSelectedObjectData ? (
+                    <Alert
+                      message={t("knowledgeNetwork.objectTypeGraphBoundDataForbidden")}
+                      showIcon
+                      type="warning"
+                    />
+                  ) : objectDataPreviewError ? (
+                    <Alert
+                      action={
+                        <Button
+                          onClick={() => setObjectDataPreviewReloadToken((value) => value + 1)}
+                          size="small"
+                        >
+                          {t("common.retry")}
+                        </Button>
+                      }
+                      message={t("knowledgeNetwork.objectTypeGraphBoundDataLoadFailed")}
+                      description={objectDataPreviewError}
+                      showIcon
+                      type="error"
+                    />
+                  ) : objectDataPreviewLoading ? (
+                    <div className={styles.drawerDataLoading}>
+                      <Spin size="small" />
+                    </div>
+                  ) : objectDataPreview ? (
+                    <>
+                      <div className={styles.drawerDataCount}>
+                        {t("knowledgeNetwork.objectTypeGraphBoundDataCount", {
+                          count: objectDataPreview.rowTotalCount,
+                        })}
+                      </div>
+                      <Table<Record<string, string | number>>
+                        columns={objectDataPreview.columns.slice(0, 4).map((column) => ({
+                          dataIndex: column.dataIndex,
+                          ellipsis: true,
+                          key: column.dataIndex,
+                          render: (value: string | number) =>
+                            value === "" || value == null ? "--" : String(value),
+                          title: column.title || column.dataIndex,
+                          width: 120,
+                        }))}
+                        dataSource={objectDataPreview.rows.slice(0, 5).map((row, index) => ({
+                          ...row,
+                          key: index,
+                        }))}
+                        locale={{
+                          emptyText: t("knowledgeNetwork.objectTypeGraphBoundDataEmpty"),
+                        }}
+                        pagination={false}
+                        scroll={{ x: 420 }}
+                        size="small"
+                        tableLayout="fixed"
+                      />
+                    </>
+                  ) : (
+                    <Empty
+                      description={t("knowledgeNetwork.objectTypeGraphBoundDataEmpty")}
+                      image={Empty.PRESENTED_IMAGE_SIMPLE}
+                    />
+                  )}
+                </div>
+              ) : null}
               <div className={styles.drawerDescription}>
                 <span className={styles.drawerDescriptionLabel}>
                   {t("knowledgeNetwork.descriptionField")}
