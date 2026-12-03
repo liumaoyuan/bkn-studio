@@ -150,6 +150,37 @@ afterEach(() => {
 });
 
 describe("ObjectTypeListPanel graph view", () => {
+  it("hides the technical media evidence object from the ontology resource list", async () => {
+    mocks.listObjectTypes.mockResolvedValue({
+      entries: [
+        order,
+        {
+          ...order,
+          id: "media_evidence",
+          name: "媒体证据",
+        },
+      ],
+      totalCount: 2,
+    });
+
+    render(
+      <ObjectTypeListPanel
+        canDelete={false}
+        canModify={false}
+        networkId="network-1"
+        networkName="Sales"
+        onDelete={vi.fn()}
+      />,
+    );
+
+    expect(await screen.findByText("Order")).toBeInTheDocument();
+    expect(screen.queryByText("媒体证据")).not.toBeInTheDocument();
+    expect(await screen.findByTestId("object-resource-graph")).toHaveAttribute(
+      "data-object-type-id",
+      "order",
+    );
+  });
+
   it("offers list and graph modes and selects the first visible object for the graph", async () => {
     const onDelete = vi.fn().mockResolvedValue(undefined);
     render(
