@@ -5,7 +5,7 @@
  * Conditions. See LICENSE for the full text.
  */
 
-import { Alert, Button, Drawer, Form, Input, Space, Spin } from "antd";
+import { Alert, Button, Drawer, Form, Input } from "antd";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 
@@ -153,18 +153,18 @@ export function RuleFormDrawer({
     <Drawer
       destroyOnHidden
       footer={
-        <Space className={styles.footer}>
+        <div className={styles.footer}>
           <Button onClick={onClose}>{t("common.cancel")}</Button>
           <Button loading={submitting} onClick={() => void handleSave()} type="primary">
             {t("common.save")}
           </Button>
-        </Space>
+        </div>
       }
       onClose={onClose}
       open={open}
       placement="right"
       title={rule ? t("knowledgeNetwork.ruleEditTitle") : t("knowledgeNetwork.ruleCreateTitle")}
-      width={760}
+      width={1000}
     >
       {properties.length === 0 ? (
         <Alert
@@ -177,14 +177,7 @@ export function RuleFormDrawer({
       {enumError ? (
         <Alert className={styles.alert} message={enumError} showIcon type="error" />
       ) : null}
-      <Form
-        colon={false}
-        form={form}
-        labelAlign="left"
-        labelCol={{ flex: "140px" }}
-        onValuesChange={() => setEnumError(null)}
-        wrapperCol={{ flex: "auto" }}
-      >
+      <Form form={form} layout="vertical" onValuesChange={() => setEnumError(null)}>
         <Form.Item label={t("knowledgeNetwork.ruleObjectTypeLabel")}>
           <Input disabled value={objectTypeName || objectTypeId} />
         </Form.Item>
@@ -213,7 +206,6 @@ export function RuleFormDrawer({
           <RuleEnumConclusionEditor properties={properties} />
         </Form.Item>
       </Form>
-      {submitting ? <Spin className={styles.saving} /> : null}
     </Drawer>
   );
 }

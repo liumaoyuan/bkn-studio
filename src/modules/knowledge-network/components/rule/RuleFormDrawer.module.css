@@ -7,14 +7,11 @@
 
 .footer {
   display: flex;
+  gap: 8px;
   justify-content: flex-end;
   width: 100%;
 }
 
 .alert {
   margin-bottom: 12px;
-}
-
-.saving {
-  margin-top: 12px;
 }

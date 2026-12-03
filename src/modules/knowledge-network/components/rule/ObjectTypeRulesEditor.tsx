@@ -140,15 +140,17 @@ export function ObjectTypeRulesEditor({
           {t("knowledgeNetwork.ruleCreateAction")}
         </AppButton>
       </div>
-      <Table<KnowledgeNetworkRule>
-        columns={columns}
-        dataSource={rules}
-        loading={loading}
-        locale={{ emptyText: <Empty description={t("knowledgeNetwork.ruleListEmpty")} /> }}
-        pagination={false}
-        rowKey="id"
-        size="small"
-      />
+      <div className={styles.body}>
+        <Table<KnowledgeNetworkRule>
+          columns={columns}
+          dataSource={rules}
+          loading={loading}
+          locale={{ emptyText: <Empty description={t("knowledgeNetwork.ruleListEmpty")} /> }}
+          pagination={false}
+          rowKey="id"
+          size="small"
+        />
+      </div>
       <RuleFormDrawer
         networkId={networkId}
         objectTypeId={objectTypeId}
