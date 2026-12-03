@@ -86,6 +86,7 @@ export const dataIngestionZhCN = {
       initializeFailed: "控制库初始化失败：{{message}}",
       catalogSyncWarning: "控制库已启用，但数据目录连接同步失败：{{message}}",
       change: "更改控制库",
+      readOnly: "控制库只读",
       changeTitle: "更改数据入库控制库",
       changeDescription: "保存后将立即切换当前控制库，并重新加载该库中的数据空间、任务和数据集。",
       changeAlert: "切换不会迁移旧库数据",
@@ -115,6 +116,10 @@ export const dataIngestionZhCN = {
     },
     spaces: {
       current: "当前数据空间",
+      defaultTag: "默认",
+      defaultWorkingArea: "默认工作区域",
+      setDefault: "设为默认",
+      setDefaultSuccess: "已将「{{name}}」设为默认工作区域",
       create: "新建数据空间",
       createAction: "创建数据空间",
       required: "请先创建并选择数据空间",

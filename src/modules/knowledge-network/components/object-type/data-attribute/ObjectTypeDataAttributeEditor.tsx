@@ -784,23 +784,19 @@ export const ObjectTypeDataAttributeEditor = forwardRef<
     }
 
     const nextProperties = dataProperties.map((item) =>
-        item.name === property.name
-          ? {
-              ...item,
-              mappedField: {
-                displayName: pendingViewField.displayName,
-                name: pendingViewField.name,
-                type: pendingViewField.type,
-              },
-            }
-          : item,
-      );
+      item.name === property.name
+        ? {
+            ...item,
+            mappedField: {
+              displayName: pendingViewField.displayName,
+              name: pendingViewField.name,
+              type: pendingViewField.type,
+            },
+          }
+        : item,
+    );
     updateProperties(nextProperties);
-    if (
-      nextProperties.every(
-        (item) => logicNameSet.has(item.name) || Boolean(item.mappedField),
-      )
-    ) {
+    if (nextProperties.every((item) => logicNameSet.has(item.name) || Boolean(item.mappedField))) {
       setDataSourceRebindRequired(false);
     }
     clearPendingViewField();

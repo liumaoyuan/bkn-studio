@@ -81,6 +81,7 @@ export const objecttypePart = {
   objectTypeInstanceDeleteConfirm:
     "Delete this object instance? Its manual mounts will also be removed; the source ingestion records will be retained.",
   objectTypeInstanceDeleted: "Object instance deleted",
+  objectTypeGeneratedInstanceId: "System instance ID (generated)",
   objectTypeInstanceDeletedMediaWarning:
     "The object instance was deleted, but some media evidence could not be cleaned up: {{error}}",
   objectTypeInstanceDeleteUnavailable:
@@ -188,8 +189,7 @@ export const objecttypePart = {
   objectTypeGraphBoundDataForbidden:
     "Your account cannot preview instance data for this object type.",
   objectTypeGraphBoundDataLoadFailed: "Failed to load instance data preview",
-  objectTypeGraphBoundDataEmpty:
-    "A resource is bound, but no instances are currently available.",
+  objectTypeGraphBoundDataEmpty: "A resource is bound, but no instances are currently available.",
   objectTypeGraphRelationDetail: "Relation type details",
   objectTypeGraphMetricDetail: "Metric details",
   objectTypeGraphActionDetail: "Action type details",
@@ -362,8 +362,7 @@ export const objecttypePart = {
   objectTypePropertyTypeMismatch: "Property type does not match the resource field type.",
   objectTypeMappedPropertyChanged:
     "The mapped property's display name or type changed. Its field mapping was cleared; reconnect the matching source field.",
-  objectTypeDataSourceRebindRequired:
-    "Object type properties changed; rebind the data source",
+  objectTypeDataSourceRebindRequired: "Object type properties changed; rebind the data source",
   objectTypeDataSourceRebindDescription:
     "The bound resource may no longer match the updated property structure. Select the data source again and verify field mappings, otherwise instance data may not display.",
   objectTypeDataSourceRebindAction: "Rebind data",

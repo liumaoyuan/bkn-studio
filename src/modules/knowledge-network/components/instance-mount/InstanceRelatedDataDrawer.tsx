@@ -431,6 +431,13 @@ export function InstanceRelatedDataDrawer({
                               : "knowledgeNetwork.instanceRelatedDataScope",
                           )}
                         </Tag>
+                        {(mount.source_count ?? 0) > 1 ? (
+                          <Tag color="blue">
+                            {t("knowledgeNetwork.mediaEvidenceSourceCount", {
+                              count: mount.source_count,
+                            })}
+                          </Tag>
+                        ) : null}
                         {mount.status !== "active" ? (
                           <Tag color={mount.status === "orphaned" ? "error" : "warning"}>
                             {t(
@@ -460,12 +467,44 @@ export function InstanceRelatedDataDrawer({
                         />
                       ) : null}
                       <Descriptions column={2} size="small">
-                        <Descriptions.Item label={t("knowledgeNetwork.instanceRelatedDataDataset")}>
-                          {mount.dataset_name || mount.dataset_id}
-                        </Descriptions.Item>
-                        <Descriptions.Item label={t("knowledgeNetwork.instanceRelatedDataSpace")}>
-                          {mount.source_space_name || mount.source_space_id}
-                        </Descriptions.Item>
+                        {mount.sources?.some((source) => source.status !== "removed") ? (
+                          <Descriptions.Item
+                            label={t("knowledgeNetwork.mediaEvidenceSourceCount", {
+                              count: mount.sources.filter((source) => source.status !== "removed")
+                                .length,
+                            })}
+                            span={2}
+                          >
+                            <Space direction="vertical" size={4}>
+                              {mount.sources
+                                .filter((source) => source.status !== "removed")
+                                .map((source) => (
+                                  <Tag
+                                    color={source.status === "active" ? "blue" : "warning"}
+                                    key={`${source.source_space_id}:${source.stable_record_id}`}
+                                    title={source.record_id}
+                                  >
+                                    {source.source_space_name || source.source_space_id}
+                                    {" / "}
+                                    {source.dataset_name || source.dataset_id}
+                                  </Tag>
+                                ))}
+                            </Space>
+                          </Descriptions.Item>
+                        ) : (
+                          <>
+                            <Descriptions.Item
+                              label={t("knowledgeNetwork.instanceRelatedDataDataset")}
+                            >
+                              {mount.dataset_name || mount.dataset_id}
+                            </Descriptions.Item>
+                            <Descriptions.Item
+                              label={t("knowledgeNetwork.instanceRelatedDataSpace")}
+                            >
+                              {mount.source_space_name || mount.source_space_id}
+                            </Descriptions.Item>
+                          </>
+                        )}
                         <Descriptions.Item
                           label={t("knowledgeNetwork.instanceRelatedDataMountedAt")}
                         >

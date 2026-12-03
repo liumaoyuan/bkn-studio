@@ -11,11 +11,13 @@ import {
   DatabaseOutlined,
   DownloadOutlined,
   FileTextOutlined,
+  LockOutlined,
   PlayCircleOutlined,
   PlusOutlined,
   ReloadOutlined,
   RobotOutlined,
   SearchOutlined,
+  StarOutlined,
   ThunderboltOutlined,
 } from "@ant-design/icons";
 import {
@@ -59,7 +61,6 @@ import { useRuntimeConfig } from "@/framework/context/use-runtime-config";
 import { formatDateTimeYmdHms as formatTime } from "@/framework/i18n/format";
 import { extractRequestErrorMessage } from "@/framework/request/error-message";
 import { ControlDatabaseSetup } from "@/modules/data-ingestion/components/ControlDatabaseSetup";
-import { ControlDatabaseSwitchModal } from "@/modules/data-ingestion/components/ControlDatabaseSwitchModal";
 import { DatabaseConnectionPicker } from "@/modules/data-ingestion/components/DatabaseConnectionPicker";
 import { DatasetProvenanceDrawer } from "@/modules/data-ingestion/components/DatasetProvenanceDrawer";
 import { IngestionAgentPanel } from "@/modules/data-ingestion/components/IngestionAgentPanel";
@@ -165,7 +166,11 @@ function displayValue(value: unknown) {
   if (typeof value === "string" || typeof value === "number" || typeof value === "boolean") {
     return String(value);
   }
-  return JSON.stringify(value);
+  try {
+    return JSON.stringify(value) ?? "-";
+  } catch {
+    return "-";
+  }
 }
 
 interface DocumentTablePreview {
@@ -551,12 +556,12 @@ export function DataIngestionWorkbenchScene({
     useState<DataIngestionControlDatabaseStatus | null>(null);
   const [controlDatabaseLoading, setControlDatabaseLoading] = useState(true);
   const [controlDatabaseError, setControlDatabaseError] = useState("");
-  const [controlDatabaseModalOpen, setControlDatabaseModalOpen] = useState(false);
   const [spaces, setSpaces] = useState<DataIngestionSpace[]>([]);
   const [activeSpaceId, setActiveSpaceId] = useState("");
   const [spacesReady, setSpacesReady] = useState(false);
   const [spaceModalOpen, setSpaceModalOpen] = useState(false);
   const [creatingSpace, setCreatingSpace] = useState(false);
+  const [settingDefaultSpace, setSettingDefaultSpace] = useState(false);
   const [spaceForm] = Form.useForm<DataSpaceFormValues>();
   const spaceDatabaseType =
     (Form.useWatch("database_type", spaceForm) as ControlDatabaseEngine | undefined) ?? "mysql";
@@ -870,8 +875,8 @@ export function DataIngestionWorkbenchScene({
       const storedSpaceId = window.localStorage.getItem("data-ingestion.active-space");
       const selected =
         nextSpaces.find((space) => space.id === requestedSpaceId) ??
-        nextSpaces.find((space) => space.id === storedSpaceId) ??
         nextSpaces.find((space) => space.is_default) ??
+        nextSpaces.find((space) => space.id === storedSpaceId) ??
         nextSpaces[0];
       if (selected) {
         setDataIngestionSpace(selected.id);
@@ -1377,6 +1382,31 @@ export function DataIngestionWorkbenchScene({
       );
     } finally {
       setCreatingSpace(false);
+    }
+  }
+
+  async function setActiveSpaceAsDefault() {
+    if (!activeSpace || activeSpace.is_default) {
+      return;
+    }
+    setSettingDefaultSpace(true);
+    try {
+      const updated = await dataIngestionService.setDefaultDataSpace(activeSpace.id);
+      setSpaces((current) =>
+        current.map((space) => ({
+          ...space,
+          is_default: space.id === updated.id,
+        })),
+      );
+      message.success(
+        t("dataIngestion.spaces.setDefaultSuccess", {
+          name: updated.name,
+        }),
+      );
+    } catch (error) {
+      message.error(extractRequestErrorMessage(error));
+    } finally {
+      setSettingDefaultSpace(false);
     }
   }
 
@@ -2280,8 +2310,8 @@ export function DataIngestionWorkbenchScene({
             <Space size={4} wrap>
               <Tag color="blue">{t("dataIngestion.catalog.excelSheetBadge")}</Tag>
               <Text type="secondary">
-                {String(item.source_metadata.workbook_name || "")} /{" "}
-                {String(item.source_metadata.sheet_name || "")}
+                {displayValue(item.source_metadata.workbook_name)} /{" "}
+                {displayValue(item.source_metadata.sheet_name)}
               </Text>
             </Space>
           ) : null}
@@ -3379,7 +3409,9 @@ export function DataIngestionWorkbenchScene({
                             size="small"
                             type="link"
                           >
-                            {String(run.source_context?.sheet_name || run.original_name)}
+                            {typeof run.source_context?.sheet_name === "string"
+                              ? run.source_context.sheet_name
+                              : run.original_name}
                           </Button>
                         ))}
                       </Space>
@@ -3860,7 +3892,9 @@ export function DataIngestionWorkbenchScene({
               loading={!spacesReady}
               onChange={changeSpace}
               options={spaces.map((space) => ({
-                label: space.name,
+                label: space.is_default
+                  ? `${space.name} · ${t("dataIngestion.spaces.defaultTag")}`
+                  : space.name,
                 value: space.id,
               }))}
               placeholder={t("dataIngestion.spaces.selectPlaceholder")}
@@ -3880,17 +3914,19 @@ export function DataIngestionWorkbenchScene({
               {activeSpace.database_label}
             </Tag>
           ) : null}
-          <Button
-            disabled={
-              !can("data_ingestion:task_manage") ||
-              controlDatabaseStatus.source === "environment" ||
-              !controlDatabaseStatus.bootstrap_enabled
-            }
-            icon={<DatabaseOutlined />}
-            onClick={() => setControlDatabaseModalOpen(true)}
-          >
-            {t("dataIngestion.controlDatabase.change")}
-          </Button>
+          {activeSpace?.is_default ? (
+            <Tag color="gold">{t("dataIngestion.spaces.defaultWorkingArea")}</Tag>
+          ) : activeSpace ? (
+            <Button
+              disabled={activeSpace.status !== "ready"}
+              icon={<StarOutlined />}
+              loading={settingDefaultSpace}
+              onClick={() => void setActiveSpaceAsDefault()}
+            >
+              {t("dataIngestion.spaces.setDefault")}
+            </Button>
+          ) : null}
+          <Tag icon={<LockOutlined />}>{t("dataIngestion.controlDatabase.readOnly")}</Tag>
           <Tag icon={<RobotOutlined />} color="blue">
             MCP
           </Tag>
@@ -4231,13 +4267,6 @@ export function DataIngestionWorkbenchScene({
         sources={sources}
         spaceId={activeSpaceId}
         spaceName={activeSpace?.name ?? ""}
-      />
-
-      <ControlDatabaseSwitchModal
-        onCancel={() => setControlDatabaseModalOpen(false)}
-        onConfigured={handleControlDatabaseInitialized}
-        open={controlDatabaseModalOpen}
-        status={controlDatabaseStatus}
       />
 
       <Modal

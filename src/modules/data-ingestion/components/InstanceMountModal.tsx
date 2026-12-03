@@ -102,14 +102,22 @@ function mountTargetKey(
   objectTypeId: string,
   identity: Record<string, unknown>,
   targetScope: "object_type" | "instance",
-  mountKind: DataIngestionMountKind,
 ) {
   const canonical = Object.fromEntries(
     Object.entries(identity)
-      .map(([key, value]) => [key, String(value ?? "")] as const)
+      .map(([key, value]) => {
+        if (typeof value === "string" || typeof value === "number" || typeof value === "boolean") {
+          return [key, String(value)] as const;
+        }
+        try {
+          return [key, value == null ? "" : (JSON.stringify(value) ?? "")] as const;
+        } catch {
+          return [key, ""] as const;
+        }
+      })
       .sort(([left], [right]) => left.localeCompare(right)),
   );
-  return `${targetScope}:${mountKind}:${networkId}:${objectTypeId}:${JSON.stringify(canonical)}`;
+  return `${targetScope}:${networkId}:${objectTypeId}:${JSON.stringify(canonical)}`;
 }
 
 export function InstanceMountModal({
@@ -206,7 +214,6 @@ export function InstanceMountModal({
                 mount.target_object_type_id,
                 mount.target_instance_key,
                 mount.target_scope,
-                mount.mount_kind as DataIngestionMountKind,
               ),
             ),
           ),
@@ -376,17 +383,13 @@ export function InstanceMountModal({
   const selectedObjectType = objectTypes.find((item) => item.id === objectTypeId) ?? null;
   const objectTypeAlreadyMounted =
     Boolean(networkId && objectTypeId) &&
-    existingMountKeys.has(mountTargetKey(networkId, objectTypeId, {}, "object_type", mountKind));
+    existingMountKeys.has(mountTargetKey(networkId, objectTypeId, {}, "object_type"));
   const previewSourceName =
     payloadString(record, "filename") || record?.source_object || dataset.name;
   const previewTargetNames =
     targetScope === "instance"
       ? selectedInstances.map((target) =>
-          formatSampleRowLabel(
-            target.row,
-            objectType?.primaryKeys ?? [],
-            objectType?.displayKey,
-          ),
+          formatSampleRowLabel(target.row, objectType?.primaryKeys ?? [], objectType?.displayKey),
         )
       : selectedObjectType
         ? [selectedObjectType.name]
@@ -397,11 +400,9 @@ export function InstanceMountModal({
       if (!objectType || !networkId || !objectTypeId) return false;
       const identity = buildInstanceIdentityFromSampleRow(row, objectType.primaryKeys);
       if (!identity) return false;
-      return existingMountKeys.has(
-        mountTargetKey(networkId, objectTypeId, identity, "instance", mountKind),
-      );
+      return existingMountKeys.has(mountTargetKey(networkId, objectTypeId, identity, "instance"));
     },
-    [existingMountKeys, mountKind, networkId, objectType, objectTypeId],
+    [existingMountKeys, networkId, objectType, objectTypeId],
   );
 
   const columns = useMemo<ColumnsType<InstanceRow>>(() => {

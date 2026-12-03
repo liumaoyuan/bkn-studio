@@ -226,6 +226,11 @@ export const dataIngestionService = {
   createDataSpace: (payload: { name: string; slug: string; database_url: string }) =>
     http.post<DataIngestionSpace>(`${PREFIX}/spaces`, payload).then((r) => r.data),
 
+  setDefaultDataSpace: (spaceId: string) =>
+    http
+      .put<DataIngestionSpace>(`${PREFIX}/spaces/${encodeURIComponent(spaceId)}/default`)
+      .then((r) => r.data),
+
   testDataSpace: (spaceId: string) =>
     http
       .post<{ id: string; status: string; database_label: string }>(

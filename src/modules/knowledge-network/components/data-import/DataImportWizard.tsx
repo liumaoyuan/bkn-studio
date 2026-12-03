@@ -63,6 +63,20 @@ import styles from "./DataImportWizard.module.css";
 
 type MappingPreviewState = Pick<DataImportPreview, "documents" | "issues" | "stats">;
 
+function displayPreviewValue(value: unknown) {
+  if (value === null || value === undefined || value === "") {
+    return "--";
+  }
+  if (typeof value === "string" || typeof value === "number" || typeof value === "boolean") {
+    return String(value);
+  }
+  try {
+    return JSON.stringify(value) ?? "--";
+  } catch {
+    return "--";
+  }
+}
+
 export type DataImportWizardProps = {
   initialObjectTypeId?: string;
   networkId: string;
@@ -417,12 +431,7 @@ export function DataImportWizard({
     if (step !== 1 || !preview) {
       return undefined;
     }
-    const mapping = buildDataImportMapping(
-      preview,
-      excluded,
-      propertyNames,
-      identityMode,
-    );
+    const mapping = buildDataImportMapping(preview, excluded, propertyNames, identityMode);
     if (mapping.objects.length === 0 || mapping.objects.every((item) => item.fields.length === 0)) {
       setMappingPreview({ documents: {}, issues: [], stats: preview.stats });
       setMappingPreviewError("");
@@ -846,12 +855,7 @@ export function DataImportWizard({
           dataIndex: fieldName,
           ellipsis: true,
           key: fieldName,
-          render: (value: unknown) =>
-            value === null || value === undefined || value === ""
-              ? "--"
-              : typeof value === "object"
-                ? JSON.stringify(value)
-                : String(value),
+          render: displayPreviewValue,
           title: property?.displayName || fieldName,
           width: 150,
         };

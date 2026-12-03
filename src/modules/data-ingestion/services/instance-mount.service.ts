@@ -164,6 +164,23 @@ export const instanceMountService = {
       })
       .then((response) => response.data),
 
+  listMediaEvidence: (params: {
+    targetKnId: string;
+    includeUnhealthy?: boolean;
+    page?: number;
+    pageSize?: number;
+  }) =>
+    http
+      .get<DataIngestionInstanceMountPage>(`${PREFIX}/instance-mounts/media-evidence/page`, {
+        params: {
+          target_kn_id: params.targetKnId,
+          include_unhealthy: params.includeUnhealthy ?? true,
+          page: params.page ?? 1,
+          page_size: params.pageSize ?? 100,
+        },
+      })
+      .then((response) => response.data),
+
   reconcile: (mountIds: string[] = []) =>
     http
       .post<DataIngestionInstanceMountReconcileResult>(`${PREFIX}/instance-mounts/reconcile`, {

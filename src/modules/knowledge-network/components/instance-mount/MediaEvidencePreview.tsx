@@ -25,13 +25,14 @@ export function MediaEvidencePreview({ fileName, mediaType, mountId }: MediaEvid
   const [assetUrl, setAssetUrl] = useState("");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
-  const [imageOpen, setImageOpen] = useState(false);
+  const [previewOpen, setPreviewOpen] = useState(false);
   const isImage =
     mediaType.startsWith("image/") || /\.(?:avif|bmp|gif|jpe?g|png|webp)$/i.test(fileName);
   const isVideo = mediaType.startsWith("video/") || /\.(?:m4v|mkv|mov|mp4|webm)$/i.test(fileName);
+  const isPdf = mediaType === "application/pdf" || /\.pdf$/i.test(fileName);
 
   useEffect(() => {
-    if (!mountId || (!isImage && !isVideo)) {
+    if (!mountId || (!isImage && !isVideo && !isPdf)) {
       setAssetUrl("");
       setError("");
       return;
@@ -62,7 +63,7 @@ export function MediaEvidencePreview({ fileName, mediaType, mountId }: MediaEvid
       active = false;
       if (objectUrl) URL.revokeObjectURL(objectUrl);
     };
-  }, [isImage, isVideo, mountId, t]);
+  }, [isImage, isPdf, isVideo, mountId, t]);
 
   if (!mountId) {
     return <Text type="secondary">-</Text>;
@@ -77,7 +78,7 @@ export function MediaEvidencePreview({ fileName, mediaType, mountId }: MediaEvid
     return (
       <>
         <Button
-          onClick={() => setImageOpen(true)}
+          onClick={() => setPreviewOpen(true)}
           style={{ height: 64, overflow: "hidden", padding: 2, width: 96 }}
           type="text"
         >
@@ -89,8 +90,8 @@ export function MediaEvidencePreview({ fileName, mediaType, mountId }: MediaEvid
         </Button>
         <Modal
           footer={null}
-          onCancel={() => setImageOpen(false)}
-          open={imageOpen}
+          onCancel={() => setPreviewOpen(false)}
+          open={previewOpen}
           title={fileName}
           width="min(960px, 92vw)"
         >
@@ -107,6 +108,33 @@ export function MediaEvidencePreview({ fileName, mediaType, mountId }: MediaEvid
         src={assetUrl}
         style={{ borderRadius: 6, maxHeight: 180, width: 260 }}
       />
+    );
+  }
+  if (isPdf && assetUrl) {
+    return (
+      <>
+        <Button
+          icon={<EyeOutlined />}
+          onClick={() => setPreviewOpen(true)}
+          size="small"
+          type="link"
+        >
+          {t("knowledgeNetwork.mediaEvidenceViewPdf")}
+        </Button>
+        <Modal
+          footer={null}
+          onCancel={() => setPreviewOpen(false)}
+          open={previewOpen}
+          title={fileName}
+          width="min(1080px, 94vw)"
+        >
+          <iframe
+            src={assetUrl}
+            style={{ border: 0, height: "72vh", width: "100%" }}
+            title={fileName}
+          />
+        </Modal>
+      </>
     );
   }
   return (

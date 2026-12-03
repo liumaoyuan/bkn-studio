@@ -5,12 +5,7 @@
  * Conditions. See LICENSE for the full text.
  */
 
-import {
-  AimOutlined,
-  ReloadOutlined,
-  ZoomInOutlined,
-  ZoomOutOutlined,
-} from "@ant-design/icons";
+import { AimOutlined, ReloadOutlined, ZoomInOutlined, ZoomOutOutlined } from "@ant-design/icons";
 import {
   Alert,
   Button,
@@ -28,6 +23,7 @@ import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react"
 import { useTranslation } from "react-i18next";
 
 import { extractRequestErrorMessage } from "@/framework/request/error-message";
+import { MediaEvidencePreview } from "@/modules/knowledge-network/components/instance-mount/MediaEvidencePreview";
 import { ObjectMetricGraphDetailDrawer } from "@/modules/knowledge-network/components/object-metric/ObjectMetricGraphDetailDrawer";
 import { KnowledgeNetworkAuthorizationActionLabel } from "@/modules/knowledge-network/components/shared/KnowledgeNetworkAuthorizationActionLabel";
 import { ResourcePermissionRequestAction } from "@/modules/knowledge-network/components/shared/ResourcePermissionRequestAction";
@@ -37,10 +33,12 @@ import {
   objectMetricVersionKey,
 } from "@/modules/knowledge-network/lib/object-metric-lineage";
 import type { KnowledgeNetworkGraphSelection } from "@/modules/knowledge-network/lib/knowledge-network-navigation";
+import { isMediaEvidenceObjectType } from "@/modules/knowledge-network/lib/media-evidence-preview";
 import {
   needsActionTypeActionSourceDisplayResolution,
   resolveActionTypeActionSourceDisplayWithTimeout,
 } from "@/modules/knowledge-network/services/action-type-tool.service";
+import { loadMediaEvidencePreview } from "@/modules/knowledge-network/services/media-evidence.service";
 import {
   getKnowledgeNetworkActionTypeDetail,
   getKnowledgeNetworkObjectTypeDetail,
@@ -486,8 +484,9 @@ export function ObjectTypeResourceGraph({
     ActionTypeActionSource | undefined
   >();
   const [selectedActionLoading, setSelectedActionLoading] = useState(false);
-  const [objectDataPreview, setObjectDataPreview] =
-    useState<ObjectTypeResourcePreview | null>(null);
+  const [objectDataPreview, setObjectDataPreview] = useState<ObjectTypeResourcePreview | null>(
+    null,
+  );
   const [objectDataPreviewLoading, setObjectDataPreviewLoading] = useState(false);
   const [objectDataPreviewError, setObjectDataPreviewError] = useState("");
   const [objectDataPreviewReloadToken, setObjectDataPreviewReloadToken] = useState(0);
@@ -1099,10 +1098,12 @@ export function ObjectTypeResourceGraph({
     allowDeleteObject &&
     selectedObjectRecord !== undefined &&
     hasKnowledgeNetworkRecordOperation(selectedObjectRecord, "delete");
+  const selectedObjectIsMediaEvidence = isMediaEvidenceObjectType(selectedObjectRecord?.id);
   const canPreviewSelectedObjectData =
     selectedObjectRecord !== undefined &&
-    Boolean(selectedObjectRecord.dataSource?.id) &&
-    hasKnowledgeNetworkRecordOperation(selectedObjectRecord, "query_data");
+    (selectedObjectIsMediaEvidence ||
+      (Boolean(selectedObjectRecord.dataSource?.id) &&
+        hasKnowledgeNetworkRecordOperation(selectedObjectRecord, "query_data")));
   const selectedRelation = selected?.kind === "relation" ? selected.value : undefined;
   const canMapSelectedRelation =
     selectedRelation !== undefined &&
@@ -1208,7 +1209,10 @@ export function ObjectTypeResourceGraph({
     ? selectedActionRecord.tags.join("、")
     : t("knowledgeNetwork.noTags");
   useEffect(() => {
-    if (!selectedObjectRecord || !selectedObjectRecord.dataSource?.id) {
+    if (
+      !selectedObjectRecord ||
+      (!selectedObjectRecord.dataSource?.id && !selectedObjectIsMediaEvidence)
+    ) {
       setObjectDataPreview(null);
       setObjectDataPreviewLoading(false);
       setObjectDataPreviewError("");
@@ -1224,7 +1228,14 @@ export function ObjectTypeResourceGraph({
     let active = true;
     setObjectDataPreviewLoading(true);
     setObjectDataPreviewError("");
-    void getObjectTypeSampleData(networkId, selectedObjectRecord.id)
+    const request = selectedObjectIsMediaEvidence
+      ? loadMediaEvidencePreview({
+          networkId,
+          networkName,
+          pageSize: 5,
+        })
+      : getObjectTypeSampleData(networkId, selectedObjectRecord.id);
+    void request
       .then((preview) => {
         if (active) {
           setObjectDataPreview(preview);
@@ -1248,8 +1259,10 @@ export function ObjectTypeResourceGraph({
   }, [
     canPreviewSelectedObjectData,
     networkId,
+    networkName,
     objectDataPreviewReloadToken,
     refreshVersion,
+    selectedObjectIsMediaEvidence,
     selectedObjectRecord,
   ]);
 
@@ -2387,16 +2400,11 @@ export function ObjectTypeResourceGraph({
                     <strong>{t("knowledgeNetwork.objectTypeGraphBoundDataTitle")}</strong>
                     {selectedObjectRecord?.dataSource ? (
                       <Typography.Text ellipsis type="secondary">
-                        {selectedObjectRecord.dataSource.name ||
-                          selectedObjectRecord.dataSource.id}
+                        {selectedObjectRecord.dataSource.name || selectedObjectRecord.dataSource.id}
                       </Typography.Text>
                     ) : null}
                     <Button
-                      disabled={
-                        !selectedObjectRecord?.dataSource?.id ||
-                        !canPreviewSelectedObjectData ||
-                        objectDataPreviewLoading
-                      }
+                      disabled={!canPreviewSelectedObjectData || objectDataPreviewLoading}
                       icon={<ReloadOutlined />}
                       loading={objectDataPreviewLoading}
                       onClick={() => setObjectDataPreviewReloadToken((value) => value + 1)}
@@ -2406,7 +2414,7 @@ export function ObjectTypeResourceGraph({
                       {t("common.refresh")}
                     </Button>
                   </div>
-                  {!selectedObjectRecord?.dataSource?.id ? (
+                  {!selectedObjectRecord?.dataSource?.id && !selectedObjectIsMediaEvidence ? (
                     <Alert
                       message={t("knowledgeNetwork.objectTypeGraphBoundDataNoResource")}
                       showIcon
@@ -2445,15 +2453,56 @@ export function ObjectTypeResourceGraph({
                         })}
                       </div>
                       <Table<Record<string, string | number>>
-                        columns={objectDataPreview.columns.slice(0, 4).map((column) => ({
-                          dataIndex: column.dataIndex,
-                          ellipsis: true,
-                          key: column.dataIndex,
-                          render: (value: string | number) =>
-                            value === "" || value == null ? "--" : String(value),
-                          title: column.title || column.dataIndex,
-                          width: 120,
-                        }))}
+                        columns={
+                          selectedObjectIsMediaEvidence
+                            ? [
+                                {
+                                  key: "media-evidence-preview",
+                                  render: (_: unknown, row: Record<string, string | number>) => (
+                                    <MediaEvidencePreview
+                                      fileName={String(row.file_name || "")}
+                                      mediaType={String(row.media_type || "")}
+                                      mountId={String(row.mount_id || "")}
+                                    />
+                                  ),
+                                  title: t("knowledgeNetwork.mediaEvidencePreview"),
+                                  width: 150,
+                                },
+                                {
+                                  dataIndex: "file_name",
+                                  key: "file_name",
+                                  render: (value: string | number) => String(value || "--"),
+                                  title: t("knowledgeNetwork.mediaEvidenceFile"),
+                                  width: 150,
+                                },
+                                {
+                                  dataIndex: "business_object_type_name",
+                                  key: "business_object_type_name",
+                                  render: (
+                                    value: string | number,
+                                    row: Record<string, string | number>,
+                                  ) => String(value || row.business_object_type_id || "--"),
+                                  title: t("knowledgeNetwork.mediaEvidenceBusinessObjectType"),
+                                  width: 150,
+                                },
+                                {
+                                  dataIndex: "business_instance_display",
+                                  key: "business_instance_display",
+                                  render: (value: string | number) => String(value || "--"),
+                                  title: t("knowledgeNetwork.mediaEvidenceBusinessInstance"),
+                                  width: 180,
+                                },
+                              ]
+                            : objectDataPreview.columns.slice(0, 4).map((column) => ({
+                                dataIndex: column.dataIndex,
+                                ellipsis: true,
+                                key: column.dataIndex,
+                                render: (value: string | number) =>
+                                  value === "" || value == null ? "--" : String(value),
+                                title: column.title || column.dataIndex,
+                                width: 120,
+                              }))
+                        }
                         dataSource={objectDataPreview.rows.slice(0, 5).map((row, index) => ({
                           ...row,
                           key: index,
@@ -2462,7 +2511,7 @@ export function ObjectTypeResourceGraph({
                           emptyText: t("knowledgeNetwork.objectTypeGraphBoundDataEmpty"),
                         }}
                         pagination={false}
-                        scroll={{ x: 420 }}
+                        scroll={{ x: selectedObjectIsMediaEvidence ? 630 : 420 }}
                         size="small"
                         tableLayout="fixed"
                       />

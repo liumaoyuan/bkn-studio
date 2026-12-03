@@ -491,10 +491,7 @@ export function InstanceDataMountModal({
                 <span>
                   {t("dataIngestion.instanceMount.previewSelectedRecords", {
                     count: selectedRecords.length,
-                    records: selectedRecords
-                      .slice(0, 5)
-                      .map(recordTitle)
-                      .join("、"),
+                    records: selectedRecords.slice(0, 5).map(recordTitle).join("、"),
                   })}
                 </span>
                 <span>

@@ -14,7 +14,9 @@ import {
 
 describe("object type instance identity", () => {
   it("uses the system instance id when no business primary key exists", () => {
-    expect(buildInstanceIdentityFromSampleRow({ id: "auto_system-1", order_no: "SO-1" }, [])).toEqual({
+    expect(
+      buildInstanceIdentityFromSampleRow({ id: "auto_system-1", order_no: "SO-1" }, []),
+    ).toEqual({
       id: "auto_system-1",
     });
     expect(buildInstanceIdentityFromSampleRow({ order_no: "SO-1" }, [])).toBeNull();

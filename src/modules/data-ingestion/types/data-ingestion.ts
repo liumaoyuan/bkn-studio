@@ -255,6 +255,7 @@ export interface DataIngestionInstanceMount {
   dataset_name: string;
   record_id: string;
   stable_record_id: string;
+  content_fingerprint?: string;
   run_id: string;
   source_kind: string;
   source_title: string;
@@ -287,6 +288,31 @@ export interface DataIngestionInstanceMount {
   verified_by: string;
   created_at: string;
   updated_at: string;
+  source_count?: number;
+  sources?: DataIngestionInstanceMountSource[];
+}
+
+export interface DataIngestionInstanceMountSource {
+  id: string;
+  source_space_id: string;
+  source_space_name: string;
+  dataset_id: string;
+  dataset_name: string;
+  record_id: string;
+  stable_record_id: string;
+  content_fingerprint: string;
+  run_id: string;
+  source_kind: string;
+  source_title: string;
+  source_object: string;
+  asset_path: string;
+  media_type: string;
+  file_size: number;
+  content_preview: string;
+  source_locator: Record<string, unknown>;
+  status: string;
+  created_at: string;
+  last_seen_at: string;
 }
 
 export interface DataIngestionInstanceMountPage {

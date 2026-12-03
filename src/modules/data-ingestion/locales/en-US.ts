@@ -92,6 +92,7 @@ export const dataIngestionEnUS = {
       initializeFailed: "Control database initialization failed: {{message}}",
       catalogSyncWarning: "The control database is enabled, but catalog sync failed: {{message}}",
       change: "Change control database",
+      readOnly: "Control database read-only",
       changeTitle: "Change data ingestion control database",
       changeDescription:
         "Saving immediately switches the active control database and reloads its data spaces, runs, and datasets.",
@@ -127,6 +128,10 @@ export const dataIngestionEnUS = {
     },
     spaces: {
       current: "Current data space",
+      defaultTag: "Default",
+      defaultWorkingArea: "Default workspace",
+      setDefault: "Set as default",
+      setDefaultSuccess: '"{{name}}" is now the default workspace',
       create: "Create data space",
       createAction: "Create data space",
       required: "Create and select a data space first",
