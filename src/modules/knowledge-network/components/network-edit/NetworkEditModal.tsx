@@ -165,7 +165,7 @@ export function NetworkEditModal({ networkId, onApplied, onClose, open }: Networ
           <button
             className={styles.primary}
             disabled={loading || applying || !message.trim()}
-            onClick={handlePlan}
+            onClick={() => void handlePlan()}
             type="button"
           >
             {loading
@@ -176,7 +176,7 @@ export function NetworkEditModal({ networkId, onApplied, onClose, open }: Networ
             <button
               className={styles.primary}
               disabled={applying}
-              onClick={handleApply}
+              onClick={() => void handleApply()}
               type="button"
             >
               {applying
@@ -188,7 +188,7 @@ export function NetworkEditModal({ networkId, onApplied, onClose, open }: Networ
             <button
               className={styles.secondary}
               disabled={applying}
-              onClick={handleRollback}
+              onClick={() => void handleRollback()}
               type="button"
             >
               {t("knowledgeNetwork.networkEditRollback")}

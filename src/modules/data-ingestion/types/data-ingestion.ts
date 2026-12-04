@@ -53,6 +53,40 @@ export interface DataIngestionDataSource {
   created_at: string;
 }
 
+export interface DataIngestionSourceRoute {
+  id: string;
+  source_id: string;
+  match: JsonObject;
+  target_dataset_id: string;
+  target_dataset_name: string;
+  template_code: string;
+  enabled: boolean;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface DataIngestionSourceRouteSpec {
+  match: JsonObject;
+  target_dataset_id?: string;
+  target_dataset_ref?: string;
+  template_code?: string;
+  enabled?: boolean;
+}
+
+export interface DataIngestionSourceRoutePlan {
+  source_id: string;
+  routes: Array<{
+    source_id: string;
+    match: JsonObject;
+    signature: string;
+    target_dataset_id: string;
+    target_dataset_name: string;
+    template_code: string;
+    enabled: boolean;
+  }>;
+  warnings: string[];
+}
+
 export interface DataIngestionDatabaseTable {
   name: string;
   kind: "table" | "view";
@@ -81,6 +115,7 @@ export interface DataIngestionDatabaseCatalog {
 export interface DataIngestionDataset {
   id: string;
   name: string;
+  name_normalized?: string;
   slug: string;
   description: string;
   data_type: string;
@@ -91,6 +126,7 @@ export interface DataIngestionDataset {
   physical_table?: string;
   partition_mode?: string;
   record_count: number;
+  publication_status?: string;
   last_ingested_at: string | null;
   created_at: string;
 }
@@ -225,6 +261,23 @@ export interface DataIngestionRun {
   finished_at: string | null;
   created_at: string;
   stages: DataIngestionStage[];
+  extraction_status?: string;
+  quality_metadata?: JsonObject | null;
+  assets?: DataIngestionRunAsset[];
+}
+
+export interface DataIngestionRunAsset {
+  id: string;
+  original_name: string;
+  stored_path: string;
+  media_type: string;
+  size: number;
+  sha256: string;
+  kind: string;
+  thumbnail_path: string;
+  preview_path: string;
+  asset_metadata?: JsonObject | null;
+  created_at: string;
 }
 
 export type DataIngestionRunListItem = Omit<
@@ -472,6 +525,34 @@ export interface DataIngestionSheetPreview {
   rows: JsonObject[];
   metadata: JsonObject;
   warnings: string[];
+  header_mode: "auto" | "manual" | "none";
+  header_row: number | null;
+  data_start_row: number | null;
+  sheet_title: string;
+  preamble_text: string[];
+  header_candidates: DataIngestionHeaderCandidate[];
+  recommended_header_row: number | null;
+  header_confidence: number;
+  requires_header_confirmation: boolean;
+  parse_plan: DataIngestionSheetParsePlan;
+}
+
+export interface DataIngestionHeaderCandidate {
+  row_number: number;
+  values: string[];
+  column_count: number;
+  nonempty_ratio: number;
+  uniqueness: number;
+  continuity: number;
+  keyword_score: number;
+  score: number;
+}
+
+export interface DataIngestionSheetParsePlan {
+  sheet_name?: string;
+  header_mode: "auto" | "manual" | "none";
+  header_row?: number | null;
+  data_start_row?: number | null;
 }
 
 export interface DataIngestionInspection {
@@ -486,6 +567,16 @@ export interface DataIngestionInspection {
   metadata: JsonObject;
   warnings: string[];
   sheets: DataIngestionSheetPreview[];
+  header_mode: "auto" | "manual" | "none";
+  header_row: number | null;
+  data_start_row: number | null;
+  sheet_title: string;
+  preamble_text: string[];
+  header_candidates: DataIngestionHeaderCandidate[];
+  recommended_header_row: number | null;
+  header_confidence: number;
+  requires_header_confirmation: boolean;
+  parse_plan: DataIngestionSheetParsePlan;
 }
 
 export interface DataIngestionOverview {
@@ -518,8 +609,9 @@ export interface DataIngestionAutoScanJob {
   source_id: string;
   source_name: string;
   source_type: string;
-  dataset_id: string;
+  dataset_id: string | null;
   dataset_name: string;
+  routing_mode: "single" | "routes";
   template_code: string;
   scan_type: string;
   path: string;
@@ -537,10 +629,49 @@ export interface DataIngestionAutoScanJob {
   next_scan_at: string | null;
   last_error: string;
   last_run_id: string | null;
+  last_scan_run_id: string | null;
   processed_count: number;
   scan_state: JsonObject;
   created_at: string;
   updated_at: string;
+}
+
+export interface DataIngestionScanEvent {
+  id: string;
+  item_type: string;
+  item_name: string;
+  source_identity: string;
+  previous_source_identity: string;
+  change_type:
+    "added" | "modified" | "deleted" | "renamed" | "schema_changed" | "unchanged" | "failed";
+  status: string;
+  ingestion_run_id: string | null;
+  message: string;
+  details: JsonObject;
+  created_at: string;
+}
+
+export interface DataIngestionScanRun {
+  id: string;
+  job_id: string;
+  source_id: string;
+  scope: string;
+  status: string;
+  discovered_count: number;
+  added_count: number;
+  modified_count: number;
+  deleted_count: number;
+  renamed_count: number;
+  schema_changed_count: number;
+  unchanged_count: number;
+  skipped_count: number;
+  failed_count: number;
+  remaining_count: number;
+  error_message: string;
+  started_at: string | null;
+  finished_at: string | null;
+  created_at: string;
+  events?: DataIngestionScanEvent[];
 }
 
 export interface DataIngestionAgentStatus {
@@ -553,6 +684,9 @@ export interface DataIngestionAgentStatus {
 
 export interface DataIngestionAgentManifest {
   id: string;
+  agent_key?: string;
+  agent_type?: string;
+  tool_profile?: string;
   name: string;
   description: string;
   preset: JsonObject;
@@ -593,6 +727,10 @@ export interface DataIngestionAgentSkill {
 
 export interface DataIngestionAgentSession {
   id: string;
+  agent_key?: string;
+  agent_type?: string;
+  tool_profile?: string;
+  approval_profile?: string;
   title: string;
   status: string;
   created_at: string;
@@ -619,6 +757,10 @@ export interface DataIngestionAgentAttachment {
   sha256: string;
   size: number;
   file_path: string;
+  fingerprint?: string;
+  sheet_names?: string[];
+  warnings?: string[];
+  status?: string;
 }
 
 export interface DataIngestionAgentApproval {
@@ -691,4 +833,107 @@ export type DataIngestionAgentStreamEvent =
 export interface DataIngestionAgentStreamResult {
   error: string;
   session: DataIngestionAgentSessionDetail | null;
+}
+
+export interface DataIngestionBatchRun {
+  id: string;
+  run_id: string;
+  dataset_id: string;
+  sheet_name: string;
+  status: string;
+  inserted_count: number;
+  updated_count: number;
+  duplicate_count: number;
+  error: string;
+}
+
+export interface DataIngestionBatchGroup {
+  id: string;
+  plan_id: string;
+  data_type_group: string;
+  file_types: string[];
+  attachment_ids: string[];
+  template_code: string;
+  target_dataset_id: string | null;
+  target_dataset_name: string;
+  dataset_action: string;
+  dataset_create_spec: JsonObject;
+  status: string;
+}
+
+export interface DataIngestionBatchItem {
+  id: string;
+  plan_id: string;
+  group_id: string;
+  source_kind: string;
+  attachment_id: string;
+  file_path: string;
+  filename: string;
+  file_type: string;
+  template_code: string;
+  target_dataset_id: string | null;
+  target_dataset_name: string;
+  target_source: string;
+  dataset_action: string;
+  dataset_create_spec: JsonObject;
+  sheet_names: string[];
+  status: string;
+  run_ids: string[];
+  runs: DataIngestionBatchRun[];
+  error: string;
+}
+
+export interface DataIngestionBatchSummary {
+  total: number;
+  completed: number;
+  running: number;
+  queued: number;
+  failed: number;
+  duplicate: number;
+  skipped: number;
+  cancelled: number;
+  finished: number;
+  active: number;
+  remaining: number;
+  progress: number;
+  run_count: number;
+  planned_run_count?: number;
+  planned_dataset_creations?: number;
+  excel_sheet_count?: number;
+  inserted_count: number;
+  updated_count: number;
+  duplicate_count: number;
+}
+
+export interface DataIngestionBatchPlan {
+  id: string;
+  session_id: string;
+  data_space_id: string;
+  status: string;
+  created_by: string;
+  created_at: string;
+  approved_at: string | null;
+  summary: DataIngestionBatchSummary;
+  warnings: string[];
+  groups: DataIngestionBatchGroup[];
+  items: DataIngestionBatchItem[];
+}
+
+export interface DataIngestionAttachmentInspection {
+  items: Array<{
+    attachment_id: string;
+    filename: string;
+    file_type: string;
+    media_type: string;
+    size: number;
+    recommended_pipeline: string;
+    data_type_group: string;
+    fingerprint: string;
+    duplicate: boolean;
+    preview: JsonObject;
+    warnings: string[];
+    status: string;
+  }>;
+  missing_attachment_ids: string[];
+  warnings: string[];
 }

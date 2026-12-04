@@ -153,6 +153,10 @@ export function DataCatalogScene({ selection, suppressAutoSelect = false }: Data
     open: boolean;
   }>({ open: false });
   const [resourceTotal, setResourceTotal] = useState(0);
+  const [catalogSchemaCounts, setCatalogSchemaCounts] = useState<
+    Record<string, Record<string, number>>
+  >({});
+  const schemaCountSignatureRef = useRef("");
   const resourceTotalRequestId = useRef(0);
   const initialLoadRef = useRef(false);
   const catalogQueryGeneration = useRef(0);
@@ -167,6 +171,53 @@ export function DataCatalogScene({ selection, suppressAutoSelect = false }: Data
   }, [catalogs, selection]);
   const selectedCatalogRequestIds = useRef(new Set<string>());
   const selectedCatalogIdRef = useRef<string | null>(null);
+
+  useEffect(() => {
+    const physicalCatalogs = catalogs.filter(
+      (catalog) => catalog.type === "physical" && (catalog.schemas?.length ?? 0) > 0,
+    );
+    const signature = [
+      resourceTotal,
+      ...physicalCatalogs.map(
+        (catalog) => `${catalog.id}:${[...(catalog.schemas ?? [])].sort().join(",")}`,
+      ),
+    ].join("|");
+    if (!signature || signature === schemaCountSignatureRef.current) {
+      return;
+    }
+    schemaCountSignatureRef.current = signature;
+    let cancelled = false;
+    void Promise.all(
+      physicalCatalogs.map(async (catalog) => {
+        const entries = await Promise.all(
+          (catalog.schemas ?? []).map(
+            async (schema) =>
+              [
+                schema,
+                await countCatalogResources({
+                  catalogId: catalog.id,
+                  enabled: true,
+                  schema,
+                  status: "active",
+                }),
+              ] as const,
+          ),
+        );
+        return [catalog.id, Object.fromEntries(entries)] as const;
+      }),
+    )
+      .then((entries) => {
+        if (!cancelled) {
+          setCatalogSchemaCounts(Object.fromEntries(entries));
+        }
+      })
+      .catch(() => {
+        // Keep the last visible schema snapshot when a count request fails.
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [catalogs, resourceTotal]);
 
   useEffect(() => {
     selectedCatalogIdRef.current = selection?.type === "catalog" ? selection.id : null;
@@ -678,6 +729,7 @@ export function DataCatalogScene({ selection, suppressAutoSelect = false }: Data
             });
           }}
           resourceCount={resourceTotal}
+          schemaCounts={catalogSchemaCounts}
           discoveringCatalogIds={discoveringCatalogIds}
           selection={selection}
         />

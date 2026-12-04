@@ -35,6 +35,7 @@ import { useAppServices } from "@/framework/context/use-app-services";
 import { extractRequestErrorMessage } from "@/framework/request/error-message";
 import { InstanceMountModal } from "@/modules/data-ingestion/components/InstanceMountModal";
 import { instanceMountService } from "@/modules/data-ingestion/services/instance-mount.service";
+import { isTemplateDataset } from "@/modules/data-ingestion/lib/dataset-role";
 import { dataIngestionService } from "@/modules/data-ingestion/services/data-ingestion.service";
 import type {
   DataIngestionDataSource,
@@ -579,13 +580,15 @@ export function DatasetProvenanceDrawer({
               >
                 {t("dataIngestion.instanceMount.reconcileAction")}
               </Button>
-              <Button
-                icon={<ApartmentOutlined />}
-                onClick={() => setMountModalOpen(true)}
-                type="primary"
-              >
-                {t("dataIngestion.instanceMount.mountAction")}
-              </Button>
+              {!isTemplateDataset(dataset) ? (
+                <Button
+                  icon={<ApartmentOutlined />}
+                  onClick={() => setMountModalOpen(true)}
+                  type="primary"
+                >
+                  {t("dataIngestion.instanceMount.mountAction")}
+                </Button>
+              ) : null}
             </Space>
           }
           size="small"
@@ -894,7 +897,7 @@ export function DatasetProvenanceDrawer({
           {recordDetail}
         </Space>
       </Drawer>
-      {dataset ? (
+      {dataset && !isTemplateDataset(dataset) ? (
         <InstanceMountModal
           dataset={dataset}
           onCancel={() => setMountModalOpen(false)}

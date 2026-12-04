@@ -54,6 +54,7 @@ type CatalogTreePanelProps = {
   resourceCount: number;
   discoveringCatalogIds: string[];
   selection: CatalogTreeSelection | null;
+  schemaCounts?: Record<string, Record<string, number>>;
 };
 
 type LogicalFormValues = {
@@ -124,6 +125,7 @@ export function CatalogTreePanel({
   resourceCount,
   discoveringCatalogIds,
   selection,
+  schemaCounts = {},
 }: CatalogTreePanelProps) {
   const { t, i18n } = useTranslation();
   const { message, modal } = useAppServices();
@@ -242,7 +244,9 @@ export function CatalogTreePanel({
     const requiredExpanded = new Set<string>([PHYSICAL_GROUP_KEY]);
 
     const attachCatalogChildren = (catalog: CatalogRecord): DataNode[] | undefined => {
-      const schemas = catalogSchemas(catalog.schemas ?? [], sortLocale);
+      const schemas = catalogSchemas(catalog.schemas ?? [], sortLocale).filter(
+        (schema) => schemaCounts[catalog.id]?.[schema] !== 0,
+      );
       if (schemas.length === 0) {
         return undefined;
       }
@@ -567,6 +571,7 @@ export function CatalogTreePanel({
     query,
     loadingConnectorTypeKeys,
     discoveringCatalogIds,
+    schemaCounts,
     selectedCatalogId,
     sortLocale,
     t,

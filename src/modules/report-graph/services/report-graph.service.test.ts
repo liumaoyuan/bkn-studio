@@ -1,0 +1,133 @@
+/**
+ * Copyright (c) 2026 OpenBKN
+ * SPDX-License-Identifier: LicenseRef-OpenBKN
+ * Licensed under the OpenBKN License, a modified Apache 2.0 with Additional
+ * Conditions. See LICENSE for the full text.
+ */
+
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+const mocks = vi.hoisted(() => ({
+  get: vi.fn(),
+  post: vi.fn(),
+  put: vi.fn(),
+  delete: vi.fn(),
+}));
+
+vi.mock("@/framework/request/http", () => ({
+  http: mocks,
+}));
+
+import { reportGraphService } from "@/modules/report-graph/services/report-graph.service";
+
+describe("report graph service", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    window.localStorage.clear();
+    mocks.get.mockResolvedValue({ data: { entries: [], total: 0 } });
+    mocks.post.mockResolvedValue({ data: {} });
+    mocks.put.mockResolvedValue({ data: {} });
+    mocks.delete.mockResolvedValue({ data: undefined });
+  });
+
+  it("scopes report graph calls to the active data space", async () => {
+    reportGraphService.setActiveSpace("space-a");
+    await reportGraphService.listReports({ page: 2, pageSize: 10, q: "东海" });
+
+    expect(mocks.get).toHaveBeenCalledWith("/data-ingestion/report-graph/reports", {
+      headers: { "x-data-ingestion-space": "space-a" },
+      params: {
+        page: 2,
+        page_size: 10,
+        q: "东海",
+        status: undefined,
+      },
+    });
+  });
+
+  it("uploads report metadata and the source file as multipart data", async () => {
+    reportGraphService.setActiveSpace("space-a");
+    const file = new File(["2026年12月3日，东海舰队驻泊宁波基地。"], "report.txt", {
+      type: "text/plain",
+    });
+    await reportGraphService.ingestReport({
+      file,
+      title: "情况通报",
+      issuer: "东海舰队",
+      issuedAt: "2026-12-04T01:00:00.000Z",
+    });
+
+    const [path, body, config] = mocks.post.mock.calls[0] as [
+      string,
+      FormData,
+      { headers: Record<string, string> },
+    ];
+    expect(path).toBe("/data-ingestion/report-graph/reports");
+    expect(body.get("file")).toBe(file);
+    expect(body.get("title")).toBe("情况通报");
+    expect(body.get("issuer")).toBe("东海舰队");
+    expect(body.get("issued_at")).toBe("2026-12-04T01:00:00.000Z");
+    expect(body.get("extraction_mode")).toBe("auto");
+    expect(body.get("model_version")).toBe("rules-report-extractor-v2");
+    expect(config.headers["x-data-ingestion-space"]).toBe("space-a");
+  });
+
+  it("loads, uploads, activates and deletes user extraction rules", async () => {
+    reportGraphService.setActiveSpace("space-a");
+    const file = new File(["# 用户规则\n优先提取 MMSI。"], "rules.md", {
+      type: "text/markdown",
+    });
+
+    await reportGraphService.getRules();
+    await reportGraphService.uploadRule(file, "舰船规则", true);
+    await reportGraphService.activateRule("rule-1");
+    await reportGraphService.deleteRule("rule-1");
+
+    expect(mocks.get).toHaveBeenCalledWith("/data-ingestion/report-graph/rules", {
+      headers: { "x-data-ingestion-space": "space-a" },
+    });
+    const [, body, config] = mocks.post.mock.calls[0] as [
+      string,
+      FormData,
+      { headers: Record<string, string> },
+    ];
+    expect(body.get("file")).toBe(file);
+    expect(body.get("name")).toBe("舰船规则");
+    expect(body.get("activate")).toBe("true");
+    expect(config.headers["x-data-ingestion-space"]).toBe("space-a");
+    expect(mocks.post).toHaveBeenCalledWith(
+      "/data-ingestion/report-graph/rules/rule-1/activate",
+      undefined,
+      { headers: { "x-data-ingestion-space": "space-a" } },
+    );
+    expect(mocks.delete).toHaveBeenCalledWith("/data-ingestion/report-graph/rules/rule-1", {
+      headers: { "x-data-ingestion-space": "space-a" },
+    });
+  });
+
+  it("loads evidence and submits review decisions through dedicated endpoints", async () => {
+    reportGraphService.setActiveSpace("space-a");
+    await reportGraphService.getEvidence("evidence-1");
+    await reportGraphService.review({
+      targetType: "assertion",
+      targetId: "assertion-1",
+      decision: "publish",
+      reason: "evidence confirmed",
+    });
+
+    expect(mocks.get).toHaveBeenCalledWith("/data-ingestion/report-graph/evidence/evidence-1", {
+      headers: { "x-data-ingestion-space": "space-a" },
+    });
+    expect(mocks.post).toHaveBeenCalledWith(
+      "/data-ingestion/report-graph/reviews",
+      {
+        target_type: "assertion",
+        target_id: "assertion-1",
+        decision: "publish",
+        reason: "evidence confirmed",
+        correction: {},
+      },
+      { headers: { "x-data-ingestion-space": "space-a" } },
+    );
+  });
+});

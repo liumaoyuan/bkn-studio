@@ -1,0 +1,422 @@
+/**
+ * Copyright (c) 2026 OpenBKN
+ * SPDX-License-Identifier: LicenseRef-OpenBKN
+ * Licensed under the OpenBKN License, a modified Apache 2.0 with Additional
+ * Conditions. See LICENSE for the full text.
+ */
+
+export type PageResult<T> = {
+  entries: T[];
+  total: number;
+  page: number;
+  page_size: number;
+  next_cursor: string | null;
+};
+
+export type ReportGraphSpace = {
+  id: string;
+  name: string;
+  slug: string;
+  is_default: boolean;
+  status: string;
+};
+
+export type ReportGraphRuleSelection = {
+  source: string;
+  rule_profile_id: string;
+  version: string;
+  checksum: string;
+  name: string;
+  content: string;
+};
+
+export type ReportGraphRuleProfile = {
+  id: string;
+  name: string;
+  file_name: string;
+  media_type: string;
+  checksum: string;
+  version: string;
+  active: boolean;
+  priority: number;
+  created_by: string;
+  created_at: string;
+  updated_at: string;
+  content: string;
+};
+
+export type ReportGraphRuleCatalog = {
+  precedence: string[];
+  effective: ReportGraphRuleSelection;
+  default: ReportGraphRuleSelection;
+  user_profiles: ReportGraphRuleProfile[];
+};
+
+export type ExtractionRun = {
+  id: string;
+  status: string;
+  stage: string;
+  stage_status: Record<string, { status?: string; error?: string }>;
+  pipeline_version: string;
+  model_version: string;
+  prompt_version: string;
+  lexicon_version: string;
+  ontology_version: string;
+  counts: Record<string, number>;
+  warnings: Array<{ code?: string; message?: string }>;
+  error_message: string;
+  started_at: string | null;
+  finished_at: string | null;
+  created_at: string;
+};
+
+export type ReportSummary = {
+  id: string;
+  title: string;
+  report_type: string;
+  issuer: string;
+  classification: string;
+  security_scope: string;
+  parse_status: string;
+  parse_error: string;
+  issued_at: string | null;
+  received_at: string | null;
+  created_at: string;
+  page_count: number;
+  current_version_id: string;
+  latest_run: ExtractionRun | null;
+  entity_count: number;
+  relation_count: number;
+  event_count: number;
+  time_count: number;
+  graph_sync_status: string;
+};
+
+export type EvidenceView = {
+  id: string;
+  report_id: string;
+  chunk_id: string;
+  page_number: number | null;
+  paragraph_number: number | null;
+  char_start: number;
+  char_end: number;
+  quote: string;
+  extraction_model: string;
+  extraction_version: string;
+  prompt_version: string;
+  lexicon_version: string;
+  ontology_version: string;
+};
+
+export type EntityMentionView = {
+  id: string;
+  surface_form: string;
+  candidate_types: string[];
+  normalized_form: string;
+  attributes: Record<string, unknown>;
+  entity_id: string | null;
+  entity_name: string | null;
+  alignment_method: string;
+  alignment_confidence: number;
+  confidence: number;
+  status: string;
+  evidence: EvidenceView | null;
+};
+
+export type AssertionView = {
+  id: string;
+  subject_entity_id: string;
+  subject_name: string;
+  predicate_id: string;
+  predicate: string;
+  object_entity_id: string | null;
+  object_name: string;
+  event_id: string | null;
+  event_title: string;
+  valid_from: string | null;
+  valid_to: string | null;
+  occurred_at: string | null;
+  observed_at: string | null;
+  reported_at: string | null;
+  processed_at: string | null;
+  lower_bound: string | null;
+  upper_bound: string | null;
+  time_granularity: string;
+  time_raw_text: string;
+  timezone: string;
+  modality: string;
+  source_stance: string;
+  reported_source: string;
+  certainty: number;
+  confidence: number;
+  credibility: number;
+  status: string;
+  evidence_count: number;
+  support_count: number;
+  contradict_count: number;
+  version: number;
+  graph_sync_status: string;
+  roles: Array<{
+    role_name: string;
+    entity_id: string | null;
+    entity_name: string;
+    value: Record<string, unknown>;
+  }>;
+  evidence: Array<EvidenceView | null>;
+};
+
+export type EventView = {
+  id: string;
+  event_type: string;
+  title: string;
+  time_start: string | null;
+  time_end: string | null;
+  time_granularity: string;
+  location_entity_id: string | null;
+  location_name: string;
+  participants: Array<{
+    id: string;
+    name: string;
+    entity_type: string;
+  }>;
+  attributes: Record<string, unknown>;
+  status: string;
+  confidence: number;
+  review_status: string;
+  version: number;
+};
+
+export type ReportDetail = ReportSummary & {
+  receiver: string;
+  source_uri: string;
+  file_fingerprint: string;
+  media_type: string;
+  version: {
+    id: string;
+    version_number: number;
+    parser_version: string;
+    pipeline_version: string;
+    model_version: string;
+    prompt_version: string;
+    lexicon_version: string;
+    ontology_version: string;
+    parse_metadata: Record<string, unknown>;
+    parse_warnings: Array<{ code?: string; message?: string }>;
+    created_at: string;
+  } | null;
+  runs: ExtractionRun[];
+  chunks: Array<{
+    id: string;
+    chunk_index: number;
+    page_start: number | null;
+    page_end: number | null;
+    paragraph_start: number | null;
+    paragraph_end: number | null;
+    char_start: number;
+    char_end: number;
+    text: string;
+    metadata: Record<string, unknown>;
+  }>;
+  mentions: EntityMentionView[];
+  assertions: AssertionView[];
+  events: EventView[];
+  review_items: Array<{
+    id: string;
+    target_type: string;
+    target_id: string;
+    decision: string;
+    previous_status: string;
+    new_status: string;
+    reason: string;
+    reviewer: string;
+    reviewed_at: string;
+  }>;
+};
+
+export type EntityView = {
+  id: string;
+  entity_type: string;
+  canonical_name: string;
+  canonical_key: string;
+  aliases: string[];
+  attributes?: Record<string, unknown>;
+  status: string;
+  review_status: string;
+  confidence: number;
+  source_report_count: number;
+  relation_count: number;
+  graph_sync_status: string;
+  version: number;
+  updated_at: string;
+};
+
+export type EntityDetail = EntityView & {
+  mentions: EntityMentionView[];
+  assertions: AssertionView[];
+  resolution_decisions: Array<{
+    id: string;
+    selected_entity_id: string | null;
+    decision: string;
+    confidence: number;
+    automatic: boolean;
+    rationale: string;
+    review_status: string;
+    created_at: string;
+  }>;
+};
+
+export type TimelineItem = {
+  kind: "event" | "assertion";
+  id: string;
+  title: string;
+  start: string | null;
+  end: string | null;
+  occurred_at?: string | null;
+  observed_at?: string | null;
+  reported_at?: string | null;
+  processed_at?: string | null;
+  lower_bound?: string | null;
+  upper_bound?: string | null;
+  granularity: string;
+  time_raw_text?: string;
+  modality?: string;
+  source_stance?: string;
+  confidence: number;
+  status: string;
+};
+
+export type GraphNode = {
+  id: string;
+  kind:
+    "entity" | "event" | "evidence" | "report" | "report_chunk" | "assertion" | "alias" | "time";
+  label: string;
+  entity_type: string;
+  status: string;
+  confidence: number;
+};
+
+export type GraphEdge = {
+  id: string;
+  source: string;
+  target: string | null;
+  label: string;
+  predicate_id: string;
+  assertion_id: string;
+  event_id: string | null;
+  kind: "direct" | "event" | "inferred";
+  occurred_at: string | null;
+  valid_from: string | null;
+  valid_to: string | null;
+  modality: string;
+  confidence: number;
+  status: string;
+};
+
+export type SubgraphView = {
+  root_entity_id: string;
+  nodes: GraphNode[];
+  edges: GraphEdge[];
+  truncated: boolean;
+  mode: string;
+  projection: {
+    lag_seconds: number;
+    failed: number;
+    degraded: boolean;
+  };
+};
+
+export type LexiconTermView = {
+  id: string;
+  surface_form: string;
+  canonical_meaning: string;
+  entity_type: string;
+  aliases: string[];
+  abbreviations: string[];
+  phonetic_keys: string[];
+  scope: string;
+  valid_from: string | null;
+  valid_to: string | null;
+  confidence: number;
+  examples: string[];
+  negative_examples: string[];
+  review_status: string;
+  version: number;
+  updated_at: string;
+};
+
+export type SyncOverview = {
+  pending: number;
+  processing: number;
+  failed: number;
+  dead_letter: number;
+  synced: number;
+  lag_seconds: number;
+  dead_letter_count: number;
+  projection_versions: Array<{
+    id: string;
+    version: string;
+    status: string;
+    summary: Record<string, number>;
+    error: string;
+    started_at: string;
+    activated_at: string | null;
+    finished_at: string | null;
+  }>;
+};
+
+export type DeadLetterView = {
+  id: string;
+  outbox_id: string;
+  aggregate_type: string;
+  aggregate_id: string;
+  version: number;
+  error: string;
+  retry_count: number;
+  created_at: string;
+};
+
+export type EvaluationRunView = {
+  id: string;
+  status: string;
+  gate_passed: boolean;
+  metrics: Record<string, number | Record<string, { expected: number; actual: number }>>;
+};
+
+export type HardCaseView = {
+  id: string;
+  report_id: string | null;
+  target_type: string;
+  target_id: string;
+  reason: string;
+  notes: string;
+  tags: string[];
+  status: string;
+  created_by: string;
+  created_at: string;
+  resolved_at: string | null;
+};
+
+export type ReportGraphCapabilities = {
+  pipeline: {
+    code: string;
+    name: string;
+    description: string;
+    supported_types: string[];
+    steps: Array<{
+      key: string;
+      name: string;
+      kind: string;
+      description: string;
+    }>;
+  };
+  entity_types: string[];
+  predicates: Array<{
+    id: string;
+    name: string;
+    source_types: string[];
+    target_types: string[];
+    review_status: string;
+  }>;
+  excluded: Record<string, boolean>;
+  rule_priority?: string[];
+};

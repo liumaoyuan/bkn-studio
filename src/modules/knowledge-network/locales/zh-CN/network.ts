@@ -425,8 +425,10 @@ export const networkPart = {
   mediaEvidenceMountedAt: "挂载时间",
   mediaEvidenceNotes: "内容摘要 / 挂载说明",
   mediaEvidenceFile: "文件",
-  dataImportRoutedHint_one: "检测到数据行分派到 {{count}} 个对象类，已自动勾选；如需调整可取消勾选。",
-  dataImportRoutedHint_other: "检测到数据行分派到 {{count}} 个对象类，已自动勾选；如需调整可取消勾选。",
+  dataImportRoutedHint_one:
+    "检测到数据行分派到 {{count}} 个对象类，已自动勾选；如需调整可取消勾选。",
+  dataImportRoutedHint_other:
+    "检测到数据行分派到 {{count}} 个对象类，已自动勾选；如需调整可取消勾选。",
   dataImportRoutingSummary:
     "共读取 {{total}} 行，分派到 {{types}} 个对象类并写入 {{assigned}} 条，跳过 {{skipped}} 行，去重 {{deduped}} 条。",
   dataImportDone: "完成",

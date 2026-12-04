@@ -1,0 +1,2538 @@
+/**
+ * Copyright (c) 2026 OpenBKN
+ * SPDX-License-Identifier: LicenseRef-OpenBKN
+ * Licensed under the OpenBKN License, a modified Apache 2.0 with Additional
+ * Conditions. See LICENSE for the full text.
+ */
+
+import {
+  Alert,
+  Button,
+  Card,
+  Col,
+  DatePicker,
+  Descriptions,
+  Divider,
+  Drawer,
+  Form,
+  Input,
+  InputNumber,
+  Modal,
+  Row,
+  Select,
+  Segmented,
+  Skeleton,
+  Slider,
+  Space,
+  Statistic,
+  Switch,
+  Table,
+  Tabs,
+  Tag,
+  Typography,
+  Upload,
+  message,
+  type TableColumnsType,
+  type UploadFile,
+} from "antd";
+import { UploadOutlined } from "@ant-design/icons";
+import type { Dayjs } from "dayjs";
+import dayjs from "dayjs";
+import { useCallback, useEffect, useState } from "react";
+import { useTranslation } from "react-i18next";
+
+import { extractRequestErrorMessage } from "@/framework/request/error-message";
+import { EmptyStatePanel } from "@/framework/ui/common/EmptyStatePanel";
+import { ReportGraphGraph } from "@/modules/report-graph/components/ReportGraphGraph";
+import { ReportExtractionRulesPanel } from "@/modules/report-graph/components/ReportExtractionRulesPanel";
+import { reportGraphService } from "@/modules/report-graph/services/report-graph.service";
+import type {
+  AssertionView,
+  DeadLetterView,
+  EntityDetail,
+  EntityView,
+  EvaluationRunView,
+  EventView,
+  EvidenceView,
+  HardCaseView,
+  LexiconTermView,
+  PageResult,
+  ReportDetail,
+  ReportGraphCapabilities,
+  ReportGraphSpace,
+  ReportSummary,
+  SubgraphView,
+  SyncOverview,
+  TimelineItem,
+} from "@/modules/report-graph/types/report-graph";
+
+import styles from "./ReportGraphWorkbenchScene.module.css";
+
+type TabKey =
+  | "reports"
+  | "entities"
+  | "assertions"
+  | "timeline"
+  | "graph"
+  | "review"
+  | "lexicon"
+  | "hardCases"
+  | "sync";
+
+type EvidenceDetail = {
+  evidence: EvidenceView;
+  report: {
+    id: string;
+    title: string;
+    source_uri: string;
+    classification: string;
+  };
+  chunk: {
+    id: string;
+    text: string;
+    char_start: number;
+    char_end: number;
+    page_start: number | null;
+    page_end: number | null;
+    paragraph_start: number | null;
+    paragraph_end: number | null;
+  } | null;
+};
+
+type UploadFormValues = {
+  classification?: string;
+  extractionMode?: "auto" | "rules" | "model";
+  issuedAt?: Dayjs | null;
+  issuer?: string;
+  modelVersion?: string;
+  modelId?: string;
+  modelName?: string;
+  receiver?: string;
+  reportType?: string;
+  securityScope?: string;
+  title?: string;
+};
+
+type TermFormValues = {
+  abbreviations?: string;
+  aliases?: string;
+  canonicalMeaning?: string;
+  confidence?: number;
+  entityType?: string;
+  reviewStatus?: string;
+  scope?: string;
+  surfaceForm?: string;
+};
+
+type MergeFormValues = {
+  reason?: string;
+  targetEntityId?: string;
+};
+
+type SplitFormValues = {
+  canonicalName?: string;
+  entityType?: string;
+  mentionIds?: string;
+  reason?: string;
+};
+
+type RangeValue = [Dayjs | null, Dayjs | null] | null;
+
+type HardCaseFormValues = {
+  notes?: string;
+  reason?: string;
+  reportId?: string;
+  tags?: string;
+  targetId?: string;
+  targetType?: string;
+};
+
+type AssertionCorrectionValues = {
+  modality?: string;
+  occurredAt?: Dayjs | null;
+  predicate?: string;
+  sourceStance?: string;
+  swapDirection?: boolean;
+  validFrom?: Dayjs | null;
+  validTo?: Dayjs | null;
+};
+
+const STATUS_COLORS: Record<string, string> = {
+  success: "green",
+  success_with_warnings: "gold",
+  completed: "green",
+  active: "green",
+  approved: "green",
+  published: "green",
+  synced: "green",
+  running: "processing",
+  processing: "processing",
+  queued: "blue",
+  pending: "gold",
+  review: "gold",
+  warning: "gold",
+  candidate: "default",
+  failed: "red",
+  rejected: "red",
+  withdrawn: "volcano",
+  merged: "purple",
+  dead: "red",
+};
+
+function emptyPage<T>(): PageResult<T> {
+  return {
+    entries: [],
+    total: 0,
+    page: 1,
+    page_size: 20,
+    next_cursor: null,
+  };
+}
+
+function isoOrUndefined(value: Dayjs | null | undefined) {
+  return value?.toISOString();
+}
+
+function metricNumber(value: unknown) {
+  return typeof value === "number" ? value : 0;
+}
+
+export function ReportGraphWorkbenchScene() {
+  const { t } = useTranslation();
+  const [activeTab, setActiveTab] = useState<TabKey>("reports");
+  const [spaces, setSpaces] = useState<ReportGraphSpace[]>([]);
+  const [spaceId, setSpaceId] = useState("");
+  const [capabilities, setCapabilities] = useState<ReportGraphCapabilities | null>(null);
+  const [loading, setLoading] = useState(false);
+  const [reports, setReports] = useState<PageResult<ReportSummary>>(emptyPage());
+  const [reportQuery, setReportQuery] = useState("");
+  const [reportStatus, setReportStatus] = useState("");
+  const [entities, setEntities] = useState<PageResult<EntityView>>(emptyPage());
+  const [entityQuery, setEntityQuery] = useState("");
+  const [entityType, setEntityType] = useState("");
+  const [entityStatus, setEntityStatus] = useState("");
+  const [assertions, setAssertions] = useState<PageResult<AssertionView>>(emptyPage());
+  const [predicateFilter, setPredicateFilter] = useState("");
+  const [assertionStatus, setAssertionStatus] = useState("");
+  const [timeline, setTimeline] = useState<TimelineItem[]>([]);
+  const [sync, setSync] = useState<SyncOverview | null>(null);
+  const [deadLetters, setDeadLetters] = useState<PageResult<DeadLetterView>>(emptyPage());
+  const [evaluation, setEvaluation] = useState<{
+    dataset_version: string;
+    runs: EvaluationRunView[];
+  } | null>(null);
+  const [terms, setTerms] = useState<PageResult<LexiconTermView>>(emptyPage());
+  const [termQuery, setTermQuery] = useState("");
+  const [hardCases, setHardCases] = useState<PageResult<HardCaseView>>(emptyPage());
+  const [reviewEntities, setReviewEntities] = useState<EntityView[]>([]);
+  const [reviewAssertions, setReviewAssertions] = useState<AssertionView[]>([]);
+  const [reviewEvents, setReviewEvents] = useState<EventView[]>([]);
+  const [selectedReport, setSelectedReport] = useState<ReportDetail | null>(null);
+  const [comparison, setComparison] = useState<{
+    counts_delta: Record<string, number>;
+    differences: {
+      mentions_added: string[];
+      mentions_removed: string[];
+      assertions_added: string[];
+      assertions_removed: string[];
+      events_added: string[];
+      events_removed: string[];
+    };
+  } | null>(null);
+  const [compareLeft, setCompareLeft] = useState("");
+  const [compareRight, setCompareRight] = useState("");
+  const [selectedEntity, setSelectedEntity] = useState<EntityDetail | null>(null);
+  const [correctionAssertion, setCorrectionAssertion] = useState<AssertionView | null>(null);
+  const [evidenceDetail, setEvidenceDetail] = useState<EvidenceDetail | null>(null);
+  const [graph, setGraph] = useState<SubgraphView | null>(null);
+  const [selectedGraphAssertion, setSelectedGraphAssertion] = useState<AssertionView | null>(null);
+  const [selectedGraphEvent, setSelectedGraphEvent] = useState<EventView | null>(null);
+  const [graphRootId, setGraphRootId] = useState("");
+  const [graphOptions, setGraphOptions] = useState<EntityView[]>([]);
+  const [graphHops, setGraphHops] = useState(1);
+  const [graphMaxNodes, setGraphMaxNodes] = useState(60);
+  const [graphMode, setGraphMode] = useState<"canonical" | "evidence">("canonical");
+  const [graphIncludeUnreviewed, setGraphIncludeUnreviewed] = useState(false);
+  const [graphRelationTypes, setGraphRelationTypes] = useState<string[]>([]);
+  const [graphRange, setGraphRange] = useState<RangeValue>(null);
+  const [uploadOpen, setUploadOpen] = useState(false);
+  const [uploadFile, setUploadFile] = useState<File | null>(null);
+  const [uploadFiles, setUploadFiles] = useState<UploadFile[]>([]);
+  const [termOpen, setTermOpen] = useState(false);
+  const [hardCaseOpen, setHardCaseOpen] = useState(false);
+  const [correctionOpen, setCorrectionOpen] = useState(false);
+  const [mergeOpen, setMergeOpen] = useState(false);
+  const [splitOpen, setSplitOpen] = useState(false);
+  const [projectionVersion, setProjectionVersion] = useState(
+    `studio-${new Date().toISOString().slice(0, 19).replaceAll(":", "-")}`,
+  );
+  const [uploadForm] = Form.useForm<UploadFormValues>();
+  const [termForm] = Form.useForm<TermFormValues>();
+  const [mergeForm] = Form.useForm<MergeFormValues>();
+  const [splitForm] = Form.useForm<SplitFormValues>();
+  const [hardCaseForm] = Form.useForm<HardCaseFormValues>();
+  const [correctionForm] = Form.useForm<AssertionCorrectionValues>();
+
+  const showError = useCallback(
+    (prefixKey: "reportGraph.errors.load" | "reportGraph.errors.action", error: unknown) => {
+      message.error(
+        t(prefixKey, {
+          message: extractRequestErrorMessage(error),
+        }),
+      );
+    },
+    [t],
+  );
+
+  const loadReports = useCallback(
+    async (page = 1) => {
+      const result = await reportGraphService.listReports({
+        page,
+        pageSize: 20,
+        q: reportQuery,
+        status: reportStatus,
+      });
+      setReports(result);
+    },
+    [reportQuery, reportStatus],
+  );
+
+  const loadEntities = useCallback(
+    async (page = 1) => {
+      const result = await reportGraphService.listEntities({
+        page,
+        pageSize: 20,
+        q: entityQuery,
+        entityType,
+        status: entityStatus,
+      });
+      setEntities(result);
+      setGraphOptions((current) => (current.length ? current : result.entries));
+    },
+    [entityQuery, entityStatus, entityType],
+  );
+
+  const loadAssertions = useCallback(
+    async (page = 1) => {
+      const result = await reportGraphService.listAssertions({
+        page,
+        pageSize: 20,
+        predicate: predicateFilter,
+        status: assertionStatus,
+      });
+      setAssertions(result);
+    },
+    [assertionStatus, predicateFilter],
+  );
+
+  const loadTimeline = useCallback(async () => {
+    const result = await reportGraphService.timeline({});
+    setTimeline(result.entries);
+  }, []);
+
+  const loadSync = useCallback(async () => {
+    const [overview, dead, evalResult] = await Promise.all([
+      reportGraphService.getSync(),
+      reportGraphService.listDeadLetters({ page: 1, pageSize: 20 }),
+      reportGraphService.getEvaluation(),
+    ]);
+    setSync(overview);
+    setDeadLetters(dead);
+    setEvaluation(evalResult);
+  }, []);
+
+  const loadTerms = useCallback(async () => {
+    setTerms(await reportGraphService.listTerms({ q: termQuery }));
+  }, [termQuery]);
+
+  const loadHardCases = useCallback(async () => {
+    setHardCases(await reportGraphService.listHardCases({ pageSize: 100 }));
+  }, []);
+
+  const loadReview = useCallback(async () => {
+    const [entityPage, assertionPage, eventPage] = await Promise.all([
+      reportGraphService.listEntities({ status: "candidate", pageSize: 100 }),
+      reportGraphService.listAssertions({ status: "review", pageSize: 100 }),
+      reportGraphService.listEvents({ status: "pending", pageSize: 100 }),
+    ]);
+    setReviewEntities(entityPage.entries);
+    setReviewAssertions(assertionPage.entries);
+    setReviewEvents(eventPage.entries);
+  }, []);
+
+  const loadAll = useCallback(async () => {
+    setLoading(true);
+    try {
+      const [capabilityResult] = await Promise.all([
+        reportGraphService.capabilities(),
+        loadReports(),
+        loadEntities(),
+        loadAssertions(),
+        loadTimeline(),
+        loadSync(),
+      ]);
+      setCapabilities(capabilityResult);
+      await loadTerms();
+    } catch (error) {
+      showError("reportGraph.errors.load", error);
+    } finally {
+      setLoading(false);
+    }
+  }, [loadAssertions, loadEntities, loadReports, loadSync, loadTerms, loadTimeline, showError]);
+
+  useEffect(() => {
+    let cancelled = false;
+    void reportGraphService
+      .listSpaces()
+      .then((items) => {
+        if (cancelled) {
+          return;
+        }
+        setSpaces(items);
+        const remembered =
+          window.localStorage.getItem("report-graph.active-space") ||
+          window.localStorage.getItem("data-ingestion.active-space");
+        const candidate =
+          items.find((item) => item.id === remembered)?.id ||
+          items.find((item) => item.is_default)?.id ||
+          items[0]?.id ||
+          "";
+        setSpaceId(candidate);
+        if (candidate) {
+          reportGraphService.setActiveSpace(candidate);
+        }
+      })
+      .catch((error) => showError("reportGraph.errors.load", error));
+    return () => {
+      cancelled = true;
+    };
+  }, [showError]);
+
+  useEffect(() => {
+    if (!spaceId) {
+      return;
+    }
+    reportGraphService.setActiveSpace(spaceId);
+    void loadAll();
+  }, [loadAll, spaceId]);
+
+  const changeSpace = (value: string) => {
+    setSpaceId(value);
+    reportGraphService.setActiveSpace(value);
+  };
+
+  const openReport = async (reportId: string) => {
+    try {
+      const detail = await reportGraphService.getReport(reportId);
+      setSelectedReport(detail);
+      setCompareLeft(detail.runs[0]?.id ?? "");
+      setCompareRight(detail.runs[1]?.id ?? "");
+      setComparison(null);
+    } catch (error) {
+      showError("reportGraph.errors.load", error);
+    }
+  };
+
+  const openEntity = async (entityId: string) => {
+    try {
+      setSelectedEntity(await reportGraphService.getEntity(entityId));
+    } catch (error) {
+      showError("reportGraph.errors.load", error);
+    }
+  };
+
+  const openEvidence = async (evidenceId: string) => {
+    try {
+      setEvidenceDetail(await reportGraphService.getEvidence(evidenceId));
+    } catch (error) {
+      showError("reportGraph.errors.load", error);
+    }
+  };
+
+  const openGraph = async (entityId: string) => {
+    setGraphRootId(entityId);
+    setActiveTab("graph");
+    try {
+      setGraph(
+        await reportGraphService.getSubgraph(entityId, {
+          hops: graphHops,
+          maxNodes: graphMaxNodes,
+          mode: graphMode,
+          includeUnreviewed: graphIncludeUnreviewed,
+          relationTypes: graphRelationTypes,
+          startAt: isoOrUndefined(graphRange?.[0]),
+          endAt: isoOrUndefined(graphRange?.[1]),
+        }),
+      );
+    } catch (error) {
+      showError("reportGraph.errors.load", error);
+    }
+  };
+
+  const refreshGraph = async () => {
+    if (!graphRootId) {
+      return;
+    }
+    await openGraph(graphRootId);
+  };
+
+  const submitReview = async (
+    targetType: "entity" | "assertion" | "event",
+    targetId: string,
+    decision: "approve" | "publish" | "reject" | "withdraw",
+  ) => {
+    try {
+      await reportGraphService.review({
+        targetType,
+        targetId,
+        decision,
+      });
+      message.success(t("reportGraph.review.reviewed"));
+      await Promise.all([loadReview(), loadEntities(), loadAssertions(), loadSync()]);
+    } catch (error) {
+      showError("reportGraph.errors.action", error);
+    }
+  };
+
+  const openCorrection = (assertion: AssertionView) => {
+    setCorrectionAssertion(assertion);
+    correctionForm.setFieldsValue({
+      modality: assertion.modality,
+      occurredAt: assertion.occurred_at ? dayjs(assertion.occurred_at) : null,
+      predicate: assertion.predicate,
+      sourceStance: assertion.source_stance,
+      swapDirection: false,
+      validFrom: assertion.valid_from ? dayjs(assertion.valid_from) : null,
+      validTo: assertion.valid_to ? dayjs(assertion.valid_to) : null,
+    });
+    setCorrectionOpen(true);
+  };
+
+  const submitCorrection = async () => {
+    const values = await correctionForm.validateFields();
+    if (!correctionAssertion) {
+      return;
+    }
+    try {
+      await reportGraphService.review({
+        targetType: "assertion",
+        targetId: correctionAssertion.id,
+        decision: values.swapDirection ? "correct_direction" : "correct_time",
+        correction: {
+          occurred_at: isoOrUndefined(values.occurredAt),
+          valid_from: isoOrUndefined(values.validFrom),
+          valid_to: isoOrUndefined(values.validTo),
+          predicate: values.predicate,
+          predicate_raw: correctionAssertion.time_raw_text,
+          modality: values.modality,
+          source_stance: values.sourceStance,
+        },
+      });
+      message.success(t("reportGraph.assertions.correctionSaved"));
+      setCorrectionOpen(false);
+      setCorrectionAssertion(null);
+      await Promise.all([loadAssertions(), loadReview(), loadSync()]);
+    } catch (error) {
+      showError("reportGraph.errors.action", error);
+    }
+  };
+
+  const statusTag = (status: string) => (
+    <Tag color={STATUS_COLORS[status] ?? "default"}>
+      {t(`reportGraph.status.${status}`, { defaultValue: status })}
+    </Tag>
+  );
+
+  const reportColumns: TableColumnsType<ReportSummary> = [
+    {
+      title: t("reportGraph.reports.columns.title"),
+      dataIndex: "title",
+      key: "title",
+      render: (value: string, record) => (
+        <Button type="link" onClick={() => void openReport(record.id)}>
+          {value}
+        </Button>
+      ),
+    },
+    {
+      title: t("reportGraph.reports.columns.type"),
+      dataIndex: "report_type",
+      width: 120,
+    },
+    {
+      title: t("reportGraph.reports.columns.issued"),
+      dataIndex: "issued_at",
+      width: 180,
+      render: (value: string | null) => (value ? new Date(value).toLocaleString() : "—"),
+    },
+    {
+      title: t("reportGraph.reports.columns.parse"),
+      dataIndex: "parse_status",
+      width: 150,
+      render: (value: string) => statusTag(value),
+    },
+    {
+      title: t("reportGraph.reports.columns.entities"),
+      dataIndex: "entity_count",
+      width: 90,
+    },
+    {
+      title: t("reportGraph.reports.columns.relations"),
+      dataIndex: "relation_count",
+      width: 90,
+    },
+    {
+      title: t("reportGraph.reports.columns.events"),
+      dataIndex: "event_count",
+      width: 90,
+    },
+    {
+      title: t("reportGraph.reports.columns.sync"),
+      dataIndex: "graph_sync_status",
+      width: 130,
+      render: (value: string) => statusTag(value),
+    },
+    {
+      title: "",
+      key: "actions",
+      width: 130,
+      render: (_, record) =>
+        record.latest_run?.status === "failed" ? (
+          <Button
+            onClick={() => {
+              if (!record.latest_run) {
+                return;
+              }
+              void reportGraphService
+                .retryRun(record.latest_run.id)
+                .then(() => {
+                  message.success(t("reportGraph.reports.uploaded"));
+                  return loadReports();
+                })
+                .catch((error) => showError("reportGraph.errors.action", error));
+            }}
+          >
+            {t("reportGraph.actions.retry")}
+          </Button>
+        ) : null,
+    },
+  ];
+
+  const entityColumns: TableColumnsType<EntityView> = [
+    {
+      title: t("reportGraph.entities.columns.name"),
+      dataIndex: "canonical_name",
+      render: (value: string, record) => (
+        <Button type="link" onClick={() => void openEntity(record.id)}>
+          {value}
+        </Button>
+      ),
+    },
+    {
+      title: t("reportGraph.entities.type"),
+      dataIndex: "entity_type",
+      width: 130,
+      render: (value: string) => <Tag>{value}</Tag>,
+    },
+    {
+      title: t("reportGraph.entities.columns.aliases"),
+      dataIndex: "aliases",
+      render: (value: string[]) => value.slice(0, 3).join("、") || "—",
+    },
+    {
+      title: t("reportGraph.entities.columns.reports"),
+      dataIndex: "source_report_count",
+      width: 100,
+    },
+    {
+      title: t("reportGraph.entities.columns.relations"),
+      dataIndex: "relation_count",
+      width: 90,
+    },
+    {
+      title: t("reportGraph.entities.columns.confidence"),
+      dataIndex: "confidence",
+      width: 110,
+      render: (value: number) => value.toFixed(2),
+    },
+    {
+      title: t("reportGraph.entities.status"),
+      dataIndex: "status",
+      width: 120,
+      render: (value: string) => statusTag(value),
+    },
+    {
+      title: t("reportGraph.entities.columns.sync"),
+      dataIndex: "graph_sync_status",
+      width: 120,
+      render: (value: string) => statusTag(value),
+    },
+    {
+      title: "",
+      key: "actions",
+      width: 130,
+      render: (_, record) => (
+        <Button onClick={() => void openGraph(record.id)}>{t("reportGraph.actions.graph")}</Button>
+      ),
+    },
+  ];
+
+  const assertionColumns: TableColumnsType<AssertionView> = [
+    {
+      title: t("reportGraph.assertions.columns.relation"),
+      key: "relation",
+      render: (_, record) => (
+        <Space wrap>
+          <Typography.Text strong>{record.subject_name}</Typography.Text>
+          <Tag color="blue">{record.predicate}</Tag>
+          <Typography.Text strong>{record.object_name || record.event_title}</Typography.Text>
+        </Space>
+      ),
+    },
+    {
+      title: t("reportGraph.assertions.columns.time"),
+      key: "time",
+      width: 220,
+      render: (_, record) => (
+        <Space direction="vertical" size={0}>
+          <span>{record.occurred_at ? new Date(record.occurred_at).toLocaleString() : "—"}</span>
+          <Typography.Text type="secondary">
+            {t("reportGraph.assertions.timeFields.observed")}:{" "}
+            {record.observed_at ? new Date(record.observed_at).toLocaleString() : "—"}
+          </Typography.Text>
+          <Typography.Text type="secondary">
+            {t("reportGraph.assertions.timeFields.reported")}:{" "}
+            {record.reported_at ? new Date(record.reported_at).toLocaleString() : "—"}
+          </Typography.Text>
+          <Typography.Text type="secondary">
+            {t("reportGraph.assertions.timeFields.processed")}:{" "}
+            {record.processed_at ? new Date(record.processed_at).toLocaleString() : "—"}
+          </Typography.Text>
+          <Typography.Text type="secondary">
+            {record.time_raw_text || record.time_granularity}
+          </Typography.Text>
+        </Space>
+      ),
+    },
+    {
+      title: t("reportGraph.assertions.columns.stance"),
+      key: "stance",
+      width: 180,
+      render: (_, record) => (
+        <Space direction="vertical" size={0}>
+          <Tag>{record.modality}</Tag>
+          <Typography.Text type="secondary">{record.source_stance}</Typography.Text>
+          <Typography.Text type="secondary">
+            {t("reportGraph.assertions.supportConflict", {
+              support: record.support_count,
+              contradict: record.contradict_count,
+            })}
+          </Typography.Text>
+        </Space>
+      ),
+    },
+    {
+      title: t("reportGraph.assertions.columns.confidence"),
+      key: "confidence",
+      width: 150,
+      render: (_, record) => (
+        <Space direction="vertical" size={0}>
+          <span>{record.confidence.toFixed(2)}</span>
+          <Typography.Text type="secondary">{record.credibility.toFixed(2)}</Typography.Text>
+        </Space>
+      ),
+    },
+    {
+      title: t("reportGraph.assertions.columns.evidence"),
+      key: "evidence",
+      width: 170,
+      render: (_, record) => (
+        <Button
+          disabled={record.evidence.length === 0}
+          onClick={() => {
+            const evidenceId = record.evidence[0]?.id;
+            if (evidenceId) {
+              void openEvidence(evidenceId);
+            }
+          }}
+        >
+          {t("reportGraph.actions.evidence")}
+        </Button>
+      ),
+    },
+    {
+      title: t("reportGraph.assertions.columns.sync"),
+      dataIndex: "graph_sync_status",
+      width: 130,
+      render: (value: string) => statusTag(value),
+    },
+    {
+      title: "",
+      key: "actions",
+      width: 120,
+      render: (_, record) => (
+        <Button onClick={() => openCorrection(record)}>
+          {t("reportGraph.actions.correctTime")}
+        </Button>
+      ),
+    },
+  ];
+
+  const timelineColumns: TableColumnsType<TimelineItem> = [
+    {
+      title: t("reportGraph.timeline.columns.time"),
+      key: "time",
+      width: 220,
+      render: (_, record) => (record.start ? new Date(record.start).toLocaleString() : "—"),
+    },
+    {
+      title: t("reportGraph.timeline.columns.item"),
+      key: "item",
+      render: (_, record) => (
+        <Space direction="vertical" size={0}>
+          <Typography.Text strong>{record.title}</Typography.Text>
+          <Typography.Text type="secondary">{record.kind}</Typography.Text>
+        </Space>
+      ),
+    },
+    {
+      title: t("reportGraph.timeline.columns.granularity"),
+      dataIndex: "granularity",
+      width: 140,
+    },
+    {
+      title: t("reportGraph.timeline.columns.modality"),
+      dataIndex: "modality",
+      width: 120,
+    },
+    {
+      title: t("reportGraph.timeline.columns.source"),
+      dataIndex: "source_stance",
+      width: 170,
+    },
+  ];
+
+  const termColumns: TableColumnsType<LexiconTermView> = [
+    {
+      title: t("reportGraph.lexicon.columns.surface"),
+      dataIndex: "surface_form",
+    },
+    {
+      title: t("reportGraph.lexicon.columns.meaning"),
+      dataIndex: "canonical_meaning",
+    },
+    {
+      title: t("reportGraph.lexicon.columns.type"),
+      dataIndex: "entity_type",
+      width: 130,
+    },
+    {
+      title: t("reportGraph.lexicon.columns.aliases"),
+      dataIndex: "aliases",
+      render: (value: string[]) => value.join("、") || "—",
+    },
+    {
+      title: t("reportGraph.lexicon.columns.scope"),
+      dataIndex: "scope",
+      width: 120,
+    },
+    {
+      title: t("reportGraph.lexicon.columns.validity"),
+      key: "validity",
+      width: 210,
+      render: (_, record) =>
+        `${record.valid_from ? new Date(record.valid_from).toLocaleDateString() : "…"} – ${
+          record.valid_to ? new Date(record.valid_to).toLocaleDateString() : "…"
+        }`,
+    },
+    {
+      title: t("reportGraph.lexicon.columns.version"),
+      dataIndex: "version",
+      width: 90,
+    },
+  ];
+
+  const hardCaseColumns: TableColumnsType<HardCaseView> = [
+    {
+      title: t("reportGraph.hardCase.targetType"),
+      dataIndex: "target_type",
+      width: 120,
+    },
+    {
+      title: t("reportGraph.hardCase.targetId"),
+      dataIndex: "target_id",
+      width: 180,
+    },
+    {
+      title: t("reportGraph.hardCase.reason"),
+      dataIndex: "reason",
+      ellipsis: true,
+    },
+    {
+      title: t("reportGraph.hardCase.tags"),
+      dataIndex: "tags",
+      render: (value: string[]) => value.map((item) => <Tag key={item}>{item}</Tag>),
+    },
+    {
+      title: t("reportGraph.entities.status"),
+      dataIndex: "status",
+      width: 110,
+      render: (value: string) => statusTag(value),
+    },
+    {
+      title: "",
+      key: "actions",
+      width: 130,
+      render: (_, record) => (
+        <Button
+          disabled={record.status === "resolved"}
+          onClick={() => {
+            void reportGraphService
+              .resolveHardCase(record.id)
+              .then(() => {
+                message.success(t("reportGraph.hardCase.resolved"));
+                return loadHardCases();
+              })
+              .catch((error) => showError("reportGraph.errors.action", error));
+          }}
+        >
+          {t("reportGraph.actions.resolve")}
+        </Button>
+      ),
+    },
+  ];
+
+  const deadLetterColumns: TableColumnsType<DeadLetterView> = [
+    {
+      title: "Aggregate",
+      key: "aggregate",
+      render: (_, record) => `${record.aggregate_type} / ${record.aggregate_id}`,
+    },
+    {
+      title: "Version",
+      dataIndex: "version",
+      width: 100,
+    },
+    {
+      title: t("reportGraph.sync.retryCount"),
+      dataIndex: "retry_count",
+      width: 120,
+    },
+    {
+      title: t("reportGraph.sync.error"),
+      dataIndex: "error",
+      ellipsis: true,
+    },
+    {
+      title: "",
+      key: "actions",
+      width: 100,
+      render: (_, record) => (
+        <Button
+          onClick={() => {
+            void reportGraphService
+              .replayDeadLetter(record.id)
+              .then(() => {
+                message.success(t("reportGraph.sync.replayed"));
+                return loadSync();
+              })
+              .catch((error) => showError("reportGraph.errors.action", error));
+          }}
+        >
+          {t("reportGraph.actions.replay")}
+        </Button>
+      ),
+    },
+  ];
+
+  const submitUpload = async () => {
+    const values = await uploadForm.validateFields();
+    if (!uploadFile) {
+      message.warning(t("reportGraph.reports.fileRequired"));
+      return;
+    }
+    try {
+      await reportGraphService.ingestReport({
+        file: uploadFile,
+        title: values.title,
+        reportType: values.reportType,
+        issuer: values.issuer,
+        receiver: values.receiver,
+        issuedAt: isoOrUndefined(values.issuedAt),
+        classification: values.classification,
+        securityScope: values.securityScope,
+        extractionMode: values.extractionMode,
+        modelVersion: values.modelVersion,
+        modelId: values.modelId,
+        modelName: values.modelName,
+      });
+      message.success(t("reportGraph.reports.uploaded"));
+      setUploadOpen(false);
+      setUploadFile(null);
+      setUploadFiles([]);
+      uploadForm.resetFields();
+      await loadReports();
+    } catch (error) {
+      showError("reportGraph.errors.action", error);
+    }
+  };
+
+  const submitTerm = async () => {
+    const values = await termForm.validateFields();
+    try {
+      await reportGraphService.createTerm({
+        surfaceForm: values.surfaceForm ?? "",
+        canonicalMeaning: values.canonicalMeaning ?? "",
+        entityType: values.entityType ?? "Other",
+        aliases: splitCsv(values.aliases),
+        abbreviations: splitCsv(values.abbreviations),
+        scope: values.scope || "default",
+        confidence: values.confidence ?? 1,
+        reviewStatus: values.reviewStatus || "approved",
+      });
+      message.success(t("reportGraph.lexicon.created"));
+      setTermOpen(false);
+      termForm.resetFields();
+      await loadTerms();
+    } catch (error) {
+      showError("reportGraph.errors.action", error);
+    }
+  };
+
+  const submitHardCase = async () => {
+    const values = await hardCaseForm.validateFields();
+    try {
+      await reportGraphService.createHardCase({
+        reportId: values.reportId,
+        targetType: values.targetType ?? "entity",
+        targetId: values.targetId ?? "",
+        reason: values.reason ?? "",
+        notes: values.notes,
+        tags: splitCsv(values.tags),
+      });
+      message.success(t("reportGraph.hardCase.created"));
+      setHardCaseOpen(false);
+      hardCaseForm.resetFields();
+      await loadHardCases();
+    } catch (error) {
+      showError("reportGraph.errors.action", error);
+    }
+  };
+
+  const submitMerge = async () => {
+    const values = await mergeForm.validateFields();
+    if (!selectedEntity) {
+      return;
+    }
+    try {
+      await reportGraphService.mergeEntity({
+        sourceEntityId: selectedEntity.id,
+        targetEntityId: values.targetEntityId ?? "",
+        reason: values.reason,
+      });
+      message.success(t("reportGraph.entities.merged"));
+      setMergeOpen(false);
+      setSelectedEntity(null);
+      await Promise.all([loadEntities(), loadReview(), loadSync()]);
+    } catch (error) {
+      showError("reportGraph.errors.action", error);
+    }
+  };
+
+  const submitSplit = async () => {
+    const values = await splitForm.validateFields();
+    if (!selectedEntity) {
+      return;
+    }
+    try {
+      await reportGraphService.splitEntity({
+        sourceEntityId: selectedEntity.id,
+        mentionIds: splitCsv(values.mentionIds),
+        canonicalName: values.canonicalName ?? "",
+        entityType: values.entityType ?? "Other",
+        reason: values.reason,
+      });
+      message.success(t("reportGraph.entities.splitDone"));
+      setSplitOpen(false);
+      setSelectedEntity(null);
+      await Promise.all([loadEntities(), loadReview(), loadSync()]);
+    } catch (error) {
+      showError("reportGraph.errors.action", error);
+    }
+  };
+
+  const tabs = [
+    {
+      key: "reports",
+      label: t("reportGraph.tabs.reports"),
+      children: (
+        <Space direction="vertical" size="middle" className={styles.fullWidth}>
+          <Space wrap>
+            <Input.Search
+              allowClear
+              enterButton={t("reportGraph.actions.refresh")}
+              placeholder={t("reportGraph.reports.columns.title")}
+              value={reportQuery}
+              onChange={(event) => setReportQuery(event.target.value)}
+              onSearch={() => void loadReports()}
+            />
+            <Select
+              allowClear
+              placeholder={t("reportGraph.reports.columns.parse")}
+              value={reportStatus || undefined}
+              onChange={(value) => setReportStatus(value ?? "")}
+              options={["queued", "running", "success", "success_with_warnings", "failed"].map(
+                (value) => ({ value, label: t(`reportGraph.status.${value}`) }),
+              )}
+            />
+            <Button type="primary" onClick={() => setUploadOpen(true)}>
+              {t("reportGraph.actions.upload")}
+            </Button>
+          </Space>
+          <Table
+            columns={reportColumns}
+            dataSource={reports.entries}
+            loading={loading}
+            pagination={{
+              current: reports.page,
+              pageSize: reports.page_size,
+              total: reports.total,
+              onChange: (page) => void loadReports(page),
+            }}
+            rowKey="id"
+            scroll={{ x: 1100 }}
+          />
+        </Space>
+      ),
+    },
+    {
+      key: "entities",
+      label: t("reportGraph.tabs.entities"),
+      children: (
+        <Space direction="vertical" size="middle" className={styles.fullWidth}>
+          <Space wrap>
+            <Input.Search
+              allowClear
+              placeholder={t("reportGraph.entities.search")}
+              value={entityQuery}
+              onChange={(event) => setEntityQuery(event.target.value)}
+              onSearch={() => void loadEntities()}
+            />
+            <Select
+              allowClear
+              placeholder={t("reportGraph.entities.type")}
+              value={entityType || undefined}
+              onChange={(value) => setEntityType(value ?? "")}
+              options={capabilities?.entity_types.map((value) => ({ value, label: value })) ?? []}
+            />
+            <Select
+              allowClear
+              placeholder={t("reportGraph.entities.status")}
+              value={entityStatus || undefined}
+              onChange={(value) => setEntityStatus(value ?? "")}
+              options={["active", "candidate", "review", "merged", "rejected"].map((value) => ({
+                value,
+                label: t(`reportGraph.status.${value}`),
+              }))}
+            />
+            <Button onClick={() => void loadEntities()}>{t("reportGraph.actions.refresh")}</Button>
+          </Space>
+          <Table
+            columns={entityColumns}
+            dataSource={entities.entries}
+            loading={loading}
+            pagination={{
+              current: entities.page,
+              pageSize: entities.page_size,
+              total: entities.total,
+              onChange: (page) => void loadEntities(page),
+            }}
+            rowKey="id"
+            scroll={{ x: 1200 }}
+          />
+        </Space>
+      ),
+    },
+    {
+      key: "assertions",
+      label: t("reportGraph.tabs.assertions"),
+      children: (
+        <Space direction="vertical" size="middle" className={styles.fullWidth}>
+          <Space wrap>
+            <Select
+              allowClear
+              showSearch
+              placeholder={t("reportGraph.assertions.predicate")}
+              value={predicateFilter || undefined}
+              onChange={(value) => setPredicateFilter(value ?? "")}
+              options={capabilities?.predicates.map((item) => ({
+                value: item.name,
+                label: item.name,
+              }))}
+            />
+            <Select
+              allowClear
+              placeholder={t("reportGraph.assertions.status")}
+              value={assertionStatus || undefined}
+              onChange={(value) => setAssertionStatus(value ?? "")}
+              options={["published", "review", "candidate", "rejected", "withdrawn"].map(
+                (value) => ({
+                  value,
+                  label: t(`reportGraph.status.${value}`),
+                }),
+              )}
+            />
+            <Button onClick={() => void loadAssertions()}>
+              {t("reportGraph.actions.refresh")}
+            </Button>
+          </Space>
+          <Table
+            columns={assertionColumns}
+            dataSource={assertions.entries}
+            loading={loading}
+            pagination={{
+              current: assertions.page,
+              pageSize: assertions.page_size,
+              total: assertions.total,
+              onChange: (page) => void loadAssertions(page),
+            }}
+            rowKey="id"
+            scroll={{ x: 1200 }}
+          />
+        </Space>
+      ),
+    },
+    {
+      key: "timeline",
+      label: t("reportGraph.tabs.timeline"),
+      children: (
+        <Space direction="vertical" size="middle" className={styles.fullWidth}>
+          <Space>
+            <DatePicker.RangePicker
+              showTime
+              onChange={(value) => {
+                if (!value) {
+                  setTimeline([]);
+                  return;
+                }
+                void reportGraphService
+                  .timeline({
+                    startAt: isoOrUndefined(value[0]),
+                    endAt: isoOrUndefined(value[1]),
+                  })
+                  .then((result) => setTimeline(result.entries))
+                  .catch((error) => showError("reportGraph.errors.load", error));
+              }}
+            />
+            <Button onClick={() => void loadTimeline()}>{t("reportGraph.actions.refresh")}</Button>
+          </Space>
+          <Table
+            columns={timelineColumns}
+            dataSource={timeline}
+            locale={{ emptyText: t("reportGraph.timeline.empty") }}
+            pagination={{ pageSize: 20 }}
+            rowKey={(record) => `${record.kind}:${record.id}`}
+          />
+        </Space>
+      ),
+    },
+    {
+      key: "graph",
+      label: t("reportGraph.tabs.graph"),
+      children: (
+        <Space direction="vertical" size="middle" className={styles.fullWidth}>
+          <Space wrap>
+            <Select
+              showSearch
+              filterOption={false}
+              placeholder={t("reportGraph.graph.rootPlaceholder")}
+              style={{ minWidth: 300 }}
+              value={graphRootId || undefined}
+              onSearch={(value) => {
+                void reportGraphService
+                  .listEntities({ q: value, pageSize: 50 })
+                  .then((result) => setGraphOptions(result.entries))
+                  .catch(() => undefined);
+              }}
+              onChange={(value) => void openGraph(value)}
+              options={graphOptions.map((item) => ({
+                value: item.id,
+                label: `${item.canonical_name} · ${item.entity_type}`,
+              }))}
+            />
+            <Space>
+              <span>{t("reportGraph.graph.hops")}</span>
+              <Slider
+                max={3}
+                min={1}
+                style={{ width: 120 }}
+                value={graphHops}
+                onChange={setGraphHops}
+              />
+              <span>{graphHops}</span>
+            </Space>
+            <Select
+              allowClear
+              mode="multiple"
+              placeholder={t("reportGraph.assertions.predicate")}
+              style={{ minWidth: 220 }}
+              value={graphRelationTypes}
+              onChange={setGraphRelationTypes}
+              options={capabilities?.predicates.map((item) => ({
+                value: item.name,
+                label: item.name,
+              }))}
+            />
+            <Segmented
+              options={[
+                { label: t("reportGraph.graph.canonical"), value: "canonical" },
+                { label: t("reportGraph.graph.evidence"), value: "evidence" },
+              ]}
+              value={graphMode}
+              onChange={(value) => setGraphMode(value as "canonical" | "evidence")}
+            />
+            <Space>
+              <Switch checked={graphIncludeUnreviewed} onChange={setGraphIncludeUnreviewed} />
+              <span>{t("reportGraph.graph.includeUnreviewed")}</span>
+            </Space>
+            <DatePicker.RangePicker
+              showTime
+              value={graphRange}
+              onChange={(value) => setGraphRange(value)}
+            />
+            <Button type="primary" onClick={() => void refreshGraph()}>
+              {t("reportGraph.actions.refresh")}
+            </Button>
+          </Space>
+          {graph?.projection.degraded ? (
+            <Alert showIcon message={t("reportGraph.graph.projectionDegraded")} type="warning" />
+          ) : null}
+          {graph ? (
+            <Space split={<Divider type="vertical" />} wrap>
+              <Tag color="green">{t("reportGraph.graph.direct")}</Tag>
+              <Tag color="cyan">{t("reportGraph.graph.event")}</Tag>
+              <Tag color="gold">{t("reportGraph.graph.inferred")}</Tag>
+              <Typography.Text type="secondary">
+                {t("reportGraph.graph.projectionLag", {
+                  seconds: graph.projection.lag_seconds,
+                })}
+              </Typography.Text>
+              {graph.truncated ? (
+                <Space>
+                  <Tag color="orange">{t("reportGraph.graph.truncated")}</Tag>
+                  <Button
+                    onClick={() => {
+                      const next = Math.min(250, graphMaxNodes + 60);
+                      setGraphMaxNodes(next);
+                      void (async () => {
+                        try {
+                          setGraph(
+                            await reportGraphService.getSubgraph(graphRootId, {
+                              hops: graphHops,
+                              maxNodes: next,
+                              mode: graphMode,
+                              includeUnreviewed: graphIncludeUnreviewed,
+                              relationTypes: graphRelationTypes,
+                              startAt: isoOrUndefined(graphRange?.[0]),
+                              endAt: isoOrUndefined(graphRange?.[1]),
+                            }),
+                          );
+                        } catch (error) {
+                          showError("reportGraph.errors.load", error);
+                        }
+                      })();
+                    }}
+                  >
+                    {t("reportGraph.actions.loadMore")}
+                  </Button>
+                </Space>
+              ) : null}
+            </Space>
+          ) : null}
+          <ReportGraphGraph
+            edges={graph?.edges ?? []}
+            emptyText={t("reportGraph.graph.empty")}
+            nodes={graph?.nodes ?? []}
+            rootEntityId={graphRootId}
+            onEdgeSelect={(edge) => {
+              if (!edge.assertion_id) {
+                return;
+              }
+              void reportGraphService
+                .getAssertion(edge.assertion_id)
+                .then(setSelectedGraphAssertion)
+                .catch((error) => showError("reportGraph.errors.load", error));
+            }}
+            onNodeSelect={(node) => {
+              if (node.kind === "entity") {
+                void openEntity(node.id);
+              } else if (node.kind === "evidence") {
+                void openEvidence(node.id);
+              } else if (node.kind === "event") {
+                void reportGraphService
+                  .getEvent(node.id)
+                  .then(setSelectedGraphEvent)
+                  .catch((error) => showError("reportGraph.errors.load", error));
+              } else if (node.kind === "report") {
+                void openReport(node.id);
+              } else if (node.kind === "assertion") {
+                void reportGraphService
+                  .getAssertion(node.id)
+                  .then(setSelectedGraphAssertion)
+                  .catch((error) => showError("reportGraph.errors.load", error));
+              }
+            }}
+          />
+          {selectedGraphAssertion ? (
+            <Card
+              extra={
+                <Space>
+                  {selectedGraphAssertion.evidence[0]?.id ? (
+                    <Button
+                      onClick={() =>
+                        void openEvidence(selectedGraphAssertion.evidence[0]?.id ?? "")
+                      }
+                    >
+                      {t("reportGraph.actions.evidence")}
+                    </Button>
+                  ) : null}
+                  <Button onClick={() => setSelectedGraphAssertion(null)}>
+                    {t("reportGraph.actions.close")}
+                  </Button>
+                </Space>
+              }
+              title={t("reportGraph.assertions.columns.relation")}
+            >
+              <Descriptions column={2} size="small">
+                <Descriptions.Item label={t("reportGraph.assertions.direction")} span={2}>
+                  {selectedGraphAssertion.subject_name} {selectedGraphAssertion.predicate}{" "}
+                  {selectedGraphAssertion.object_name}
+                </Descriptions.Item>
+                <Descriptions.Item label={t("reportGraph.assertions.timeFields.occurred")}>
+                  {selectedGraphAssertion.occurred_at
+                    ? new Date(selectedGraphAssertion.occurred_at).toLocaleString()
+                    : "—"}
+                </Descriptions.Item>
+                <Descriptions.Item label={t("reportGraph.assertions.columns.confidence")}>
+                  {selectedGraphAssertion.confidence.toFixed(2)} /{" "}
+                  {selectedGraphAssertion.credibility.toFixed(2)}
+                </Descriptions.Item>
+                <Descriptions.Item label={t("reportGraph.assertions.columns.stance")}>
+                  {selectedGraphAssertion.modality} / {selectedGraphAssertion.source_stance}
+                </Descriptions.Item>
+                <Descriptions.Item
+                  label={t("reportGraph.assertions.supportConflict", {
+                    support: selectedGraphAssertion.support_count,
+                    contradict: selectedGraphAssertion.contradict_count,
+                  })}
+                >
+                  {selectedGraphAssertion.evidence_count}
+                </Descriptions.Item>
+              </Descriptions>
+            </Card>
+          ) : null}
+          {selectedGraphEvent ? (
+            <Card
+              extra={
+                <Button onClick={() => setSelectedGraphEvent(null)}>
+                  {t("reportGraph.actions.close")}
+                </Button>
+              }
+              title={t("reportGraph.reports.events")}
+            >
+              <Descriptions column={2} size="small">
+                <Descriptions.Item label={t("reportGraph.reports.columns.title")} span={2}>
+                  {selectedGraphEvent.title}
+                </Descriptions.Item>
+                <Descriptions.Item label={t("reportGraph.reports.columns.type")}>
+                  {selectedGraphEvent.event_type}
+                </Descriptions.Item>
+                <Descriptions.Item label={t("reportGraph.entities.status")}>
+                  {statusTag(selectedGraphEvent.review_status)}
+                </Descriptions.Item>
+                <Descriptions.Item label={t("reportGraph.assertions.start")}>
+                  {selectedGraphEvent.time_start
+                    ? new Date(selectedGraphEvent.time_start).toLocaleString()
+                    : "—"}
+                </Descriptions.Item>
+                <Descriptions.Item label={t("reportGraph.assertions.end")}>
+                  {selectedGraphEvent.time_end
+                    ? new Date(selectedGraphEvent.time_end).toLocaleString()
+                    : "—"}
+                </Descriptions.Item>
+                {Object.keys(selectedGraphEvent.attributes || {}).length ? (
+                  <Descriptions.Item label={t("reportGraph.entities.attributes")} span={2}>
+                    <pre className={styles.codePanel}>
+                      {JSON.stringify(selectedGraphEvent.attributes, null, 2)}
+                    </pre>
+                  </Descriptions.Item>
+                ) : null}
+              </Descriptions>
+            </Card>
+          ) : null}
+        </Space>
+      ),
+    },
+    {
+      key: "review",
+      label: t("reportGraph.tabs.review"),
+      children: (
+        <Space direction="vertical" size="large" className={styles.fullWidth}>
+          <Card title={t("reportGraph.review.pendingEntities")}>
+            <Space direction="vertical" className={styles.fullWidth}>
+              {reviewEntities.length === 0 ? (
+                <Typography.Text type="secondary">{t("reportGraph.review.empty")}</Typography.Text>
+              ) : null}
+              {reviewEntities.map((item) => (
+                <Space key={item.id} wrap>
+                  <Button type="link" onClick={() => void openEntity(item.id)}>
+                    {item.canonical_name}
+                  </Button>
+                  <Tag>{item.entity_type}</Tag>
+                  <Tag>{item.confidence.toFixed(2)}</Tag>
+                  <Button onClick={() => void submitReview("entity", item.id, "approve")}>
+                    {t("reportGraph.actions.approve")}
+                  </Button>
+                  <Button danger onClick={() => void submitReview("entity", item.id, "reject")}>
+                    {t("reportGraph.actions.reject")}
+                  </Button>
+                </Space>
+              ))}
+            </Space>
+          </Card>
+          <Card title={t("reportGraph.review.pendingAssertions")}>
+            <Space direction="vertical" className={styles.fullWidth}>
+              {reviewAssertions.length === 0 ? (
+                <Typography.Text type="secondary">{t("reportGraph.review.empty")}</Typography.Text>
+              ) : null}
+              {reviewAssertions.map((item) => (
+                <Space key={item.id} wrap>
+                  <Typography.Text>
+                    {item.subject_name} {item.predicate} {item.object_name}
+                  </Typography.Text>
+                  <Tag>{item.confidence.toFixed(2)}</Tag>
+                  <Button onClick={() => void submitReview("assertion", item.id, "publish")}>
+                    {t("reportGraph.actions.publish")}
+                  </Button>
+                  <Button danger onClick={() => void submitReview("assertion", item.id, "reject")}>
+                    {t("reportGraph.actions.reject")}
+                  </Button>
+                </Space>
+              ))}
+            </Space>
+          </Card>
+          <Card title={t("reportGraph.review.pendingEvents")}>
+            <Space direction="vertical" className={styles.fullWidth}>
+              {reviewEvents.length === 0 ? (
+                <Typography.Text type="secondary">{t("reportGraph.review.empty")}</Typography.Text>
+              ) : null}
+              {reviewEvents.map((item) => (
+                <Space key={item.id} wrap>
+                  <Typography.Text>{item.title}</Typography.Text>
+                  <Tag>{item.event_type}</Tag>
+                  <Button onClick={() => void submitReview("event", item.id, "approve")}>
+                    {t("reportGraph.actions.approve")}
+                  </Button>
+                  <Button danger onClick={() => void submitReview("event", item.id, "reject")}>
+                    {t("reportGraph.actions.reject")}
+                  </Button>
+                </Space>
+              ))}
+            </Space>
+          </Card>
+        </Space>
+      ),
+    },
+    {
+      key: "rules",
+      label: t("reportGraph.tabs.rules"),
+      children: <ReportExtractionRulesPanel onChanged={() => void loadAll()} />,
+    },
+    {
+      key: "lexicon",
+      label: t("reportGraph.tabs.lexicon"),
+      children: (
+        <Space direction="vertical" size="middle" className={styles.fullWidth}>
+          <Space>
+            <Input.Search
+              allowClear
+              placeholder={t("reportGraph.lexicon.search")}
+              value={termQuery}
+              onChange={(event) => setTermQuery(event.target.value)}
+              onSearch={() => void loadTerms()}
+            />
+            <Button type="primary" onClick={() => setTermOpen(true)}>
+              {t("reportGraph.actions.createTerm")}
+            </Button>
+          </Space>
+          <Table
+            columns={termColumns}
+            dataSource={terms.entries}
+            pagination={{ pageSize: 50 }}
+            rowKey="id"
+            scroll={{ x: 1000 }}
+          />
+        </Space>
+      ),
+    },
+    {
+      key: "hardCases",
+      label: t("reportGraph.tabs.hardCases"),
+      children: (
+        <Space direction="vertical" size="middle" className={styles.fullWidth}>
+          <Button type="primary" onClick={() => setHardCaseOpen(true)}>
+            {t("reportGraph.actions.addHardCase")}
+          </Button>
+          <Table
+            columns={hardCaseColumns}
+            dataSource={hardCases.entries}
+            locale={{ emptyText: t("reportGraph.hardCase.empty") }}
+            pagination={{ pageSize: 20 }}
+            rowKey="id"
+          />
+        </Space>
+      ),
+    },
+    {
+      key: "sync",
+      label: t("reportGraph.tabs.sync"),
+      children: (
+        <Space direction="vertical" size="large" className={styles.fullWidth}>
+          <Row gutter={[12, 12]}>
+            {(
+              [
+                ["pending", sync?.pending ?? 0],
+                ["processing", sync?.processing ?? 0],
+                ["failed", sync?.failed ?? 0],
+                ["deadLetter", sync?.dead_letter ?? 0],
+                ["synced", sync?.synced ?? 0],
+                ["lag", sync?.lag_seconds ?? 0],
+              ] satisfies Array<[string, number]>
+            ).map(([key, value]) => (
+              <Col key={key} xs={12} md={8} xl={4}>
+                <Card>
+                  <Statistic title={t(`reportGraph.sync.${key}`)} value={value} />
+                </Card>
+              </Col>
+            ))}
+          </Row>
+          <Space wrap>
+            <Button
+              type="primary"
+              onClick={() => {
+                void reportGraphService
+                  .processSync()
+                  .then(() => {
+                    message.success(t("reportGraph.sync.processed"));
+                    return loadSync();
+                  })
+                  .catch((error) => showError("reportGraph.errors.action", error));
+              }}
+            >
+              {t("reportGraph.actions.process")}
+            </Button>
+            <Button
+              onClick={() => {
+                void reportGraphService
+                  .reconcile()
+                  .then((result) =>
+                    message.success(
+                      result.consistent
+                        ? t("reportGraph.sync.reconcileConsistent")
+                        : t("reportGraph.sync.reconcileDrift", { count: result.drift_count }),
+                    ),
+                  )
+                  .catch((error) => showError("reportGraph.errors.action", error));
+              }}
+            >
+              {t("reportGraph.actions.reconcile")}
+            </Button>
+            <Input
+              addonBefore={t("reportGraph.sync.rebuildVersion")}
+              value={projectionVersion}
+              onChange={(event) => setProjectionVersion(event.target.value)}
+            />
+            <Button
+              onClick={() => {
+                void reportGraphService
+                  .rebuild(projectionVersion)
+                  .then(() => {
+                    message.success(t("reportGraph.sync.rebuildDone"));
+                    return loadSync();
+                  })
+                  .catch((error) => showError("reportGraph.errors.action", error));
+              }}
+            >
+              {t("reportGraph.actions.rebuild")}
+            </Button>
+          </Space>
+          <Card title={t("reportGraph.sync.projectionVersions")}>
+            <Table
+              columns={[
+                { title: "Version", dataIndex: "version" },
+                {
+                  title: "Status",
+                  dataIndex: "status",
+                  render: (value: string) => statusTag(value),
+                },
+                {
+                  title: "Summary",
+                  dataIndex: "summary",
+                  render: (value: Record<string, number>) =>
+                    Object.entries(value ?? {})
+                      .map(([key, count]) => `${key}: ${count}`)
+                      .join(" · "),
+                },
+                {
+                  title: "",
+                  key: "actions",
+                  width: 140,
+                  render: (_, record) => (
+                    <Button
+                      disabled={record.status === "active"}
+                      onClick={() => {
+                        void reportGraphService
+                          .activateProjectionVersion(record.id)
+                          .then(() => loadSync())
+                          .catch((error) => showError("reportGraph.errors.action", error));
+                      }}
+                    >
+                      {t("reportGraph.actions.activate")}
+                    </Button>
+                  ),
+                },
+              ]}
+              dataSource={sync?.projection_versions ?? []}
+              pagination={false}
+              rowKey="id"
+              size="small"
+            />
+          </Card>
+          <Card title={t("reportGraph.sync.deadLetters")}>
+            <Table
+              columns={deadLetterColumns}
+              dataSource={deadLetters.entries}
+              pagination={{ pageSize: 20 }}
+              rowKey="id"
+              scroll={{ x: 850 }}
+            />
+          </Card>
+          <Card
+            extra={
+              <Button
+                onClick={() => {
+                  void reportGraphService
+                    .runEvaluation()
+                    .then((result) => {
+                      setEvaluation({
+                        dataset_version: "report-graph-gold-v1",
+                        runs: [result],
+                      });
+                    })
+                    .catch((error) => showError("reportGraph.errors.action", error));
+                }}
+              >
+                {t("reportGraph.actions.runEvaluation")}
+              </Button>
+            }
+            title={t("reportGraph.evaluation.title")}
+          >
+            {evaluation?.runs[0] ? (
+              <Space direction="vertical" size="middle" className={styles.fullWidth}>
+                <Alert
+                  showIcon
+                  message={
+                    evaluation.runs[0].gate_passed
+                      ? t("reportGraph.evaluation.gatePassed")
+                      : t("reportGraph.evaluation.gateFailed")
+                  }
+                  type={evaluation.runs[0].gate_passed ? "success" : "error"}
+                />
+                <Row gutter={[12, 12]}>
+                  {(
+                    [
+                      ["entityPrecision", evaluation.runs[0].metrics.entity_precision],
+                      ["entityRecall", evaluation.runs[0].metrics.entity_recall],
+                      ["relationPrecision", evaluation.runs[0].metrics.relation_precision],
+                      ["relationRecall", evaluation.runs[0].metrics.relation_recall],
+                      ["timeAccuracy", evaluation.runs[0].metrics.time_normalization_accuracy],
+                      ["evidenceCoverage", evaluation.runs[0].metrics.evidence_coverage],
+                    ] satisfies Array<[string, unknown]>
+                  ).map(([key, value]) => (
+                    <Col key={key} xs={12} md={8} xl={4}>
+                      <Statistic
+                        precision={3}
+                        title={t(`reportGraph.evaluation.${key}`)}
+                        value={metricNumber(value)}
+                      />
+                    </Col>
+                  ))}
+                </Row>
+              </Space>
+            ) : (
+              <EmptyStatePanel title={t("reportGraph.evaluation.noRuns")} />
+            )}
+          </Card>
+        </Space>
+      ),
+    },
+  ];
+
+  if (spaces.length === 0 && !loading) {
+    return <EmptyStatePanel title={t("reportGraph.space.required")} />;
+  }
+
+  return (
+    <section className={styles.page}>
+      <div className={styles.intro}>
+        <div>
+          <Typography.Title level={2}>{t("reportGraph.title")}</Typography.Title>
+          <Typography.Paragraph type="secondary">
+            {t("reportGraph.description")}
+          </Typography.Paragraph>
+        </div>
+        <Space wrap>
+          <Typography.Text strong>{t("reportGraph.space.label")}</Typography.Text>
+          <Select
+            style={{ minWidth: 220 }}
+            value={spaceId || undefined}
+            placeholder={t("reportGraph.space.placeholder")}
+            onChange={changeSpace}
+            options={spaces.map((item) => ({ value: item.id, label: item.name }))}
+          />
+          <Button onClick={() => void loadAll()}>{t("reportGraph.actions.refresh")}</Button>
+        </Space>
+      </div>
+      {loading && !capabilities ? (
+        <Skeleton active />
+      ) : (
+        <Tabs
+          activeKey={activeTab}
+          items={tabs}
+          onChange={(key) => {
+            const tab = key as TabKey;
+            setActiveTab(tab);
+            if (tab === "review") {
+              void loadReview();
+            }
+            if (tab === "sync") {
+              void loadSync();
+            }
+            if (tab === "lexicon") {
+              void loadTerms();
+            }
+            if (tab === "hardCases") {
+              void loadHardCases();
+            }
+          }}
+        />
+      )}
+
+      <Modal
+        destroyOnHidden
+        okText={t("reportGraph.actions.ingest")}
+        open={uploadOpen}
+        title={t("reportGraph.reports.uploadTitle")}
+        onCancel={() => setUploadOpen(false)}
+        onOk={() => void submitUpload()}
+      >
+        <Form
+          form={uploadForm}
+          initialValues={{
+            reportType: "report",
+            classification: "internal",
+            securityScope: "default",
+            extractionMode: "auto",
+            modelVersion: "rules-report-extractor-v2",
+          }}
+          layout="vertical"
+        >
+          <Form.Item label={t("reportGraph.reports.file")} required>
+            <Upload
+              accept=".txt,.md,.docx,.pdf"
+              beforeUpload={(file) => {
+                setUploadFile(file);
+                setUploadFiles([file]);
+                return false;
+              }}
+              fileList={uploadFiles}
+              maxCount={1}
+              onRemove={() => {
+                setUploadFile(null);
+                setUploadFiles([]);
+              }}
+            >
+              <Button icon={<UploadOutlined />}>{t("reportGraph.reports.file")}</Button>
+            </Upload>
+            <Typography.Text type="secondary">{t("reportGraph.reports.fileHint")}</Typography.Text>
+          </Form.Item>
+          <Form.Item label={t("reportGraph.reports.titleField")} name="title">
+            <Input />
+          </Form.Item>
+          <Row gutter={12}>
+            <Col span={12}>
+              <Form.Item label={t("reportGraph.reports.reportType")} name="reportType">
+                <Input />
+              </Form.Item>
+            </Col>
+            <Col span={12}>
+              <Form.Item label={t("reportGraph.reports.issuedAt")} name="issuedAt">
+                <DatePicker showTime style={{ width: "100%" }} />
+              </Form.Item>
+            </Col>
+          </Row>
+          <Row gutter={12}>
+            <Col span={12}>
+              <Form.Item label={t("reportGraph.reports.issuer")} name="issuer">
+                <Input />
+              </Form.Item>
+            </Col>
+            <Col span={12}>
+              <Form.Item label={t("reportGraph.reports.receiver")} name="receiver">
+                <Input />
+              </Form.Item>
+            </Col>
+          </Row>
+          <Row gutter={12}>
+            <Col span={12}>
+              <Form.Item label={t("reportGraph.reports.classification")} name="classification">
+                <Select
+                  options={["public", "internal", "secret", "top_secret"].map((value) => ({
+                    value,
+                    label: value,
+                  }))}
+                />
+              </Form.Item>
+            </Col>
+            <Col span={12}>
+              <Form.Item label={t("reportGraph.reports.securityScope")} name="securityScope">
+                <Input />
+              </Form.Item>
+            </Col>
+          </Row>
+          <Row gutter={12}>
+            <Col span={12}>
+              <Form.Item label={t("reportGraph.reports.extractionMode")} name="extractionMode">
+                <Select
+                  options={[
+                    { value: "auto", label: t("reportGraph.reports.auto") },
+                    { value: "rules", label: t("reportGraph.reports.rules") },
+                    { value: "model", label: t("reportGraph.reports.model") },
+                  ]}
+                />
+              </Form.Item>
+            </Col>
+            <Col span={12}>
+              <Form.Item label={t("reportGraph.reports.modelVersion")} name="modelVersion">
+                <Input />
+              </Form.Item>
+            </Col>
+          </Row>
+          <Row gutter={12}>
+            <Col span={12}>
+              <Form.Item label={t("reportGraph.reports.modelId")} name="modelId">
+                <Input allowClear />
+              </Form.Item>
+            </Col>
+            <Col span={12}>
+              <Form.Item label={t("reportGraph.reports.modelName")} name="modelName">
+                <Input allowClear />
+              </Form.Item>
+            </Col>
+          </Row>
+          <Typography.Paragraph type="secondary">
+            {t("reportGraph.reports.modelOverrideHint")}
+          </Typography.Paragraph>
+        </Form>
+      </Modal>
+
+      <Drawer
+        destroyOnHidden
+        open={Boolean(selectedReport)}
+        title={t("reportGraph.reports.detailTitle")}
+        width={960}
+        onClose={() => setSelectedReport(null)}
+      >
+        {selectedReport ? (
+          <Space direction="vertical" size="large" className={styles.fullWidth}>
+            <Descriptions bordered column={2} size="small">
+              <Descriptions.Item label={t("reportGraph.reports.columns.title")}>
+                {selectedReport.title}
+              </Descriptions.Item>
+              <Descriptions.Item label={t("reportGraph.reports.issuedAt")}>
+                {selectedReport.issued_at
+                  ? new Date(selectedReport.issued_at).toLocaleString()
+                  : "—"}
+              </Descriptions.Item>
+              <Descriptions.Item label={t("reportGraph.reports.source")}>
+                <Space>
+                  <span>{selectedReport.source_uri || "—"}</span>
+                  <Button
+                    onClick={() => {
+                      void reportGraphService
+                        .getReportSourceBlob(selectedReport.id)
+                        .then((blob) => {
+                          const url = URL.createObjectURL(blob);
+                          window.open(url, "_blank", "noopener,noreferrer");
+                          window.setTimeout(() => URL.revokeObjectURL(url), 60_000);
+                        })
+                        .catch((error) => showError("reportGraph.errors.load", error));
+                    }}
+                  >
+                    {t("reportGraph.actions.openSource")}
+                  </Button>
+                </Space>
+              </Descriptions.Item>
+              <Descriptions.Item label={t("reportGraph.reports.classification")}>
+                <Tag>{selectedReport.classification}</Tag>
+              </Descriptions.Item>
+              <Descriptions.Item label={t("reportGraph.reports.trace")} span={2}>
+                {selectedReport.version
+                  ? `${selectedReport.version.model_version} · ${selectedReport.version.prompt_version} · ${selectedReport.version.lexicon_version} · ${selectedReport.version.ontology_version}`
+                  : "—"}
+              </Descriptions.Item>
+            </Descriptions>
+            {selectedReport.version?.parse_warnings.length ? (
+              <Alert
+                description={selectedReport.version.parse_warnings
+                  .map((item) => item.message)
+                  .join("；")}
+                showIcon
+                type="warning"
+              />
+            ) : null}
+            <Card title={t("reportGraph.reports.version")}>
+              <Space direction="vertical" size="middle" className={styles.fullWidth}>
+                {selectedReport.runs.length > 1 ? (
+                  <Space wrap>
+                    <Select
+                      style={{ minWidth: 180 }}
+                      value={compareLeft || undefined}
+                      onChange={setCompareLeft}
+                      options={selectedReport.runs.map((run) => ({
+                        value: run.id,
+                        label: `${new Date(run.created_at).toLocaleString()} · ${run.status}`,
+                      }))}
+                    />
+                    <Select
+                      style={{ minWidth: 180 }}
+                      value={compareRight || undefined}
+                      onChange={setCompareRight}
+                      options={selectedReport.runs.map((run) => ({
+                        value: run.id,
+                        label: `${new Date(run.created_at).toLocaleString()} · ${run.status}`,
+                      }))}
+                    />
+                    <Button
+                      disabled={!compareLeft || !compareRight || compareLeft === compareRight}
+                      onClick={() => {
+                        void reportGraphService
+                          .compareRuns(selectedReport.id, compareLeft, compareRight)
+                          .then((result) =>
+                            setComparison({
+                              counts_delta: result.counts_delta,
+                              differences: result.differences,
+                            }),
+                          )
+                          .catch((error) => showError("reportGraph.errors.load", error));
+                      }}
+                    >
+                      {t("reportGraph.actions.compare")}
+                    </Button>
+                  </Space>
+                ) : null}
+                <Table
+                  columns={[
+                    { title: "Status", dataIndex: "status", render: statusTag },
+                    { title: "Stage", dataIndex: "stage" },
+                    { title: "Model", dataIndex: "model_version" },
+                    {
+                      title: "Created",
+                      dataIndex: "created_at",
+                      render: (value: string) => new Date(value).toLocaleString(),
+                    },
+                  ]}
+                  dataSource={selectedReport.runs}
+                  pagination={false}
+                  rowKey="id"
+                  size="small"
+                />
+                {comparison ? (
+                  <Space wrap>
+                    {Object.entries(comparison.counts_delta).map(([key, value]) => (
+                      <Tag color={value === 0 ? "default" : value > 0 ? "green" : "red"} key={key}>
+                        {key}: {value > 0 ? `+${value}` : value}
+                      </Tag>
+                    ))}
+                    <Tag>
+                      +{comparison.differences.assertions_added.length} / -
+                      {comparison.differences.assertions_removed.length} assertions
+                    </Tag>
+                  </Space>
+                ) : null}
+              </Space>
+            </Card>
+            <Card title={t("reportGraph.reports.chunks")}>
+              <Space direction="vertical" className={styles.fullWidth}>
+                {selectedReport.chunks.slice(0, 10).map((chunk) => (
+                  <Card key={chunk.id} size="small" type="inner">
+                    <Typography.Text type="secondary">
+                      #{chunk.chunk_index} · {chunk.char_start}-{chunk.char_end} · p.
+                      {chunk.page_start ?? "?"}
+                    </Typography.Text>
+                    <Typography.Paragraph ellipsis={{ rows: 6, expandable: true }}>
+                      {chunk.text}
+                    </Typography.Paragraph>
+                  </Card>
+                ))}
+              </Space>
+            </Card>
+            <Card title={t("reportGraph.reports.mentions")}>
+              <Table
+                columns={[
+                  { title: "Surface", dataIndex: "surface_form" },
+                  { title: "Entity", dataIndex: "entity_name" },
+                  {
+                    title: "Type",
+                    dataIndex: "candidate_types",
+                    render: (value: string[]) => value.join(" / "),
+                  },
+                  {
+                    title: "Confidence",
+                    dataIndex: "confidence",
+                    render: (value: number) => value.toFixed(2),
+                  },
+                  {
+                    title: t("reportGraph.actions.evidence"),
+                    key: "evidence",
+                    render: (_: unknown, record) => (
+                      <Button
+                        disabled={!record.evidence}
+                        onClick={() => record.evidence && void openEvidence(record.evidence.id)}
+                      >
+                        {t("reportGraph.actions.evidence")}
+                      </Button>
+                    ),
+                  },
+                ]}
+                dataSource={selectedReport.mentions}
+                pagination={{ pageSize: 10 }}
+                rowKey="id"
+                size="small"
+              />
+            </Card>
+            <Card title={t("reportGraph.reports.assertions")}>
+              <Table
+                columns={assertionColumns}
+                dataSource={selectedReport.assertions}
+                pagination={{ pageSize: 10 }}
+                rowKey="id"
+                scroll={{ x: 1000 }}
+                size="small"
+              />
+            </Card>
+            <Card title={t("reportGraph.reports.events")}>
+              <Table
+                columns={[
+                  { title: "Title", dataIndex: "title" },
+                  { title: "Type", dataIndex: "event_type" },
+                  {
+                    title: "Time",
+                    dataIndex: "time_start",
+                    render: (value: string | null) =>
+                      value ? new Date(value).toLocaleString() : "—",
+                  },
+                  { title: "Status", dataIndex: "review_status", render: statusTag },
+                ]}
+                dataSource={selectedReport.events}
+                pagination={false}
+                rowKey="id"
+                size="small"
+              />
+            </Card>
+          </Space>
+        ) : null}
+      </Drawer>
+
+      <Drawer
+        destroyOnHidden
+        extra={
+          selectedEntity ? (
+            <Space>
+              <Button onClick={() => setMergeOpen(true)}>{t("reportGraph.actions.merge")}</Button>
+              <Button onClick={() => setSplitOpen(true)}>{t("reportGraph.actions.split")}</Button>
+            </Space>
+          ) : null
+        }
+        open={Boolean(selectedEntity)}
+        title={t("reportGraph.entities.detailTitle")}
+        width={820}
+        onClose={() => setSelectedEntity(null)}
+      >
+        {selectedEntity ? (
+          <Space direction="vertical" size="large" className={styles.fullWidth}>
+            <Descriptions bordered column={2} size="small">
+              <Descriptions.Item label={t("reportGraph.entities.columns.name")}>
+                {selectedEntity.canonical_name}
+              </Descriptions.Item>
+              <Descriptions.Item label={t("reportGraph.entities.type")}>
+                <Tag>{selectedEntity.entity_type}</Tag>
+              </Descriptions.Item>
+              <Descriptions.Item label={t("reportGraph.entities.columns.aliases")} span={2}>
+                {selectedEntity.aliases.join("、") || "—"}
+              </Descriptions.Item>
+              <Descriptions.Item label={t("reportGraph.entities.status")}>
+                {statusTag(selectedEntity.status)}
+              </Descriptions.Item>
+              <Descriptions.Item label={t("reportGraph.entities.columns.confidence")}>
+                {selectedEntity.confidence.toFixed(2)}
+              </Descriptions.Item>
+            </Descriptions>
+            <Card title={t("reportGraph.reports.mentions")}>
+              <Table
+                columns={[
+                  { title: "Surface", dataIndex: "surface_form" },
+                  { title: "Status", dataIndex: "status", render: statusTag },
+                  {
+                    title: "Confidence",
+                    dataIndex: "confidence",
+                    render: (value: number) => value.toFixed(2),
+                  },
+                  {
+                    title: t("reportGraph.actions.evidence"),
+                    key: "evidence",
+                    render: (_: unknown, record) => (
+                      <Button
+                        disabled={!record.evidence}
+                        onClick={() => record.evidence && void openEvidence(record.evidence.id)}
+                      >
+                        {t("reportGraph.actions.evidence")}
+                      </Button>
+                    ),
+                  },
+                ]}
+                dataSource={selectedEntity.mentions}
+                pagination={false}
+                rowKey="id"
+                size="small"
+              />
+            </Card>
+            <Card title={t("reportGraph.entities.resolution")}>
+              <Table
+                columns={[
+                  { title: "Decision", dataIndex: "decision" },
+                  {
+                    title: "Confidence",
+                    dataIndex: "confidence",
+                    render: (value: number) => value.toFixed(2),
+                  },
+                  {
+                    title: "Automatic",
+                    dataIndex: "automatic",
+                    render: (value: boolean) => String(value),
+                  },
+                  { title: "Rationale", dataIndex: "rationale" },
+                ]}
+                dataSource={[...selectedEntity.resolution_decisions]}
+                pagination={false}
+                rowKey="id"
+                size="small"
+              />
+            </Card>
+            <Card title={t("reportGraph.reports.assertions")}>
+              <Table
+                columns={assertionColumns}
+                dataSource={selectedEntity.assertions}
+                pagination={{ pageSize: 10 }}
+                rowKey="id"
+                scroll={{ x: 1000 }}
+                size="small"
+              />
+            </Card>
+          </Space>
+        ) : null}
+      </Drawer>
+
+      <Drawer
+        destroyOnHidden
+        open={Boolean(evidenceDetail)}
+        title={t("reportGraph.actions.evidence")}
+        width={680}
+        onClose={() => setEvidenceDetail(null)}
+      >
+        {evidenceDetail ? (
+          <Space direction="vertical" size="middle" className={styles.fullWidth}>
+            <Descriptions bordered column={2} size="small">
+              <Descriptions.Item label="Report">{evidenceDetail.report.title}</Descriptions.Item>
+              <Descriptions.Item label="Page">
+                {evidenceDetail.evidence.page_number ?? "—"}
+              </Descriptions.Item>
+              <Descriptions.Item label="Paragraph">
+                {evidenceDetail.evidence.paragraph_number ?? "—"}
+              </Descriptions.Item>
+              <Descriptions.Item label="Characters">
+                {evidenceDetail.evidence.char_start}-{evidenceDetail.evidence.char_end}
+              </Descriptions.Item>
+              <Descriptions.Item label="Model" span={2}>
+                {evidenceDetail.evidence.extraction_model} ·{" "}
+                {evidenceDetail.evidence.prompt_version}
+              </Descriptions.Item>
+            </Descriptions>
+            <Card title="Quote">
+              <Typography.Paragraph>{evidenceDetail.evidence.quote}</Typography.Paragraph>
+            </Card>
+            <Card title="Source chunk">
+              <Typography.Paragraph>
+                {evidenceDetail.chunk?.text ?? evidenceDetail.evidence.quote}
+              </Typography.Paragraph>
+            </Card>
+          </Space>
+        ) : null}
+      </Drawer>
+
+      <Modal
+        destroyOnHidden
+        open={mergeOpen}
+        title={t("reportGraph.entities.mergeTitle")}
+        onCancel={() => setMergeOpen(false)}
+        onOk={() => void submitMerge()}
+      >
+        <Form form={mergeForm} layout="vertical">
+          <Form.Item
+            label={t("reportGraph.entities.targetEntityId")}
+            name="targetEntityId"
+            rules={[{ required: true }]}
+          >
+            <Input />
+          </Form.Item>
+          <Form.Item label={t("reportGraph.entities.mergeReason")} name="reason">
+            <Input.TextArea rows={3} />
+          </Form.Item>
+        </Form>
+      </Modal>
+
+      <Modal
+        destroyOnHidden
+        open={splitOpen}
+        title={t("reportGraph.entities.splitTitle")}
+        onCancel={() => setSplitOpen(false)}
+        onOk={() => void submitSplit()}
+      >
+        <Form
+          form={splitForm}
+          initialValues={{ entityType: selectedEntity?.entity_type ?? "Other" }}
+          layout="vertical"
+        >
+          <Form.Item
+            label={t("reportGraph.entities.splitName")}
+            name="canonicalName"
+            rules={[{ required: true }]}
+          >
+            <Input />
+          </Form.Item>
+          <Form.Item
+            label={t("reportGraph.entities.splitType")}
+            name="entityType"
+            rules={[{ required: true }]}
+          >
+            <Select
+              options={(capabilities?.entity_types ?? ["Other"]).map((value) => ({
+                value,
+                label: value,
+              }))}
+            />
+          </Form.Item>
+          <Form.Item
+            label={t("reportGraph.entities.mentionIds")}
+            name="mentionIds"
+            rules={[{ required: true }]}
+          >
+            <Input.TextArea rows={4} />
+          </Form.Item>
+          <Form.Item label={t("reportGraph.entities.splitReason")} name="reason">
+            <Input.TextArea rows={3} />
+          </Form.Item>
+        </Form>
+      </Modal>
+
+      <Modal
+        destroyOnHidden
+        open={termOpen}
+        title={t("reportGraph.lexicon.createTitle")}
+        onCancel={() => setTermOpen(false)}
+        onOk={() => void submitTerm()}
+      >
+        <Form
+          form={termForm}
+          initialValues={{
+            entityType: "Other",
+            scope: "default",
+            confidence: 1,
+            reviewStatus: "approved",
+          }}
+          layout="vertical"
+        >
+          <Form.Item
+            label={t("reportGraph.lexicon.surface")}
+            name="surfaceForm"
+            rules={[{ required: true }]}
+          >
+            <Input />
+          </Form.Item>
+          <Form.Item
+            label={t("reportGraph.lexicon.meaning")}
+            name="canonicalMeaning"
+            rules={[{ required: true }]}
+          >
+            <Input />
+          </Form.Item>
+          <Form.Item label={t("reportGraph.lexicon.entityType")} name="entityType">
+            <Select
+              options={(capabilities?.entity_types ?? ["Other"]).map((value) => ({
+                value,
+                label: value,
+              }))}
+            />
+          </Form.Item>
+          <Form.Item label={t("reportGraph.lexicon.aliases")} name="aliases">
+            <Input />
+          </Form.Item>
+          <Form.Item label={t("reportGraph.lexicon.abbreviations")} name="abbreviations">
+            <Input />
+          </Form.Item>
+          <Row gutter={12}>
+            <Col span={12}>
+              <Form.Item label={t("reportGraph.lexicon.scope")} name="scope">
+                <Input />
+              </Form.Item>
+            </Col>
+            <Col span={12}>
+              <Form.Item label={t("reportGraph.lexicon.confidence")} name="confidence">
+                <InputNumber max={1} min={0} step={0.1} style={{ width: "100%" }} />
+              </Form.Item>
+            </Col>
+          </Row>
+        </Form>
+      </Modal>
+
+      <Modal
+        destroyOnHidden
+        open={hardCaseOpen}
+        title={t("reportGraph.hardCase.title")}
+        onCancel={() => setHardCaseOpen(false)}
+        onOk={() => void submitHardCase()}
+      >
+        <Form form={hardCaseForm} initialValues={{ targetType: "entity" }} layout="vertical">
+          <Form.Item
+            label={t("reportGraph.hardCase.targetType")}
+            name="targetType"
+            rules={[{ required: true }]}
+          >
+            <Select
+              options={["entity", "assertion", "event", "time", "lexicon"].map((value) => ({
+                value,
+                label: value,
+              }))}
+            />
+          </Form.Item>
+          <Form.Item
+            label={t("reportGraph.hardCase.targetId")}
+            name="targetId"
+            rules={[{ required: true }]}
+          >
+            <Input />
+          </Form.Item>
+          <Form.Item label={t("reportGraph.hardCase.reportId")} name="reportId">
+            <Input />
+          </Form.Item>
+          <Form.Item
+            label={t("reportGraph.hardCase.reason")}
+            name="reason"
+            rules={[{ required: true }]}
+          >
+            <Input.TextArea rows={3} />
+          </Form.Item>
+          <Form.Item label={t("reportGraph.hardCase.notes")} name="notes">
+            <Input.TextArea rows={3} />
+          </Form.Item>
+          <Form.Item label={t("reportGraph.hardCase.tags")} name="tags">
+            <Input />
+          </Form.Item>
+        </Form>
+      </Modal>
+
+      <Modal
+        destroyOnHidden
+        open={correctionOpen}
+        title={t("reportGraph.assertions.correctModal")}
+        onCancel={() => setCorrectionOpen(false)}
+        onOk={() => void submitCorrection()}
+      >
+        <Form form={correctionForm} layout="vertical">
+          <Form.Item label={t("reportGraph.assertions.predicate")} name="predicate">
+            <Select
+              showSearch
+              options={capabilities?.predicates.map((item) => ({
+                value: item.name,
+                label: item.name,
+              }))}
+            />
+          </Form.Item>
+          <Form.Item label={t("reportGraph.assertions.timeFields.occurred")} name="occurredAt">
+            <DatePicker showTime style={{ width: "100%" }} />
+          </Form.Item>
+          <Row gutter={12}>
+            <Col span={12}>
+              <Form.Item label={t("reportGraph.assertions.validFrom")} name="validFrom">
+                <DatePicker showTime style={{ width: "100%" }} />
+              </Form.Item>
+            </Col>
+            <Col span={12}>
+              <Form.Item label={t("reportGraph.assertions.validTo")} name="validTo">
+                <DatePicker showTime style={{ width: "100%" }} />
+              </Form.Item>
+            </Col>
+          </Row>
+          <Row gutter={12}>
+            <Col span={12}>
+              <Form.Item label={t("reportGraph.assertions.columns.stance")} name="modality">
+                <Select
+                  options={["actual", "planned", "possible", "reported", "denied", "negated"].map(
+                    (value) => ({ value, label: value }),
+                  )}
+                />
+              </Form.Item>
+            </Col>
+            <Col span={12}>
+              <Form.Item label="Source stance" name="sourceStance">
+                <Select
+                  options={[
+                    "own_assessment",
+                    "reported_by_other",
+                    "claimed_by_opponent",
+                    "historical_reference",
+                    "unconfirmed",
+                    "denied",
+                  ].map((value) => ({ value, label: value }))}
+                />
+              </Form.Item>
+            </Col>
+          </Row>
+          <Form.Item name="swapDirection" valuePropName="checked">
+            <Switch /> {t("reportGraph.assertions.swapDirection")}
+          </Form.Item>
+        </Form>
+      </Modal>
+    </section>
+  );
+}
+
+function splitCsv(value: unknown): string[] {
+  if (typeof value !== "string") {
+    return [];
+  }
+  return value
+    .split(/[,，]/)
+    .map((item) => item.trim())
+    .filter(Boolean);
+}

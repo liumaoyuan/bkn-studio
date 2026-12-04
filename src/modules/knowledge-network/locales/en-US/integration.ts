@@ -26,8 +26,7 @@ export const integrationPart = {
         "Use this for local terminals, CI/CD, and agents with shell access. OAuth account sessions are the default way to access platform capabilities without custom API protocol handling.",
       steps: {
         install: "Install @openbkn/bkn-sdk globally to get the openbkn command.",
-        token:
-          "Sign in with an OpenBKN account; the CLI stores and refreshes the OAuth session.",
+        token: "Sign in with an OpenBKN account; the CLI stores and refreshes the OAuth session.",
         context:
           "Use bkn list to get a knowledge network ID, then call platform or context commands as needed.",
         skill:

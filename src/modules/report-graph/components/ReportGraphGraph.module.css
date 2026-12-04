@@ -1,0 +1,57 @@
+/**
+ * Copyright (c) 2026 OpenBKN
+ * SPDX-License-Identifier: LicenseRef-OpenBKN
+ * Licensed under the OpenBKN License, a modified Apache 2.0 with Additional
+ * Conditions. See LICENSE for the full text.
+ */
+
+.graph {
+  width: 100%;
+  min-height: 420px;
+  border: 1px solid var(--openbkn-color-border-secondary, #f0f0f0);
+  border-radius: 12px;
+  background:
+    radial-gradient(circle at center, rgba(22, 119, 255, 0.05), transparent 62%),
+    var(--openbkn-color-bg-container, #fff);
+}
+
+.edgeLine {
+  stroke: #bfbfbf;
+  stroke-width: 2;
+  cursor: pointer;
+  outline: none;
+}
+
+.edgeLine[data-kind="event"] {
+  stroke: #52c41a;
+  stroke-dasharray: 7 5;
+}
+
+.edgeLine[data-kind="inferred"] {
+  stroke: #faad14;
+  stroke-dasharray: 3 4;
+}
+
+.edgeLabel {
+  fill: var(--openbkn-color-text-secondary, #737373);
+  font-size: 11px;
+  text-anchor: middle;
+  pointer-events: none;
+}
+
+.node {
+  cursor: pointer;
+  outline: none;
+}
+
+.node:hover circle,
+.node:focus circle {
+  stroke: #0958d9;
+  stroke-width: 4;
+}
+
+.nodeLabel {
+  fill: var(--openbkn-color-text, #262626);
+  font-size: 12px;
+  pointer-events: none;
+}

@@ -70,6 +70,7 @@ describe("data-ingestion service", () => {
     await dataIngestionService.createRun({
       file,
       datasetId: "dataset-1",
+      parsePlan: { header_mode: "manual", header_row: 3 },
       templateCode: "tabular_standard",
     });
 
@@ -78,6 +79,7 @@ describe("data-ingestion service", () => {
     expect(body).toBeInstanceOf(FormData);
     expect(body.get("dataset_id")).toBe("dataset-1");
     expect(body.get("template_code")).toBe("tabular_standard");
+    expect(body.get("parse_plan")).toBe(JSON.stringify({ header_mode: "manual", header_row: 3 }));
   });
 
   it("sends selected Excel worksheets through the sheet-split endpoint", async () => {
@@ -90,6 +92,10 @@ describe("data-ingestion service", () => {
       datasetId: "base-dataset",
       file,
       sheetNames: ["基础信息", "维修记录"],
+      sheetPlans: [
+        { header_mode: "manual", header_row: 2, sheet_name: "基础信息" },
+        { header_mode: "none", sheet_name: "维修记录" },
+      ],
       templateCode: "tabular_standard",
     });
 
@@ -98,6 +104,29 @@ describe("data-ingestion service", () => {
     expect(body).toBeInstanceOf(FormData);
     expect(body.get("dataset_id")).toBe("base-dataset");
     expect(body.get("sheet_names")).toBe(JSON.stringify(["基础信息", "维修记录"]));
+    expect(body.get("sheet_plans")).toBe(
+      JSON.stringify([
+        { header_mode: "manual", header_row: 2, sheet_name: "基础信息" },
+        { header_mode: "none", sheet_name: "维修记录" },
+      ]),
+    );
+  });
+
+  it("loads scan execution history and item-level events", async () => {
+    http.get
+      .mockResolvedValueOnce({ data: [{ id: "scan-1" }] })
+      .mockResolvedValueOnce({ data: { id: "scan-1", events: [] } });
+
+    await dataIngestionService.listScanRuns({ jobId: "job-1", limit: 25 });
+    await dataIngestionService.getScanRun("scan-1");
+
+    expect(http.get).toHaveBeenNthCalledWith(1, "/data-ingestion/auto-scan/runs", {
+      headers: { "x-data-ingestion-space": "default" },
+      params: { job_id: "job-1", status: undefined, limit: 25 },
+    });
+    expect(http.get).toHaveBeenNthCalledWith(2, "/data-ingestion/auto-scan/runs/scan-1", {
+      headers: { "x-data-ingestion-space": "default" },
+    });
   });
 
   it("sends an Agent attachment together with the user message", async () => {
