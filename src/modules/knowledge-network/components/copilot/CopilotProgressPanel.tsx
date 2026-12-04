@@ -1,3 +1,10 @@
+/**
+ * Copyright (c) 2026 OpenBKN
+ * SPDX-License-Identifier: LicenseRef-OpenBKN
+ * Licensed under the OpenBKN License, a modified Apache 2.0 with Additional
+ * Conditions. See LICENSE for the full text.
+ */
+
 import {
   CheckCircleFilled,
   CloseCircleFilled,
@@ -6,6 +13,7 @@ import {
   UpOutlined,
 } from "@ant-design/icons";
 import { Progress } from "antd";
+import type { TFunction } from "i18next";
 import { useEffect, useMemo, useRef, useState } from "react";
 
 import { AppButton } from "@/framework/ui/common/AppButton";
@@ -31,6 +39,18 @@ type CopilotProgressPanelProps = {
   persisted?: boolean;
   onCancel?: () => void;
 };
+
+function stepText(t: TFunction, step: CopilotAnalyzeStep): string {
+  if (!step.labelKey) {
+    return step.label;
+  }
+  const key = `knowledgeNetwork.${step.labelKey}`;
+  const translated = t(key as never, {
+    ...(step.labelParams ?? {}),
+    defaultValue: step.label,
+  });
+  return translated || step.label;
+}
 
 function summaryText(summary: CopilotProgressSummary): string[] {
   return [
@@ -99,7 +119,7 @@ export function CopilotProgressPanel({
         ? t("knowledgeNetwork.copilotStepsLast")
         : t("knowledgeNetwork.copilotProgressDone");
   const meta = running
-    ? `${runningStep?.label ?? t("knowledgeNetwork.copilotProgressWaiting")} · ${(elapsedMs / 1000).toFixed(1)}s`
+    ? `${runningStep ? stepText(t, runningStep) : t("knowledgeNetwork.copilotProgressWaiting")} · ${(elapsedMs / 1000).toFixed(1)}s`
     : `${t("knowledgeNetwork.copilotProgressSteps", { count: steps.length })} · ${(totalMs / 1000).toFixed(1)}s`;
 
   return (
@@ -171,7 +191,7 @@ export function CopilotProgressPanel({
               </span>
               <div className={styles.stepBody}>
                 <div className={styles.stepLine}>
-                  <span className={styles.stepLabel}>{step.label}</span>
+                  <span className={styles.stepLabel}>{stepText(t, step)}</span>
                   {step.ms ? (
                     <span className={styles.stepMs}>{(step.ms / 1000).toFixed(1)}s</span>
                   ) : null}

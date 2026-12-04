@@ -416,6 +416,10 @@
 }
 
 .importOk {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
   padding: 8px 10px;
   border-radius: var(--border-radius-sm);
   background: var(--color-success-bg);
@@ -423,7 +427,16 @@
   font-size: 12px;
 }
 
+.importOkAction {
+  flex: 0 0 auto;
+  height: auto;
+  padding: 0;
+  color: var(--color-success-text);
+  font-size: 12px;
+}
+
 .importError {
+  white-space: pre-line;
   padding: 8px 10px;
   border-radius: var(--border-radius-sm);
   background: var(--color-error-bg);
@@ -752,4 +765,344 @@
   margin: 6px 0 2px;
   font-size: 12px;
   color: var(--color-text-tertiary, #8c8c8c);
+}
+
+.propertyBody {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.propertyKeyRow {
+  display: flex;
+  gap: 8px;
+}
+
+.propertyKeyRow > * {
+  flex: 1 1 0;
+  min-width: 0;
+}
+
+.propertyTable {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  max-height: 46vh;
+  overflow: auto;
+}
+
+.propertyRow {
+  display: grid;
+  grid-template-columns: minmax(0, 1.1fr) minmax(0, 1.1fr) 116px 32px;
+  gap: 8px;
+  align-items: center;
+}
+
+.propertyActions {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  padding-top: 4px;
+}
+
+.propertyActions > :first-child {
+  margin-right: auto;
+}
+
+.tablePickerToolbar {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  margin-bottom: 8px;
+}
+
+.tablePickerList {
+  max-height: 46vh;
+  overflow-y: auto;
+  border: 1px solid var(--color-border-secondary);
+  border-radius: 6px;
+  padding: 8px 12px;
+}
+
+.tablePickerItem {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  width: 100%;
+  margin: 0 0 4px;
+}
+
+.tablePickerName {
+  margin-right: 8px;
+  font-weight: 500;
+}
+
+.tablePickerComment {
+  margin-right: 8px;
+  color: var(--color-text-secondary);
+  font-size: 12px;
+}
+
+.tablePickerMeta {
+  margin-left: auto;
+  color: var(--color-text-tertiary);
+  font-size: 12px;
+}
+
+.synonymBody {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.synonymHint {
+  margin: 0;
+  color: var(--color-text-secondary);
+  font-size: 12px;
+}
+
+.synonymList {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-height: 46vh;
+  overflow-y: auto;
+}
+
+.synonymItem {
+  padding: 8px 10px;
+  border: 1px solid var(--color-border-secondary);
+  border-radius: 8px;
+  background: var(--color-bg-container);
+}
+
+.synonymHeader {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.synonymNames {
+  font-weight: 500;
+}
+
+.synonymKeepRow {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 6px;
+  color: var(--color-text-secondary);
+  font-size: 12px;
+}
+
+.synonymReason {
+  flex: 1;
+  overflow: hidden;
+  color: var(--color-text-tertiary);
+  font-size: 12px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.synonymSelectedCount {
+  margin-right: auto;
+  color: var(--color-text-secondary);
+  font-size: 12px;
+}
+
+.relationBody {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.relationRow {
+  display: grid;
+  gap: 10px;
+  grid-template-columns: 1fr 1fr;
+}
+
+.relationField {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 12px;
+  color: var(--color-text-secondary);
+}
+
+.materialFileRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+/* 草案标题保持单行，避免被右侧工具按钮挤压换行 */
+.draftTitle {
+  flex: 0 0 auto;
+  white-space: nowrap;
+}
+
+.savedRow {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 4px;
+}
+
+.savedTag {
+  margin: 0;
+}
+
+.savedName {
+  border: none;
+  background: none;
+  color: inherit;
+  cursor: pointer;
+  font-size: 12px;
+  padding: 0;
+}
+
+.introspectFieldHint {
+  color: var(--color-text-secondary);
+  font-size: 12px;
+}
+
+.maskNote {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 8px 0;
+  padding: 6px 10px;
+  font-size: 12px;
+  color: var(--color-success-text);
+  background: var(--color-success-bg);
+  border-radius: 6px;
+}
+
+.auditBarTooFine,
+.auditBarTooCoarse {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 8px 0;
+  padding: 8px 10px;
+  border-radius: 6px;
+  font-size: 12px;
+}
+
+.auditBarFine {
+  border-color: var(--color-success-border);
+  background: var(--color-success-bg);
+}
+
+.auditBarTooFine {
+  color: var(--color-warning-text);
+  background: var(--color-warning-bg);
+  border: 1px solid var(--color-warning-border);
+}
+
+.auditBarTooCoarse {
+  color: var(--color-info-text);
+  background: var(--color-info-bg);
+  border: 1px solid var(--color-info-border);
+}
+
+.auditHeader {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-weight: 500;
+}
+
+.auditMetrics,
+.auditReason {
+  opacity: 0.85;
+}
+
+.auditActions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.auditHint {
+  opacity: 0.7;
+}
+
+.constraintBody {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.constraintHint {
+  color: var(--color-text-secondary);
+  font-size: 12px;
+}
+
+.constraintRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.constraintPreset,
+.constraintPresetActive {
+  border-radius: 14px;
+  font-size: 12px;
+}
+
+.constraintPresetActive {
+  color: var(--color-primary);
+  border-color: var(--color-primary);
+  background: var(--color-primary-bg);
+}
+
+.constraintActions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 6px;
+}
+
+.auditBarFine {
+  border: 1px solid var(--color-success-border);
+  background: var(--color-success-bg);
+  border-radius: 6px;
+  padding: 8px 10px;
+  margin-bottom: 8px;
+}
+
+.refinePreviewBody {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.refinePreviewStats {
+  font-size: 12px;
+  color: var(--color-text-secondary);
+}
+
+.refinePreviewSection {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.refinePreviewList {
+  margin: 0;
+  padding-left: 22px;
+  max-height: 120px;
+  overflow: auto;
+  font-size: 12px;
+  color: var(--color-text-secondary);
+}
+
+.constraintError {
+  color: var(--color-error-text);
+  font-size: 12px;
 }
