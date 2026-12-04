@@ -45,8 +45,6 @@ const {
   findCopilotSynonyms,
   mergeCopilotSynonyms,
   mergeCopilotMaterial,
-  previewCopilotRefine,
-  refineCopilotIr,
 } = vi.hoisted(() => ({
   streamCopilotChat:
     vi.fn<
@@ -87,8 +85,6 @@ const {
   findCopilotSynonyms: vi.fn(),
   mergeCopilotSynonyms: vi.fn(),
   mergeCopilotMaterial: vi.fn(),
-  previewCopilotRefine: vi.fn(),
-  refineCopilotIr: vi.fn(),
 }));
 
 vi.mock("@/modules/knowledge-network/services/ontology-copilot.service", () => ({
@@ -116,8 +112,6 @@ vi.mock("@/modules/knowledge-network/services/ontology-copilot.service", () => (
   findCopilotSynonyms,
   mergeCopilotSynonyms,
   mergeCopilotMaterial,
-  previewCopilotRefine,
-  refineCopilotIr,
   createCopilotSessionId: () => "test-session",
 }));
 
@@ -1918,25 +1912,7 @@ describe("OntologyCopilotDrawer", () => {
     expect(screen.getByText(/已合并|Merged/)).toBeInTheDocument();
   });
 
-  it("sends the extraction constraints with the analyze request", async () => {
-    analyzeCopilot.mockResolvedValue({ ok: true, mode: "heuristic", ir, warnings: [] });
-    render(
-      <App>
-        <OntologyCopilotDrawer open onClose={() => {}} />
-      </App>,
-    );
-    const input = await screen.findByPlaceholderText(
-      i18n.t("knowledgeNetwork.copilotInputPlaceholder"),
-    );
-    fireEvent.change(input, { target: { value: "设备包含部件，部件发生故障" } });
-    fireEvent.click(screen.getByText(i18n.t("knowledgeNetwork.copilotGenerate")));
-
-    await waitFor(() => expect(analyzeCopilot).toHaveBeenCalled());
-    const options = analyzeCopilot.mock.calls[0][0] as { constraints?: { preset: string } };
-    expect(options.constraints?.preset).toBe("concise");
-  });
-
-  it("shows the audit banner and refines the draft", async () => {
+  it("shows the structural audit banner without refine actions", async () => {
     const audit = {
       verdict: "too-fine" as const,
       metrics: {
@@ -1962,33 +1938,6 @@ describe("OntologyCopilotDrawer", () => {
       ir,
       warnings: [],
       audit,
-      constraints: {
-        preset: "concise",
-        targetObjects: { min: 4, max: 6 },
-        granularity: { attributesAsProperties: true, mergeSynonyms: true, keepActionsRisks: true },
-      },
-    });
-    previewCopilotRefine.mockResolvedValue({
-      ok: true,
-      summary: {
-        demotedObjects: [{ name: "学历", host: "设备" }],
-        mergedObjects: [],
-        droppedObjects: [],
-        warnings: [],
-      },
-      before: { objects: 3, relations: 1 },
-      after: { objects: 2, relations: 1 },
-    });
-    refineCopilotIr.mockResolvedValue({
-      ok: true,
-      ir,
-      summary: {
-        demotedObjects: [{ name: "学历", host: "设备" }],
-        mergedObjects: [],
-        droppedObjects: [],
-        warnings: [],
-      },
-      audit: { ...audit, verdict: "fine", reasons: [], suggestions: [] },
     });
 
     render(
@@ -2003,39 +1952,7 @@ describe("OntologyCopilotDrawer", () => {
     fireEvent.click(screen.getByText(i18n.t("knowledgeNetwork.copilotGenerate")));
 
     await waitFor(() => expect(screen.getByText(/偏细|fine-grained/i)).toBeInTheDocument());
-    fireEvent.click(screen.getByRole("button", { name: /一键精炼|Refine now/i }));
-
-    await waitFor(() =>
-      expect(
-        screen.getByText(i18n.t("knowledgeNetwork.copilotRefinePreviewTitle")),
-      ).toBeInTheDocument(),
-    );
-    expect(previewCopilotRefine).toHaveBeenCalled();
-    fireEvent.click(screen.getByRole("button", { name: /应用精炼|Apply refine/i }));
-
-    await waitFor(() => expect(refineCopilotIr).toHaveBeenCalled());
-    const call = refineCopilotIr.mock.calls[0] as [unknown, { preset: string }];
-    expect(call[1].preset).toBe("concise");
-    await waitFor(() => expect(screen.queryByText(/偏细|fine-grained/i)).not.toBeInTheDocument());
-  });
-  it("blocks saving invalid constraint ranges", async () => {
-    render(
-      <App>
-        <OntologyCopilotDrawer open onClose={() => {}} />
-      </App>,
-    );
-
-    fireEvent.click(await screen.findByRole("button", { name: /抽取约束|Constraints/i }));
-    const numbers = await screen.findAllByRole("spinbutton");
-    fireEvent.change(numbers[0], { target: { value: "10" } });
-    fireEvent.change(numbers[1], { target: { value: "2" } });
-    fireEvent.click(screen.getByRole("button", { name: /保\s*存|Save/i }));
-
-    await waitFor(() =>
-      expect(
-        screen.getByText(i18n.t("knowledgeNetwork.copilotConstraintInvalidRange")),
-      ).toBeInTheDocument(),
-    );
-    expect(window.localStorage.getItem("bkn-studio:copilot-constraints:v1")).toBeNull();
+    expect(screen.queryByRole("button", { name: /一键精炼|Refine now/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /抽取约束|Constraints/i })).not.toBeInTheDocument();
   });
 });
