@@ -39,6 +39,7 @@ import {
   writeKnowledgeNetworkGraphSelection,
   type KnowledgeNetworkGraphSelection,
 } from "@/modules/knowledge-network/lib/knowledge-network-navigation";
+import { isMediaEvidenceObjectType } from "@/modules/knowledge-network/lib/media-evidence-preview";
 import { renderResourceIcon } from "@/modules/knowledge-network/components/shared/ResourceIconSelect";
 import { KnowledgeNetworkAuthorizationActionLabel } from "@/modules/knowledge-network/components/shared/KnowledgeNetworkAuthorizationActionLabel";
 import { ResourceTagList } from "@/modules/knowledge-network/components/shared/ResourceTagList";
@@ -168,15 +169,20 @@ export function ObjectTypeListPanel({
         if (cancelled) {
           return;
         }
-        const maxPage = Math.max(1, Math.ceil(result.totalCount / pageSize));
+        const technicalObjectTypeCount = result.entries.filter((item) =>
+          isMediaEvidenceObjectType(item.id),
+        ).length;
+        const visibleEntries = result.entries.filter((item) => !isMediaEvidenceObjectType(item.id));
+        const visibleTotalCount = Math.max(0, result.totalCount - technicalObjectTypeCount);
+        const maxPage = Math.max(1, Math.ceil(visibleTotalCount / pageSize));
         if (page > maxPage) {
           setItems([]);
-          setTotalCount(result.totalCount);
+          setTotalCount(visibleTotalCount);
           setPage(maxPage);
           return;
         }
-        setItems(result.entries);
-        setTotalCount(result.totalCount);
+        setItems(visibleEntries);
+        setTotalCount(visibleTotalCount);
         setSelectedRowKeys([]);
       })
       .catch(() => {

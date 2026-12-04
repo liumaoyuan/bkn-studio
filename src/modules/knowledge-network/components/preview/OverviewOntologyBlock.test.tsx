@@ -63,6 +63,59 @@ afterEach(() => {
 });
 
 describe("OverviewOntologyBlock resource authorization regression", () => {
+  it("hides the generated media evidence object and its graph edge", async () => {
+    getKnowledgeNetworkOverviewGraph.mockResolvedValue({
+      graph: {
+        edges: [
+          {
+            id: "relation-1",
+            name: "has_media_evidence",
+            sourceId: "object-customer",
+            targetId: "media_evidence",
+          },
+        ],
+        nodes: [
+          { id: "object-customer", name: "Customer" },
+          { id: "media_evidence", name: "媒体证据" },
+        ],
+      },
+      objectTypeTotal: 2,
+      relationTypeTotal: 1,
+      snapshot: "snapshot-1",
+      truncated: false,
+    });
+    getKnowledgeNetworkObjectTypeDetail.mockResolvedValue({
+      dataProperties: [],
+      name: "Customer",
+    });
+
+    render(<OverviewOntologyBlock detailsExpanded networkId="network-1" />);
+
+    expect(await screen.findByText("Customer")).not.toBeNull();
+    expect(screen.queryByText("媒体证据")).toBeNull();
+    expect(screen.queryByText("has_media_evidence")).toBeNull();
+  });
+
+  it("reloads the overview graph when an external refresh version changes", async () => {
+    getKnowledgeNetworkOverviewGraph.mockResolvedValue({
+      graph: {
+        edges: [],
+        nodes: [{ id: "object-customer", name: "Customer" }],
+      },
+      objectTypeTotal: 1,
+      relationTypeTotal: 0,
+      snapshot: "snapshot-1",
+      truncated: false,
+    });
+
+    const { rerender } = render(<OverviewOntologyBlock networkId="network-1" refreshVersion={0} />);
+    await waitFor(() => expect(getKnowledgeNetworkOverviewGraph).toHaveBeenCalledTimes(1));
+
+    rerender(<OverviewOntologyBlock networkId="network-1" refreshVersion={1} />);
+
+    await waitFor(() => expect(getKnowledgeNetworkOverviewGraph).toHaveBeenCalledTimes(2));
+  });
+
   it("uses authorized index statuses without reading resource details when a bound resource is denied", async () => {
     getKnowledgeNetworkOverviewGraph.mockResolvedValue({
       graph: {

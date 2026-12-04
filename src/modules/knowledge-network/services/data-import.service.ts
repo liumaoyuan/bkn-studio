@@ -76,6 +76,14 @@ export type DataImportFieldMapping = {
   type: DataImportFieldType;
 };
 
+export type DataImportSourceField = {
+  name: string;
+  type: DataImportFieldType;
+  distinctCount: number;
+  nullRate: number;
+  samples: string[];
+};
+
 export type DataImportObjectMapping = {
   objectTypeId: string;
   objectTypeName: string;
@@ -84,12 +92,15 @@ export type DataImportObjectMapping = {
 };
 
 export type DataImportMapping = {
+  identityMode?: "system" | "business";
   objects: DataImportObjectMapping[];
 };
 
 export type DataImportObjectType = {
   id: string;
   name: string;
+  primaryKey?: string;
+  displayKey?: string;
   properties: Array<{ name: string; displayName: string; type: string }>;
 };
 
@@ -126,6 +137,7 @@ export type DataImportPreview = {
   sheetName?: string;
   mapping: DataImportMapping;
   objectTypes: DataImportObjectType[];
+  sourceFields?: DataImportSourceField[];
   warnings: string[];
   stats: DataImportStats;
   documents: Record<string, Array<Record<string, unknown>>>;
@@ -260,6 +272,7 @@ export type DataImportFilePreview = {
   sampleRows: Array<Record<string, unknown>>;
   mapping: DataImportMapping;
   objectTypes: DataImportObjectType[];
+  sourceFields?: DataImportSourceField[];
   warnings: string[];
   stats: DataImportStats;
   documents: Record<string, Array<Record<string, unknown>>>;
@@ -271,9 +284,11 @@ export type DataImportFilePreview = {
 export async function previewDataFile(input: {
   file: File;
   networkId: string;
+  mapping?: DataImportMapping;
 }): Promise<DataImportFilePreview> {
   const form = new FormData();
   form.append("networkId", input.networkId);
+  if (input.mapping) form.append("mapping", JSON.stringify(input.mapping));
   form.append("file", input.file, input.file.name);
   const payload = await requestMultipart<{ ok: boolean } & DataImportFilePreview>(
     "/api/copilot/data/file/preview",
@@ -423,6 +438,7 @@ export async function previewDataConnection(input: {
   catalogId: string;
   resourceId: string;
   tableName: string;
+  mapping?: DataImportMapping;
 }): Promise<DataImportConnectionPreview> {
   const payload = await requestJson<{ ok: boolean } & DataImportConnectionPreview>(
     "/api/copilot/data/connection/preview",

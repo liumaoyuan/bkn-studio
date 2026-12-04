@@ -22,7 +22,18 @@ import {
   StarOutlined,
   TableOutlined,
 } from "@ant-design/icons";
-import { Alert, Checkbox, Dropdown, Empty, Input, Popover, Radio, Segmented, Tooltip } from "antd";
+import {
+  Alert,
+  Button,
+  Checkbox,
+  Dropdown,
+  Empty,
+  Input,
+  Popover,
+  Radio,
+  Segmented,
+  Tooltip,
+} from "antd";
 import type { MenuProps } from "antd";
 import {
   useCallback,
@@ -75,6 +86,8 @@ import {
   filterPropertyRows,
   filterViewFieldRows,
   isMappedPropertyConnectionVisible,
+  requiresDataSourceRebindAfterPropertyChange,
+  requiresFieldRemappingAfterPropertyUpdate,
   type ConnectionPoint,
   type MappingFilter,
 } from "./object-type-data-attribute-editor.utils";
@@ -311,6 +324,7 @@ export const ObjectTypeDataAttributeEditor = forwardRef<
   const [descriptionFillModalOpen, setDescriptionFillModalOpen] = useState(false);
   const [pickModalOpen, setPickModalOpen] = useState(false);
   const [resourceModalOpen, setResourceModalOpen] = useState(false);
+  const [dataSourceRebindRequired, setDataSourceRebindRequired] = useState(false);
   const [fieldSearch, setFieldSearch] = useState("");
   const [propertySearch, setPropertySearch] = useState("");
   const [zoom, setZoom] = useState(1);
@@ -329,6 +343,17 @@ export const ObjectTypeDataAttributeEditor = forwardRef<
   const logicNameSet = useMemo(() => new Set(logicPropertyNames), [logicPropertyNames]);
 
   const selectedResource = useMemo(() => dataSource, [dataSource]);
+  const dataBindingNeedsReview = useMemo(
+    () =>
+      Boolean(dataSource?.id) &&
+      (dataSourceRebindRequired ||
+        dataProperties.some(
+          (property) =>
+            !logicNameSet.has(property.name) &&
+            (!property.mappedField || property.mappedField.type !== property.type),
+        )),
+    [dataProperties, dataSource?.id, dataSourceRebindRequired, logicNameSet],
+  );
 
   const primaryKeyNames = useMemo(
     () => validProperties.filter((item) => item.primaryKey).map((item) => item.name),
@@ -544,9 +569,12 @@ export const ObjectTypeDataAttributeEditor = forwardRef<
       if (!changed) {
         return;
       }
+      if (dataSource?.id) {
+        setDataSourceRebindRequired(true);
+      }
       updateProperties(nextProperties);
     },
-    [dataProperties, primaryKeyNames, updateProperties],
+    [dataProperties, dataSource, primaryKeyNames, updateProperties],
   );
 
   const handleDisplayKeyChange = useCallback(
@@ -558,9 +586,12 @@ export const ObjectTypeDataAttributeEditor = forwardRef<
       if (!changed) {
         return;
       }
+      if (dataSource?.id) {
+        setDataSourceRebindRequired(true);
+      }
       updateProperties(nextProperties);
     },
-    [dataProperties, displayKeyName, updateProperties],
+    [dataProperties, dataSource, displayKeyName, updateProperties],
   );
 
   const primaryKeyPopoverContent = useMemo(
@@ -643,6 +674,7 @@ export const ObjectTypeDataAttributeEditor = forwardRef<
     setSelectedViewId(view.id);
     setPendingViewField(null);
     setResourceModalOpen(false);
+    setDataSourceRebindRequired(false);
 
     const filteredFields = await loadViewFields(view.id);
     const mappedProperties = buildMappedPropertiesFromViewFields(filteredFields, dataProperties);
@@ -660,6 +692,7 @@ export const ObjectTypeDataAttributeEditor = forwardRef<
         setSelectedViewId("");
         setViewFields([]);
         setPendingViewField(null);
+        setDataSourceRebindRequired(false);
         updateProperties(
           dataProperties.map((item) => ({ ...item, mappedField: undefined })),
           undefined,
@@ -750,20 +783,22 @@ export const ObjectTypeDataAttributeEditor = forwardRef<
       return;
     }
 
-    updateProperties(
-      dataProperties.map((item) =>
-        item.name === property.name
-          ? {
-              ...item,
-              mappedField: {
-                displayName: pendingViewField.displayName,
-                name: pendingViewField.name,
-                type: pendingViewField.type,
-              },
-            }
-          : item,
-      ),
+    const nextProperties = dataProperties.map((item) =>
+      item.name === property.name
+        ? {
+            ...item,
+            mappedField: {
+              displayName: pendingViewField.displayName,
+              name: pendingViewField.name,
+              type: pendingViewField.type,
+            },
+          }
+        : item,
     );
+    updateProperties(nextProperties);
+    if (nextProperties.every((item) => logicNameSet.has(item.name) || Boolean(item.mappedField))) {
+      setDataSourceRebindRequired(false);
+    }
     clearPendingViewField();
   };
 
@@ -796,6 +831,9 @@ export const ObjectTypeDataAttributeEditor = forwardRef<
       displayKey: property.displayKey && item.displayKey ? false : item.displayKey,
     }));
 
+    if (dataSource?.id) {
+      setDataSourceRebindRequired(true);
+    }
     updateProperties([{ ...property, incrementalKey: false }, ...nextProperties]);
   };
 
@@ -810,7 +848,15 @@ export const ObjectTypeDataAttributeEditor = forwardRef<
     }
 
     const previous = dataProperties.find((item) => item.name === previousName);
-    const typeChanged = previous?.type !== property.type;
+    const mappingCleared = Boolean(
+      previous && requiresFieldRemappingAfterPropertyUpdate(previous, property),
+    );
+    const rebindRequired = Boolean(
+      previous && requiresDataSourceRebindAfterPropertyChange(previous, property),
+    );
+    if (dataSource?.id && rebindRequired) {
+      setDataSourceRebindRequired(true);
+    }
 
     updateProperties(
       dataProperties.map((item) => {
@@ -824,10 +870,13 @@ export const ObjectTypeDataAttributeEditor = forwardRef<
         return {
           ...property,
           incrementalKey: false,
-          mappedField: typeChanged ? undefined : (property.mappedField ?? item.mappedField),
+          mappedField: mappingCleared ? undefined : (property.mappedField ?? item.mappedField),
         };
       }),
     );
+    if (mappingCleared) {
+      void message.warning(t("knowledgeNetwork.objectTypeMappedPropertyChanged"));
+    }
   };
 
   const handleAutoLine = () => {
@@ -868,6 +917,9 @@ export const ObjectTypeDataAttributeEditor = forwardRef<
   };
 
   const handleDeleteProperty = (name: string) => {
+    if (dataSource?.id && dataProperties.some((item) => item.name === name)) {
+      setDataSourceRebindRequired(true);
+    }
     updateProperties(dataProperties.filter((item) => item.name !== name));
   };
 
@@ -907,10 +959,13 @@ export const ObjectTypeDataAttributeEditor = forwardRef<
       cancelText: t("common.cancel"),
       okText: t("common.ok"),
       onOk: () => {
+        if (dataSource?.id) {
+          setDataSourceRebindRequired(true);
+        }
         updateProperties([]);
       },
     });
-  }, [modal, t, updateProperties]);
+  }, [dataSource?.id, modal, t, updateProperties]);
 
   const handleFillResourceDescriptions = useCallback(
     (propertyNames: string[]) => {
@@ -937,6 +992,9 @@ export const ObjectTypeDataAttributeEditor = forwardRef<
 
   const togglePropertyPrimaryKey = (name: string, event: React.MouseEvent) => {
     event.stopPropagation();
+    if (dataSource?.id) {
+      setDataSourceRebindRequired(true);
+    }
     updateProperties(
       dataProperties.map((item) => ({
         ...item,
@@ -948,6 +1006,9 @@ export const ObjectTypeDataAttributeEditor = forwardRef<
 
   const togglePropertyDisplayKey = (name: string, event: React.MouseEvent) => {
     event.stopPropagation();
+    if (dataSource?.id) {
+      setDataSourceRebindRequired(true);
+    }
     updateProperties(
       dataProperties.map((item) => ({
         ...item,
@@ -1112,6 +1173,20 @@ export const ObjectTypeDataAttributeEditor = forwardRef<
             setAlertMessage("");
           }}
           type={alertMessage === t("knowledgeNetwork.objectTypeClickToConnect") ? "info" : "error"}
+        />
+      ) : null}
+      {dataBindingNeedsReview ? (
+        <Alert
+          action={
+            <Button onClick={() => setResourceModalOpen(true)} size="small">
+              {t("knowledgeNetwork.objectTypeDataSourceRebindAction")}
+            </Button>
+          }
+          banner
+          description={t("knowledgeNetwork.objectTypeDataSourceRebindDescription")}
+          message={t("knowledgeNetwork.objectTypeDataSourceRebindRequired")}
+          showIcon
+          type="warning"
         />
       ) : null}
 

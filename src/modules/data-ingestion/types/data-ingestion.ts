@@ -87,11 +87,18 @@ export interface DataIngestionDataset {
   target_table: string;
   storage_mode?: "auto" | "shared" | "dedicated";
   upsert_keys?: string[];
+  source_metadata?: JsonObject | null;
   physical_table?: string;
   partition_mode?: string;
   record_count: number;
   last_ingested_at: string | null;
   created_at: string;
+}
+
+export interface DataIngestionExcelSheetRunItem {
+  dataset: DataIngestionDataset;
+  run: DataIngestionRun;
+  duplicate: boolean;
 }
 
 export interface DataIngestionStage {
@@ -222,7 +229,7 @@ export interface DataIngestionRun {
 
 export type DataIngestionRunListItem = Omit<
   DataIngestionRun,
-  "media_type" | "fingerprint" | "source_context" | "stages"
+  "media_type" | "fingerprint" | "stages"
 >;
 
 export interface DataIngestionDatasetRecord {
@@ -238,6 +245,146 @@ export interface DataIngestionDatasetRecord {
   source_locator?: JsonObject | null;
   stable_record_id: string;
   created_at: string;
+}
+
+export interface DataIngestionInstanceMount {
+  id: string;
+  source_space_id: string;
+  source_space_name: string;
+  dataset_id: string;
+  dataset_name: string;
+  record_id: string;
+  stable_record_id: string;
+  content_fingerprint?: string;
+  run_id: string;
+  source_kind: string;
+  source_title: string;
+  source_object: string;
+  asset_path: string;
+  media_type: string;
+  file_size: number;
+  content_preview: string;
+  target_kn_id: string;
+  target_kn_name: string;
+  target_object_type_id: string;
+  target_object_type_name: string;
+  target_scope: "object_type" | "instance";
+  target_instance_key: Record<string, string>;
+  target_instance_uk: string;
+  target_instance_display: string;
+  mount_kind: string;
+  origin: string;
+  status: string;
+  confidence: number;
+  reason: string;
+  media_instance_id: string;
+  media_object_type_id: string;
+  media_relation_type_id: string;
+  media_sync_status:
+    "synced" | "partial" | "failed" | "not_applicable" | "disabled" | "delete_failed";
+  media_sync_error: string;
+  media_synced_at: string | null;
+  created_by: string;
+  verified_by: string;
+  created_at: string;
+  updated_at: string;
+  source_count?: number;
+  sources?: DataIngestionInstanceMountSource[];
+}
+
+export interface DataIngestionInstanceMountSource {
+  id: string;
+  source_space_id: string;
+  source_space_name: string;
+  dataset_id: string;
+  dataset_name: string;
+  record_id: string;
+  stable_record_id: string;
+  content_fingerprint: string;
+  run_id: string;
+  source_kind: string;
+  source_title: string;
+  source_object: string;
+  asset_path: string;
+  media_type: string;
+  file_size: number;
+  content_preview: string;
+  source_locator: Record<string, unknown>;
+  status: string;
+  created_at: string;
+  last_seen_at: string;
+}
+
+export interface DataIngestionInstanceMountPage {
+  items: DataIngestionInstanceMount[];
+  total: number;
+  page: number;
+  page_size: number;
+}
+
+export type DataIngestionMountKind =
+  "evidence" | "supporting_data" | "source_attachment" | "reference";
+
+export interface DataIngestionInstanceMountCreate {
+  source_space_id: string;
+  source_space_name?: string;
+  dataset_id: string;
+  dataset_name?: string;
+  record_id: string;
+  stable_record_id: string;
+  run_id?: string;
+  source_kind?: string;
+  source_title?: string;
+  source_object?: string;
+  asset_path?: string;
+  media_type?: string;
+  file_size?: number;
+  content_preview?: string;
+  target_kn_id: string;
+  target_kn_name?: string;
+  target_object_type_id: string;
+  target_object_type_name?: string;
+  target_scope?: "object_type" | "instance";
+  target_instance_key: Record<string, string | number | boolean>;
+  target_instance_display?: string;
+  mount_kind?: DataIngestionMountKind;
+  origin?: "manual" | "auto" | "ai";
+  confidence?: number;
+  reason?: string;
+}
+
+export interface DataIngestionInstanceMountBatchItem {
+  index: number;
+  mount: DataIngestionInstanceMount | null;
+  error: string;
+}
+
+export interface DataIngestionInstanceMountBatchResult {
+  items: DataIngestionInstanceMountBatchItem[];
+  succeeded: number;
+  failed: number;
+}
+
+export interface DataIngestionInstanceMountReconcileIssue {
+  mount_id: string;
+  status: string;
+  message: string;
+}
+
+export interface DataIngestionInstanceMountReconcileResult {
+  checked: number;
+  active: number;
+  stale: number;
+  orphaned: number;
+  missing_asset: number;
+  skipped: number;
+  issues: DataIngestionInstanceMountReconcileIssue[];
+}
+
+export interface DataIngestionInstanceDeleteResult {
+  deleted: number;
+  mounts_removed: number;
+  media_cleanup_errors: string[];
 }
 
 export interface DataIngestionDatasetFieldSchema {

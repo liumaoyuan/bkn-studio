@@ -270,6 +270,21 @@ export function DataConnectListScene({
     };
   }, [refreshVersion]);
 
+  const hasUnavailableIngestionDatabase = useMemo(
+    () => ingestionDatabases.some((item) => item.status !== "ready" && item.status !== "启用"),
+    [ingestionDatabases],
+  );
+
+  useEffect(() => {
+    if (!hasUnavailableIngestionDatabase) {
+      return;
+    }
+    const timer = window.setInterval(() => {
+      setRefreshVersion((version) => version + 1);
+    }, 10_000);
+    return () => window.clearInterval(timer);
+  }, [hasUnavailableIngestionDatabase]);
+
   const filteredIngestionDatabases = useMemo(() => {
     const keyword = debouncedKeyword.toLowerCase();
     if (!keyword) {

@@ -29,6 +29,15 @@ vi.mock("@/modules/knowledge-network/components/preview/OverviewOntologyBlock", 
   OverviewOntologyBlock: () => null,
 }));
 
+vi.mock("@/modules/knowledge-network/components/data-import/DataImportWizard", () => ({
+  DataImportWizard: ({ onImported, open }: { onImported?: () => void; open: boolean }) =>
+    open ? (
+      <button onClick={onImported} type="button">
+        finish-import
+      </button>
+    ) : null,
+}));
+
 vi.mock("@/modules/system-admin/components/ObjectAuthorizeDrawer", () => ({
   ObjectAuthorizeDrawer: () => null,
 }));
@@ -88,6 +97,7 @@ function renderOverview(basename?: string) {
         detail={detail}
         loadRecentObjects={vi.fn().mockResolvedValue(undefined)}
         networkId="network-1"
+        onDataImported={vi.fn().mockResolvedValue(undefined)}
         onEdit={vi.fn()}
         recentObjects={[]}
       />
@@ -104,6 +114,7 @@ function renderLoadingOverview() {
         detailLoading
         loadRecentObjects={vi.fn().mockResolvedValue(undefined)}
         networkId="network-1"
+        onDataImported={vi.fn().mockResolvedValue(undefined)}
         onEdit={vi.fn()}
         recentObjects={[]}
       />
@@ -164,6 +175,34 @@ describe("WorkspaceOverviewSection clipboard fallback", () => {
       );
     });
     expect(messageMock.success).not.toHaveBeenCalled();
+  });
+});
+
+describe("WorkspaceOverviewSection data import refresh", () => {
+  it("forces recent data and workspace caches to reload after import", async () => {
+    const loadRecentObjects = vi.fn().mockResolvedValue(undefined);
+    const onDataImported = vi.fn().mockResolvedValue(undefined);
+    render(
+      <MemoryRouter>
+        <WorkspaceOverviewSection
+          canModify
+          detail={{ ...detail, operations: ["view_detail", "modify"] }}
+          loadRecentObjects={loadRecentObjects}
+          networkId="network-1"
+          onDataImported={onDataImported}
+          onEdit={vi.fn()}
+          recentObjects={[]}
+        />
+      </MemoryRouter>,
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: /knowledgeNetwork\.dataImportTitle/ }));
+    fireEvent.click(screen.getByRole("button", { name: "finish-import" }));
+
+    await waitFor(() => {
+      expect(loadRecentObjects).toHaveBeenCalledWith({ force: true });
+      expect(onDataImported).toHaveBeenCalledTimes(1);
+    });
   });
 });
 
