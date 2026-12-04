@@ -6,9 +6,9 @@
  */
 
 import {
+  AlertOutlined,
   ApiOutlined,
   ApartmentOutlined,
-  CloudServerOutlined,
   CodeOutlined,
   DatabaseOutlined,
   FileTextOutlined,
@@ -38,7 +38,6 @@ import type {
 } from "@/modules/knowledge-network/contracts/scenes";
 import { KnowledgeNetworkFormModal } from "@/modules/knowledge-network/components/network/KnowledgeNetworkFormModal";
 import { KNOWLEDGE_NETWORK_FEATURE_VISIBILITY } from "@/modules/knowledge-network/feature-visibility";
-import { SkillsSparkIcon } from "@/modules/knowledge-network/components/shared/SkillsSparkIcon";
 import { useWorkspaceData } from "@/modules/knowledge-network/scenes/workspace/useWorkspaceData";
 import { ExperienceScene } from "@/modules/knowledge-network/scenes/ExperienceScene";
 import { WorkspaceExtensionNavItems } from "@/modules/knowledge-network/scenes/workspace/WorkspaceExtensionNavItems";
@@ -169,30 +168,15 @@ export function KnowledgeNetworkWorkspaceScene({
         paidEdition: "professional",
       },
       {
+        key: "rules",
+        label: t("knowledgeNetwork.workspaceRules"),
+        icon: <AlertOutlined />,
+      },
+      {
         key: "functions",
         label: t("knowledgeNetwork.workspaceFunctions"),
         icon: <CodeOutlined />,
         count: detail?.statistics.functionsTotal ?? 0,
-      },
-      {
-        key: "apis",
-        // Not ApiOutlined: relation types already own that icon in the group above.
-        label: t("knowledgeNetwork.workspaceApis"),
-        icon: <CloudServerOutlined />,
-        count: detail?.statistics.apisTotal ?? 0,
-      },
-      {
-        key: "mcp",
-        label: t("knowledgeNetwork.workspaceMcpTools"),
-        icon: <ForkOutlined />,
-        // Backend counts these on its own: mcp_tool is a capability type of its own, so no split.
-        count: detail?.statistics.mcpToolsTotal ?? 0,
-      },
-      {
-        key: "skills",
-        label: t("knowledgeNetwork.workspaceSkills"),
-        icon: <SkillsSparkIcon />,
-        count: detail?.statistics.skillsTotal ?? 0,
       },
     ];
 
@@ -221,15 +205,11 @@ export function KnowledgeNetworkWorkspaceScene({
       item.key === "relation-types" ||
       item.key === "action-types",
   );
-  // Metrics, functions and SKILLs are one group: they are what the network can compute and call,
-  // as opposed to the concept model that describes what it knows.
+  // Metrics, rules and functions are one group: they are what the network can compute and call,
+  // as opposed to the concept model that describes what it knows. APIs, MCP tools and SKILLs stay
+  // routable but are no longer listed in the sidebar.
   const dynamicNavItems = navigationItems.filter(
-    (item) =>
-      item.key === "metrics" ||
-      item.key === "functions" ||
-      item.key === "apis" ||
-      item.key === "mcp" ||
-      item.key === "skills",
+    (item) => item.key === "metrics" || item.key === "rules" || item.key === "functions",
   );
 
   const renderSideNavItem = (item: WorkspaceNavItem, options?: { showCount?: boolean }) => {

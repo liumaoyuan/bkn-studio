@@ -133,12 +133,21 @@ describe("KnowledgeNetworkWorkspaceScene feature visibility", () => {
     expect(screen.queryByRole("button", { name: /对象指标/ })).toBeNull();
   });
 
-  it("keeps the remaining resource navigation entries without the rules menu", () => {
+  it("lists rules above functions and hides the api, mcp and skill entries", () => {
     renderScene(entitlement());
 
     expect(
       screen.getByRole("button", { name: /knowledgeNetwork.workspaceObjectTypes/ }),
     ).toBeTruthy();
-    expect(screen.queryByRole("button", { name: /knowledgeNetwork.workspaceRules/ })).toBeNull();
+
+    const rules = screen.getByRole("button", { name: /knowledgeNetwork.workspaceRules/ });
+    const functions = screen.getByRole("button", { name: /knowledgeNetwork.workspaceFunctions/ });
+    expect(
+      rules.compareDocumentPosition(functions) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+
+    expect(screen.queryByRole("button", { name: /knowledgeNetwork.workspaceApis/ })).toBeNull();
+    expect(screen.queryByRole("button", { name: /knowledgeNetwork.workspaceMcpTools/ })).toBeNull();
+    expect(screen.queryByRole("button", { name: /knowledgeNetwork.workspaceSkills/ })).toBeNull();
   });
 });
