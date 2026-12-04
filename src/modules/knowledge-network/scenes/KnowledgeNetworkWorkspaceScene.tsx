@@ -94,6 +94,7 @@ export function KnowledgeNetworkWorkspaceScene({
     loadWorkspaceData,
     recentLoading,
     recentObjects,
+    rulesTotal,
     sectionError,
   } = workspaceData;
 
@@ -171,6 +172,7 @@ export function KnowledgeNetworkWorkspaceScene({
         key: "rules",
         label: t("knowledgeNetwork.workspaceRules"),
         icon: <AlertOutlined />,
+        count: rulesTotal,
       },
       {
         key: "functions",
@@ -189,7 +191,7 @@ export function KnowledgeNetworkWorkspaceScene({
       }
       return true;
     });
-  }, [activeNetworkId, detail, objectMetricsCapability, t]);
+  }, [activeNetworkId, detail, objectMetricsCapability, rulesTotal, t]);
 
   const primaryNavItems = navigationItems.filter((item) => item.key === "overview");
   const experienceNavItems = navigationItems.filter(
@@ -362,8 +364,7 @@ export function KnowledgeNetworkWorkspaceScene({
                 section === "metrics" ||
                 section === "object-types" ||
                 section === "relation-types" ||
-                section === "action-types" ||
-                section === "rules"
+                section === "action-types"
                   ? `${styles.workspaceSectionPage} ${styles.workspaceSectionFlush}`
                   : styles.workspaceSectionPage
               }

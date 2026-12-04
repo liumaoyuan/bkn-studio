@@ -16,16 +16,22 @@ const {
   entitlementState,
   getKnowledgeNetwork,
   getKnowledgeNetworkStatistics,
+  listKnowledgeNetworkRules,
   listObjectMetricsV1,
 } = vi.hoisted(() => ({
   entitlementState: { value: "available" },
   getKnowledgeNetwork: vi.fn<() => Promise<KnowledgeNetworkRecord | null>>(),
   getKnowledgeNetworkStatistics: vi.fn(),
+  listKnowledgeNetworkRules: vi.fn(() => Promise.resolve({ entries: [], totalCount: 0 })),
   listObjectMetricsV1: vi.fn(),
 }));
 
 vi.mock("@/framework/entitlement/use-entitlement", () => ({
   useCapability: () => entitlementState.value,
+}));
+
+vi.mock("@/modules/knowledge-network/services/rule.service", () => ({
+  listKnowledgeNetworkRules,
 }));
 
 vi.mock("@/modules/knowledge-network/services/knowledge-network.service", () => ({

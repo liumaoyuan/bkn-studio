@@ -5,7 +5,12 @@
  * Conditions. See LICENSE for the full text.
  */
 
-import { ReloadOutlined, SearchOutlined } from "@ant-design/icons";
+import {
+  PlusOutlined,
+  QuestionCircleOutlined,
+  ReloadOutlined,
+  SearchOutlined,
+} from "@ant-design/icons";
 import { Button, Empty, Input, Space, Table, Tooltip } from "antd";
 import type { TableProps } from "antd";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -15,6 +20,7 @@ import { useNavigate } from "react-router-dom";
 import { useAppServices } from "@/framework/context/use-app-services";
 import { useDebouncedValue } from "@/framework/hooks/use-debounced-value";
 import { extractRequestErrorMessage } from "@/framework/request/error-message";
+import { AppButton } from "@/framework/ui/common/AppButton";
 import { TablePaginationBar } from "@/framework/ui/common/TablePaginationBar";
 import { ObjectTypeRemoteFilter } from "@/modules/knowledge-network/components/shared/ObjectTypeRemoteFilter";
 import listStyles from "@/modules/knowledge-network/components/shared/ResourceListPanel.module.css";
@@ -27,13 +33,15 @@ import { formatTimestamp } from "@/modules/knowledge-network/services/shared/run
 import type { KnowledgeNetworkRule } from "@/modules/knowledge-network/types/rule";
 
 import styles from "./RuleListPanel.module.css";
+import { RuleFormDrawer } from "./RuleFormDrawer";
 import { RuleRunModal } from "./RuleRunModal";
 
 type RuleListPanelProps = {
   networkId: string;
+  onRulesChanged?: () => void;
 };
 
-export function RuleListPanel({ networkId }: RuleListPanelProps) {
+export function RuleListPanel({ networkId, onRulesChanged }: RuleListPanelProps) {
   const { t } = useTranslation();
   const navigate = useNavigate();
   const { message, modal } = useAppServices();
@@ -48,6 +56,8 @@ export function RuleListPanel({ networkId }: RuleListPanelProps) {
   const [refreshVersion, setRefreshVersion] = useState(0);
   const [objectTypeNames, setObjectTypeNames] = useState<Record<string, string>>({});
   const [testTarget, setTestTarget] = useState<KnowledgeNetworkRule>();
+  const [formOpen, setFormOpen] = useState(false);
+  const [editingRule, setEditingRule] = useState<KnowledgeNetworkRule | null>(null);
   const objectTypeNameRequests = useRef(new Set<string>());
   const listPath = `/knowledge-network/workspace/${networkId}/rules`;
 
@@ -118,11 +128,12 @@ export function RuleListPanel({ networkId }: RuleListPanelProps) {
           await deleteKnowledgeNetworkRules(networkId, [rule.id]);
           void message.success(t("common.success"));
           refresh();
+          onRulesChanged?.();
         },
         title: t("knowledgeNetwork.ruleDeleteConfirmTitle"),
       });
     },
-    [message, modal, networkId, refresh, t],
+    [message, modal, networkId, onRulesChanged, refresh, t],
   );
 
   const ruleColumns: TableProps<KnowledgeNetworkRule>["columns"] = useMemo(
@@ -170,10 +181,20 @@ export function RuleListPanel({ networkId }: RuleListPanelProps) {
       {
         key: "actions",
         title: t("common.actions"),
-        width: 200,
+        width: 260,
         fixed: "right",
         render: (_value, record) => (
           <Space size={4}>
+            <Button
+              onClick={() => {
+                setEditingRule(record);
+                setFormOpen(true);
+              }}
+              size="small"
+              type="link"
+            >
+              {t("knowledgeNetwork.ruleEditAction")}
+            </Button>
             <Tooltip
               title={
                 record.status === "enabled" ? undefined : t("knowledgeNetwork.ruleRunNotEnabled")
@@ -199,9 +220,34 @@ export function RuleListPanel({ networkId }: RuleListPanelProps) {
   );
 
   return (
-    <section className={`${styles.page} ${listStyles.page}`}>
-      <div className={styles.toolbar}>
-        <div className={styles.toolbarSide}>
+    <section className={`${listStyles.page} ${listStyles.objectTypePage}`}>
+      <div className={styles.header}>
+        <h2 className={`${listStyles.title} ${styles.titleRow}`}>
+          {t("knowledgeNetwork.workspaceRules")}
+          <Tooltip title={t("knowledgeNetwork.ruleListDescription")}>
+            <QuestionCircleOutlined
+              aria-label={t("knowledgeNetwork.ruleUsageTipLabel")}
+              className={styles.usageTip}
+            />
+          </Tooltip>
+        </h2>
+      </div>
+
+      <div className={listStyles.toolbar}>
+        <div className={listStyles.toolbarLeft}>
+          <AppButton
+            className={listStyles.toolbarButton}
+            icon={<PlusOutlined />}
+            onClick={() => {
+              setEditingRule(null);
+              setFormOpen(true);
+            }}
+            type="primary"
+          >
+            {t("knowledgeNetwork.ruleCreateAction")}
+          </AppButton>
+        </div>
+        <div className={listStyles.toolbarRight}>
           <Input
             allowClear
             className={listStyles.searchInput}
@@ -222,20 +268,16 @@ export function RuleListPanel({ networkId }: RuleListPanelProps) {
             }}
             value={objectTypeFilter}
           />
-        </div>
-        <div className={styles.toolbarSide}>
-          <button
-            aria-label={t("common.refresh")}
+          <AppButton
             className={listStyles.iconButton}
+            icon={<ReloadOutlined />}
             onClick={refresh}
-            type="button"
-          >
-            <ReloadOutlined />
-          </button>
+            title={t("common.refresh")}
+          />
         </div>
       </div>
 
-      <div className={`${styles.tableCard} ${listStyles.tableCard}`}>
+      <div className={listStyles.tableCard}>
         <Table<KnowledgeNetworkRule>
           columns={ruleColumns}
           dataSource={rules}
@@ -244,22 +286,20 @@ export function RuleListPanel({ networkId }: RuleListPanelProps) {
           pagination={false}
           rowKey="id"
           scroll={{ x: 960 }}
-          size="small"
+          size="middle"
         />
         {rulesTotal > 0 ? (
-          <div className={listStyles.paginationBar}>
-            <TablePaginationBar
-              current={page}
-              onChange={(nextPage, nextPageSize) => {
-                setPage(nextPage);
-                setPageSize(nextPageSize);
-              }}
-              pageSize={pageSize}
-              showSizeChanger
-              showTotal={(total) => t("common.total", { total })}
-              total={rulesTotal}
-            />
-          </div>
+          <TablePaginationBar
+            current={page}
+            onChange={(nextPage, nextPageSize) => {
+              setPage(nextPage);
+              setPageSize(nextPageSize);
+            }}
+            pageSize={pageSize}
+            showSizeChanger
+            showTotal={(total) => t("common.total", { total })}
+            total={rulesTotal}
+          />
         ) : null}
       </div>
 
@@ -271,6 +311,17 @@ export function RuleListPanel({ networkId }: RuleListPanelProps) {
           rule={testTarget}
         />
       ) : null}
+
+      <RuleFormDrawer
+        networkId={networkId}
+        onClose={() => setFormOpen(false)}
+        onSaved={() => {
+          refresh();
+          onRulesChanged?.();
+        }}
+        open={formOpen}
+        rule={editingRule}
+      />
     </section>
   );
 }

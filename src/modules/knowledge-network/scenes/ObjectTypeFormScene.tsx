@@ -26,7 +26,6 @@ import {
   type ObjectTypeLogicAttributeExternalError,
   type ObjectTypeLogicAttributeEditorHandle,
 } from "@/modules/knowledge-network/components/object-type/logic-attribute/ObjectTypeLogicAttributeEditor";
-import { ObjectTypeRulesEditor } from "@/modules/knowledge-network/components/rule/ObjectTypeRulesEditor";
 import {
   DEFAULT_RESOURCE_ICON,
   ResourceIconSelect,
@@ -174,9 +173,8 @@ export function ObjectTypeFormScene({ mode }: ObjectTypeFormSceneProps) {
       { title: t("common.basicInfo") },
       { title: t("knowledgeNetwork.objectTypeDataProperty") },
       { title: t("knowledgeNetwork.objectTypeLogicProperty") },
-      ...(mode === "edit" ? [{ title: t("knowledgeNetwork.workspaceRules") }] : []),
     ],
-    [mode, t],
+    [t],
   );
 
   const logicPropertyNames = useMemo(
@@ -315,19 +313,6 @@ export function ObjectTypeFormScene({ mode }: ObjectTypeFormSceneProps) {
       setCurrentStep(1);
     } catch {
       setCurrentStep(1);
-    }
-  };
-
-  const handleLogicNext = async () => {
-    try {
-      const values = await logicAttributeRef.current?.validateFields();
-      if (values) {
-        setLogicProperties(values.logicProperties);
-      }
-      setDoneStep((prev) => Math.max(prev, 3));
-      setCurrentStep(3);
-    } catch {
-      // Validation feedback is displayed by the editor.
     }
   };
 
@@ -566,25 +551,6 @@ export function ObjectTypeFormScene({ mode }: ObjectTypeFormSceneProps) {
       );
     }
 
-    if (currentStep === 3 && mode === "edit") {
-      return (
-        <div className={styles.logicAttributePanel}>
-          <ObjectTypeRulesEditor
-            networkId={networkId}
-            objectTypeId={objectTypeId ?? ""}
-            objectTypeColor={basicValue?.color}
-            objectTypeIcon={basicValue?.icon}
-            objectTypeName={basicValue?.name}
-            properties={dataProperties.map((property) => ({
-              displayName: property.displayName || property.name,
-              name: property.name,
-              type: property.type,
-            }))}
-          />
-        </div>
-      );
-    }
-
     if (!basicValue) {
       return null;
     }
@@ -652,7 +618,7 @@ export function ObjectTypeFormScene({ mode }: ObjectTypeFormSceneProps) {
               text: t("common.next"),
             },
           }
-        : currentStep === 2 && mode === "edit"
+        : currentStep === 2
           ? {
               prev: {
                 onClick: () => {
@@ -660,42 +626,15 @@ export function ObjectTypeFormScene({ mode }: ObjectTypeFormSceneProps) {
                 },
                 text: t("common.previous"),
               },
-              next: {
+              save: {
+                loading: submitting,
                 onClick: () => {
-                  void handleLogicNext();
+                  void handleSubmit();
                 },
-                text: t("common.next"),
+                text: t("knowledgeNetwork.objectTypeSaveAndExit"),
               },
             }
-          : currentStep === 3
-            ? {
-                prev: {
-                  onClick: () => setCurrentStep(2),
-                  text: t("common.previous"),
-                },
-                save: {
-                  loading: submitting,
-                  onClick: () => {
-                    void handleSubmit();
-                  },
-                  text: t("knowledgeNetwork.objectTypeSaveAndExit"),
-                },
-              }
-            : {
-                prev: {
-                  onClick: () => {
-                    void handleLogicPrev();
-                  },
-                  text: t("common.previous"),
-                },
-                save: {
-                  loading: submitting,
-                  onClick: () => {
-                    void handleSubmit();
-                  },
-                  text: t("knowledgeNetwork.objectTypeSaveAndExit"),
-                },
-              };
+          : undefined;
 
   return (
     <ResourceFormStepsShell

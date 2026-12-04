@@ -47,7 +47,6 @@ import { useObjectTypePropertyTableState } from "@/modules/knowledge-network/com
 import { ObjectTypeDetailLogicPropertyTrialPanel } from "@/modules/knowledge-network/components/object-type/detail/ObjectTypeDetailLogicPropertyTrialPanel";
 import { ObjectTypeMetricParticipantPanel } from "@/modules/knowledge-network/components/object-type/detail/ObjectTypeMetricParticipantPanel";
 import { KNOWLEDGE_NETWORK_FEATURE_VISIBILITY } from "@/modules/knowledge-network/feature-visibility";
-import { ObjectTypeRulesPanel } from "@/modules/knowledge-network/components/rule/ObjectTypeRulesPanel";
 import { buildSampleRowKey } from "@/modules/knowledge-network/lib/object-type-instance-identity";
 import { isMetricLogicProperty } from "@/modules/knowledge-network/lib/object-type-trial-metrics";
 import {
@@ -98,7 +97,7 @@ function getLogicTypeLabel(type: ObjectTypeLogicProperty["type"], t: (key: strin
   return t("knowledgeNetwork.objectTypeLogicAttributeTypeMetric");
 }
 
-type ObjectTypeDetailTabKey = "overview" | "properties" | "data" | "related" | "rules";
+type ObjectTypeDetailTabKey = "overview" | "properties" | "data" | "related";
 type ObjectTypeDataSectionKey = "instance" | "logic";
 type ObjectTypeRelatedSectionKey = "relations" | "metrics" | "actions";
 
@@ -107,7 +106,6 @@ const OBJECT_TYPE_DETAIL_TABS: ObjectTypeDetailTabKey[] = [
   "properties",
   "data",
   "related",
-  "rules",
 ];
 
 function parseObjectTypeDetailTab(value: string | null): ObjectTypeDetailTabKey {
@@ -2150,13 +2148,6 @@ export function ObjectTypeDetailScene() {
                   children: relatedPanel,
                   key: "related",
                   label: t("knowledgeNetwork.objectTypeDetailTabRelated"),
-                },
-                {
-                  children: (
-                    <ObjectTypeRulesPanel networkId={networkId} objectTypeId={objectTypeId} />
-                  ),
-                  key: "rules",
-                  label: t("knowledgeNetwork.ruleObjectTypeTabRules"),
                 },
               ]}
               onChange={handleTabChange}

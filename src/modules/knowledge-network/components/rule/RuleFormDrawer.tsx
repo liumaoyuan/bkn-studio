@@ -5,7 +5,7 @@
  * Conditions. See LICENSE for the full text.
  */
 
-import { Alert, Button, Drawer, Form, Input } from "antd";
+import { Alert, Button, Drawer, Form, Input, Select } from "antd";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 
@@ -16,6 +16,10 @@ import {
   emptyRuleEnumConclusion,
   type RuleEnumConclusionValue,
 } from "@/modules/knowledge-network/lib/rule-enum";
+import {
+  getKnowledgeNetworkObjectTypeDetail,
+  listKnowledgeNetworkObjectTypes,
+} from "@/modules/knowledge-network/services/object-type.service";
 import {
   createKnowledgeNetworkRules,
   updateKnowledgeNetworkRule,
@@ -37,36 +41,33 @@ type RuleFormValues = {
 
 type RuleFormDrawerProps = {
   networkId: string;
-  objectTypeId: string;
-  objectTypeName?: string;
-  properties: RulePropertyOption[];
   rule?: KnowledgeNetworkRule | null;
   open: boolean;
   onClose: () => void;
   onSaved: () => void;
 };
 
-export function RuleFormDrawer({
-  networkId,
-  objectTypeId,
-  objectTypeName,
-  properties,
-  rule,
-  open,
-  onClose,
-  onSaved,
-}: RuleFormDrawerProps) {
+export function RuleFormDrawer({ networkId, rule, open, onClose, onSaved }: RuleFormDrawerProps) {
   const { t } = useTranslation();
   const { message } = useAppServices();
   const [form] = Form.useForm<RuleFormValues>();
   const [submitting, setSubmitting] = useState(false);
   const [enumError, setEnumError] = useState<string | null>(null);
+  const [objectTypeId, setObjectTypeId] = useState("");
+  const [objectTypeName, setObjectTypeName] = useState("");
+  const [objectTypes, setObjectTypes] = useState<Array<{ label: string; value: string }>>([]);
+  const [objectTypesLoading, setObjectTypesLoading] = useState(false);
+  const [properties, setProperties] = useState<RulePropertyOption[]>([]);
+  const [propertiesLoading, setPropertiesLoading] = useState(false);
 
   useEffect(() => {
     if (!open) {
       return;
     }
     setEnumError(null);
+    setObjectTypeId(rule?.objectTypeId ?? "");
+    setObjectTypeName("");
+    setProperties([]);
     form.setFieldsValue(
       rule
         ? {
@@ -88,11 +89,88 @@ export function RuleFormDrawer({
     );
   }, [form, open, rule]);
 
+  useEffect(() => {
+    if (!open || rule || !networkId) {
+      return;
+    }
+    let cancelled = false;
+    setObjectTypesLoading(true);
+    void listKnowledgeNetworkObjectTypes(networkId, { skipErrorToast: true })
+      .then((entries) => {
+        if (!cancelled) {
+          setObjectTypes(entries.map((entry) => ({ label: entry.name, value: entry.id })));
+        }
+      })
+      .catch(() => {
+        if (!cancelled) {
+          setObjectTypes([]);
+        }
+      })
+      .finally(() => {
+        if (!cancelled) {
+          setObjectTypesLoading(false);
+        }
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [networkId, open, rule]);
+
+  useEffect(() => {
+    if (!open || !objectTypeId) {
+      setProperties([]);
+      setObjectTypeName("");
+      setPropertiesLoading(false);
+      return;
+    }
+    let cancelled = false;
+    setPropertiesLoading(true);
+    void getKnowledgeNetworkObjectTypeDetail(networkId, objectTypeId)
+      .then((detail) => {
+        if (cancelled || !detail) {
+          return;
+        }
+        setObjectTypeName(detail.name);
+        setProperties(
+          detail.dataProperties.map((property) => ({
+            displayName: property.displayName || property.name,
+            name: property.name,
+            type: property.type,
+          })),
+        );
+      })
+      .catch((error) => {
+        if (!cancelled) {
+          setProperties([]);
+          void message.error(extractRequestErrorMessage(error));
+        }
+      })
+      .finally(() => {
+        if (!cancelled) {
+          setPropertiesLoading(false);
+        }
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [message, networkId, objectTypeId, open]);
+
+  const handleObjectTypeChange = (nextObjectTypeId: string) => {
+    setObjectTypeId(nextObjectTypeId);
+    form.setFieldValue("enumConclusion", emptyRuleEnumConclusion());
+    setEnumError(null);
+  };
+
   const handleSave = async () => {
     let values: RuleFormValues;
     try {
       values = await form.validateFields();
     } catch {
+      return;
+    }
+
+    if (!objectTypeId) {
+      setEnumError(t("knowledgeNetwork.ruleObjectTypeRequired"));
       return;
     }
 
@@ -166,7 +244,7 @@ export function RuleFormDrawer({
       title={rule ? t("knowledgeNetwork.ruleEditTitle") : t("knowledgeNetwork.ruleCreateTitle")}
       width={1000}
     >
-      {properties.length === 0 ? (
+      {properties.length === 0 && !propertiesLoading && objectTypeName ? (
         <Alert
           className={styles.alert}
           message={t("knowledgeNetwork.rulePropertyMissing")}
@@ -178,8 +256,22 @@ export function RuleFormDrawer({
         <Alert className={styles.alert} message={enumError} showIcon type="error" />
       ) : null}
       <Form form={form} layout="vertical" onValuesChange={() => setEnumError(null)}>
-        <Form.Item label={t("knowledgeNetwork.ruleObjectTypeLabel")}>
-          <Input disabled value={objectTypeName || objectTypeId} />
+        <Form.Item label={t("knowledgeNetwork.ruleObjectTypeLabel")} required>
+          {rule ? (
+            <Input disabled value={objectTypeName || objectTypeId} />
+          ) : (
+            <Select
+              filterOption={(input, option) =>
+                (option?.label ?? "").toLowerCase().includes(input.toLowerCase())
+              }
+              loading={objectTypesLoading}
+              onChange={handleObjectTypeChange}
+              options={objectTypes}
+              placeholder={t("knowledgeNetwork.ruleObjectTypePlaceholder")}
+              showSearch
+              value={objectTypeId || undefined}
+            />
+          )}
         </Form.Item>
         <Form.Item
           label={t("knowledgeNetwork.ruleNameLabel")}

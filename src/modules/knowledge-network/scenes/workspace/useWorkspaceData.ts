@@ -19,6 +19,7 @@ import {
   listObjectMetricsV1,
 } from "@/modules/knowledge-network/services/knowledge-network.service";
 import { listKnowledgeNetworkCapabilities } from "@/modules/knowledge-network/services/capability-binding.service";
+import { listKnowledgeNetworkRules } from "@/modules/knowledge-network/services/rule.service";
 import { logServiceFallback } from "@/modules/knowledge-network/services/shared/runtime";
 import type {
   CapabilityBindingListResult,
@@ -131,6 +132,7 @@ export function useWorkspaceData(networkId: string, section: KnowledgeNetworkWor
   const [apis, setApis] = useState<CapabilityBindingListResult>(EMPTY_CAPABILITY_RESULT);
   const [mcpTools, setMcpTools] = useState<CapabilityBindingListResult>(EMPTY_CAPABILITY_RESULT);
   const [skills, setSkills] = useState<CapabilityBindingListResult>(EMPTY_CAPABILITY_RESULT);
+  const [rulesTotal, setRulesTotal] = useState(0);
   const [detailLoading, setDetailLoading] = useState(true);
   const [sectionLoading, setSectionLoading] = useState(false);
   const [recentLoading, setRecentLoading] = useState(false);
@@ -249,6 +251,25 @@ export function useWorkspaceData(networkId: string, section: KnowledgeNetworkWor
     }
   }, [networkId]);
 
+  const loadRulesTotal = useCallback(async () => {
+    if (!networkId) {
+      setRulesTotal(0);
+      return;
+    }
+
+    try {
+      const result = await listKnowledgeNetworkRules(
+        networkId,
+        { page: 1, pageSize: 1 },
+        { skipErrorToast: true },
+      );
+      setRulesTotal(result.totalCount);
+    } catch (error) {
+      logServiceFallback("useWorkspaceData.rulesTotal", error);
+      setRulesTotal(0);
+    }
+  }, [networkId]);
+
   const loadToolBindings = useCallback(async (targetNetworkId: string) => {
     const split = splitToolBindings(await listAllCapabilities(targetNetworkId, "function"));
     setFunctions(split.function);
@@ -320,8 +341,10 @@ export function useWorkspaceData(networkId: string, section: KnowledgeNetworkWor
   useEffect(() => {
     clearSectionCache();
     setRecentObjects([]);
+    setRulesTotal(0);
     void loadDetail();
-  }, [clearSectionCache, loadDetail, networkId]);
+    void loadRulesTotal();
+  }, [clearSectionCache, loadDetail, loadRulesTotal, networkId]);
 
   useEffect(() => {
     void loadSectionData(section);
@@ -394,6 +417,8 @@ export function useWorkspaceData(networkId: string, section: KnowledgeNetworkWor
     recentLoading,
     reloadCapabilities,
     reloadMetrics,
+    reloadRulesTotal: loadRulesTotal,
+    rulesTotal,
     sectionError,
     sectionLoading,
     skills,

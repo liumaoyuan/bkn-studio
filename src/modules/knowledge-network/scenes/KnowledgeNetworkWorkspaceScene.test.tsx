@@ -78,6 +78,8 @@ vi.mock("@/modules/knowledge-network/scenes/workspace/useWorkspaceData", () => (
     loadWorkspaceData: vi.fn(),
     recentLoading: false,
     recentObjects: [],
+    reloadRulesTotal: vi.fn(),
+    rulesTotal: 3,
     sectionError: null,
   }),
 }));
@@ -145,6 +147,7 @@ describe("KnowledgeNetworkWorkspaceScene feature visibility", () => {
     expect(
       rules.compareDocumentPosition(functions) & Node.DOCUMENT_POSITION_FOLLOWING,
     ).toBeTruthy();
+    expect(rules.textContent).toContain("3");
 
     expect(screen.queryByRole("button", { name: /knowledgeNetwork.workspaceApis/ })).toBeNull();
     expect(screen.queryByRole("button", { name: /knowledgeNetwork.workspaceMcpTools/ })).toBeNull();

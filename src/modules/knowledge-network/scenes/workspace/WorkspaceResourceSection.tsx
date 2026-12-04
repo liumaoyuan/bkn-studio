@@ -131,7 +131,13 @@ export function WorkspaceResourceSection({
         />
       );
     case "rules":
-      return <RuleListPanel key={networkId} networkId={networkId} />;
+      return (
+        <RuleListPanel
+          key={networkId}
+          networkId={networkId}
+          onRulesChanged={() => void data.reloadRulesTotal()}
+        />
+      );
     case "metrics":
       return (
         <ObjectMetricListPanel

@@ -5,30 +5,27 @@
  * Conditions. See LICENSE for the full text.
  */
 
-.page {
+.header {
   display: flex;
-  flex-direction: column;
-  gap: 12px;
-  height: 100%;
-}
-
-.toolbar {
   align-items: center;
-  display: flex;
-  flex-wrap: wrap;
-  gap: 12px;
   justify-content: space-between;
+  gap: 16px;
+  /* Match the bare <h2> other list pages use, so the toolbar and table start at the same height. */
+  min-height: 24px;
 }
 
-.toolbarSide {
+.titleRow {
+  display: inline-flex;
   align-items: center;
-  display: flex;
-  gap: 8px;
+  gap: 6px;
 }
 
-.tableCard {
-  flex: 1;
-  min-height: 0;
+/* The description is a usage hint behind the title's question mark, not a paragraph that would
+   push the toolbar down and leave this page taller than the other list pages. */
+.usageTip {
+  color: var(--color-text-muted);
+  font-size: 14px;
+  cursor: help;
 }
 
 .nameCell {

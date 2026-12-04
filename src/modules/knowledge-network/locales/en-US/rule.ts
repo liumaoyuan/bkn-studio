@@ -7,9 +7,9 @@
 
 export const rulePart = {
   workspaceRules: "Rules",
-  ruleSectionRules: "Rules",
   ruleListDescription:
     "Rules bind to an object type and map ordered condition branches to enum values.",
+  ruleUsageTipLabel: "How this is used",
   ruleCreateAction: "New rule",
   ruleSearchPlaceholder: "Search by rule name or ID",
   ruleListEmpty: "No rules yet",
@@ -31,6 +31,8 @@ export const rulePart = {
   ruleBranchColumn: "Branch",
   ruleVersionLabel: "Version",
   ruleObjectTypeLabel: "Object type",
+  ruleObjectTypePlaceholder: "Select an object type",
+  ruleObjectTypeRequired: "Select an object type",
   ruleUpdateTimeLabel: "Updated at",
   ruleCreatorLabel: "Updated by",
   ruleNameLabel: "Rule name",
@@ -91,10 +93,6 @@ export const rulePart = {
   ruleRunDefaultBranch: "Default",
   ruleRunNoPrimaryKey: "The object type has no primary key, so the rule cannot be run.",
   ruleRunInstance: "Instance",
-  ruleSelectObjectTypeFirst: "Select an object type first",
-  ruleObjectTypeRulesEmpty: "This object type has no rules",
-  ruleObjectTypeRuleCreate: "New rule",
-  ruleObjectTypeTabRules: "Rules",
   ruleOperatorEq: "equals",
   ruleOperatorNotEq: "not equals",
   ruleOperatorGt: "greater than",
