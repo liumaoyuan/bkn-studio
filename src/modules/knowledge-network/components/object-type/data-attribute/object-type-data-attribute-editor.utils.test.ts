@@ -28,6 +28,8 @@ import {
   filterPropertyRows,
   filterViewFieldRows,
   isMappedPropertyConnectionVisible,
+  requiresDataSourceRebindAfterPropertyChange,
+  requiresFieldRemappingAfterPropertyUpdate,
 } from "./object-type-data-attribute-editor.utils";
 
 function createProperty(
@@ -52,6 +54,75 @@ function createField(
     ...overrides,
   };
 }
+
+describe("requiresFieldRemappingAfterPropertyUpdate", () => {
+  const previous = createProperty({
+    displayName: "宽度",
+    mappedField: { displayName: "宽度值", name: "width_value", type: "number" },
+    name: "width",
+    type: "number",
+  });
+
+  it("requires remapping when a mapped display name changes", () => {
+    expect(
+      requiresFieldRemappingAfterPropertyUpdate(previous, {
+        ...previous,
+        displayName: "高度",
+      }),
+    ).toBe(true);
+  });
+
+  it("requires remapping when a mapped property type changes", () => {
+    expect(
+      requiresFieldRemappingAfterPropertyUpdate(previous, {
+        ...previous,
+        type: "string",
+      }),
+    ).toBe(true);
+  });
+
+  it("keeps the mapping when only description changes", () => {
+    expect(
+      requiresFieldRemappingAfterPropertyUpdate(previous, {
+        ...previous,
+        comment: "更新说明",
+      }),
+    ).toBe(false);
+  });
+});
+
+describe("requiresDataSourceRebindAfterPropertyChange", () => {
+  const previous = createProperty({
+    displayName: "宽度",
+    mappedField: { displayName: "宽度值", name: "width_value", type: "number" },
+    name: "width",
+    type: "number",
+  });
+
+  it("detects mapping-relevant property changes", () => {
+    expect(
+      requiresDataSourceRebindAfterPropertyChange(previous, {
+        ...previous,
+        type: "string",
+      }),
+    ).toBe(true);
+    expect(
+      requiresDataSourceRebindAfterPropertyChange(previous, {
+        ...previous,
+        name: "height",
+      }),
+    ).toBe(true);
+  });
+
+  it("does not require rebinding for description-only changes", () => {
+    expect(
+      requiresDataSourceRebindAfterPropertyChange(previous, {
+        ...previous,
+        comment: "仅修改说明",
+      }),
+    ).toBe(false);
+  });
+});
 
 describe("buildMappingAlignedLayout", () => {
   it("aligns mapped pairs before unmapped rows on both sides", () => {

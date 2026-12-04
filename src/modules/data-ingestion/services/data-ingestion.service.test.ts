@@ -80,6 +80,26 @@ describe("data-ingestion service", () => {
     expect(body.get("template_code")).toBe("tabular_standard");
   });
 
+  it("sends selected Excel worksheets through the sheet-split endpoint", async () => {
+    const file = new File(["sheet"], "multi.xlsx", {
+      type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    });
+    http.post.mockResolvedValue({ data: { items: [] } });
+
+    await dataIngestionService.createExcelSheetRuns({
+      datasetId: "base-dataset",
+      file,
+      sheetNames: ["基础信息", "维修记录"],
+      templateCode: "tabular_standard",
+    });
+
+    const [path, body] = http.post.mock.calls[0] as [string, FormData];
+    expect(path).toBe("/data-ingestion/runs/excel-sheets");
+    expect(body).toBeInstanceOf(FormData);
+    expect(body.get("dataset_id")).toBe("base-dataset");
+    expect(body.get("sheet_names")).toBe(JSON.stringify(["基础信息", "维修记录"]));
+  });
+
   it("sends an Agent attachment together with the user message", async () => {
     const file = new File(["name,amount\nbooks,20"], "orders.csv", { type: "text/csv" });
 
@@ -289,6 +309,41 @@ describe("data-ingestion service", () => {
     expect(http.get).toHaveBeenNthCalledWith(2, "/data-ingestion/runs/run-1/asset/preview", {
       headers: { "x-data-ingestion-space": "default" },
       responseType: "blob",
+    });
+  });
+
+  it("lists records with an explicit data space header", async () => {
+    await dataIngestionService.listRecordsForSpace("marine", "dataset-1", {
+      page: 2,
+      pageSize: 20,
+      query: "pump",
+    });
+
+    expect(http.get).toHaveBeenCalledWith("/data-ingestion/datasets/dataset-1/records", {
+      headers: { "x-data-ingestion-space": "marine" },
+      params: {
+        page: 2,
+        page_size: 20,
+        q: "pump",
+      },
+    });
+  });
+
+  it("lists records from one ingestion run", async () => {
+    await dataIngestionService.listRecordsForSpace("default", "dataset-1", {
+      page: 1,
+      pageSize: 20,
+      runId: "run-1",
+    });
+
+    expect(http.get).toHaveBeenCalledWith("/data-ingestion/datasets/dataset-1/records", {
+      headers: { "x-data-ingestion-space": "default" },
+      params: {
+        page: 1,
+        page_size: 20,
+        q: undefined,
+        run_id: "run-1",
+      },
     });
   });
 

@@ -34,6 +34,7 @@ import type {
   DataIngestionDatasetPublication,
   DataIngestionDatasetRecord,
   DataIngestionDatasetSchema,
+  DataIngestionExcelSheetRunItem,
   DataIngestionQualityReport,
   DataIngestionInspection,
   DataIngestionOverview,
@@ -224,6 +225,11 @@ export const dataIngestionService = {
 
   createDataSpace: (payload: { name: string; slug: string; database_url: string }) =>
     http.post<DataIngestionSpace>(`${PREFIX}/spaces`, payload).then((r) => r.data),
+
+  setDefaultDataSpace: (spaceId: string) =>
+    http
+      .put<DataIngestionSpace>(`${PREFIX}/spaces/${encodeURIComponent(spaceId)}/default`)
+      .then((r) => r.data),
 
   testDataSpace: (spaceId: string) =>
     http
@@ -516,6 +522,26 @@ export const dataIngestionService = {
     return scopedHttp.post<DataIngestionRun>(`${PREFIX}/runs`, body).then((r) => r.data);
   },
 
+  createExcelSheetRuns: (payload: {
+    file: File;
+    datasetId: string;
+    templateCode: string;
+    sourceId?: string;
+    sheetNames: string[];
+  }) => {
+    const body = new FormData();
+    body.append("file", payload.file);
+    body.append("dataset_id", payload.datasetId);
+    body.append("template_code", payload.templateCode);
+    body.append("sheet_names", JSON.stringify(payload.sheetNames));
+    if (payload.sourceId) {
+      body.append("source_id", payload.sourceId);
+    }
+    return scopedHttp
+      .post<{ items: DataIngestionExcelSheetRunItem[] }>(`${PREFIX}/runs/excel-sheets`, body)
+      .then((r) => r.data.items);
+  },
+
   listRuns: (params?: { status?: string; datasetId?: string; limit?: number }) =>
     scopedHttp
       .get<DataIngestionRunListItem[]>(`${PREFIX}/runs`, {
@@ -646,6 +672,28 @@ export const dataIngestionService = {
           page: params?.page ?? 1,
           page_size: params?.pageSize ?? 20,
           q: params?.query || undefined,
+        },
+      })
+      .then((r) => r.data),
+
+  listRecordsForSpace: (
+    spaceId: string,
+    datasetId: string,
+    params?: { page?: number; pageSize?: number; query?: string; runId?: string },
+  ) =>
+    http
+      .get<{
+        total: number;
+        page: number;
+        page_size: number;
+        items: DataIngestionDatasetRecord[];
+      }>(`${PREFIX}/datasets/${encodeURIComponent(datasetId)}/records`, {
+        headers: { "x-data-ingestion-space": spaceId },
+        params: {
+          page: params?.page ?? 1,
+          page_size: params?.pageSize ?? 20,
+          q: params?.query || undefined,
+          ...(params?.runId ? { run_id: params.runId } : {}),
         },
       })
       .then((r) => r.data),

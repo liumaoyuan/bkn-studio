@@ -275,6 +275,7 @@ export function KnowledgeNetworkWorkspaceScene({
           loadRecentObjects={loadRecentObjects}
           networkId={activeNetworkId}
           canModify={canModify}
+          onDataImported={loadWorkspaceData}
           onEdit={() => setNetworkFormOpen(true)}
           recentLoading={recentLoading}
           recentObjects={recentObjects}

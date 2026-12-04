@@ -11,17 +11,20 @@ import {
   DatabaseOutlined,
   DownloadOutlined,
   FileTextOutlined,
+  LockOutlined,
   PlayCircleOutlined,
   PlusOutlined,
   ReloadOutlined,
   RobotOutlined,
   SearchOutlined,
+  StarOutlined,
   ThunderboltOutlined,
 } from "@ant-design/icons";
 import {
   Alert,
   Button,
   Card,
+  Checkbox,
   Col,
   Descriptions,
   Divider,
@@ -58,7 +61,6 @@ import { useRuntimeConfig } from "@/framework/context/use-runtime-config";
 import { formatDateTimeYmdHms as formatTime } from "@/framework/i18n/format";
 import { extractRequestErrorMessage } from "@/framework/request/error-message";
 import { ControlDatabaseSetup } from "@/modules/data-ingestion/components/ControlDatabaseSetup";
-import { ControlDatabaseSwitchModal } from "@/modules/data-ingestion/components/ControlDatabaseSwitchModal";
 import { DatabaseConnectionPicker } from "@/modules/data-ingestion/components/DatabaseConnectionPicker";
 import { DatasetProvenanceDrawer } from "@/modules/data-ingestion/components/DatasetProvenanceDrawer";
 import { IngestionAgentPanel } from "@/modules/data-ingestion/components/IngestionAgentPanel";
@@ -131,6 +133,9 @@ interface UploadQueueItem {
   inspection?: DataIngestionInspection;
   error?: string;
   run?: DataIngestionRun;
+  runs?: DataIngestionRun[];
+  datasetIds?: string[];
+  selectedSheetNames?: string[];
 }
 
 function formatBytes(value: number) {
@@ -142,6 +147,18 @@ function formatBytes(value: number) {
   return `${(value / 1024 ** index).toFixed(index ? 1 : 0)} ${units[index]}`;
 }
 
+function uploadRunTotals(item: UploadQueueItem) {
+  const runs = item.runs?.length ? item.runs : item.run ? [item.run] : [];
+  return runs.reduce(
+    (totals, run) => ({
+      duplicates: totals.duplicates + run.duplicate_count,
+      inserted: totals.inserted + run.inserted_count,
+      updated: totals.updated + run.updated_count,
+    }),
+    { duplicates: 0, inserted: 0, updated: 0 },
+  );
+}
+
 function displayValue(value: unknown) {
   if (value === null || value === undefined) {
     return "-";
@@ -149,7 +166,11 @@ function displayValue(value: unknown) {
   if (typeof value === "string" || typeof value === "number" || typeof value === "boolean") {
     return String(value);
   }
-  return JSON.stringify(value);
+  try {
+    return JSON.stringify(value) ?? "-";
+  } catch {
+    return "-";
+  }
 }
 
 interface DocumentTablePreview {
@@ -535,12 +556,12 @@ export function DataIngestionWorkbenchScene({
     useState<DataIngestionControlDatabaseStatus | null>(null);
   const [controlDatabaseLoading, setControlDatabaseLoading] = useState(true);
   const [controlDatabaseError, setControlDatabaseError] = useState("");
-  const [controlDatabaseModalOpen, setControlDatabaseModalOpen] = useState(false);
   const [spaces, setSpaces] = useState<DataIngestionSpace[]>([]);
   const [activeSpaceId, setActiveSpaceId] = useState("");
   const [spacesReady, setSpacesReady] = useState(false);
   const [spaceModalOpen, setSpaceModalOpen] = useState(false);
   const [creatingSpace, setCreatingSpace] = useState(false);
+  const [settingDefaultSpace, setSettingDefaultSpace] = useState(false);
   const [spaceForm] = Form.useForm<DataSpaceFormValues>();
   const spaceDatabaseType =
     (Form.useWatch("database_type", spaceForm) as ControlDatabaseEngine | undefined) ?? "mysql";
@@ -647,7 +668,10 @@ export function DataIngestionWorkbenchScene({
   const allUploadsReady =
     uploadItems.length > 0 &&
     uploadItems.every(
-      (item) => Boolean(item.inspection) && !["inspecting", "error"].includes(item.status),
+      (item) =>
+        Boolean(item.inspection) &&
+        !["inspecting", "error"].includes(item.status) &&
+        (item.inspection?.file_type !== "excel" || Boolean(item.selectedSheetNames?.length)),
     );
   const allUploadsSupportedByTemplate =
     Boolean(selectedTemplate) &&
@@ -851,8 +875,8 @@ export function DataIngestionWorkbenchScene({
       const storedSpaceId = window.localStorage.getItem("data-ingestion.active-space");
       const selected =
         nextSpaces.find((space) => space.id === requestedSpaceId) ??
-        nextSpaces.find((space) => space.id === storedSpaceId) ??
         nextSpaces.find((space) => space.is_default) ??
+        nextSpaces.find((space) => space.id === storedSpaceId) ??
         nextSpaces[0];
       if (selected) {
         setDataIngestionSpace(selected.id);
@@ -1361,6 +1385,31 @@ export function DataIngestionWorkbenchScene({
     }
   }
 
+  async function setActiveSpaceAsDefault() {
+    if (!activeSpace || activeSpace.is_default) {
+      return;
+    }
+    setSettingDefaultSpace(true);
+    try {
+      const updated = await dataIngestionService.setDefaultDataSpace(activeSpace.id);
+      setSpaces((current) =>
+        current.map((space) => ({
+          ...space,
+          is_default: space.id === updated.id,
+        })),
+      );
+      message.success(
+        t("dataIngestion.spaces.setDefaultSuccess", {
+          name: updated.name,
+        }),
+      );
+    } catch (error) {
+      message.error(extractRequestErrorMessage(error));
+    } finally {
+      setSettingDefaultSpace(false);
+    }
+  }
+
   async function handleControlDatabaseInitialized(status: DataIngestionControlDatabaseStatus) {
     setControlDatabaseStatus(status);
     setDataIngestionSpace("");
@@ -1552,9 +1601,16 @@ export function DataIngestionWorkbenchScene({
   async function inspectUploadItem(item: UploadQueueItem) {
     try {
       const inspectionResult = await dataIngestionService.inspectUpload(item.file);
+      const selectedSheetNames =
+        inspectionResult.file_type === "excel"
+          ? inspectionResult.sheets
+              .filter((sheet) => sheet.state === "visible")
+              .map((sheet) => sheet.name)
+          : undefined;
       updateUploadItem(item.id, {
         error: "",
         inspection: inspectionResult,
+        selectedSheetNames,
         status: "ready",
       });
       if (activeUploadId === item.id || !activeUploadId) {
@@ -1635,34 +1691,87 @@ export function DataIngestionWorkbenchScene({
     let succeeded = 0;
     let duplicated = 0;
     let failed = 0;
+    const datasetIdsToPublish = new Set<string>();
     try {
       for (const item of uploadItems) {
-        updateUploadItem(item.id, { error: "", run: undefined, status: "queued" });
+        updateUploadItem(item.id, {
+          datasetIds: [],
+          error: "",
+          run: undefined,
+          runs: [],
+          status: "queued",
+        });
         try {
-          const queuedRun = await dataIngestionService.createRun({
-            datasetId: selectedDatasetId,
-            file: item.file,
-            sourceId: selectedSourceId || undefined,
-            templateCode: selectedTemplateCode,
-          });
-          const duplicateFile = queuedRun.duplicate === true;
+          const isExcelSplit = item.inspection?.file_type === "excel";
+          let queuedRuns: Array<{
+            dataset: DataIngestionDataset | null;
+            duplicate: boolean;
+            run: DataIngestionRun;
+          }>;
+          if (isExcelSplit) {
+            queuedRuns = await dataIngestionService.createExcelSheetRuns({
+              datasetId: selectedDatasetId,
+              file: item.file,
+              sheetNames: item.selectedSheetNames ?? [],
+              sourceId: selectedSourceId || undefined,
+              templateCode: selectedTemplateCode,
+            });
+          } else {
+            const run = await dataIngestionService.createRun({
+              datasetId: selectedDatasetId,
+              file: item.file,
+              sourceId: selectedSourceId || undefined,
+              templateCode: selectedTemplateCode,
+            });
+            queuedRuns = [
+              {
+                dataset: null,
+                duplicate: run.duplicate === true,
+                run,
+              },
+            ];
+          }
+          if (!queuedRuns.length) {
+            throw new Error(t("dataIngestion.import.noSelectedSheets"));
+          }
           updateUploadItem(item.id, {
-            run: queuedRun,
-            status: queuedRun.status as UploadQueueStatus,
+            runs: isExcelSplit ? queuedRuns.map((queued) => queued.run) : undefined,
+            run: queuedRuns[0]?.run,
+            status: "running",
           });
-          const completedRun = await waitForRunCompletion(queuedRun.id);
+          const completedRuns: DataIngestionRun[] = [];
+          let itemFailed = false;
+          let allDuplicate = true;
+          for (const queued of queuedRuns) {
+            const completedRun = queued.duplicate
+              ? queued.run
+              : await waitForRunCompletion(queued.run.id);
+            completedRuns.push(completedRun);
+            if (completedRun.status !== "success") {
+              itemFailed = true;
+            } else if (queued.dataset?.id) {
+              datasetIdsToPublish.add(queued.dataset.id);
+            } else {
+              datasetIdsToPublish.add(completedRun.dataset_id);
+            }
+            if (!queued.duplicate) {
+              allDuplicate = false;
+            }
+          }
           updateUploadItem(item.id, {
-            run: completedRun,
-            status:
-              completedRun.status === "success"
-                ? duplicateFile
-                  ? "duplicate"
-                  : "success"
-                : "failed",
+            datasetIds: queuedRuns
+              .map((queued) => queued.dataset?.id || queued.run.dataset_id)
+              .filter(Boolean),
+            error: itemFailed
+              ? completedRuns.find((run) => run.status !== "success")?.error_message || ""
+              : "",
+            run: completedRuns.at(-1),
+            runs: isExcelSplit ? completedRuns : undefined,
+            status: itemFailed ? "failed" : allDuplicate ? "duplicate" : "success",
           });
-          if (completedRun.status !== "success") {
+          if (itemFailed) {
             failed += 1;
-          } else if (duplicateFile) {
+          } else if (allDuplicate) {
             duplicated += 1;
           } else {
             succeeded += 1;
@@ -1676,9 +1785,11 @@ export function DataIngestionWorkbenchScene({
         }
       }
       if (succeeded > 0 && activeSpaceId) {
-        void dataIngestionService.publishDataset(selectedDatasetId).catch(() => {
-          // Ingestion already succeeded; publication can be retried from the dataset drawer.
-        });
+        for (const datasetId of datasetIdsToPublish) {
+          void dataIngestionService.publishDataset(datasetId).catch(() => {
+            // Ingestion already succeeded; publication can be retried from the dataset drawer.
+          });
+        }
       }
       if (duplicated > 0) {
         message.info(
@@ -1779,9 +1890,19 @@ export function DataIngestionWorkbenchScene({
             updated: result.run.updated_count,
           }),
         );
-        void dataIngestionService.publishDataset(selectedDatasetId).catch(() => {
-          // Ingestion already succeeded; publication can be retried from the dataset drawer.
-        });
+        const publishedDatasetIds = new Set<string>([selectedDatasetId]);
+        if (Array.isArray(result.job.scan_state?.sheet_dataset_ids)) {
+          for (const value of result.job.scan_state.sheet_dataset_ids) {
+            if (typeof value === "string") {
+              publishedDatasetIds.add(value);
+            }
+          }
+        }
+        for (const datasetId of publishedDatasetIds) {
+          void dataIngestionService.publishDataset(datasetId).catch(() => {
+            // Ingestion already succeeded; publication can be retried from the dataset drawer.
+          });
+        }
       } else {
         setSourceIngestionError(result.run.error_message || t("dataIngestion.import.failed"));
         message.error(
@@ -2101,6 +2222,9 @@ export function DataIngestionWorkbenchScene({
       render: (_, item) => (
         <Space direction="vertical" size={0}>
           <Text strong>{item.original_name}</Text>
+          {typeof item.source_context?.sheet_name === "string" ? (
+            <Tag color="blue">{item.source_context.sheet_name}</Tag>
+          ) : null}
           <Text code>{item.id}</Text>
         </Space>
       ),
@@ -2182,6 +2306,15 @@ export function DataIngestionWorkbenchScene({
       render: (_, item) => (
         <Space direction="vertical" size={0}>
           <Text strong>{item.name}</Text>
+          {item.source_metadata?.kind === "excel_sheet" ? (
+            <Space size={4} wrap>
+              <Tag color="blue">{t("dataIngestion.catalog.excelSheetBadge")}</Tag>
+              <Text type="secondary">
+                {displayValue(item.source_metadata.workbook_name)} /{" "}
+                {displayValue(item.source_metadata.sheet_name)}
+              </Text>
+            </Space>
+          ) : null}
           <Text type="secondary">{item.description || "-"}</Text>
         </Space>
       ),
@@ -2815,7 +2948,14 @@ export function DataIngestionWorkbenchScene({
           <Form layout="vertical" style={{ marginTop: 16 }}>
             <Row gutter={16}>
               <Col md={importMode === "source" ? 8 : 12} xs={24}>
-                <Form.Item label={t("dataIngestion.import.dataset")}>
+                <Form.Item
+                  label={
+                    importMode === "files" &&
+                    uploadItems.some((item) => item.inspection?.file_type === "excel")
+                      ? t("dataIngestion.import.excelDatasetBasis")
+                      : t("dataIngestion.import.dataset")
+                  }
+                >
                   <Space.Compact block>
                     <Select
                       onChange={setSelectedDatasetId}
@@ -2867,33 +3007,47 @@ export function DataIngestionWorkbenchScene({
               </Col>
             </Row>
             {importMode === "source" ? (
-              <Form.Item
-                extra={t("dataIngestion.import.sourceHint")}
-                label={t("dataIngestion.import.source")}
-              >
-                <Select
-                  onChange={(sourceId) => {
-                    const source = ingestionSources.find((item) => item.id === sourceId);
-                    setSourceIngestionError("");
-                    setSourceIngestionRun(null);
-                    setSourceIngestionSourceId(sourceId);
-                    if (
-                      source &&
-                      ["mysql", "postgres", "postgresql"].includes(source.source_type)
-                    ) {
-                      setSelectedTemplateCode("tabular_standard");
-                    }
-                  }}
-                  optionFilterProp="label"
-                  options={ingestionSources.map((item) => ({
-                    label: item.name,
-                    value: item.id,
-                  }))}
-                  placeholder={t("dataIngestion.import.selectSource")}
-                  showSearch
-                  value={sourceIngestionSourceId || undefined}
-                />
-              </Form.Item>
+              <>
+                <Form.Item
+                  extra={t("dataIngestion.import.sourceHint")}
+                  label={t("dataIngestion.import.source")}
+                >
+                  <Select
+                    onChange={(sourceId) => {
+                      const source = ingestionSources.find((item) => item.id === sourceId);
+                      setSourceIngestionError("");
+                      setSourceIngestionRun(null);
+                      setSourceIngestionSourceId(sourceId);
+                      if (
+                        source &&
+                        ["mysql", "postgres", "postgresql"].includes(source.source_type)
+                      ) {
+                        setSelectedTemplateCode("tabular_standard");
+                      }
+                    }}
+                    optionFilterProp="label"
+                    options={ingestionSources.map((item) => ({
+                      label: item.name,
+                      value: item.id,
+                    }))}
+                    placeholder={t("dataIngestion.import.selectSource")}
+                    showSearch
+                    value={sourceIngestionSourceId || undefined}
+                  />
+                </Form.Item>
+                {selectedIngestionSource &&
+                ["upload", "local_dir", "ftp", "sftp"].includes(
+                  selectedIngestionSource.source_type,
+                ) ? (
+                  <Alert
+                    description={t("dataIngestion.import.sourceExcelSheetHint")}
+                    message={t("dataIngestion.import.excelSheetSplitTitle")}
+                    showIcon
+                    style={{ marginBottom: 16 }}
+                    type="info"
+                  />
+                ) : null}
+              </>
             ) : null}
             {importMode === "files" && uploadItems.length && !allUploadsSupportedByTemplate ? (
               <Alert
@@ -2908,7 +3062,10 @@ export function DataIngestionWorkbenchScene({
                 disabled={
                   !can("data_ingestion:create") ||
                   (importMode === "files"
-                    ? ingesting || !allUploadsReady || !allUploadsSupportedByTemplate
+                    ? ingesting ||
+                      !selectedDatasetId ||
+                      !allUploadsReady ||
+                      !allUploadsSupportedByTemplate
                     : sourceIngesting ||
                       !selectedIngestionSource ||
                       !selectedDatasetId ||
@@ -2970,6 +3127,63 @@ export function DataIngestionWorkbenchScene({
                     onChange={(key) => setActiveSheetIndex(Number(key))}
                     size="small"
                   />
+                ) : null}
+                {inspection.file_type === "excel" ? (
+                  <Alert
+                    description={t("dataIngestion.import.excelSheetSplitHint", {
+                      dataset:
+                        datasets.find((dataset) => dataset.id === selectedDatasetId)?.name ||
+                        t("dataIngestion.import.noDatasets"),
+                    })}
+                    message={t("dataIngestion.import.excelSheetSplitTitle")}
+                    showIcon
+                    type="info"
+                  />
+                ) : null}
+                {inspection.file_type === "excel" ? (
+                  <Card size="small" title={t("dataIngestion.import.sheetSelection")}>
+                    <Checkbox.Group
+                      disabled={ingesting}
+                      onChange={(values) =>
+                        activeUploadItem &&
+                        updateUploadItem(activeUploadItem.id, {
+                          selectedSheetNames: values.map(String),
+                        })
+                      }
+                      value={activeUploadItem?.selectedSheetNames ?? []}
+                    >
+                      <Space direction="vertical">
+                        {inspection.sheets.map((sheet) => (
+                          <Checkbox key={sheet.name} value={sheet.name}>
+                            <Space wrap>
+                              <Text>{sheet.name}</Text>
+                              <Tag>
+                                {t("dataIngestion.import.sheetRows", {
+                                  count: sheet.metadata.row_count ?? sheet.rows.length,
+                                })}
+                              </Tag>
+                              <Tag>
+                                {t("dataIngestion.import.sheetColumns", {
+                                  count: sheet.columns.length,
+                                })}
+                              </Tag>
+                              {sheet.state !== "visible" ? (
+                                <Tag color="warning">{t("dataIngestion.import.hiddenSheet")}</Tag>
+                              ) : null}
+                            </Space>
+                          </Checkbox>
+                        ))}
+                      </Space>
+                    </Checkbox.Group>
+                    <Paragraph style={{ marginBottom: 0, marginTop: 12 }} type="secondary">
+                      {t("dataIngestion.import.sheetDatasetPreview", {
+                        base:
+                          datasets.find((dataset) => dataset.id === selectedDatasetId)?.name ||
+                          t("dataIngestion.import.noDatasets"),
+                        sheets: (activeUploadItem?.selectedSheetNames ?? []).join(", ") || "-",
+                      })}
+                    </Paragraph>
+                  </Card>
                 ) : null}
                 {activeSheet?.warnings.length ? (
                   <Alert
@@ -3137,7 +3351,18 @@ export function DataIngestionWorkbenchScene({
                   title: t("dataIngestion.import.fileName"),
                   dataIndex: "file",
                   key: "file",
-                  render: (_value, item) => item.file.name,
+                  render: (_value, item) => (
+                    <Space direction="vertical" size={0}>
+                      <Text>{item.file.name}</Text>
+                      {item.runs?.length ? (
+                        <Text type="secondary">
+                          {t("dataIngestion.import.sheetRunCount", {
+                            count: item.runs.length,
+                          })}
+                        </Text>
+                      ) : null}
+                    </Space>
+                  ),
                 },
                 {
                   title: t("dataIngestion.sources.status"),
@@ -3151,17 +3376,20 @@ export function DataIngestionWorkbenchScene({
                 {
                   title: t("dataIngestion.runs.inserted"),
                   key: "inserted",
-                  render: (_value, item) => item.run?.inserted_count ?? "-",
+                  render: (_value, item) =>
+                    item.runs?.length || item.run ? uploadRunTotals(item).inserted : "-",
                 },
                 {
                   title: t("dataIngestion.runs.updated"),
                   key: "updated",
-                  render: (_value, item) => item.run?.updated_count ?? "-",
+                  render: (_value, item) =>
+                    item.runs?.length || item.run ? uploadRunTotals(item).updated : "-",
                 },
                 {
                   title: t("dataIngestion.runs.duplicates"),
                   key: "duplicates",
-                  render: (_value, item) => item.run?.duplicate_count ?? "-",
+                  render: (_value, item) =>
+                    item.runs?.length || item.run ? uploadRunTotals(item).duplicates : "-",
                 },
                 {
                   title: t("dataIngestion.import.error"),
@@ -3172,7 +3400,22 @@ export function DataIngestionWorkbenchScene({
                   title: t("dataIngestion.actions.view"),
                   key: "actions",
                   render: (_value, item) =>
-                    item.run ? (
+                    item.runs?.length ? (
+                      <Space direction="vertical" size={0}>
+                        {item.runs.map((run) => (
+                          <Button
+                            key={run.id}
+                            onClick={() => void openRun(run)}
+                            size="small"
+                            type="link"
+                          >
+                            {typeof run.source_context?.sheet_name === "string"
+                              ? run.source_context.sheet_name
+                              : run.original_name}
+                          </Button>
+                        ))}
+                      </Space>
+                    ) : item.run ? (
                       <Button onClick={() => void openRun(item.run!)} size="small" type="link">
                         {t("dataIngestion.runs.detail")}
                       </Button>
@@ -3649,7 +3892,9 @@ export function DataIngestionWorkbenchScene({
               loading={!spacesReady}
               onChange={changeSpace}
               options={spaces.map((space) => ({
-                label: space.name,
+                label: space.is_default
+                  ? `${space.name} · ${t("dataIngestion.spaces.defaultTag")}`
+                  : space.name,
                 value: space.id,
               }))}
               placeholder={t("dataIngestion.spaces.selectPlaceholder")}
@@ -3669,17 +3914,19 @@ export function DataIngestionWorkbenchScene({
               {activeSpace.database_label}
             </Tag>
           ) : null}
-          <Button
-            disabled={
-              !can("data_ingestion:task_manage") ||
-              controlDatabaseStatus.source === "environment" ||
-              !controlDatabaseStatus.bootstrap_enabled
-            }
-            icon={<DatabaseOutlined />}
-            onClick={() => setControlDatabaseModalOpen(true)}
-          >
-            {t("dataIngestion.controlDatabase.change")}
-          </Button>
+          {activeSpace?.is_default ? (
+            <Tag color="gold">{t("dataIngestion.spaces.defaultWorkingArea")}</Tag>
+          ) : activeSpace ? (
+            <Button
+              disabled={activeSpace.status !== "ready"}
+              icon={<StarOutlined />}
+              loading={settingDefaultSpace}
+              onClick={() => void setActiveSpaceAsDefault()}
+            >
+              {t("dataIngestion.spaces.setDefault")}
+            </Button>
+          ) : null}
+          <Tag icon={<LockOutlined />}>{t("dataIngestion.controlDatabase.readOnly")}</Tag>
           <Tag icon={<RobotOutlined />} color="blue">
             MCP
           </Tag>
@@ -4018,14 +4265,8 @@ export function DataIngestionWorkbenchScene({
         }}
         open={provenanceOpen}
         sources={sources}
+        spaceId={activeSpaceId}
         spaceName={activeSpace?.name ?? ""}
-      />
-
-      <ControlDatabaseSwitchModal
-        onCancel={() => setControlDatabaseModalOpen(false)}
-        onConfigured={handleControlDatabaseInitialized}
-        open={controlDatabaseModalOpen}
-        status={controlDatabaseStatus}
       />
 
       <Modal

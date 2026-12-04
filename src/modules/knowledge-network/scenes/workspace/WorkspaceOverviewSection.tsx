@@ -52,8 +52,9 @@ type WorkspaceOverviewSectionProps = {
   canModify: boolean;
   detail: KnowledgeNetworkRecord | null;
   detailLoading?: boolean;
-  loadRecentObjects: () => Promise<void>;
+  loadRecentObjects: (options?: { force?: boolean }) => Promise<void>;
   networkId: string;
+  onDataImported: () => Promise<void>;
   onEdit: () => void;
   recentLoading?: boolean;
   recentObjects: KnowledgeNetworkRecentObject[];
@@ -69,6 +70,7 @@ export function WorkspaceOverviewSection({
   detailLoading = false,
   loadRecentObjects,
   networkId,
+  onDataImported,
   onEdit,
   recentLoading = false,
   recentObjects,
@@ -86,10 +88,15 @@ export function WorkspaceOverviewSection({
   // gating on it hid the button from exactly the person the grant was written for.
   const canAuthorize = hasKnowledgeNetworkRecordOperation(detail, "authorize");
   const [graphExpanded, setGraphExpanded] = useState(false);
+  const [graphRefreshVersion, setGraphRefreshVersion] = useState(0);
   const [recentExpanded, setRecentExpanded] = useState(false);
   const [recentPage, setRecentPage] = useState(1);
   const [recentPageSize, setRecentPageSize] = useState(5);
   const networkIdentifier = detail?.identifier?.trim() || "";
+  const handleDataImported = () => {
+    setGraphRefreshVersion((current) => current + 1);
+    void Promise.allSettled([loadRecentObjects({ force: true }), onDataImported()]);
+  };
 
   const copyNetworkIdentifier = () => {
     if (!networkIdentifier) {
@@ -338,6 +345,7 @@ export function WorkspaceOverviewSection({
           detailsExpanded={graphExpanded}
           networkId={networkId}
           onToggleDetails={() => setGraphExpanded((value) => !value)}
+          refreshVersion={graphRefreshVersion}
         />
       </div>
 
@@ -405,7 +413,9 @@ export function WorkspaceOverviewSection({
       {detail ? (
         <NetworkEditModal
           networkId={networkId}
-          onApplied={loadRecentObjects}
+          onApplied={() => {
+            void loadRecentObjects();
+          }}
           onClose={() => setNetworkEditOpen(false)}
           open={networkEditOpen}
         />
@@ -415,6 +425,7 @@ export function WorkspaceOverviewSection({
         <DataImportWizard
           networkId={networkId}
           onClose={() => setDataImportOpen(false)}
+          onImported={handleDataImported}
           open={dataImportOpen}
         />
       ) : null}

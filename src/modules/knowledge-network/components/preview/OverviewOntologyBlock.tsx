@@ -19,6 +19,7 @@ import { useTranslation } from "react-i18next";
 
 import { TablePaginationBar } from "@/framework/ui/common/TablePaginationBar";
 import { OntologyGraphCard } from "@/modules/knowledge-network/components/preview/OntologyGraphCard";
+import { MEDIA_EVIDENCE_OBJECT_TYPE_ID } from "@/modules/knowledge-network/lib/media-evidence-preview";
 import { formatKnowledgeNetworkObjectTypeIndexStateLabel } from "@/modules/knowledge-network/utils/resource-index-state";
 import {
   getKnowledgeNetworkObjectTypeDetail,
@@ -38,6 +39,7 @@ type OverviewOntologyBlockProps = {
   detailsExpanded?: boolean;
   networkId: string;
   onToggleDetails?: () => void;
+  refreshVersion?: number;
 };
 
 const DEFAULT_COLOR = "#2e68ff";
@@ -48,6 +50,27 @@ const MAX_MERGED_EDGES = 500;
 const DETAIL_CONCURRENCY = 6;
 
 const EMPTY_GRAPH: KnowledgeNetworkPreviewGraph = { edges: [], nodes: [] };
+
+function withoutTechnicalMediaEvidence(
+  graph: KnowledgeNetworkPreviewGraph,
+): KnowledgeNetworkPreviewGraph {
+  const hiddenNodeIds = new Set(
+    graph.nodes.filter((node) => node.id === MEDIA_EVIDENCE_OBJECT_TYPE_ID).map((node) => node.id),
+  );
+  if (hiddenNodeIds.size === 0) {
+    return graph;
+  }
+  return {
+    nodes: graph.nodes.filter((node) => !hiddenNodeIds.has(node.id)),
+    edges: graph.edges.filter(
+      (edge) => !hiddenNodeIds.has(edge.sourceId) && !hiddenNodeIds.has(edge.targetId),
+    ),
+  };
+}
+
+function technicalMediaEvidenceCount(graph: KnowledgeNetworkPreviewGraph) {
+  return graph.nodes.filter((node) => node.id === MEDIA_EVIDENCE_OBJECT_TYPE_ID).length;
+}
 
 function mergeOverviewGraph(
   current: KnowledgeNetworkPreviewGraph,
@@ -94,6 +117,7 @@ export function OverviewOntologyBlock({
   detailsExpanded = false,
   networkId,
   onToggleDetails,
+  refreshVersion = 0,
 }: OverviewOntologyBlockProps) {
   const { t } = useTranslation();
 
@@ -137,8 +161,10 @@ export function OverviewOntologyBlock({
         if (cancelled) {
           return;
         }
-        setGraph(result.graph);
-        setObjectTypeTotal(result.objectTypeTotal);
+        setGraph(withoutTechnicalMediaEvidence(result.graph));
+        setObjectTypeTotal(
+          Math.max(0, result.objectTypeTotal - technicalMediaEvidenceCount(result.graph)),
+        );
         setRelationTypeTotal(result.relationTypeTotal);
         setTruncated(result.truncated);
         setNextCursor(result.nextCursor);
@@ -156,7 +182,7 @@ export function OverviewOntologyBlock({
     return () => {
       cancelled = true;
     };
-  }, [networkId]);
+  }, [networkId, refreshVersion]);
 
   const objectTypes = useMemo<KnowledgeNetworkObjectTypeRecord[]>(
     () =>
@@ -207,7 +233,9 @@ export function OverviewOntologyBlock({
           focusObjectTypeId: objectTypeId,
           nodeLimit: OVERVIEW_NODE_LIMIT,
         });
-        setGraph((current) => mergeOverviewGraph(current, result.graph));
+        setGraph((current) =>
+          mergeOverviewGraph(current, withoutTechnicalMediaEvidence(result.graph)),
+        );
         setExpandedNodeIds((current) => new Set(current).add(objectTypeId));
       } catch {
         // The shared HTTP layer reports the request error; keep the current graph usable.
@@ -232,7 +260,9 @@ export function OverviewOntologyBlock({
           nodeLimit: OVERVIEW_NODE_LIMIT,
         },
       );
-      setGraph((current) => mergeOverviewGraph(current, result.graph));
+      setGraph((current) =>
+        mergeOverviewGraph(current, withoutTechnicalMediaEvidence(result.graph)),
+      );
       setNextCursor(result.nextCursor);
       setTruncated(result.truncated);
     } catch {

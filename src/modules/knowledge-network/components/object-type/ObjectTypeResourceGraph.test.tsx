@@ -20,6 +20,7 @@ import type { KnowledgeNetworkGraphSelection } from "@/modules/knowledge-network
 const mocks = vi.hoisted(() => ({
   getActionDetail: vi.fn(),
   getObjectType: vi.fn(),
+  getObjectTypeSampleData: vi.fn(),
   listActions: vi.fn(),
   listMetrics: vi.fn(),
   listRelations: vi.fn(),
@@ -51,6 +52,9 @@ vi.mock("@/modules/knowledge-network/services/knowledge-network.service", () => 
   listKnowledgeNetworkActionTypePage: mocks.listActions,
   listKnowledgeNetworkRelationTypePage: mocks.listRelations,
   listObjectMetricsV1: mocks.listMetrics,
+}));
+vi.mock("@/modules/knowledge-network/services/object-type.service", () => ({
+  getObjectTypeSampleData: mocks.getObjectTypeSampleData,
 }));
 
 vi.mock(
@@ -256,6 +260,7 @@ beforeEach(() => {
     },
   });
   mocks.getObjectType.mockResolvedValue(customer);
+  mocks.getObjectTypeSampleData.mockResolvedValue(null);
   mocks.listRelations.mockResolvedValue({ entries: [relation], totalCount: 1 });
   mocks.listMetrics.mockResolvedValue({ entries: [metric], total_count: 1 });
   mocks.listActions.mockResolvedValue({ entries: [action], totalCount: 1 });
@@ -267,6 +272,7 @@ afterEach(() => {
   mocks.listMetrics.mockReset();
   mocks.listRelations.mockReset();
   mocks.getObjectType.mockReset();
+  mocks.getObjectTypeSampleData.mockReset();
   mocks.getActionDetail.mockReset();
   mocks.resolveActionSource.mockReset();
 });
@@ -718,6 +724,36 @@ describe("ObjectTypeResourceGraph", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "详情" }));
     expect(handlers.onOpenObject).toHaveBeenCalledWith("order");
+  });
+
+  it("previews bound instance data inside the object drawer", async () => {
+    mocks.getObjectTypeSampleData.mockResolvedValue({
+      columns: [
+        { dataIndex: "ship_name", title: "舰名" },
+        { dataIndex: "fleet", title: "舰队" },
+      ],
+      name: "销售订单",
+      rowTotalCount: 2,
+      rows: [
+        { ship_name: "一三一号", fleet: "一三一舰队" },
+        { ship_name: "一三二号", fleet: "一三一舰队" },
+      ],
+    });
+    const boundObjectType = {
+      ...objectType,
+      dataSource: { id: "resource-orders", name: "订单数据资源" },
+      operations: ["view_detail", "query_data", "modify"],
+    } as ObjectTypeDetail;
+    renderGraph(true, { objectType: boundObjectType });
+
+    fireEvent.click(await screen.findByRole("button", { name: "当前对象类 销售订单" }));
+    const drawer = screen.getByRole("dialog", { name: "对象类详情" });
+
+    expect(await within(drawer).findByText("已绑定实例预览")).toBeInTheDocument();
+    expect(await within(drawer).findByText("2 条记录")).toBeInTheDocument();
+    expect(await within(drawer).findByText("一三一号")).toBeInTheDocument();
+    expect(within(drawer).getByText("订单数据资源")).toBeInTheDocument();
+    expect(mocks.getObjectTypeSampleData).toHaveBeenCalledWith("network-1", "order");
   });
 
   it("hides object operations that are not available to the current user", async () => {
