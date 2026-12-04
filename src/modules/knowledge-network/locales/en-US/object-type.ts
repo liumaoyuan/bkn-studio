@@ -184,7 +184,8 @@ export const objecttypePart = {
   objectTypeGraphResourceDetail: "Related resource details",
   objectTypeGraphObjectDetail: "Object type details",
   objectTypeGraphBoundDataTitle: "Bound instance preview",
-  objectTypeGraphBoundDataCount: "{{count}} records",
+  objectTypeGraphBoundDataCount_one: "1 record",
+  objectTypeGraphBoundDataCount_other: "{{count}} records",
   objectTypeGraphBoundDataNoResource: "No data resource is bound to this object type.",
   objectTypeGraphBoundDataForbidden:
     "Your account cannot preview instance data for this object type.",

@@ -142,7 +142,7 @@ export const networkPart = {
   importSuccess: "Imported successfully",
   importTitle: "Import knowledge network",
   integrationDescription:
-    "Connect 九格多源本体构建系统 capabilities to agent platforms and external systems through MCP or RESTful APIs.",
+    "Connect OpenBKN capabilities to agent platforms and external systems through MCP or RESTful APIs.",
   integrationTitle: "Knowledge Network Integration",
   copyNetworkIdentifier: "Copy knowledge network ID",
   copyNetworkIdentifierFailed: "Failed to copy knowledge network ID",
@@ -305,7 +305,8 @@ export const networkPart = {
   dataImportSheet: "Worksheet",
   dataImportSheetAll: "All worksheets (row routing)",
   dataImportDatasetPlaceholder: "Select a dataset to import",
-  dataImportDatasetMeta: "{{count}} records · target table {{table}}",
+  dataImportDatasetMeta_one: "1 record · target table {{table}}",
+  dataImportDatasetMeta_other: "{{count}} records · target table {{table}}",
   dataImportNothingSelected: "Select at least one object type to import.",
   dataImportCancel: "Cancel",
   dataImportNext: "Next",
@@ -318,7 +319,8 @@ export const networkPart = {
   dataImportPreviewHint:
     "This preview uses the current field mapping. Verify the ID, name, description, and other fields before importing.",
   dataImportPreviewEmpty: "The current mapping produces no previewable instances",
-  dataImportStatsRows: "{{count}} rows read",
+  dataImportStatsRows_one: "1 row read",
+  dataImportStatsRows_other: "{{count}} rows read",
   dataImportStatsDocuments: "{{count}} documents generated",
   dataImportStatsSkipped: "{{count}} skipped",
   dataImportWarnings: "Mapping hints",
@@ -330,7 +332,8 @@ export const networkPart = {
   dataImportPrimaryKey: "Primary key: {{column}}",
   dataImportPrimaryKeyMissing: "Map primary-key property {{property}} to a source column",
   dataImportPrimaryKeyRequired: "Primary-key property {{property}} must be mapped",
-  dataImportFieldCount: "{{count}} fields",
+  dataImportFieldCount_one: "1 field",
+  dataImportFieldCount_other: "{{count}} fields",
   dataImportSourceColumn: "Source column",
   dataImportSampleValue: "Sample values",
   dataImportPropertyName: "Target property",
@@ -433,7 +436,8 @@ export const networkPart = {
   mediaEvidenceMountKindSupportingData: "Supporting data",
   mediaEvidenceFileInfo: "File details",
   mediaEvidenceSourceData: "Source space / dataset",
-  mediaEvidenceSourceCount: "Sources ({{count}})",
+  mediaEvidenceSourceCount_one: "Source ({{count}})",
+  mediaEvidenceSourceCount_other: "Sources ({{count}})",
   mediaEvidenceStatus: "Relationship status",
   mediaEvidenceStatusActive: "Active",
   mediaEvidenceStatusStale: "Source missing",
@@ -443,7 +447,9 @@ export const networkPart = {
   mediaEvidenceMountedAt: "Mounted at",
   mediaEvidenceNotes: "Content summary / mount note",
   mediaEvidenceFile: "File",
-  dataImportRoutedHint:
+  dataImportRoutedHint_one:
+    "Rows were routed to 1 object type and are selected automatically; uncheck to adjust.",
+  dataImportRoutedHint_other:
     "Rows were routed to {{count}} object types and are selected automatically; uncheck to adjust.",
   dataImportRoutingSummary:
     "{{total}} rows read, {{assigned}} written across {{types}} object types, {{skipped}} skipped, {{deduped}} deduped.",
@@ -462,7 +468,7 @@ export const networkPart = {
   networkEditModelHint: "Platform model: {{model}}",
   networkEditResult: "Result",
   networkEditNoOps: "No executable change was produced.",
-  networkEditApplied: "Applied {{ok}}/{{total}} change(s).",
-  networkEditRolledBack: "Rolled back {{count}} item(s).",
+  networkEditApplied: "Applied changes: {{ok}}/{{total}}.",
+  networkEditRolledBack: "Rolled back changes: {{count}}.",
   copilotImportNothingSelected: "Select at least one object type before importing.",
 };

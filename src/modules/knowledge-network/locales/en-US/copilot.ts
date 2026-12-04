@@ -136,7 +136,10 @@ export const copilotPart = {
   copilotImporting: "Importing…",
   copilotImportOk: 'Imported "{{name}}". Open it from the list.',
   copilotOpenNetwork: "Open network",
-  copilotPreflightBlocked: "Pre-flight check found {{count}} issue(s); fix them before importing:",
+  copilotPreflightBlocked_one:
+    "Pre-flight check found 1 issue; fix it before importing:",
+  copilotPreflightBlocked_other:
+    "Pre-flight check found {{count}} issues; fix them before importing:",
   copilotPreflightFailed: "Pre-flight check failed: {{error}}",
   copilotImportFailed: "Import failed: {{error}}",
   copilotSchemaTitle: "Database schema: {{dialect}} · {{tables}} tables / {{columns}} columns",
@@ -150,13 +153,16 @@ export const copilotPart = {
   copilotBindingKit: "Data access kit",
   copilotBindingShow: "View binding list",
   copilotBindingHide: "Hide binding list",
-  copilotBindingObjectMeta: "← {{table}} · PK {{column}} · {{count}} fields",
-  copilotBindingObjectMetaNoPk: "← {{table}} · {{count}} fields",
+  copilotBindingObjectMeta_one: "← {{table}} · PK {{column}} · 1 field",
+  copilotBindingObjectMeta_other: "← {{table}} · PK {{column}} · {{count}} fields",
+  copilotBindingObjectMetaNoPk_one: "← {{table}} · 1 field",
+  copilotBindingObjectMetaNoPk_other: "← {{table}} · {{count}} fields",
   copilotEvidenceTitle:
     "Evidence: {{objects}}/{{objectTotal}} object types · {{properties}}/{{propertyTotal}} properties",
   copilotEvidenceShow: "View evidence",
   copilotEvidenceHide: "Hide evidence",
-  copilotEvidencePropertyCount: "{{count}} properties with sources",
+  copilotEvidencePropertyCount_one: "1 property with sources",
+  copilotEvidencePropertyCount_other: "{{count}} properties with sources",
   copilotViewList: "List",
   copilotViewGraph: "Graph",
   copilotGraphFullscreen: "Fullscreen",
@@ -164,7 +170,8 @@ export const copilotPart = {
   copilotGraphEmpty: "No object types yet. Upload materials to generate a draft.",
   copilotGraphHint: "Click a node or relation for details. Scroll to zoom, drag to pan.",
   copilotGraphGroupAll: "All concept groups",
-  copilotGraphNodeMeta: "{{count}} properties",
+  copilotGraphNodeMeta_one: "1 property",
+  copilotGraphNodeMeta_other: "{{count}} properties",
   copilotGraphNodeInfo: "{{name}} · {{properties}} properties · {{evidence}} evidence items",
   copilotGraphEdgeInfo: "{{name}}: {{source}} → {{target}}",
   copilotBaseButton: "Start from a network",
@@ -201,8 +208,10 @@ export const copilotPart = {
   copilotIntrospectTestOk: "Connected: {{version}}, {{tables}} tables",
   copilotIntrospectRun: "Read schema and generate",
   copilotTablePickerTitle: "Choose tables to read",
-  copilotTablePickerHint:
-    "{{count}} table(s) found, {{selected}} selected. Pick the core tables to keep generation focused.",
+  copilotTablePickerHint_one:
+    "1 table found, {{selected}} selected. Pick the core tables to keep generation focused.",
+  copilotTablePickerHint_other:
+    "{{count}} tables found, {{selected}} selected. Pick the core tables to keep generation focused.",
   copilotTableSearch: "Search table name or comment",
   copilotTableSelectAll: "Select all",
   copilotTableClear: "Clear",
@@ -223,13 +232,14 @@ export const copilotPart = {
   copilotAutoAttach: "Auto-attach the data source and import",
   copilotAttachRunning: "Creating data source and resources, then importing…",
   copilotAttachOk:
-    'Attached catalog "{{catalog}}": {{created}} resource(s) created, {{reused}} reused.',
+    'Attached catalog "{{catalog}}": {{created}} resources created, {{reused}} reused.',
   copilotAttachFallback:
     'Attached catalog "{{catalog}}" and imported the ontology, but the platform rejected object-level binding; bind resources manually.',
   copilotAttachFailed: "Auto-attach failed: {{error}}",
   copilotAlignViews:
     "Create alignment views automatically (needs write permission; enables field-level bindings)",
-  copilotAlignViewsOk: "Created {{count}} alignment views; field-level bindings are ready",
+  copilotAlignViewsOk_one: "Created 1 alignment view; field-level bindings are ready",
+  copilotAlignViewsOk_other: "Created {{count}} alignment views; field-level bindings are ready",
   copilotIngestionOpen: "Pick from data ingestion",
   copilotIngestionTitle: "Pick a data ingestion dataset",
   copilotIngestionHint:
@@ -262,8 +272,10 @@ export const copilotPart = {
   copilotAnalyzeCancelled: "Build cancelled",
   copilotSynonyms: "Align terms",
   copilotSynonymTitle: "Align terms",
-  copilotSynonymHint:
-    "{{count}} group(s) of object types look synonymous. Select the ones to merge and pick the name to keep.",
+  copilotSynonymHint_one:
+    "1 group of object types looks synonymous. Select the ones to merge and pick the name to keep.",
+  copilotSynonymHint_other:
+    "{{count}} groups of object types look synonymous. Select the ones to merge and pick the name to keep.",
   copilotSynonymEmpty: "No obvious synonymous object types found.",
   copilotSynonymHigh: "High confidence",
   copilotSynonymMedium: "Medium confidence",
