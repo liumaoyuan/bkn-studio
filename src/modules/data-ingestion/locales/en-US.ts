@@ -468,8 +468,14 @@ export const dataIngestionEnUS = {
       modeSource: "Source Ingestion",
       uploadHint: "Click or drag one or more files here",
       uploadFormats:
-        "CSV, XLSX/XLSM, PDF, DOCX, images, and video are supported up to 128 MB each. Files are previewed and ingested one at a time.",
+        "CSV, XLSX/XLSM, PDF, DOCX, TXT/MD, images, and video are supported up to 128 MB each. Multi-sheet Excel files are split into independent datasets.",
       dataset: "Target Dataset",
+      datasetTypeIncompatible:
+        "The selected files require a {{type}} or mixed dataset. Other dataset types are disabled.",
+      datasetTypeDisabled: "type incompatible",
+      datasetTypeMixed: "mixed",
+      publicationPartial:
+        "{{count}} dataset publications failed automatically. Retry them from Dataset Management.",
       excelDatasetBasis: "Template dataset",
       template: "Pipeline",
       source: "Data Source",

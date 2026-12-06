@@ -447,8 +447,12 @@ export const dataIngestionZhCN = {
       modeSource: "数据源入库",
       uploadHint: "点击或拖拽一个或多个文件到此处",
       uploadFormats:
-        "支持 CSV、XLSX/XLSM、PDF、DOCX、图片和视频，单文件最大 128 MB；多个文件会逐个预览并串行执行入库管线。",
+        "支持 CSV、XLSX/XLSM、PDF、DOCX、TXT/MD、图片和视频，单文件最大 128 MB；多 Sheet Excel 会拆分为独立数据集，多个文件会逐个预览并串行执行入库管线。",
       dataset: "目标数据集",
+      datasetTypeIncompatible: "当前文件需要 {{type}} 数据集或 mixed 数据集，已禁用其他类型。",
+      datasetTypeDisabled: "类型不兼容",
+      datasetTypeMixed: "mixed",
+      publicationPartial: "有 {{count}} 个数据集自动发布失败，请从数据集管理重试。",
       excelDatasetBasis: "模板数据集",
       template: "入库管线",
       source: "数据来源",
