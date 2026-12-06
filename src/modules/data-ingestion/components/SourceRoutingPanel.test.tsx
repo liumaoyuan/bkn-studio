@@ -59,6 +59,9 @@ describe("SourceRoutingPanel", () => {
         target_dataset_id: "dataset-1",
         target_dataset_name: "订单资料",
         template_code: "tabular_standard",
+        template_name: "结构化表格入库",
+        compatibility_status: "compatible",
+        dataset_compatibility_status: "compatible",
         updated_at: "2026-12-04T00:00:00Z",
       },
     ]);
@@ -104,6 +107,8 @@ describe("SourceRoutingPanel", () => {
 
     expect(await screen.findByText("orders")).toBeInTheDocument();
     expect(await screen.findByText("订单资料")).toBeInTheDocument();
+    expect(await screen.findByText("结构化表格入库")).toBeInTheDocument();
+    expect(await screen.findByText("兼容")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: /生成扫描计划/ }));
     await waitFor(() => expect(planSourceIngestionMock).toHaveBeenCalledWith("source-1"));
   });

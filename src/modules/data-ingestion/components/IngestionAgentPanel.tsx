@@ -35,6 +35,7 @@ import {
   Popconfirm,
   Progress,
   Row,
+  Select,
   Space,
   Table,
   Tabs,
@@ -79,6 +80,7 @@ type IngestionAgentPanelProps = {
   onDataChanged?: () => void | Promise<void>;
   showBatchPlans?: boolean;
   showCapabilityManagers?: boolean;
+  batchPollIntervalMs?: number;
 };
 
 type PendingAttachmentInspection = {
@@ -228,6 +230,7 @@ export function IngestionAgentPanel({
   onDataChanged,
   showBatchPlans = true,
   showCapabilityManagers = true,
+  batchPollIntervalMs = 1500,
 }: IngestionAgentPanelProps = {}) {
   const { t } = useTranslation();
   const { message } = useAppServices();
@@ -250,6 +253,7 @@ export function IngestionAgentPanel({
   const [selectedBatchPlanId, setSelectedBatchPlanId] = useState<string>();
   const [batchTargetDrafts, setBatchTargetDrafts] = useState<Record<string, string>>({});
   const [batchActionId, setBatchActionId] = useState<string>();
+  const [batchPollRecovering, setBatchPollRecovering] = useState(false);
   const [memoryKey, setMemoryKey] = useState("");
   const [memoryValue, setMemoryValue] = useState("");
   const [loading, setLoading] = useState(false);
@@ -353,24 +357,62 @@ export function IngestionAgentPanel({
     selectedSessionIdRef.current = selectedSessionId;
   }, [selectedSessionId]);
 
+  const mergeBatchPlan = useCallback((plan: DataIngestionBatchPlan, select = true) => {
+    setBatchPlans((current) => [plan, ...current.filter((item) => item.id !== plan.id)]);
+    if (select) {
+      setSelectedBatchPlanId(plan.id);
+    }
+    setBatchTargetDrafts((current) => ({
+      ...current,
+      ...Object.fromEntries(
+        plan.groups.map((group) => [
+          group.id,
+          group.target_dataset_name || group.target_dataset_id || current[group.id] || "",
+        ]),
+      ),
+    }));
+  }, []);
+
+  const runningBatchPlanId = batchPlans.find(
+    (plan) => plan.status === "running" && plan.session_id === detail?.id,
+  )?.id;
+
   useEffect(() => {
     if (!showBatchPlans) {
+      setBatchPollRecovering(false);
       return;
     }
-    const running = batchPlans.find(
-      (plan) => plan.status === "running" && plan.session_id === detail?.id,
-    );
-    if (!running || !detail) {
+    if (!runningBatchPlanId || !detail) {
+      setBatchPollRecovering(false);
       return;
     }
-    const timer = window.setTimeout(() => {
-      void dataIngestionService
-        .getAgentBatchStatus(detail.id, running.id)
-        .then(applyBatchPlan)
-        .catch(() => undefined);
-    }, 1500);
-    return () => window.clearTimeout(timer);
-  }, [batchPlans, detail, showBatchPlans]);
+    let cancelled = false;
+    let timer: number | undefined;
+    const poll = async () => {
+      try {
+        const plan = await dataIngestionService.getAgentBatchStatus(detail.id, runningBatchPlanId);
+        if (!cancelled) {
+          setBatchPollRecovering(false);
+          mergeBatchPlan(plan, false);
+        }
+      } catch {
+        if (!cancelled) {
+          setBatchPollRecovering(true);
+        }
+      } finally {
+        if (!cancelled) {
+          timer = window.setTimeout(() => void poll(), Math.max(10, batchPollIntervalMs));
+        }
+      }
+    };
+    timer = window.setTimeout(() => void poll(), Math.max(10, batchPollIntervalMs));
+    return () => {
+      cancelled = true;
+      if (timer !== undefined) {
+        window.clearTimeout(timer);
+      }
+    };
+  }, [batchPollIntervalMs, detail, mergeBatchPlan, runningBatchPlanId, showBatchPlans]);
 
   useEffect(() => {
     const panel = chatPanelRef.current;
@@ -923,7 +965,14 @@ export function IngestionAgentPanel({
   }
 
   function applyBatchPlan(plan: DataIngestionBatchPlan) {
-    setBatchPlans((current) => [plan, ...current.filter((item) => item.id !== plan.id)]);
+    mergeBatchPlan(plan);
+  }
+
+  function selectBatchPlan(planId: string) {
+    const plan = batchPlans.find((item) => item.id === planId);
+    if (!plan) {
+      return;
+    }
     setSelectedBatchPlanId(plan.id);
     setBatchTargetDrafts((current) => ({
       ...current,
@@ -1349,6 +1398,29 @@ export function IngestionAgentPanel({
                     className={styles.batchCard}
                     extra={
                       <Space wrap>
+                        {batchPlans.length > 1 ? (
+                          <Select
+                            aria-label={t("dataIngestion.agent.batchHistory")}
+                            onChange={selectBatchPlan}
+                            options={batchPlans.map((plan, index) => ({
+                              label: t("dataIngestion.agent.batchHistoryOption", {
+                                index: batchPlans.length - index,
+                                name:
+                                  plan.items
+                                    .slice(0, 2)
+                                    .map((item) => item.filename)
+                                    .join("、") || plan.id,
+                                status: t(`dataIngestion.agent.batchStatus.${plan.status}`, {
+                                  defaultValue: plan.status,
+                                }),
+                                time: plan.created_at.slice(0, 19).replace("T", " "),
+                              }),
+                              value: plan.id,
+                            }))}
+                            style={{ minWidth: 260 }}
+                            value={selectedBatchPlan.id}
+                          />
+                        ) : null}
                         <Tag color={selectedBatchPlan.status === "running" ? "processing" : "blue"}>
                           {t(`dataIngestion.agent.batchStatus.${selectedBatchPlan.status}`, {
                             defaultValue: selectedBatchPlan.status,
@@ -1393,7 +1465,17 @@ export function IngestionAgentPanel({
                           onConfirm={() => void cancelBatch(selectedBatchPlan)}
                           title={t("dataIngestion.agent.cancelBatchConfirm")}
                         >
-                          <Button danger disabled={Boolean(batchActionId) || interactionDisabled}>
+                          <Button
+                            danger
+                            disabled={
+                              Boolean(batchActionId) ||
+                              !canManage ||
+                              interactionDisabled ||
+                              ["completed", "completed_with_errors", "cancelled"].includes(
+                                selectedBatchPlan.status,
+                              )
+                            }
+                          >
                             {t("dataIngestion.agent.cancelBatch")}
                           </Button>
                         </Popconfirm>
@@ -1445,31 +1527,68 @@ export function IngestionAgentPanel({
                           type="warning"
                         />
                       ) : null}
+                      {batchPollRecovering ? (
+                        <Alert
+                          description={t("dataIngestion.agent.batchPollRecoveringHint")}
+                          message={t("dataIngestion.agent.batchPollRecovering")}
+                          showIcon
+                          type="info"
+                        />
+                      ) : null}
                       {plannedDatasetCreations.length ? (
                         <Alert
                           description={
-                            <Space direction="vertical" size={2}>
-                              {plannedDatasetCreations.map((group) => (
-                                <Text key={group.id}>
-                                  {t("dataIngestion.agent.datasetCreationDetails", {
-                                    name:
-                                      safeText(group.dataset_create_spec.name) === "-"
+                            <Descriptions column={1} size="small">
+                              {plannedDatasetCreations.map((group) => {
+                                const confirmation = group.dataset_confirmation;
+                                const allowMixedDataTypes =
+                                  confirmation?.allow_mixed_data_types ??
+                                  Boolean(group.dataset_create_spec.allow_mixed_data_types);
+                                const physicalTable =
+                                  confirmation?.physical_table ||
+                                  safeText(group.dataset_create_spec.planned_physical_table);
+                                return (
+                                  <Descriptions.Item
+                                    key={group.id}
+                                    label={
+                                      confirmation?.name ||
+                                      (safeText(group.dataset_create_spec.name) === "-"
                                         ? group.target_dataset_name
-                                        : safeText(group.dataset_create_spec.name),
-                                    space: selectedBatchPlan.data_space_id,
-                                    dataType:
-                                      safeText(group.dataset_create_spec.data_type) === "-"
-                                        ? group.data_type_group
-                                        : safeText(group.dataset_create_spec.data_type),
-                                    keys:
-                                      Array.isArray(group.dataset_create_spec.upsert_keys) &&
-                                      group.dataset_create_spec.upsert_keys.length
-                                        ? group.dataset_create_spec.upsert_keys.join(", ")
-                                        : t("dataIngestion.agent.none"),
-                                  })}
-                                </Text>
-                              ))}
-                            </Space>
+                                        : safeText(group.dataset_create_spec.name))
+                                    }
+                                  >
+                                    <Space size={[10, 4]} wrap>
+                                      <Text>
+                                        {t("dataIngestion.agent.dataSpace")}:{" "}
+                                        {selectedBatchPlan.data_space_id}
+                                      </Text>
+                                      <Text>
+                                        {t("dataIngestion.agent.dataType")}:{" "}
+                                        {confirmation?.data_type ||
+                                          safeText(group.dataset_create_spec.data_type)}
+                                      </Text>
+                                      <Text>
+                                        {t("dataIngestion.agent.mixedDataTypes")}:{" "}
+                                        {t(
+                                          allowMixedDataTypes
+                                            ? "dataIngestion.agent.allowed"
+                                            : "dataIngestion.agent.notAllowed",
+                                        )}
+                                      </Text>
+                                      <Text>
+                                        {t("dataIngestion.agent.storageMode")}:{" "}
+                                        {confirmation?.storage_mode ||
+                                          safeText(group.dataset_create_spec.storage_mode)}
+                                      </Text>
+                                      <Text>
+                                        {t("dataIngestion.agent.physicalTable")}:{" "}
+                                        <Text code>{physicalTable}</Text>
+                                      </Text>
+                                    </Space>
+                                  </Descriptions.Item>
+                                );
+                              })}
+                            </Descriptions>
                           }
                           message={t("dataIngestion.agent.datasetCreationConfirm", {
                             count: plannedDatasetCreations.length,

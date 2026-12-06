@@ -267,8 +267,36 @@ export function SourceRoutingPanel({ canManage, datasets, sources }: SourceRouti
               },
               {
                 dataIndex: "template_code",
-                render: (value: string) => <Text code>{value}</Text>,
+                render: (value: string, route) => (
+                  <Space direction="vertical" size={0}>
+                    <Text>{route.template_name || value}</Text>
+                    <Text code>{value}</Text>
+                  </Space>
+                ),
                 title: t("dataIngestion.agent.pipeline"),
+              },
+              {
+                dataIndex: "compatibility_status",
+                render: (value: string | undefined, route) => (
+                  <Space direction="vertical" size={0}>
+                    <Tag
+                      color={
+                        value === "compatible" ? "green" : value === "unknown" ? "default" : "red"
+                      }
+                    >
+                      {t(`dataIngestion.sources.routeCompatibility.${value || "unknown"}`, {
+                        defaultValue: value || "unknown",
+                      })}
+                    </Tag>
+                    {route.compatibility_message ? (
+                      <Text type="danger">{route.compatibility_message}</Text>
+                    ) : null}
+                    {route.dataset_compatibility_status === "warning" ? (
+                      <Text type="warning">{route.dataset_compatibility_message}</Text>
+                    ) : null}
+                  </Space>
+                ),
+                title: t("dataIngestion.sources.pipelineCompatibility"),
               },
               {
                 render: (_, route) => (
@@ -356,7 +384,57 @@ export function SourceRoutingPanel({ canManage, datasets, sources }: SourceRouti
               type="warning"
             />
           ) : null}
-          {plan ? <pre>{JSON.stringify(plan, null, 2)}</pre> : null}
+          {plan ? (
+            <Table
+              columns={[
+                {
+                  dataIndex: "match",
+                  render: (value: Record<string, unknown>) =>
+                    Object.entries(value)
+                      .map(([key, item]) => `${key}=${String(item)}`)
+                      .join(" · "),
+                  title: t("dataIngestion.sources.routeMatch"),
+                },
+                {
+                  dataIndex: "target_dataset_name",
+                  title: t("dataIngestion.agent.targetDataset"),
+                },
+                {
+                  render: (_, route) => (
+                    <Space direction="vertical" size={0}>
+                      <Text>{route.template_name || route.template_code}</Text>
+                      <Text code>{route.template_code}</Text>
+                    </Space>
+                  ),
+                  title: t("dataIngestion.agent.pipeline"),
+                },
+                {
+                  dataIndex: "compatibility_status",
+                  render: (value: string, route) => (
+                    <Space direction="vertical" size={0}>
+                      <Tag
+                        color={
+                          value === "compatible" ? "green" : value === "unknown" ? "default" : "red"
+                        }
+                      >
+                        {t(`dataIngestion.sources.routeCompatibility.${value}`, {
+                          defaultValue: value,
+                        })}
+                      </Tag>
+                      {route.compatibility_message ? (
+                        <Text type="danger">{route.compatibility_message}</Text>
+                      ) : null}
+                    </Space>
+                  ),
+                  title: t("dataIngestion.sources.pipelineCompatibility"),
+                },
+              ]}
+              dataSource={plan.routes}
+              pagination={false}
+              rowKey="signature"
+              size="small"
+            />
+          ) : null}
           {ingestionPlan ? (
             <>
               <Paragraph type="secondary">{t("dataIngestion.sources.scanPlanHint")}</Paragraph>
