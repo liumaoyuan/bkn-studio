@@ -251,6 +251,18 @@ export type ReportDetail = ReportSummary & {
   }>;
 };
 
+export type ReportSourceText = {
+  report_id: string;
+  title: string;
+  source_uri: string;
+  media_type: string;
+  original_name: string;
+  text: string;
+  page_count: number;
+  ocr_used: boolean;
+  ocr: Record<string, unknown>;
+};
+
 export type EntityView = {
   id: string;
   graph_id: string;

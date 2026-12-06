@@ -54,6 +54,11 @@ export const reportGraphZhCN = {
       confirmed: "存储位置已确认",
       change: "更换存储位置",
     },
+    sourcePreview: {
+      title: "原文与 OCR 文本：{{title}}",
+      ocrApplied: "该扫描件已通过 OCR 识别，以下为进入抽取管线的识别文本。",
+      noText: "当前报文没有可展示的解析文本。",
+    },
     tabs: {
       reports: "报文任务",
       entities: "实体",
@@ -73,6 +78,7 @@ export const reportGraphZhCN = {
       retryAllFallbacks: "批量用当前模型重抽",
       compare: "对比运行",
       openSource: "打开原始报文",
+      openText: "查看原文",
       upload: "导入报文",
       ingest: "开始抽取",
       evidence: "原文证据",
@@ -125,7 +131,7 @@ export const reportGraphZhCN = {
       uploadTitle: "导入报文并抽取图谱",
       file: "报文文件",
       graph: "目标图谱库",
-      fileHint: "支持 TXT、MD、DOCX、PDF；扫描版 PDF 会标记需要 OCR。",
+      fileHint: "支持 TXT、MD、DOCX、PDF；扫描版 PDF 会自动执行中英文 OCR 后继续抽取。",
       titleField: "报文标题",
       reportType: "报文类型",
       issuer: "签发单位",

@@ -54,6 +54,12 @@ export const reportGraphEnUS = {
       confirmed: "Storage location confirmed",
       change: "Change storage location",
     },
+    sourcePreview: {
+      title: "Source and OCR text: {{title}}",
+      ocrApplied:
+        "This scanned document was processed through OCR. The recognized text used by extraction is shown below.",
+      noText: "No parsed source text is available for this report.",
+    },
     tabs: {
       reports: "Report tasks",
       entities: "Entities",
@@ -73,6 +79,7 @@ export const reportGraphEnUS = {
       retryAllFallbacks: "Re-extract all model fallbacks",
       compare: "Compare runs",
       openSource: "Open source report",
+      openText: "View source text",
       upload: "Import report",
       ingest: "Start extraction",
       evidence: "Source evidence",
@@ -125,7 +132,8 @@ export const reportGraphEnUS = {
       uploadTitle: "Import report and extract graph",
       file: "Report file",
       graph: "Target graph library",
-      fileHint: "TXT, MD, DOCX, and PDF are supported. Scanned PDFs are marked as requiring OCR.",
+      fileHint:
+        "TXT, MD, DOCX, and PDF are supported. Scanned PDFs run Chinese and English OCR automatically before extraction.",
       titleField: "Report title",
       reportType: "Report type",
       issuer: "Issuer",

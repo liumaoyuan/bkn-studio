@@ -68,6 +68,7 @@ import type {
   ReportGraphCapabilities,
   ReportGraphCollection,
   ReportGraphSpace,
+  ReportSourceText,
   ReportSummary,
   SubgraphView,
   SyncOverview,
@@ -237,6 +238,8 @@ export function ReportGraphWorkbenchScene() {
   const [reviewEvents, setReviewEvents] = useState<EventView[]>([]);
   const [selectedReviewKeys, setSelectedReviewKeys] = useState<Set<string>>(new Set());
   const [selectedReport, setSelectedReport] = useState<ReportDetail | null>(null);
+  const [sourceTextReport, setSourceTextReport] = useState<ReportSourceText | null>(null);
+  const [sourceTextOpen, setSourceTextOpen] = useState(false);
   const [comparison, setComparison] = useState<{
     counts_delta: Record<string, number>;
     differences: {
@@ -524,6 +527,26 @@ export function ReportGraphWorkbenchScene() {
       setCompareLeft(detail.runs[0]?.id ?? "");
       setCompareRight(detail.runs[1]?.id ?? "");
       setComparison(null);
+    } catch (error) {
+      showError("reportGraph.errors.load", error);
+    }
+  };
+
+  const openReportSourceFile = async (reportId: string) => {
+    try {
+      const blob = await reportGraphService.getReportSourceBlob(reportId);
+      const url = URL.createObjectURL(blob);
+      window.open(url, "_blank", "noopener,noreferrer");
+      window.setTimeout(() => URL.revokeObjectURL(url), 60_000);
+    } catch (error) {
+      showError("reportGraph.errors.load", error);
+    }
+  };
+
+  const openSourceText = async (reportId: string) => {
+    try {
+      setSourceTextReport(await reportGraphService.getReportText(reportId));
+      setSourceTextOpen(true);
     } catch (error) {
       showError("reportGraph.errors.load", error);
     }
@@ -947,6 +970,9 @@ export function ReportGraphWorkbenchScene() {
           <Space wrap>
             <Button onClick={() => void openReportGraph(record)}>
               {t("reportGraph.actions.graph")}
+            </Button>
+            <Button onClick={() => void openSourceText(record.id)}>
+              {t("reportGraph.actions.openText")}
             </Button>
             {record.latest_run?.warnings.length ? (
               <Button onClick={() => void openReport(record.id)}>
@@ -2378,6 +2404,9 @@ export function ReportGraphWorkbenchScene() {
     return <EmptyStatePanel title={t("reportGraph.space.required")} />;
   }
 
+  const sourceTextContent = sourceTextReport?.text || t("reportGraph.sourcePreview.noText");
+  const sourceUsesOcr = Boolean(sourceTextReport?.ocr_used);
+
   return (
     <section className={styles.page}>
       <div className={styles.intro}>
@@ -2637,6 +2666,37 @@ export function ReportGraphWorkbenchScene() {
         </Form>
       </Modal>
 
+      <Modal
+        destroyOnHidden
+        footer={
+          <Space>
+            <Button
+              onClick={() =>
+                sourceTextReport && void openReportSourceFile(sourceTextReport.report_id)
+              }
+            >
+              {t("reportGraph.actions.openSource")}
+            </Button>
+            <Button type="primary" onClick={() => setSourceTextOpen(false)}>
+              {t("reportGraph.actions.close")}
+            </Button>
+          </Space>
+        }
+        open={sourceTextOpen}
+        title={t("reportGraph.sourcePreview.title", {
+          title: sourceTextReport?.title || "",
+        })}
+        width={980}
+        onCancel={() => setSourceTextOpen(false)}
+      >
+        <Space direction="vertical" size="middle" className={styles.fullWidth}>
+          {sourceUsesOcr ? (
+            <Alert message={t("reportGraph.sourcePreview.ocrApplied")} showIcon type="info" />
+          ) : null}
+          <pre className={styles.sourceText}>{sourceTextContent}</pre>
+        </Space>
+      </Modal>
+
       <Drawer
         destroyOnHidden
         open={Boolean(selectedReport)}
@@ -2658,18 +2718,7 @@ export function ReportGraphWorkbenchScene() {
               <Descriptions.Item label={t("reportGraph.reports.source")}>
                 <Space>
                   <span>{selectedReport.source_uri || "—"}</span>
-                  <Button
-                    onClick={() => {
-                      void reportGraphService
-                        .getReportSourceBlob(selectedReport.id)
-                        .then((blob) => {
-                          const url = URL.createObjectURL(blob);
-                          window.open(url, "_blank", "noopener,noreferrer");
-                          window.setTimeout(() => URL.revokeObjectURL(url), 60_000);
-                        })
-                        .catch((error) => showError("reportGraph.errors.load", error));
-                    }}
-                  >
+                  <Button onClick={() => void openReportSourceFile(selectedReport.id)}>
                     {t("reportGraph.actions.openSource")}
                   </Button>
                 </Space>

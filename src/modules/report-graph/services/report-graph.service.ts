@@ -24,6 +24,7 @@ import type {
   ReportGraphRuleCatalog,
   ReportGraphRuleProfile,
   ReportGraphSpace,
+  ReportSourceText,
   ReportSummary,
   SubgraphView,
   SyncOverview,
@@ -255,6 +256,11 @@ export const reportGraphService = {
       .get<Blob>(`${PREFIX}/reports/${encodeURIComponent(reportId)}/source`, {
         responseType: "blob",
       })
+      .then((response) => response.data),
+
+  getReportText: (reportId: string) =>
+    scopedHttp
+      .get<ReportSourceText>(`${PREFIX}/reports/${encodeURIComponent(reportId)}/text`)
       .then((response) => response.data),
 
   retryRun: (runId: string) =>
