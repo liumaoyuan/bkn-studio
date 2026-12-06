@@ -2002,7 +2002,6 @@ export function DataIngestionWorkbenchScene({
     }
     if (!allUploadsReady) {
       message.warning(t("dataIngestion.import.waitForPreview"));
-      return;
     }
     if (!selectedDatasetId) {
       message.warning(t("dataIngestion.errors.selectDataset"));
@@ -2014,7 +2013,6 @@ export function DataIngestionWorkbenchScene({
     }
     if (!allUploadsSupportedByTemplate) {
       message.warning(t("dataIngestion.import.pipelineUnsupportedFiles"));
-      return;
     }
     setIngesting(true);
     let succeeded = 0;
