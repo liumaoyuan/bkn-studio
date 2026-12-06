@@ -49,8 +49,8 @@ export const reportGraphEnUS = {
       logicalIsolation:
         "A graph library is not a separate database, but entities, relation facts, events, and resolution records belong to their graph library. Same-named entities are not automatically merged across graph libraries.",
       required:
-        "Review and confirm the data space and graph library this Agent will write to. Import remains disabled until then.",
-      confirm: "Confirm storage location and open Agent",
+        "History is now available immediately. Confirm the target data space and graph library before sending messages, extracting, or importing data.",
+      confirm: "Confirm storage location and enable Agent",
       confirmed: "Storage location confirmed",
       change: "Change storage location",
     },

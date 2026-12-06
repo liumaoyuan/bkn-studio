@@ -34,6 +34,18 @@ import type {
 } from "@/modules/report-graph/types/report-graph";
 
 const { Paragraph, Title } = Typography;
+const STORAGE_CONFIRMATION_PREFIX = "report-graph.storage-confirmation";
+
+function storageConfirmationKey(spaceId: string, graphId: string) {
+  return `${STORAGE_CONFIRMATION_PREFIX}:${spaceId}:${graphId}`;
+}
+
+function isStorageConfirmed(spaceId: string, graphId: string) {
+  return (
+    Boolean(spaceId && graphId) &&
+    window.localStorage.getItem(storageConfirmationKey(spaceId, graphId)) === "confirmed"
+  );
+}
 
 export function ReportGraphAgentPage() {
   const { t } = useTranslation();
@@ -104,6 +116,7 @@ export function ReportGraphAgentPage() {
         setGraphId(next);
         reportGraphService.setActiveGraph(next);
         setDataIngestionGraph(next);
+        setStorageConfirmed(isStorageConfirmed(spaceId, next));
       })
       .catch((cause) => {
         setError(cause instanceof Error ? cause.message : String(cause));
@@ -115,9 +128,24 @@ export function ReportGraphAgentPage() {
 
   function changeGraph(next: string) {
     setGraphId(next);
-    setStorageConfirmed(false);
+    setStorageConfirmed(isStorageConfirmed(spaceId, next));
     reportGraphService.setActiveGraph(next);
     setDataIngestionGraph(next);
+  }
+
+  function confirmStorageLocation() {
+    if (!spaceId || !graphId) {
+      return;
+    }
+    window.localStorage.setItem(storageConfirmationKey(spaceId, graphId), "confirmed");
+    setStorageConfirmed(true);
+  }
+
+  function changeStorageLocation() {
+    if (spaceId && graphId) {
+      window.localStorage.removeItem(storageConfirmationKey(spaceId, graphId));
+    }
+    setStorageConfirmed(false);
   }
 
   async function createGraphCollection() {
@@ -130,6 +158,7 @@ export function ReportGraphAgentPage() {
       setGraphCollections((current) => [...current, created]);
       setGraphId(created.id);
       setStorageConfirmed(false);
+      window.localStorage.removeItem(storageConfirmationKey(spaceId, created.id));
       reportGraphService.setActiveGraph(created.id);
       setDataIngestionGraph(created.id);
       setGraphCollectionOpen(false);
@@ -213,7 +242,7 @@ export function ReportGraphAgentPage() {
               {storageConfirmed ? (
                 <>
                   <Tag color="green">{t("reportGraph.storageLocation.confirmed")}</Tag>
-                  <Button onClick={() => setStorageConfirmed(false)}>
+                  <Button onClick={changeStorageLocation}>
                     {t("reportGraph.storageLocation.change")}
                   </Button>
                 </>
@@ -221,7 +250,7 @@ export function ReportGraphAgentPage() {
                 <Button
                   data-testid="confirm-storage-location"
                   type="primary"
-                  onClick={() => setStorageConfirmed(true)}
+                  onClick={confirmStorageLocation}
                 >
                   {t("reportGraph.storageLocation.confirm")}
                 </Button>
@@ -231,20 +260,18 @@ export function ReportGraphAgentPage() {
               </Button>
             </Space>
           </Card>
-          {storageConfirmed ? (
-            <>
-              <ReportExtractionRulesPanel compact spaceId={spaceId} />
-              <AgentWorkbenchScene
-                acceptedFileTypes=".txt,.md,.docx,.pdf"
-                agentKey="marine-message-graph-agent"
-                key={`${spaceId}:${graphId}`}
-                showBatchPlans={false}
-                showCapabilityManagers={false}
-              />
-            </>
-          ) : (
+          {!storageConfirmed ? (
             <Alert showIcon type="warning" message={t("reportGraph.storageLocation.required")} />
-          )}
+          ) : null}
+          {storageConfirmed ? <ReportExtractionRulesPanel compact spaceId={spaceId} /> : null}
+          <AgentWorkbenchScene
+            acceptedFileTypes=".txt,.md,.docx,.pdf"
+            agentKey="marine-message-graph-agent"
+            interactionDisabled={!storageConfirmed}
+            key={`${spaceId}:${graphId}`}
+            showBatchPlans={false}
+            showCapabilityManagers={false}
+          />
         </>
       ) : (
         <Alert message={t("reportGraph.space.required")} showIcon type="info" />

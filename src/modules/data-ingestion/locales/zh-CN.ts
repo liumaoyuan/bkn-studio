@@ -990,6 +990,8 @@ export const dataIngestionZhCN = {
       composerTitle: "输入消息",
       composerSubtitle: "说明文件、目标数据集和期望结果",
       messageGraphComposerSubtitle: "说明报文文件、抽取范围和期望结果",
+      storageConfirmationRequired:
+        "历史会话可以浏览；确认本次存储位置后才能新建会话、发送消息或执行写入操作。",
       sendShortcut: "Enter 发送 · Shift+Enter 换行",
       resolveApprovalFirst: "请先批准或拒绝待处理操作",
       streamPreparing: "正在分析并准备执行…",

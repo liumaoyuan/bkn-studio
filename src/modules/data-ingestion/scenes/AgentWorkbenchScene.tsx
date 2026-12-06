@@ -12,6 +12,7 @@ export type AgentWorkbenchSceneProps = {
   agentKey?: string;
   canCreate?: boolean;
   canManage?: boolean;
+  interactionDisabled?: boolean;
   onDataChanged?: () => void | Promise<void>;
   showBatchPlans?: boolean;
   showCapabilityManagers?: boolean;

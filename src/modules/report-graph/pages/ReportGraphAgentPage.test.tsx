@@ -36,7 +36,12 @@ vi.mock("@/modules/data-ingestion/services/data-ingestion.service", () => ({
 }));
 
 vi.mock("@/modules/data-ingestion", () => ({
-  AgentWorkbenchScene: () => <div data-testid="agent-workbench" />,
+  AgentWorkbenchScene: ({ interactionDisabled }: { interactionDisabled?: boolean }) => (
+    <div
+      data-interaction-disabled={interactionDisabled ? "true" : "false"}
+      data-testid="agent-workbench"
+    />
+  ),
 }));
 
 vi.mock("@/modules/report-graph/components/ReportExtractionRulesPanel", async () => {
@@ -100,9 +105,16 @@ describe("ReportGraphAgentPage", () => {
       expect(mocks.setActiveGraph).toHaveBeenCalledWith("graph-test");
       expect(mocks.setDataIngestionGraph).toHaveBeenCalledWith("graph-test");
     });
-    expect(screen.queryByTestId("agent-workbench")).not.toBeInTheDocument();
+    expect(screen.getByTestId("agent-workbench")).toHaveAttribute(
+      "data-interaction-disabled",
+      "true",
+    );
+    expect(screen.queryByTestId("extraction-rules")).not.toBeInTheDocument();
     fireEvent.click(screen.getByTestId("confirm-storage-location"));
-    expect(screen.getByTestId("agent-workbench")).toBeInTheDocument();
+    expect(screen.getByTestId("agent-workbench")).toHaveAttribute(
+      "data-interaction-disabled",
+      "false",
+    );
     expect(screen.getByTestId("extraction-rules")).toBeInTheDocument();
   });
 
@@ -140,11 +152,31 @@ describe("ReportGraphAgentPage", () => {
 
     await waitFor(() => {
       expect(mocks.setActiveSpace).toHaveBeenLastCalledWith("space-b");
-      expect(screen.queryByTestId("agent-workbench")).not.toBeInTheDocument();
+      expect(screen.getByTestId("agent-workbench")).toHaveAttribute(
+        "data-interaction-disabled",
+        "true",
+      );
     });
     fireEvent.click(screen.getByTestId("confirm-storage-location"));
     await waitFor(() => {
       expect(screen.getByTestId("extraction-rules")).toHaveAttribute("data-space-id", "space-b");
     });
+  });
+
+  it("restores a previously confirmed storage location and opens history directly", async () => {
+    window.localStorage.setItem(
+      "report-graph.storage-confirmation:space-test:graph-test",
+      "confirmed",
+    );
+
+    render(<ReportGraphAgentPage />);
+
+    await waitFor(() => {
+      expect(screen.getByTestId("agent-workbench")).toHaveAttribute(
+        "data-interaction-disabled",
+        "false",
+      );
+    });
+    expect(screen.getByTestId("extraction-rules")).toBeInTheDocument();
   });
 });

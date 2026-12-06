@@ -181,6 +181,25 @@ describe("IngestionAgentPanel", () => {
     );
   });
 
+  it("keeps session history readable while storage confirmation is locked", async () => {
+    render(
+      <MemoryRouter initialEntries={["/report-graph/agent"]}>
+        <IngestionAgentPanel
+          agentKey="marine-message-graph-agent"
+          interactionDisabled
+          showBatchPlans={false}
+          showCapabilityManagers={false}
+        />
+      </MemoryRouter>,
+    );
+
+    expect((await screen.findAllByText("三管线入库验证")).length).toBeGreaterThan(0);
+    expect(screen.getByText(/历史会话可以浏览；确认本次存储位置后/)).toBeInTheDocument();
+    expect(screen.getByPlaceholderText(/描述报文/)).toBeDisabled();
+    expect(screen.getByText("新会话").closest("button")).toBeDisabled();
+    expect(approveAgentToolMock).not.toHaveBeenCalled();
+  });
+
   it("approves all pending write tools in sequence", async () => {
     const secondApproval = {
       ...sessionDetail.approvals[0],

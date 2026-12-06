@@ -1036,6 +1036,8 @@ export const dataIngestionEnUS = {
       composerSubtitle: "Describe the file, target dataset, and expected result",
       messageGraphComposerSubtitle:
         "Describe the report files, extraction scope, and expected result",
+      storageConfirmationRequired:
+        "History is available. Confirm this storage location to create sessions, send messages, or run writes.",
       sendShortcut: "Enter to send · Shift+Enter for a new line",
       resolveApprovalFirst: "Approve or reject the pending action first",
       streamPreparing: "Analyzing and preparing to run…",

@@ -75,6 +75,7 @@ type IngestionAgentPanelProps = {
   acceptedFileTypes?: string;
   canCreate?: boolean;
   canManage?: boolean;
+  interactionDisabled?: boolean;
   onDataChanged?: () => void | Promise<void>;
   showBatchPlans?: boolean;
   showCapabilityManagers?: boolean;
@@ -223,6 +224,7 @@ export function IngestionAgentPanel({
   acceptedFileTypes = ".csv,.xlsx,.xlsm,.pdf,.docx,.png,.jpg,.jpeg,.webp,.gif,.mp4,.mov,.avi,.mkv,.webm",
   canCreate = true,
   canManage = true,
+  interactionDisabled = false,
   onDataChanged,
   showBatchPlans = true,
   showCapabilityManagers = true,
@@ -415,7 +417,7 @@ export function IngestionAgentPanel({
   }
 
   async function createSession() {
-    if (creatingSession) {
+    if (creatingSession || interactionDisabled) {
       return;
     }
     setCreatingSession(true);
@@ -454,6 +456,7 @@ export function IngestionAgentPanel({
       pendingApprovals.length > 0 ||
       (!content && attachments.length === 0) ||
       !agentStatus?.configured ||
+      interactionDisabled ||
       sending
     ) {
       return;
@@ -542,7 +545,7 @@ export function IngestionAgentPanel({
   }
 
   async function resolveApproval(approvalId: string, approve: boolean) {
-    if (!detail || resolvingApprovalId) {
+    if (!detail || resolvingApprovalId || interactionDisabled) {
       return;
     }
     const nextStatus = approve ? "approved" : "rejected";
@@ -602,7 +605,7 @@ export function IngestionAgentPanel({
   }
 
   async function approveAllPending() {
-    if (!detail || resolvingApprovalId || pendingApprovals.length === 0) {
+    if (!detail || resolvingApprovalId || pendingApprovals.length === 0 || interactionDisabled) {
       return;
     }
     const approvalIds = pendingApprovals.map((approval) => approval.id);
@@ -662,6 +665,9 @@ export function IngestionAgentPanel({
   }
 
   async function deleteSession(sessionId: string) {
+    if (interactionDisabled) {
+      return;
+    }
     if (deletingSessionId) {
       return;
     }
@@ -824,7 +830,7 @@ export function IngestionAgentPanel({
   }
 
   async function confirmAndExecuteBatch(plan: DataIngestionBatchPlan) {
-    if (!detail || batchActionId || !canCreate) {
+    if (!detail || batchActionId || !canCreate || interactionDisabled) {
       return;
     }
     setBatchActionId(plan.id);
@@ -848,7 +854,7 @@ export function IngestionAgentPanel({
   }
 
   async function retryBatch(plan: DataIngestionBatchPlan) {
-    if (!detail || batchActionId || !canManage) {
+    if (!detail || batchActionId || !canManage || interactionDisabled) {
       return;
     }
     setBatchActionId(plan.id);
@@ -862,7 +868,7 @@ export function IngestionAgentPanel({
   }
 
   async function retryBatchItem(plan: DataIngestionBatchPlan, item: DataIngestionBatchItem) {
-    if (!detail || batchActionId || !canManage) {
+    if (!detail || batchActionId || !canManage || interactionDisabled) {
       return;
     }
     setBatchActionId(plan.id);
@@ -876,7 +882,7 @@ export function IngestionAgentPanel({
   }
 
   async function cancelBatch(plan: DataIngestionBatchPlan) {
-    if (!detail || batchActionId || !canManage) {
+    if (!detail || batchActionId || !canManage || interactionDisabled) {
       return;
     }
     setBatchActionId(plan.id);
@@ -1191,6 +1197,7 @@ export function IngestionAgentPanel({
             </div>
             <Button
               block
+              disabled={interactionDisabled}
               icon={<PlusOutlined />}
               loading={creatingSession}
               onClick={() => void createSession()}
@@ -1209,12 +1216,16 @@ export function IngestionAgentPanel({
                     actions={[
                       <Popconfirm
                         key="delete"
+                        disabled={interactionDisabled}
                         onConfirm={() => void deleteSession(session.id)}
                         title={t("dataIngestion.agent.deleteConfirm")}
                       >
                         <Button
                           danger
-                          disabled={["running", "awaiting_approval"].includes(session.status)}
+                          disabled={
+                            interactionDisabled ||
+                            ["running", "awaiting_approval"].includes(session.status)
+                          }
                           icon={<DeleteOutlined />}
                           loading={deletingSessionId === session.id}
                           onClick={(event) => event.stopPropagation()}
@@ -1276,6 +1287,7 @@ export function IngestionAgentPanel({
                         <Space direction="vertical" style={{ width: "100%" }}>
                           {pendingApprovals.length > 1 ? (
                             <Button
+                              disabled={interactionDisabled}
                               icon={<CheckOutlined />}
                               loading={resolvingApprovalId === "__all__"}
                               onClick={() => void approveAllPending()}
@@ -1303,7 +1315,7 @@ export function IngestionAgentPanel({
                               </details>
                               <Space className={styles.approvalActions}>
                                 <Button
-                                  disabled={Boolean(resolvingApprovalId)}
+                                  disabled={Boolean(resolvingApprovalId) || interactionDisabled}
                                   icon={<CheckOutlined />}
                                   loading={resolvingApprovalId === approval.id}
                                   onClick={() => void resolveApproval(approval.id, true)}
@@ -1314,7 +1326,7 @@ export function IngestionAgentPanel({
                                 <Button
                                   danger
                                   icon={<CloseOutlined />}
-                                  disabled={Boolean(resolvingApprovalId)}
+                                  disabled={Boolean(resolvingApprovalId) || interactionDisabled}
                                   onClick={() => void resolveApproval(approval.id, false)}
                                 >
                                   {t("dataIngestion.actions.reject")}
@@ -1346,6 +1358,7 @@ export function IngestionAgentPanel({
                           disabled={
                             Boolean(batchActionId) ||
                             !canCreate ||
+                            interactionDisabled ||
                             ["running", "completed", "completed_with_errors", "cancelled"].includes(
                               selectedBatchPlan.status,
                             )
@@ -1360,6 +1373,7 @@ export function IngestionAgentPanel({
                           disabled={
                             Boolean(batchActionId) ||
                             !canManage ||
+                            interactionDisabled ||
                             selectedBatchPlan.status === "running" ||
                             selectedBatchPlan.summary.failed === 0
                           }
@@ -1371,6 +1385,7 @@ export function IngestionAgentPanel({
                           disabled={
                             Boolean(batchActionId) ||
                             !canManage ||
+                            interactionDisabled ||
                             ["completed", "completed_with_errors", "cancelled"].includes(
                               selectedBatchPlan.status,
                             )
@@ -1378,7 +1393,7 @@ export function IngestionAgentPanel({
                           onConfirm={() => void cancelBatch(selectedBatchPlan)}
                           title={t("dataIngestion.agent.cancelBatchConfirm")}
                         >
-                          <Button danger disabled={Boolean(batchActionId)}>
+                          <Button danger disabled={Boolean(batchActionId) || interactionDisabled}>
                             {t("dataIngestion.agent.cancelBatch")}
                           </Button>
                         </Popconfirm>
@@ -1656,6 +1671,14 @@ export function IngestionAgentPanel({
 
                 {showBatchPlans && selectedBatchPlan ? <Divider /> : null}
 
+                {interactionDisabled ? (
+                  <Alert
+                    message={t("dataIngestion.agent.storageConfirmationRequired")}
+                    showIcon
+                    type="warning"
+                  />
+                ) : null}
+
                 <div aria-live="polite" className={styles.chatPanel} ref={chatPanelRef}>
                   {visibleMessages.length === 0 ? (
                     <Empty
@@ -1759,6 +1782,7 @@ export function IngestionAgentPanel({
                     className={styles.composerInput}
                     disabled={
                       !agentStatus?.configured ||
+                      interactionDisabled ||
                       sending ||
                       detail.status === "running" ||
                       pendingApprovals.length > 0
@@ -1787,6 +1811,7 @@ export function IngestionAgentPanel({
                       }}
                       disabled={
                         !agentStatus?.configured ||
+                        interactionDisabled ||
                         sending ||
                         detail.status === "running" ||
                         pendingApprovals.length > 0
@@ -1868,9 +1893,11 @@ export function IngestionAgentPanel({
                     <Text type="secondary">
                       {pendingApprovals.length
                         ? t("dataIngestion.agent.resolveApprovalFirst")
-                        : agentStatus?.configured
-                          ? t("dataIngestion.agent.platformModelHint")
-                          : t("dataIngestion.agent.noDefaultModel")}
+                        : interactionDisabled
+                          ? t("dataIngestion.agent.storageConfirmationRequired")
+                          : agentStatus?.configured
+                            ? t("dataIngestion.agent.platformModelHint")
+                            : t("dataIngestion.agent.noDefaultModel")}
                     </Text>
                     <Space align="center">
                       <Text className={styles.keyboardHint} type="secondary">
@@ -1879,6 +1906,7 @@ export function IngestionAgentPanel({
                       <Button
                         disabled={
                           !agentStatus?.configured ||
+                          interactionDisabled ||
                           detail.status === "running" ||
                           !!pendingApprovals.length ||
                           (!input.trim() && pendingAttachments.length === 0)

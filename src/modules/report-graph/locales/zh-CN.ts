@@ -48,8 +48,9 @@ export const reportGraphZhCN = {
         "report_graph_collection 保存图谱库元数据；报文、实体、关系、事件、证据等数据存入 report_graph_* 关联表。",
       logicalIsolation:
         "图谱库不是独立数据库，但实体、关系事实、事件和消歧记录都归属于对应图谱库。同名实体在不同图谱库中不会自动合并。",
-      required: "请先核对并确认本次 Agent 要写入的数据空间和图谱库，确认前不会开放导入。",
-      confirm: "确认存储位置并进入 Agent",
+      required:
+        "历史会话现在可以直接浏览；新增消息、抽取和导入前，请先确认本次要写入的数据空间和图谱库。",
+      confirm: "确认存储位置并启用 Agent",
       confirmed: "存储位置已确认",
       change: "更换存储位置",
     },
