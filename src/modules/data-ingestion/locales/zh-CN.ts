@@ -976,7 +976,8 @@ export const dataIngestionZhCN = {
       retryItem: "重试",
       cancelBatch: "取消批次",
       cancelBatchConfirm: "确认取消尚未执行的批次项？",
-      batchTotals: "共 {{total}} 项，已完成 {{finished}}，失败 {{failed}}，重复 {{duplicate}}",
+      batchTotals:
+        "共 {{total}} 项，完成 {{completed}}，取消 {{cancelled}}，失败 {{failed}}，重复 {{duplicate}}",
       batchRuns: "已关联 {{count}} 个入库任务",
       batchEstimate: "预计新建 {{datasets}} 个数据集，执行 {{runs}} 个任务，含 {{sheets}} 个 Sheet",
       batchRows: "插入 {{inserted}}，更新 {{updated}}，重复 {{duplicate}}",
