@@ -81,6 +81,7 @@ import {
 } from "@/modules/data-ingestion/lib/mysql-connection-url";
 import { classifySourceConnectionError } from "@/modules/data-ingestion/lib/source-connection-error";
 import { isTemplateDataset } from "@/modules/data-ingestion/lib/dataset-role";
+import { mediaRuntimeStatus, mediaStatusColor } from "@/modules/data-ingestion/lib/media-status";
 import {
   dataIngestionService,
   setDataIngestionSpace,
@@ -102,7 +103,9 @@ import type {
   DataIngestionQualityCheck,
   DataIngestionRun,
   DataIngestionRunListItem,
+  DataIngestionScanEvent,
   DataIngestionScanRun,
+  DataIngestionScanSchedulerStatus,
   DataIngestionSheetParsePlan,
   DataIngestionSpace,
   DataIngestionStage,
@@ -443,6 +446,7 @@ function RunDetailCard({
   template,
   onBack,
   onRetry,
+  onCancel,
   onDownload,
   canRetry,
 }: {
@@ -450,6 +454,7 @@ function RunDetailCard({
   template?: DataIngestionPipelineTemplate;
   onBack?: () => void;
   onRetry?: () => void;
+  onCancel?: () => void;
   onDownload?: () => void;
   canRetry: boolean;
 }) {
@@ -460,16 +465,23 @@ function RunDetailCard({
     ? run.quality_metadata.warnings.filter((value): value is string => typeof value === "string")
     : [];
   const [assetPreviewUrl, setAssetPreviewUrl] = useState("");
+  const [assetPreviewError, setAssetPreviewError] = useState("");
+  const mediaStatus = mediaRuntimeStatus(run);
 
   useEffect(() => {
     if (!["image", "video"].includes(run.file_type)) {
       setAssetPreviewUrl("");
+      setAssetPreviewError("");
       return;
     }
     let cancelled = false;
     let objectUrl = "";
-    void dataIngestionService
-      .getRunAssetPreview(run.id)
+    setAssetPreviewError("");
+    const request =
+      run.file_type === "video"
+        ? dataIngestionService.getRunVideoPreview(run.id)
+        : dataIngestionService.getRunAssetPreview(run.id);
+    void request
       .then((blob) => {
         if (cancelled) {
           return;
@@ -477,9 +489,10 @@ function RunDetailCard({
         objectUrl = URL.createObjectURL(blob);
         setAssetPreviewUrl(objectUrl);
       })
-      .catch(() => {
+      .catch((error) => {
         if (!cancelled) {
           setAssetPreviewUrl("");
+          setAssetPreviewError(extractRequestErrorMessage(error));
         }
       });
     return () => {
@@ -502,6 +515,11 @@ function RunDetailCard({
           ) : null}
           {onBack ? <Button onClick={onBack}>{t("dataIngestion.actions.close")}</Button> : null}
           <Tag color={statusColor(run.status)}>{t(`dataIngestion.status.${run.status}`)}</Tag>
+          {canRetry && ["queued", "running"].includes(run.status) ? (
+            <Button danger icon={<LockOutlined />} onClick={onCancel}>
+              {t("dataIngestion.actions.cancelRun")}
+            </Button>
+          ) : null}
           {canRetry && run.status === "failed" ? (
             <Button icon={<ReloadOutlined />} onClick={onRetry}>
               {t("dataIngestion.actions.retry")}
@@ -562,6 +580,32 @@ function RunDetailCard({
             {run.source_object || run.original_name}
           </Text>
         </Descriptions.Item>
+        {["image", "video"].includes(run.file_type) ? (
+          <>
+            <Descriptions.Item label={t("dataIngestion.provenance.validationStatus")}>
+              <Tag color={mediaStatusColor(mediaStatus.validationStatus)}>
+                {mediaStatus.validationStatus || "-"}
+              </Tag>
+            </Descriptions.Item>
+            <Descriptions.Item label={t("dataIngestion.provenance.previewStatus")}>
+              <Tag color={mediaStatusColor(mediaStatus.previewStatus)}>
+                {mediaStatus.previewStatus || "-"}
+              </Tag>
+            </Descriptions.Item>
+            <Descriptions.Item label={t("dataIngestion.provenance.transcodeStatus")}>
+              <Tag color={mediaStatusColor(mediaStatus.transcodeStatus)}>
+                {mediaStatus.transcodeStatus || "-"}
+              </Tag>
+            </Descriptions.Item>
+            <Descriptions.Item label={t("dataIngestion.provenance.mediaDetails")}>
+              {mediaStatus.width && mediaStatus.height
+                ? `${mediaStatus.width} × ${mediaStatus.height}`
+                : "-"}
+              {mediaStatus.durationSeconds ? ` · ${mediaStatus.durationSeconds}s` : ""}
+              {mediaStatus.codec ? ` · ${mediaStatus.codec}` : ""}
+            </Descriptions.Item>
+          </>
+        ) : null}
         <Descriptions.Item label={t("dataIngestion.runs.cursorBefore")}>
           <Text code>{run.incremental_cursor_before || "-"}</Text>
         </Descriptions.Item>
@@ -592,18 +636,35 @@ function RunDetailCard({
           type="warning"
         />
       ) : null}
-      {assetPreviewUrl ? (
-        <img
-          alt={run.original_name}
-          src={assetPreviewUrl}
-          style={{
-            display: "block",
-            margin: "0 auto 16px",
-            maxHeight: 420,
-            maxWidth: "100%",
-            objectFit: "contain",
-          }}
+      {assetPreviewError ? (
+        <Alert
+          message={t("dataIngestion.provenance.mediaValidationFailed")}
+          description={assetPreviewError}
+          showIcon
+          style={{ marginBottom: 16 }}
+          type="error"
         />
+      ) : null}
+      {assetPreviewUrl ? (
+        run.file_type === "video" ? (
+          <video
+            controls
+            src={assetPreviewUrl}
+            style={{ display: "block", margin: "0 auto 16px", maxWidth: "100%" }}
+          />
+        ) : (
+          <img
+            alt={run.original_name}
+            src={assetPreviewUrl}
+            style={{
+              display: "block",
+              margin: "0 auto 16px",
+              maxHeight: 420,
+              maxWidth: "100%",
+              objectFit: "contain",
+            }}
+          />
+        )
       ) : null}
       <StageDetail run={run} template={template} />
     </Card>
@@ -636,6 +697,10 @@ export function DataIngestionWorkbenchScene({
   const [scanJobs, setScanJobs] = useState<DataIngestionAutoScanJob[]>([]);
   const [scanRuns, setScanRuns] = useState<DataIngestionScanRun[]>([]);
   const [scanRunDetail, setScanRunDetail] = useState<DataIngestionScanRun | null>(null);
+  const [scanSchedulerStatus, setScanSchedulerStatus] =
+    useState<DataIngestionScanSchedulerStatus | null>(null);
+  const [scanConcurrency, setScanConcurrency] = useState(3);
+  const [retryHeaderRows, setRetryHeaderRows] = useState<Record<string, number>>({});
   const [controlDatabaseStatus, setControlDatabaseStatus] =
     useState<DataIngestionControlDatabaseStatus | null>(null);
   const [controlDatabaseLoading, setControlDatabaseLoading] = useState(true);
@@ -920,12 +985,15 @@ export function DataIngestionWorkbenchScene({
       }
       scanJobsPollInFlightRef.current = true;
       try {
-        const [next, nextRuns] = await Promise.all([
+        const [next, nextRuns, nextStatus] = await Promise.all([
           dataIngestionService.listScanJobs(),
           dataIngestionService.listScanRuns({ limit: 50 }),
+          dataIngestionService.getScanStatus(),
         ]);
         setScanJobs(next);
         setScanRuns(nextRuns);
+        setScanSchedulerStatus(nextStatus);
+        setScanConcurrency(nextStatus.max_concurrency);
       } catch (error) {
         if (!silent) {
           message.error(
@@ -2153,6 +2221,17 @@ export function DataIngestionWorkbenchScene({
     }
   }
 
+  async function cancelRun(runToCancel: DataIngestionRun) {
+    try {
+      const next = await dataIngestionService.cancelRun(runToCancel.id);
+      setDrawerRun(next);
+      message.success(t("dataIngestion.runs.cancelRequested"));
+      await loadLiveIngestionData();
+    } catch (error) {
+      message.error(extractRequestErrorMessage(error));
+    }
+  }
+
   async function downloadRunAsset(runToDownload: DataIngestionRun) {
     try {
       await dataIngestionService.downloadRunAsset(runToDownload.id, runToDownload.original_name);
@@ -2201,6 +2280,63 @@ export function DataIngestionWorkbenchScene({
     try {
       await dataIngestionService.runScanJob(jobId);
       message.success(t("dataIngestion.autoScan.triggered"));
+      await loadScanJobs();
+    } catch (error) {
+      message.error(extractRequestErrorMessage(error));
+    }
+  }
+
+  async function toggleScanJobPause(job: DataIngestionAutoScanJob) {
+    try {
+      if (job.status === "paused") {
+        await dataIngestionService.resumeScanJob(job.id);
+        message.success(t("dataIngestion.autoScan.resumed"));
+      } else {
+        await dataIngestionService.pauseScanJob(job.id);
+        message.success(t("dataIngestion.autoScan.paused"));
+      }
+      await loadScanJobs();
+    } catch (error) {
+      message.error(extractRequestErrorMessage(error));
+    }
+  }
+
+  async function saveScanConcurrency() {
+    try {
+      const result = await dataIngestionService.updateScanConcurrency(scanConcurrency);
+      setScanConcurrency(result.max_concurrency);
+      setScanSchedulerStatus((current) =>
+        current ? { ...current, max_concurrency: result.max_concurrency } : current,
+      );
+      message.success(
+        t("dataIngestion.autoScan.concurrencyUpdated", {
+          count: result.max_concurrency,
+        }),
+      );
+    } catch (error) {
+      message.error(extractRequestErrorMessage(error));
+    }
+  }
+
+  async function retryScanEvent(scanRun: DataIngestionScanRun, event: DataIngestionScanEvent) {
+    try {
+      const headerRow = retryHeaderRows[event.id];
+      const requiresConfirmation = event.status === "requires_confirmation";
+      if (requiresConfirmation && (!headerRow || headerRow < 1)) {
+        message.error(t("dataIngestion.scanRuns.headerRowRequired"));
+        return;
+      }
+      await dataIngestionService.retryScanEvent(scanRun.id, event.id, {
+        parse_plan: requiresConfirmation
+          ? {
+              sheet_name: event.item_name,
+              header_mode: "manual",
+              header_row: headerRow,
+            }
+          : undefined,
+      });
+      message.success(t("dataIngestion.scanRuns.retried"));
+      setScanRunDetail(await dataIngestionService.getScanRun(scanRun.id));
       await loadScanJobs();
     } catch (error) {
       message.error(extractRequestErrorMessage(error));
@@ -2787,6 +2923,26 @@ export function DataIngestionWorkbenchScene({
           <Text type="secondary">
             {item.source_name} → {item.dataset_name}
           </Text>
+          {item.queue?.discovered ? (
+            <Space size={[4, 4]} wrap>
+              <Tag>
+                {t("dataIngestion.scanRuns.processed", { count: item.queue.processed ?? 0 })}
+              </Tag>
+              <Tag color={item.queue.failed ? "red" : undefined}>
+                {t("dataIngestion.scanRuns.failed", { count: item.queue.failed ?? 0 })}
+              </Tag>
+              <Tag color={item.queue.remaining ? "orange" : undefined}>
+                {t("dataIngestion.scanRuns.remaining", { count: item.queue.remaining ?? 0 })}
+              </Tag>
+              {item.pending_confirmation_count ? (
+                <Tag color="gold">
+                  {t("dataIngestion.autoScan.pendingConfirmations", {
+                    count: item.pending_confirmation_count,
+                  })}
+                </Tag>
+              ) : null}
+            </Space>
+          ) : null}
         </Space>
       ),
     },
@@ -2861,6 +3017,15 @@ export function DataIngestionWorkbenchScene({
             type="link"
           >
             {t("dataIngestion.actions.runNow")}
+          </Button>
+          <Button
+            disabled={!can("data_ingestion:task_manage")}
+            onClick={() => void toggleScanJobPause(item)}
+            type="link"
+          >
+            {item.status === "paused"
+              ? t("dataIngestion.autoScan.resume")
+              : t("dataIngestion.autoScan.pause")}
           </Button>
           <Popconfirm
             onConfirm={() => void deleteScanJob(item.id)}
@@ -4248,6 +4413,29 @@ export function DataIngestionWorkbenchScene({
         title={t("dataIngestion.autoScan.title")}
       >
         <Paragraph type="secondary">{t("dataIngestion.autoScan.description")}</Paragraph>
+        <Space align="center" wrap style={{ marginBottom: 16 }}>
+          <Tag color={scanSchedulerStatus?.scheduler_enabled ? "green" : "default"}>
+            {t("dataIngestion.autoScan.schedulerRunning", {
+              active: scanSchedulerStatus?.active_jobs ?? 0,
+              max: scanSchedulerStatus?.max_concurrency ?? scanConcurrency,
+            })}
+          </Tag>
+          <Text>{t("dataIngestion.autoScan.concurrency")}</Text>
+          <InputNumber
+            disabled={!can("data_ingestion:task_manage")}
+            max={32}
+            min={1}
+            onChange={(value) => setScanConcurrency(Number(value ?? 1))}
+            value={scanConcurrency}
+          />
+          <Button
+            disabled={!can("data_ingestion:task_manage")}
+            onClick={() => void saveScanConcurrency()}
+            size="small"
+          >
+            {t("dataIngestion.autoScan.applyConcurrency")}
+          </Button>
+        </Space>
         <Table
           columns={scanColumns}
           dataSource={scanJobs}
@@ -4467,6 +4655,7 @@ export function DataIngestionWorkbenchScene({
         {drawerRun ? (
           <RunDetailCard
             canRetry={can("data_ingestion:task_manage")}
+            onCancel={() => void cancelRun(drawerRun)}
             onDownload={() => void downloadRunAsset(drawerRun)}
             onRetry={() => void retryRun(drawerRun)}
             run={drawerRun}
@@ -4535,25 +4724,54 @@ export function DataIngestionWorkbenchScene({
                 },
                 {
                   key: "run",
-                  render: (_, event) =>
-                    event.ingestion_run_id ? (
-                      <Button
-                        onClick={() => {
-                          void dataIngestionService
-                            .getRun(event.ingestion_run_id as string)
-                            .then((run) => {
-                              setScanRunDetail(null);
-                              setDrawerRun(run);
-                              setRunDetailOpen(true);
-                            });
-                        }}
-                        type="link"
-                      >
-                        {t("dataIngestion.scanRuns.openRun")}
-                      </Button>
-                    ) : (
-                      "-"
-                    ),
+                  render: (_, event) => (
+                    <Space wrap>
+                      {event.ingestion_run_id ? (
+                        <Button
+                          onClick={() => {
+                            void dataIngestionService
+                              .getRun(event.ingestion_run_id as string)
+                              .then((run) => {
+                                setScanRunDetail(null);
+                                setDrawerRun(run);
+                                setRunDetailOpen(true);
+                              });
+                          }}
+                          type="link"
+                        >
+                          {t("dataIngestion.scanRuns.openRun")}
+                        </Button>
+                      ) : null}
+                      {["failed", "requires_confirmation"].includes(event.status) &&
+                      event.item_type === "file" ? (
+                        <>
+                          {event.status === "requires_confirmation" ? (
+                            <InputNumber
+                              min={1}
+                              onChange={(value) =>
+                                setRetryHeaderRows((current) => ({
+                                  ...current,
+                                  [event.id]: Number(value ?? 0),
+                                }))
+                              }
+                              placeholder={t("dataIngestion.scanRuns.headerRow")}
+                              size="small"
+                              style={{ width: 96 }}
+                              value={retryHeaderRows[event.id]}
+                            />
+                          ) : null}
+                          <Button
+                            disabled={!can("data_ingestion:task_manage")}
+                            onClick={() => void retryScanEvent(scanRunDetail, event)}
+                            size="small"
+                            type="link"
+                          >
+                            {t("dataIngestion.actions.retry")}
+                          </Button>
+                        </>
+                      ) : null}
+                    </Space>
+                  ),
                 },
               ]}
               dataSource={scanRunDetail.events ?? []}

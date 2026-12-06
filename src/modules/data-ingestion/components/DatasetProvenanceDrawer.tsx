@@ -36,6 +36,7 @@ import { extractRequestErrorMessage } from "@/framework/request/error-message";
 import { InstanceMountModal } from "@/modules/data-ingestion/components/InstanceMountModal";
 import { instanceMountService } from "@/modules/data-ingestion/services/instance-mount.service";
 import { isTemplateDataset } from "@/modules/data-ingestion/lib/dataset-role";
+import { mediaRuntimeStatus, mediaStatusColor } from "@/modules/data-ingestion/lib/media-status";
 import { dataIngestionService } from "@/modules/data-ingestion/services/data-ingestion.service";
 import type {
   DataIngestionDataSource,
@@ -278,6 +279,10 @@ export function DatasetProvenanceDrawer({
           ? "video"
           : "none";
   const hasAssetRecord = isImageAsset || isVideoAsset || isDocumentAsset;
+  const mediaStatus = useMemo(
+    () => (selectedRun ? mediaRuntimeStatus(selectedRun) : null),
+    [selectedRun],
+  );
 
   useEffect(() => {
     if (!open) {
@@ -300,7 +305,9 @@ export function DatasetProvenanceDrawer({
     const request =
       inlineAssetKind === "image"
         ? dataIngestionService.getRunAssetPreview(selectedRecord.run_id)
-        : dataIngestionService.getRunAssetBlob(selectedRecord.run_id);
+        : inlineAssetKind === "video"
+          ? dataIngestionService.getRunVideoPreview(selectedRecord.run_id)
+          : dataIngestionService.getRunAssetBlob(selectedRecord.run_id);
     void request
       .then((blob) => {
         objectUrl = URL.createObjectURL(blob);
@@ -723,6 +730,32 @@ export function DatasetProvenanceDrawer({
                     {selectedRun?.fingerprint || "-"}
                   </Text>
                 </Descriptions.Item>
+                {(isImageAsset || isVideoAsset) && mediaStatus ? (
+                  <>
+                    <Descriptions.Item label={t("dataIngestion.provenance.validationStatus")}>
+                      <Tag color={mediaStatusColor(mediaStatus.validationStatus)}>
+                        {mediaStatus.validationStatus || "-"}
+                      </Tag>
+                    </Descriptions.Item>
+                    <Descriptions.Item label={t("dataIngestion.provenance.previewStatus")}>
+                      <Tag color={mediaStatusColor(mediaStatus.previewStatus)}>
+                        {mediaStatus.previewStatus || "-"}
+                      </Tag>
+                    </Descriptions.Item>
+                    <Descriptions.Item label={t("dataIngestion.provenance.transcodeStatus")}>
+                      <Tag color={mediaStatusColor(mediaStatus.transcodeStatus)}>
+                        {mediaStatus.transcodeStatus || "-"}
+                      </Tag>
+                    </Descriptions.Item>
+                    <Descriptions.Item label={t("dataIngestion.provenance.mediaDetails")}>
+                      {mediaStatus.width && mediaStatus.height
+                        ? `${mediaStatus.width} × ${mediaStatus.height}`
+                        : "-"}
+                      {mediaStatus.durationSeconds ? ` · ${mediaStatus.durationSeconds}s` : ""}
+                      {mediaStatus.codec ? ` · ${mediaStatus.codec}` : ""}
+                    </Descriptions.Item>
+                  </>
+                ) : null}
               </Descriptions>
 
               {!selectedRecord.asset_path ? (
@@ -730,6 +763,16 @@ export function DatasetProvenanceDrawer({
                   message={t("dataIngestion.provenance.assetUnavailable")}
                   showIcon
                   type="warning"
+                />
+              ) : mediaStatus?.validationStatus === "failed" ? (
+                <Alert
+                  description={
+                    mediaStatus.warnings.join("; ") ||
+                    t("dataIngestion.provenance.mediaValidationFailedHint")
+                  }
+                  message={t("dataIngestion.provenance.mediaValidationFailed")}
+                  showIcon
+                  type="error"
                 />
               ) : assetError ? (
                 <Alert message={assetError} showIcon type="error" />
@@ -746,7 +789,19 @@ export function DatasetProvenanceDrawer({
                   title={t("dataIngestion.provenance.pdfPreview")}
                 />
               ) : inlineAssetKind === "video" && assetUrl ? (
-                <video className={styles.assetVideo} controls src={assetUrl} />
+                <>
+                  <Alert
+                    description={t("dataIngestion.provenance.videoPreviewHint")}
+                    message={
+                      mediaStatus?.browserPreviewSupported === false
+                        ? t("dataIngestion.provenance.compatiblePreview")
+                        : t("dataIngestion.provenance.nativePreview")
+                    }
+                    showIcon
+                    type="info"
+                  />
+                  <video className={styles.assetVideo} controls src={assetUrl} />
+                </>
               ) : isDocumentAsset && !isPdfAsset ? (
                 <Alert
                   message={t("dataIngestion.provenance.documentPreviewHint")}

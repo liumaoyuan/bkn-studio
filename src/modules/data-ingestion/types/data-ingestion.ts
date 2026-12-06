@@ -256,6 +256,7 @@ export interface DataIngestionRun {
   error_count: number;
   incremental_cursor_before: string;
   incremental_cursor_after: string;
+  cancel_requested?: boolean;
   error_message: string;
   started_at: string | null;
   finished_at: string | null;
@@ -274,8 +275,8 @@ export interface DataIngestionRunAsset {
   size: number;
   sha256: string;
   kind: string;
-  thumbnail_path: string;
-  preview_path: string;
+  thumbnail_path: string | null;
+  preview_path: string | null;
   asset_metadata?: JsonObject | null;
   created_at: string;
 }
@@ -631,6 +632,13 @@ export interface DataIngestionAutoScanJob {
   last_run_id: string | null;
   last_scan_run_id: string | null;
   processed_count: number;
+  pending_confirmation_count?: number;
+  queue?: {
+    discovered?: number;
+    processed?: number;
+    failed?: number;
+    remaining?: number;
+  };
   scan_state: JsonObject;
   created_at: string;
   updated_at: string;
@@ -638,6 +646,7 @@ export interface DataIngestionAutoScanJob {
 
 export interface DataIngestionScanEvent {
   id: string;
+  scan_run_id?: string;
   item_type: string;
   item_name: string;
   source_identity: string;
@@ -746,6 +755,14 @@ export interface DataIngestionAgentMessage {
   tool_call_id: string;
   name: string;
   created_at: string;
+}
+
+export interface DataIngestionScanSchedulerStatus {
+  scheduler_enabled: boolean;
+  running_job: boolean;
+  has_enabled_jobs: boolean;
+  max_concurrency: number;
+  active_jobs: number;
 }
 
 export interface DataIngestionAgentAttachment {

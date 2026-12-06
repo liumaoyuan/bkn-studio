@@ -48,12 +48,14 @@ import type {
   DataIngestionRun,
   DataIngestionRunListItem,
   DataIngestionScanRun,
+  DataIngestionScanSchedulerStatus,
   DataIngestionSheetParsePlan,
   DataIngestionSpace,
   DataIngestionSourceRoute,
   DataIngestionSourceRoutePlan,
   DataIngestionSourceRouteSpec,
   DataIngestionStorageInfo,
+  JsonObject,
 } from "@/modules/data-ingestion/types/data-ingestion";
 
 const PREFIX = "/data-ingestion";
@@ -749,6 +751,11 @@ export const dataIngestionService = {
   retryRun: (runId: string) =>
     scopedHttp.post<DataIngestionRun>(`${PREFIX}/runs/${runId}/retry`).then((r) => r.data),
 
+  cancelRun: (runId: string) =>
+    scopedHttp
+      .post<DataIngestionRun>(`${PREFIX}/runs/${encodeURIComponent(runId)}/cancel`)
+      .then((r) => r.data),
+
   downloadRunAsset: (runId: string, filename: string) =>
     scopedHttp
       .get<Blob>(`${PREFIX}/runs/${runId}/asset`, { responseType: "blob" })
@@ -764,6 +771,13 @@ export const dataIngestionService = {
   getRunAssetPreview: (runId: string) =>
     scopedHttp
       .get<Blob>(`${PREFIX}/runs/${encodeURIComponent(runId)}/asset/preview`, {
+        responseType: "blob",
+      })
+      .then((response) => response.data),
+
+  getRunVideoPreview: (runId: string) =>
+    scopedHttp
+      .get<Blob>(`${PREFIX}/runs/${encodeURIComponent(runId)}/asset/stream`, {
         responseType: "blob",
       })
       .then((response) => response.data),
@@ -808,6 +822,18 @@ export const dataIngestionService = {
 
   listScanJobs: () =>
     scopedHttp.get<DataIngestionAutoScanJob[]>(`${PREFIX}/auto-scan/jobs`).then((r) => r.data),
+
+  getScanStatus: () =>
+    scopedHttp
+      .get<DataIngestionScanSchedulerStatus>(`${PREFIX}/auto-scan/status`)
+      .then((r) => r.data),
+
+  updateScanConcurrency: (maxConcurrency: number) =>
+    scopedHttp
+      .put<{ max_concurrency: number; active_jobs: number }>(`${PREFIX}/auto-scan/concurrency`, {
+        max_concurrency: maxConcurrency,
+      })
+      .then((r) => r.data),
 
   createScanJob: (payload: Record<string, unknown>) =>
     scopedHttp
@@ -860,6 +886,47 @@ export const dataIngestionService = {
   runScanJob: (jobId: string) =>
     scopedHttp
       .post<DataIngestionAutoScanJob>(`${PREFIX}/auto-scan/jobs/${jobId}/run?wait=false`)
+      .then((r) => r.data),
+
+  pauseScanJob: (jobId: string) =>
+    scopedHttp
+      .post<{ id: string; status: string }>(
+        `${PREFIX}/auto-scan/jobs/${encodeURIComponent(jobId)}/pause`,
+      )
+      .then((r) => r.data),
+
+  resumeScanJob: (jobId: string) =>
+    scopedHttp
+      .post<{ id: string; status: string; next_scan_at: string }>(
+        `${PREFIX}/auto-scan/jobs/${encodeURIComponent(jobId)}/resume`,
+      )
+      .then((r) => r.data),
+
+  retryScanEvent: (
+    scanRunId: string,
+    eventId: string,
+    payload?: {
+      parse_plan?: DataIngestionSheetParsePlan;
+      sheet_plans?: Record<string, DataIngestionSheetParsePlan>;
+    },
+  ) =>
+    scopedHttp
+      .post<{
+        event: {
+          id: string;
+          status: string;
+          message: string;
+          ingestion_run_id: string | null;
+          details: JsonObject;
+        };
+        job_status: string;
+        scan_state: JsonObject;
+      }>(
+        `${PREFIX}/auto-scan/runs/${encodeURIComponent(scanRunId)}/events/${encodeURIComponent(
+          eventId,
+        )}/retry`,
+        payload ?? {},
+      )
       .then((r) => r.data),
 
   runSourceIngestion: async (payload: {

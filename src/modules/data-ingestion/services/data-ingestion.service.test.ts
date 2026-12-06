@@ -143,6 +143,74 @@ describe("data-ingestion service", () => {
     });
   });
 
+  it("supports queue pause, resume, concurrency, and item retry", async () => {
+    http.get.mockResolvedValueOnce({
+      data: { max_concurrency: 3, active_jobs: 1 },
+    });
+    http.post
+      .mockResolvedValueOnce({ data: { id: "job-1", status: "paused" } })
+      .mockResolvedValueOnce({ data: { id: "job-1", status: "ready" } })
+      .mockResolvedValueOnce({
+        data: { event: { id: "event-1", status: "succeeded" } },
+      });
+    http.put.mockResolvedValueOnce({
+      data: { max_concurrency: 4, active_jobs: 1 },
+    });
+
+    await dataIngestionService.getScanStatus();
+    await dataIngestionService.pauseScanJob("job-1");
+    await dataIngestionService.resumeScanJob("job-1");
+    await dataIngestionService.updateScanConcurrency(4);
+    await dataIngestionService.retryScanEvent("scan-1", "event-1", {
+      parse_plan: { header_mode: "manual", header_row: 2 },
+    });
+
+    expect(http.get).toHaveBeenCalledWith("/data-ingestion/auto-scan/status", {
+      headers: { "x-data-ingestion-space": "default" },
+    });
+    expect(http.post).toHaveBeenNthCalledWith(
+      1,
+      "/data-ingestion/auto-scan/jobs/job-1/pause",
+      undefined,
+      { headers: { "x-data-ingestion-space": "default" } },
+    );
+    expect(http.post).toHaveBeenNthCalledWith(
+      2,
+      "/data-ingestion/auto-scan/jobs/job-1/resume",
+      undefined,
+      { headers: { "x-data-ingestion-space": "default" } },
+    );
+    expect(http.put).toHaveBeenCalledWith(
+      "/data-ingestion/auto-scan/concurrency",
+      { max_concurrency: 4 },
+      { headers: { "x-data-ingestion-space": "default" } },
+    );
+    expect(http.post).toHaveBeenNthCalledWith(
+      3,
+      "/data-ingestion/auto-scan/runs/scan-1/events/event-1/retry",
+      { parse_plan: { header_mode: "manual", header_row: 2 } },
+      { headers: { "x-data-ingestion-space": "default" } },
+    );
+  });
+
+  it("uses dedicated endpoints for cancellation and compatible video streams", async () => {
+    http.post.mockResolvedValueOnce({
+      data: { id: "run-1", status: "cancelled" },
+    });
+    http.get.mockResolvedValueOnce({ data: new Blob(["mp4"]) });
+
+    await dataIngestionService.cancelRun("run-1");
+    await dataIngestionService.getRunVideoPreview("run-1");
+
+    expect(http.post).toHaveBeenCalledWith("/data-ingestion/runs/run-1/cancel", undefined, {
+      headers: { "x-data-ingestion-space": "default" },
+    });
+    expect(http.get).toHaveBeenCalledWith("/data-ingestion/runs/run-1/asset/stream", {
+      headers: { "x-data-ingestion-space": "default" },
+      responseType: "blob",
+    });
+  });
+
   it("sends an Agent attachment together with the user message", async () => {
     const file = new File(["name,amount\nbooks,20"], "orders.csv", { type: "text/csv" });
 
