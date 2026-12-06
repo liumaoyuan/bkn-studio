@@ -859,6 +859,8 @@ export const dataIngestionEnUS = {
       created: "Dataset created",
       updated: "Dataset updated",
       deleted: "Dataset deleted",
+      deleteCascadeConfirm:
+        "Deleting this dataset also deletes its automatically split child datasets and physical tables. Continue?",
     },
     dataTypes: {
       tabular: "Tabular",

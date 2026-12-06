@@ -818,6 +818,7 @@ export const dataIngestionZhCN = {
       created: "数据集已创建",
       updated: "数据集已更新",
       deleted: "数据集已删除",
+      deleteCascadeConfirm: "删除该数据集将同时删除由它自动拆分的子数据集和对应物理表，是否继续？",
     },
     dataTypes: {
       tabular: "结构化数据",

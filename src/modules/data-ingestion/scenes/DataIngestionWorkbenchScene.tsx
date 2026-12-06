@@ -2850,7 +2850,7 @@ export function DataIngestionWorkbenchScene({
           ) : null}
           <Popconfirm
             onConfirm={() => void deleteDataset(item.id)}
-            title={t("dataIngestion.actions.delete")}
+            title={t("dataIngestion.catalog.deleteCascadeConfirm")}
           >
             <Button danger disabled={!can("data_ingestion:delete")} type="link">
               {t("dataIngestion.actions.delete")}
