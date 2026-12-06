@@ -61,5 +61,9 @@ describe("ReportGraphGraph", () => {
     expect(screen.getByText("指挥")).toBeInTheDocument();
     fireEvent.click(screen.getByText("第3支队"));
     expect(onNodeSelect).toHaveBeenCalledWith(expect.objectContaining({ id: "entity-2" }));
+    fireEvent.click(screen.getByLabelText("放大图谱"));
+    expect(screen.getByText("120%")).toBeInTheDocument();
+    fireEvent.click(screen.getByText("重置布局"));
+    expect(screen.getByText("100%")).toBeInTheDocument();
   });
 });

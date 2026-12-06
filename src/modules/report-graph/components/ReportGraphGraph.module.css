@@ -5,30 +5,108 @@
  * Conditions. See LICENSE for the full text.
  */
 
-.graph {
+.graphShell {
+  position: relative;
   width: 100%;
-  min-height: 420px;
+}
+
+.graphToolbar {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px;
+  border: 1px solid var(--openbkn-color-border-secondary, #e7eaf0);
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--openbkn-color-bg-container, #fff) 92%, transparent);
+  box-shadow: 0 6px 20px rgba(15, 30, 54, 0.08);
+  backdrop-filter: blur(8px);
+}
+
+.graphToolbar button {
+  min-width: 30px;
+  height: 30px;
+  padding: 0 9px;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--openbkn-color-text, #1f2937);
+  cursor: pointer;
+  font: inherit;
+  font-size: 18px;
+  line-height: 1;
+}
+
+.graphToolbar button:hover {
+  background: var(--openbkn-color-fill-tertiary, #f1f5f9);
+}
+
+.graphToolbar span {
+  min-width: 42px;
+  color: var(--openbkn-color-text-secondary, #667085);
+  font-size: 12px;
+  text-align: center;
+}
+
+.graphToolbar .resetButton {
+  margin-left: 4px;
+  font-size: 12px;
+}
+
+.graph {
+  display: block;
+  width: 100%;
+  min-height: 460px;
   border: 1px solid var(--openbkn-color-border-secondary, #f0f0f0);
   border-radius: 12px;
   background:
-    radial-gradient(circle at center, rgba(22, 119, 255, 0.05), transparent 62%),
+    radial-gradient(circle at 50% 45%, rgba(37, 99, 235, 0.08), transparent 56%),
+    linear-gradient(
+      color-mix(in srgb, var(--openbkn-color-border-secondary, #e8edf5) 30%, transparent) 1px,
+      transparent 1px
+    ),
+    linear-gradient(
+      90deg,
+      color-mix(in srgb, var(--openbkn-color-border-secondary, #e8edf5) 30%, transparent) 1px,
+      transparent 1px
+    ),
     var(--openbkn-color-bg-container, #fff);
+  background-size:
+    auto,
+    24px 24px,
+    24px 24px,
+    auto;
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+}
+
+.graph:active {
+  cursor: grabbing;
 }
 
 .edgeLine {
-  stroke: #bfbfbf;
-  stroke-width: 2;
+  stroke: #aab4c4;
+  stroke-width: 1.8;
   cursor: pointer;
   outline: none;
 }
 
+.edgeLine:hover {
+  stroke: #2563eb;
+  stroke-width: 3;
+}
+
 .edgeLine[data-kind="event"] {
-  stroke: #52c41a;
+  stroke: #45b26b;
   stroke-dasharray: 7 5;
 }
 
 .edgeLine[data-kind="inferred"] {
-  stroke: #faad14;
+  stroke: #d69e28;
   stroke-dasharray: 3 4;
 }
 
@@ -40,18 +118,46 @@
 }
 
 .node {
-  cursor: pointer;
+  cursor: grab;
   outline: none;
 }
 
-.node:hover circle,
-.node:focus circle {
+.node:active {
+  cursor: grabbing;
+}
+
+.nodeCircle {
+  stroke: #fff;
+  stroke-width: 2.5;
+  filter: drop-shadow(0 4px 5px rgba(15, 30, 54, 0.18));
+  transition:
+    stroke 140ms ease,
+    stroke-width 140ms ease;
+}
+
+.node:hover .nodeCircle,
+.node:focus .nodeCircle {
   stroke: #0958d9;
   stroke-width: 4;
+}
+
+.rootHalo {
+  fill: rgba(37, 99, 235, 0.08);
+  stroke: rgba(37, 99, 235, 0.18);
+  stroke-width: 1;
 }
 
 .nodeLabel {
   fill: var(--openbkn-color-text, #262626);
   font-size: 12px;
+  pointer-events: none;
+}
+
+.graphHint {
+  position: absolute;
+  right: 14px;
+  bottom: 12px;
+  color: var(--openbkn-color-text-secondary, #7b8794);
+  font-size: 11px;
   pointer-events: none;
 }

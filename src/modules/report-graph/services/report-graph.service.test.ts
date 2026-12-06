@@ -155,4 +155,43 @@ describe("report graph service", () => {
       { headers: { "x-data-ingestion-space": "space-a" } },
     );
   });
+
+  it("scopes graph requests to the selected graph library", async () => {
+    reportGraphService.setActiveSpace("space-a");
+    reportGraphService.setActiveGraph("graph-a");
+    await reportGraphService.listReports({ page: 1 });
+    await reportGraphService.listGraphCollections();
+    await reportGraphService.createGraphCollection({
+      name: "Maritime",
+      description: "Maritime reports",
+    });
+
+    const graphHeaders = {
+      headers: {
+        "x-data-ingestion-space": "space-a",
+        "x-data-ingestion-graph": "graph-a",
+      },
+    };
+    expect(mocks.get).toHaveBeenCalledWith("/data-ingestion/report-graph/reports", {
+      ...graphHeaders,
+      params: {
+        page: 1,
+        page_size: 20,
+        q: undefined,
+        status: undefined,
+      },
+    });
+    expect(mocks.get).toHaveBeenCalledWith(
+      "/data-ingestion/report-graph/graph-collections",
+      graphHeaders,
+    );
+    expect(mocks.post).toHaveBeenCalledWith(
+      "/data-ingestion/report-graph/graph-collections",
+      {
+        name: "Maritime",
+        description: "Maritime reports",
+      },
+      graphHeaders,
+    );
+  });
 });

@@ -21,6 +21,19 @@ export type ReportGraphSpace = {
   status: string;
 };
 
+export type ReportGraphCollection = {
+  id: string;
+  space_id: string;
+  name: string;
+  description: string;
+  status: string;
+  is_default: boolean;
+  report_count: number;
+  created_by: string;
+  created_at: string;
+  updated_at: string;
+};
+
 export type ReportGraphRuleSelection = {
   source: string;
   rule_profile_id: string;
@@ -72,6 +85,7 @@ export type ExtractionRun = {
 
 export type ReportSummary = {
   id: string;
+  graph_id: string;
   title: string;
   report_type: string;
   issuer: string;

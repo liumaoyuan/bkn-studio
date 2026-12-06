@@ -24,6 +24,20 @@ export const reportGraphEnUS = {
       placeholder: "Select a data space",
       required: "Select a data space.",
     },
+    graphCollection: {
+      label: "Graph library",
+      placeholder: "Select a graph library",
+      required: "Select a graph library.",
+      create: "New graph library",
+      createTitle: "Create graph library",
+      name: "Name",
+      nameRequired: "Enter a graph library name",
+      namePlaceholder: "Example: Taiwan maritime situation",
+      description: "Description",
+      storageHint:
+        'Data is stored in the database for data space "{{space}}". A graph library can contain multiple documents, and separate domains can use separate graph libraries.',
+      created: "Graph library created and selected",
+    },
     tabs: {
       reports: "Report tasks",
       entities: "Entities",
@@ -92,6 +106,7 @@ export const reportGraphEnUS = {
     reports: {
       uploadTitle: "Import report and extract graph",
       file: "Report file",
+      graph: "Target graph library",
       fileHint: "TXT, MD, DOCX, and PDF are supported. Scanned PDFs are marked as requiring OCR.",
       titleField: "Report title",
       reportType: "Report type",
@@ -213,6 +228,8 @@ export const reportGraphEnUS = {
         'Select "View graph" from Report tasks to open the report with its most connected entity, or choose a root entity here.',
       noReportEntities:
         "This report has no entities that can be displayed in the graph yet. Check or retry extraction.",
+      autoRefreshHint:
+        "Filters refresh automatically. Drag nodes or the canvas and use the wheel to zoom.",
       empty: "Select an entity to inspect a 1–3 hop neighborhood",
       direct: "Direct relation",
       event: "Event relation",

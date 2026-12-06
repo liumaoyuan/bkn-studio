@@ -25,6 +25,7 @@ import {
   Skeleton,
   Slider,
   Space,
+  Spin,
   Statistic,
   Switch,
   Table,
@@ -39,7 +40,7 @@ import {
 import { UploadOutlined } from "@ant-design/icons";
 import type { Dayjs } from "dayjs";
 import dayjs from "dayjs";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { extractRequestErrorMessage } from "@/framework/request/error-message";
@@ -65,6 +66,7 @@ import type {
   PageResult,
   ReportDetail,
   ReportGraphCapabilities,
+  ReportGraphCollection,
   ReportGraphSpace,
   ReportSummary,
   SubgraphView,
@@ -108,6 +110,7 @@ type EvidenceDetail = {
 type UploadFormValues = {
   classification?: string;
   extractionMode?: "auto" | "rules" | "model";
+  graphId?: string;
   issuedAt?: Dayjs | null;
   issuer?: string;
   modelVersion?: string;
@@ -163,6 +166,11 @@ type AssertionCorrectionValues = {
   validTo?: Dayjs | null;
 };
 
+type GraphCollectionFormValues = {
+  description?: string;
+  name?: string;
+};
+
 type ReviewTargetType = "entity" | "assertion" | "event";
 
 type ReviewSelectionItem = {
@@ -197,6 +205,8 @@ export function ReportGraphWorkbenchScene() {
   const [activeTab, setActiveTab] = useState<TabKey>("reports");
   const [spaces, setSpaces] = useState<ReportGraphSpace[]>([]);
   const [spaceId, setSpaceId] = useState("");
+  const [graphCollections, setGraphCollections] = useState<ReportGraphCollection[]>([]);
+  const [graphId, setGraphId] = useState("");
   const [capabilities, setCapabilities] = useState<ReportGraphCapabilities | null>(null);
   const [loading, setLoading] = useState(false);
   const [reports, setReports] = useState<PageResult<ReportSummary>>(emptyPage());
@@ -241,6 +251,8 @@ export function ReportGraphWorkbenchScene() {
   const [correctionAssertion, setCorrectionAssertion] = useState<AssertionView | null>(null);
   const [evidenceDetail, setEvidenceDetail] = useState<EvidenceDetail | null>(null);
   const [graph, setGraph] = useState<SubgraphView | null>(null);
+  const [graphLoading, setGraphLoading] = useState(false);
+  const [graphRefreshToken, setGraphRefreshToken] = useState(0);
   const [selectedGraphAssertion, setSelectedGraphAssertion] = useState<AssertionView | null>(null);
   const [selectedGraphEvent, setSelectedGraphEvent] = useState<EventView | null>(null);
   const [graphRootId, setGraphRootId] = useState("");
@@ -253,6 +265,7 @@ export function ReportGraphWorkbenchScene() {
   const [graphRelationTypes, setGraphRelationTypes] = useState<string[]>([]);
   const [graphRange, setGraphRange] = useState<RangeValue>(null);
   const [uploadOpen, setUploadOpen] = useState(false);
+  const [graphCollectionOpen, setGraphCollectionOpen] = useState(false);
   const [uploadFile, setUploadFile] = useState<File | null>(null);
   const [uploadFiles, setUploadFiles] = useState<UploadFile[]>([]);
   const [termOpen, setTermOpen] = useState(false);
@@ -264,6 +277,7 @@ export function ReportGraphWorkbenchScene() {
     `studio-${new Date().toISOString().slice(0, 19).replaceAll(":", "-")}`,
   );
   const [uploadForm] = Form.useForm<UploadFormValues>();
+  const [graphCollectionForm] = Form.useForm<GraphCollectionFormValues>();
   const [termForm] = Form.useForm<TermFormValues>();
   const [mergeForm] = Form.useForm<MergeFormValues>();
   const [splitForm] = Form.useForm<SplitFormValues>();
@@ -304,7 +318,7 @@ export function ReportGraphWorkbenchScene() {
         status: entityStatus,
       });
       setEntities(result);
-      setGraphOptions((current) => (current.length ? current : result.entries));
+      setGraphOptions(result.entries);
     },
     [entityQuery, entityStatus, entityType],
   );
@@ -402,6 +416,28 @@ export function ReportGraphWorkbenchScene() {
       setLoading(false);
     }
   }, [loadAssertions, loadEntities, loadReports, loadSync, loadTerms, loadTimeline, showError]);
+  const loadAllRef = useRef(loadAll);
+
+  useEffect(() => {
+    loadAllRef.current = loadAll;
+  }, [loadAll]);
+
+  const loadGraphCollections = useCallback(async () => {
+    const items = await reportGraphService.listGraphCollections();
+    const remembered = reportGraphService.rememberedGraphId();
+    const candidate =
+      items.find((item) => item.id === remembered)?.id ||
+      items.find((item) => item.is_default)?.id ||
+      items[0]?.id ||
+      "";
+    setGraphCollections(items);
+    setGraphId(candidate);
+    reportGraphService.setActiveGraph(candidate);
+    if (candidate) {
+      uploadForm.setFieldsValue({ graphId: candidate });
+    }
+    return candidate;
+  }, [uploadForm]);
 
   useEffect(() => {
     let cancelled = false;
@@ -436,12 +472,45 @@ export function ReportGraphWorkbenchScene() {
       return;
     }
     reportGraphService.setActiveSpace(spaceId);
-    void loadAll();
-  }, [loadAll, spaceId]);
+    let cancelled = false;
+    void loadGraphCollections().catch((error) => {
+      if (!cancelled) {
+        showError("reportGraph.errors.load", error);
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [loadGraphCollections, showError, spaceId]);
+
+  useEffect(() => {
+    if (!spaceId || !graphId) {
+      return;
+    }
+    reportGraphService.setActiveGraph(graphId);
+    uploadForm.setFieldsValue({ graphId });
+    void loadAllRef.current();
+  }, [graphId, spaceId, uploadForm]);
 
   const changeSpace = (value: string) => {
     setSpaceId(value);
     reportGraphService.setActiveSpace(value);
+    setGraphId("");
+    setGraphCollections([]);
+    setGraph(null);
+    setGraphRootId("");
+    setGraphOptions([]);
+  };
+
+  const changeGraph = (value: string) => {
+    setGraphId(value);
+    reportGraphService.setActiveGraph(value);
+    uploadForm.setFieldsValue({ graphId: value });
+    setGraph(null);
+    setGraphRootId("");
+    setGraphOptions([]);
+    setSelectedEntity(null);
+    setSelectedReport(null);
   };
 
   const openReport = async (reportId: string) => {
@@ -472,25 +541,10 @@ export function ReportGraphWorkbenchScene() {
     }
   };
 
-  const openGraph = async (entityId: string) => {
+  const openGraph = (entityId: string) => {
     setGraphRootId(entityId);
     setGraphEmptyReason("");
     setActiveTab("graph");
-    try {
-      setGraph(
-        await reportGraphService.getSubgraph(entityId, {
-          hops: graphHops,
-          maxNodes: graphMaxNodes,
-          mode: graphMode,
-          includeUnreviewed: graphIncludeUnreviewed,
-          relationTypes: graphRelationTypes,
-          startAt: isoOrUndefined(graphRange?.[0]),
-          endAt: isoOrUndefined(graphRange?.[1]),
-        }),
-      );
-    } catch (error) {
-      showError("reportGraph.errors.load", error);
-    }
   };
 
   const openReportGraph = async (report: ReportSummary) => {
@@ -512,18 +566,69 @@ export function ReportGraphWorkbenchScene() {
         message.warning(t("reportGraph.graph.noReportEntities"));
         return;
       }
-      await openGraph(root.id);
+      openGraph(root.id);
     } catch (error) {
       showError("reportGraph.errors.load", error);
     }
   };
 
-  const refreshGraph = async () => {
+  const refreshGraph = () => {
     if (!graphRootId) {
       return;
     }
-    await openGraph(graphRootId);
+    setGraphRefreshToken((current) => current + 1);
   };
+
+  useEffect(() => {
+    if (!graphRootId) {
+      setGraph(null);
+      return;
+    }
+    let cancelled = false;
+    const timer = window.setTimeout(() => {
+      setGraphLoading(true);
+      void reportGraphService
+        .getSubgraph(graphRootId, {
+          hops: graphHops,
+          maxNodes: graphMaxNodes,
+          mode: graphMode,
+          includeUnreviewed: graphIncludeUnreviewed,
+          relationTypes: graphRelationTypes,
+          startAt: isoOrUndefined(graphRange?.[0]),
+          endAt: isoOrUndefined(graphRange?.[1]),
+        })
+        .then((result) => {
+          if (!cancelled) {
+            setGraph(result);
+            setGraphEmptyReason("");
+          }
+        })
+        .catch((error) => {
+          if (!cancelled) {
+            showError("reportGraph.errors.load", error);
+          }
+        })
+        .finally(() => {
+          if (!cancelled) {
+            setGraphLoading(false);
+          }
+        });
+    }, 180);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+  }, [
+    graphHops,
+    graphIncludeUnreviewed,
+    graphMaxNodes,
+    graphMode,
+    graphRange,
+    graphRefreshToken,
+    graphRelationTypes,
+    graphRootId,
+    showError,
+  ]);
 
   const submitReview = async (
     targetType: "entity" | "assertion" | "event",
@@ -1132,8 +1237,10 @@ export function ReportGraphWorkbenchScene() {
       return;
     }
     try {
+      const targetGraphId = values.graphId || graphId;
       await reportGraphService.ingestReport({
         file: uploadFile,
+        graphId: targetGraphId,
         title: values.title,
         reportType: values.reportType,
         issuer: values.issuer,
@@ -1151,7 +1258,30 @@ export function ReportGraphWorkbenchScene() {
       setUploadFile(null);
       setUploadFiles([]);
       uploadForm.resetFields();
-      await loadReports();
+      if (targetGraphId !== graphId) {
+        await loadGraphCollections();
+        changeGraph(targetGraphId);
+      } else {
+        await Promise.all([loadReports(), loadGraphCollections(), loadSync(true)]);
+      }
+    } catch (error) {
+      showError("reportGraph.errors.action", error);
+    }
+  };
+
+  const submitGraphCollection = async () => {
+    const values = await graphCollectionForm.validateFields();
+    try {
+      const created = await reportGraphService.createGraphCollection({
+        name: values.name ?? "",
+        description: values.description,
+      });
+      message.success(t("reportGraph.graphCollection.created"));
+      setGraphCollectionOpen(false);
+      graphCollectionForm.resetFields();
+      const items = await reportGraphService.listGraphCollections();
+      setGraphCollections(items);
+      changeGraph(created.id);
     } catch (error) {
       showError("reportGraph.errors.action", error);
     }
@@ -1265,7 +1395,13 @@ export function ReportGraphWorkbenchScene() {
                 (value) => ({ value, label: t(`reportGraph.status.${value}`) }),
               )}
             />
-            <Button type="primary" onClick={() => setUploadOpen(true)}>
+            <Button
+              type="primary"
+              onClick={() => {
+                uploadForm.setFieldsValue({ graphId });
+                setUploadOpen(true);
+              }}
+            >
               {t("reportGraph.actions.upload")}
             </Button>
           </Space>
@@ -1488,6 +1624,9 @@ export function ReportGraphWorkbenchScene() {
             <Button type="primary" onClick={() => void refreshGraph()}>
               {t("reportGraph.actions.refresh")}
             </Button>
+            <Typography.Text type="secondary">
+              {t("reportGraph.graph.autoRefreshHint")}
+            </Typography.Text>
           </Space>
           {graph?.projection.degraded ? (
             <Alert showIcon message={t("reportGraph.graph.projectionDegraded")} type="warning" />
@@ -1509,23 +1648,6 @@ export function ReportGraphWorkbenchScene() {
                     onClick={() => {
                       const next = Math.min(250, graphMaxNodes + 60);
                       setGraphMaxNodes(next);
-                      void (async () => {
-                        try {
-                          setGraph(
-                            await reportGraphService.getSubgraph(graphRootId, {
-                              hops: graphHops,
-                              maxNodes: next,
-                              mode: graphMode,
-                              includeUnreviewed: graphIncludeUnreviewed,
-                              relationTypes: graphRelationTypes,
-                              startAt: isoOrUndefined(graphRange?.[0]),
-                              endAt: isoOrUndefined(graphRange?.[1]),
-                            }),
-                          );
-                        } catch (error) {
-                          showError("reportGraph.errors.load", error);
-                        }
-                      })();
                     }}
                   >
                     {t("reportGraph.actions.loadMore")}
@@ -1534,40 +1656,42 @@ export function ReportGraphWorkbenchScene() {
               ) : null}
             </Space>
           ) : null}
-          <ReportGraphGraph
-            edges={graph?.edges ?? []}
-            emptyText={t("reportGraph.graph.empty")}
-            nodes={graph?.nodes ?? []}
-            rootEntityId={graphRootId}
-            onEdgeSelect={(edge) => {
-              if (!edge.assertion_id) {
-                return;
-              }
-              void reportGraphService
-                .getAssertion(edge.assertion_id)
-                .then(setSelectedGraphAssertion)
-                .catch((error) => showError("reportGraph.errors.load", error));
-            }}
-            onNodeSelect={(node) => {
-              if (node.kind === "entity") {
-                void openEntity(node.id);
-              } else if (node.kind === "evidence") {
-                void openEvidence(node.id);
-              } else if (node.kind === "event") {
+          <Spin spinning={graphLoading}>
+            <ReportGraphGraph
+              edges={graph?.edges ?? []}
+              emptyText={t("reportGraph.graph.empty")}
+              nodes={graph?.nodes ?? []}
+              rootEntityId={graphRootId}
+              onEdgeSelect={(edge) => {
+                if (!edge.assertion_id) {
+                  return;
+                }
                 void reportGraphService
-                  .getEvent(node.id)
-                  .then(setSelectedGraphEvent)
-                  .catch((error) => showError("reportGraph.errors.load", error));
-              } else if (node.kind === "report") {
-                void openReport(node.id);
-              } else if (node.kind === "assertion") {
-                void reportGraphService
-                  .getAssertion(node.id)
+                  .getAssertion(edge.assertion_id)
                   .then(setSelectedGraphAssertion)
                   .catch((error) => showError("reportGraph.errors.load", error));
-              }
-            }}
-          />
+              }}
+              onNodeSelect={(node) => {
+                if (node.kind === "entity") {
+                  void openEntity(node.id);
+                } else if (node.kind === "evidence") {
+                  void openEvidence(node.id);
+                } else if (node.kind === "event") {
+                  void reportGraphService
+                    .getEvent(node.id)
+                    .then(setSelectedGraphEvent)
+                    .catch((error) => showError("reportGraph.errors.load", error));
+                } else if (node.kind === "report") {
+                  void openReport(node.id);
+                } else if (node.kind === "assertion") {
+                  void reportGraphService
+                    .getAssertion(node.id)
+                    .then(setSelectedGraphAssertion)
+                    .catch((error) => showError("reportGraph.errors.load", error));
+                }
+              }}
+            />
+          </Spin>
           {selectedGraphAssertion ? (
             <Card
               extra={
@@ -2104,6 +2228,20 @@ export function ReportGraphWorkbenchScene() {
             onChange={changeSpace}
             options={spaces.map((item) => ({ value: item.id, label: item.name }))}
           />
+          <Typography.Text strong>{t("reportGraph.graphCollection.label")}</Typography.Text>
+          <Select
+            style={{ minWidth: 240 }}
+            value={graphId || undefined}
+            placeholder={t("reportGraph.graphCollection.placeholder")}
+            onChange={changeGraph}
+            options={graphCollections.map((item) => ({
+              value: item.id,
+              label: `${item.name} · ${item.report_count}`,
+            }))}
+          />
+          <Button onClick={() => setGraphCollectionOpen(true)}>
+            {t("reportGraph.graphCollection.create")}
+          </Button>
           <Button onClick={() => void loadAll()}>{t("reportGraph.actions.refresh")}</Button>
         </Space>
       </div>
@@ -2168,6 +2306,40 @@ export function ReportGraphWorkbenchScene() {
 
       <Modal
         destroyOnHidden
+        okText={t("reportGraph.graphCollection.create")}
+        open={graphCollectionOpen}
+        title={t("reportGraph.graphCollection.createTitle")}
+        onCancel={() => setGraphCollectionOpen(false)}
+        onOk={() => void submitGraphCollection()}
+      >
+        <Form form={graphCollectionForm} layout="vertical">
+          <Form.Item
+            label={t("reportGraph.graphCollection.name")}
+            name="name"
+            rules={[
+              {
+                required: true,
+                message: t("reportGraph.graphCollection.nameRequired"),
+              },
+            ]}
+          >
+            <Input maxLength={160} placeholder={t("reportGraph.graphCollection.namePlaceholder")} />
+          </Form.Item>
+          <Form.Item label={t("reportGraph.graphCollection.description")} name="description">
+            <Input.TextArea rows={3} />
+          </Form.Item>
+          <Alert
+            showIcon
+            message={t("reportGraph.graphCollection.storageHint", {
+              space: spaces.find((item) => item.id === spaceId)?.name ?? spaceId,
+            })}
+            type="info"
+          />
+        </Form>
+      </Modal>
+
+      <Modal
+        destroyOnHidden
         okText={t("reportGraph.actions.ingest")}
         open={uploadOpen}
         title={t("reportGraph.reports.uploadTitle")}
@@ -2181,10 +2353,22 @@ export function ReportGraphWorkbenchScene() {
             classification: "internal",
             securityScope: "default",
             extractionMode: "auto",
-            modelVersion: "rules-report-extractor-v2",
+            modelVersion: "rules-report-extractor-v3",
           }}
           layout="vertical"
         >
+          <Form.Item
+            label={t("reportGraph.graphCollection.label")}
+            name="graphId"
+            rules={[{ required: true, message: t("reportGraph.graphCollection.required") }]}
+          >
+            <Select
+              options={graphCollections.map((item) => ({
+                value: item.id,
+                label: item.name,
+              }))}
+            />
+          </Form.Item>
           <Form.Item label={t("reportGraph.reports.file")} required>
             <Upload
               accept=".txt,.md,.docx,.pdf"

@@ -24,6 +24,20 @@ export const reportGraphZhCN = {
       placeholder: "选择数据空间",
       required: "请选择数据空间",
     },
+    graphCollection: {
+      label: "图谱库",
+      placeholder: "选择图谱库",
+      required: "请选择图谱库",
+      create: "新建图谱库",
+      createTitle: "新建图谱库",
+      name: "名称",
+      nameRequired: "请输入图谱库名称",
+      namePlaceholder: "例如：台湾周边海上态势",
+      description: "说明",
+      storageHint:
+        "数据将存入数据空间“{{space}}”对应的数据库。一个图谱库可关联多份文档，不同领域可分别建立图谱库。",
+      created: "图谱库已创建并切换",
+    },
     tabs: {
       reports: "报文任务",
       entities: "实体",
@@ -92,6 +106,7 @@ export const reportGraphZhCN = {
     reports: {
       uploadTitle: "导入报文并抽取图谱",
       file: "报文文件",
+      graph: "目标图谱库",
       fileHint: "支持 TXT、MD、DOCX、PDF；扫描版 PDF 会标记需要 OCR。",
       titleField: "报文标题",
       reportType: "报文类型",
@@ -212,6 +227,7 @@ export const reportGraphZhCN = {
       selectHint:
         "从“报文任务”点击“查看关系图”，系统会自动选择该报文关系最多的实体；也可以在这里手动选择根实体。",
       noReportEntities: "这份报文还没有可用于展示图谱的实体，请先检查抽取结果或重新抽取。",
+      autoRefreshHint: "筛选条件修改后自动更新；节点、画布可拖动，滚轮可缩放。",
       empty: "选择实体后查看 1–3 跳邻域",
       direct: "直接关系",
       event: "事件关系",

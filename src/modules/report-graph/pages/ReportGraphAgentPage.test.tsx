@@ -10,8 +10,12 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
   listSpaces: vi.fn(),
+  listGraphCollections: vi.fn(),
+  rememberedGraphId: vi.fn(),
   setActiveSpace: vi.fn(),
+  setActiveGraph: vi.fn(),
   setDataIngestionSpace: vi.fn(),
+  setDataIngestionGraph: vi.fn(),
   rulesMounts: 0,
   rulesUnmounts: 0,
 }));
@@ -19,12 +23,16 @@ const mocks = vi.hoisted(() => ({
 vi.mock("@/modules/report-graph/services/report-graph.service", () => ({
   reportGraphService: {
     listSpaces: mocks.listSpaces,
+    listGraphCollections: mocks.listGraphCollections,
+    rememberedGraphId: mocks.rememberedGraphId,
     setActiveSpace: mocks.setActiveSpace,
+    setActiveGraph: mocks.setActiveGraph,
   },
 }));
 
 vi.mock("@/modules/data-ingestion/services/data-ingestion.service", () => ({
   setDataIngestionSpace: mocks.setDataIngestionSpace,
+  setDataIngestionGraph: mocks.setDataIngestionGraph,
 }));
 
 vi.mock("@/modules/data-ingestion", () => ({
@@ -66,6 +74,21 @@ describe("ReportGraphAgentPage", () => {
         created_at: "2026-12-04T00:00:00Z",
       },
     ]);
+    mocks.listGraphCollections.mockResolvedValue([
+      {
+        id: "graph-test",
+        space_id: "space-test",
+        name: "test graph",
+        description: "",
+        status: "active",
+        is_default: true,
+        report_count: 1,
+        created_by: "admin",
+        created_at: "2026-12-04T00:00:00Z",
+        updated_at: "2026-12-04T00:00:00Z",
+      },
+    ]);
+    mocks.rememberedGraphId.mockReturnValue("graph-test");
   });
 
   it("binds the selected space to both report graph and Agent services", async () => {
@@ -74,6 +97,8 @@ describe("ReportGraphAgentPage", () => {
     await waitFor(() => {
       expect(mocks.setActiveSpace).toHaveBeenCalledWith("space-test");
       expect(mocks.setDataIngestionSpace).toHaveBeenCalledWith("space-test");
+      expect(mocks.setActiveGraph).toHaveBeenCalledWith("graph-test");
+      expect(mocks.setDataIngestionGraph).toHaveBeenCalledWith("graph-test");
     });
     expect(screen.getByTestId("agent-workbench")).toBeInTheDocument();
     expect(screen.getByTestId("extraction-rules")).toBeInTheDocument();
@@ -107,7 +132,7 @@ describe("ReportGraphAgentPage", () => {
     await waitFor(() => {
       expect(mocks.rulesMounts).toBe(1);
     });
-    fireEvent.mouseDown(screen.getByRole("combobox"));
+    fireEvent.mouseDown(screen.getAllByRole("combobox")[0]);
     fireEvent.click((await screen.findAllByText("space-b")).at(-1)!);
 
     await waitFor(() => {

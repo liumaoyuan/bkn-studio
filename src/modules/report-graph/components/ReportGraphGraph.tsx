@@ -5,6 +5,8 @@
  * Conditions. See LICENSE for the full text.
  */
 
+import { useEffect, useRef, useState } from "react";
+
 import { EmptyStatePanel } from "@/framework/ui/common/EmptyStatePanel";
 import type { GraphEdge, GraphNode } from "@/modules/report-graph/types/report-graph";
 
@@ -27,6 +29,35 @@ const TYPE_COLORS: Record<string, string> = {
   Other: "#8c8c8c",
 };
 
+const VIEW_WIDTH = 700;
+const VIEW_HEIGHT = 460;
+
+type Position = {
+  x: number;
+  y: number;
+};
+
+type ViewTransform = {
+  x: number;
+  y: number;
+  zoom: number;
+};
+
+type DragState =
+  | {
+      kind: "node";
+      nodeId: string;
+      offsetX: number;
+      offsetY: number;
+    }
+  | {
+      kind: "canvas";
+      clientX: number;
+      clientY: number;
+      originX: number;
+      originY: number;
+    };
+
 type ReportGraphGraphProps = {
   emptyText: string;
   edges: GraphEdge[];
@@ -36,10 +67,33 @@ type ReportGraphGraphProps = {
   rootEntityId: string;
 };
 
-type Position = {
-  x: number;
-  y: number;
-};
+function layoutNodes(nodes: GraphNode[], rootEntityId: string): Record<string, Position> {
+  const root =
+    nodes.find((node) => node.id === rootEntityId) ??
+    nodes.find((node) => node.kind === "entity") ??
+    nodes[0];
+  if (!root) {
+    return {};
+  }
+  const result: Record<string, Position> = {
+    [root.id]: { x: VIEW_WIDTH / 2, y: VIEW_HEIGHT / 2 },
+  };
+  const others = nodes.filter((node) => node.id !== root.id);
+  const radiusX = others.length > 14 ? 285 : others.length > 7 ? 245 : 205;
+  const radiusY = others.length > 14 ? 185 : others.length > 7 ? 155 : 125;
+  others.forEach((node, index) => {
+    const ring = index < 12 ? 0 : 1;
+    const ringNodes = ring === 0 ? Math.min(others.length, 12) : others.length - 12;
+    const ringIndex = ring === 0 ? index : index - 12;
+    const angle = -Math.PI / 2 + (ringIndex / Math.max(1, ringNodes)) * Math.PI * 2;
+    const ringScale = ring === 0 ? 1 : 0.62;
+    result[node.id] = {
+      x: VIEW_WIDTH / 2 + Math.cos(angle) * radiusX * ringScale,
+      y: VIEW_HEIGHT / 2 + Math.sin(angle) * radiusY * ringScale,
+    };
+  });
+  return result;
+}
 
 export function ReportGraphGraph({
   edges,
@@ -49,113 +103,245 @@ export function ReportGraphGraph({
   onNodeSelect,
   rootEntityId,
 }: ReportGraphGraphProps) {
+  const svgRef = useRef<SVGSVGElement | null>(null);
+  const dragRef = useRef<DragState | null>(null);
+  const movedRef = useRef(false);
+  const [positions, setPositions] = useState<Record<string, Position>>({});
+  const [view, setView] = useState<ViewTransform>({ x: 0, y: 0, zoom: 1 });
+
+  useEffect(() => {
+    setPositions(layoutNodes(nodes, rootEntityId));
+    setView({ x: 0, y: 0, zoom: 1 });
+  }, [nodes, rootEntityId]);
+
   if (nodes.length === 0) {
     return <EmptyStatePanel title={emptyText} />;
   }
 
-  const positions = new Map<string, Position>();
   const root =
     nodes.find((node) => node.id === rootEntityId) ??
     nodes.find((node) => node.kind === "entity") ??
     nodes[0];
-  positions.set(root.id, { x: 350, y: 210 });
-  const others = nodes.filter((node) => node.id !== root.id);
-  const radiusX = others.length > 12 ? 290 : 240;
-  const radiusY = others.length > 12 ? 175 : 140;
-  others.forEach((node, index) => {
-    const angle = -Math.PI / 2 + (index / Math.max(1, others.length)) * Math.PI * 2;
-    positions.set(node.id, {
-      x: 350 + Math.cos(angle) * radiusX,
-      y: 210 + Math.sin(angle) * radiusY,
+
+  const clientToGraph = (clientX: number, clientY: number): Position => {
+    const rect = svgRef.current?.getBoundingClientRect();
+    if (!rect) {
+      return { x: 0, y: 0 };
+    }
+    const x = ((clientX - rect.left) / rect.width) * VIEW_WIDTH;
+    const y = ((clientY - rect.top) / rect.height) * VIEW_HEIGHT;
+    return {
+      x: (x - view.x) / view.zoom,
+      y: (y - view.y) / view.zoom,
+    };
+  };
+
+  const zoomBy = (factor: number) => {
+    setView((current) => {
+      const nextZoom = Math.max(0.5, Math.min(2.5, current.zoom * factor));
+      const centerX = VIEW_WIDTH / 2;
+      const centerY = VIEW_HEIGHT / 2;
+      const graphX = (centerX - current.x) / current.zoom;
+      const graphY = (centerY - current.y) / current.zoom;
+      return {
+        zoom: nextZoom,
+        x: centerX - graphX * nextZoom,
+        y: centerY - graphY * nextZoom,
+      };
     });
-  });
+  };
+
+  const beginNodeDrag = (node: GraphNode, event: React.PointerEvent<SVGGElement>) => {
+    event.preventDefault();
+    event.stopPropagation();
+    const position = positions[node.id];
+    if (!position) {
+      return;
+    }
+    const point = clientToGraph(event.clientX, event.clientY);
+    dragRef.current = {
+      kind: "node",
+      nodeId: node.id,
+      offsetX: point.x - position.x,
+      offsetY: point.y - position.y,
+    };
+    movedRef.current = false;
+    svgRef.current?.setPointerCapture?.(event.pointerId);
+  };
+
+  const beginCanvasDrag = (event: React.PointerEvent<SVGSVGElement>) => {
+    if (event.button !== 0) {
+      return;
+    }
+    dragRef.current = {
+      kind: "canvas",
+      clientX: event.clientX,
+      clientY: event.clientY,
+      originX: view.x,
+      originY: view.y,
+    };
+    movedRef.current = false;
+    svgRef.current?.setPointerCapture?.(event.pointerId);
+  };
+
+  const movePointer = (event: React.PointerEvent<SVGSVGElement>) => {
+    const drag = dragRef.current;
+    if (!drag) {
+      return;
+    }
+    movedRef.current = true;
+    if (drag.kind === "canvas") {
+      setView((current) => ({
+        ...current,
+        x: drag.originX + event.clientX - drag.clientX,
+        y: drag.originY + event.clientY - drag.clientY,
+      }));
+      return;
+    }
+    const point = clientToGraph(event.clientX, event.clientY);
+    setPositions((current) => ({
+      ...current,
+      [drag.nodeId]: {
+        x: point.x - drag.offsetX,
+        y: point.y - drag.offsetY,
+      },
+    }));
+  };
+
+  const endPointer = (event: React.PointerEvent<SVGSVGElement>) => {
+    if (svgRef.current?.hasPointerCapture?.(event.pointerId)) {
+      svgRef.current.releasePointerCapture?.(event.pointerId);
+    }
+    dragRef.current = null;
+  };
 
   return (
-    <svg
-      aria-label="Report graph neighborhood"
-      className={styles.graph}
-      role="img"
-      viewBox="0 0 700 420"
-    >
-      <g className={styles.edges}>
-        {edges.map((edge) => {
-          const source = positions.get(edge.source);
-          const target = edge.target ? positions.get(edge.target) : null;
-          if (!source || !target) {
-            return null;
-          }
-          const midpoint = {
-            x: (source.x + target.x) / 2,
-            y: (source.y + target.y) / 2,
-          };
-          return (
-            <g key={edge.id}>
-              <line
-                className={styles.edgeLine}
-                data-kind={edge.kind}
-                onClick={() => onEdgeSelect?.(edge)}
-                role="button"
-                tabIndex={0}
-                x1={source.x}
-                x2={target.x}
-                y1={source.y}
-                y2={target.y}
-                onKeyDown={(event) => {
-                  if (event.key === "Enter" || event.key === " ") {
-                    onEdgeSelect?.(edge);
-                  }
-                }}
-              >
-                <title>
-                  {edge.label} · {edge.confidence.toFixed(2)} · {edge.modality} ·{" "}
-                  {edge.occurred_at
-                    ? new Date(edge.occurred_at).toLocaleString()
-                    : edge.valid_from
-                      ? `${new Date(edge.valid_from).toLocaleDateString()} – ${
-                          edge.valid_to ? new Date(edge.valid_to).toLocaleDateString() : "…"
-                        }`
-                      : "no time"}
-                </title>
-              </line>
-              <text className={styles.edgeLabel} x={midpoint.x} y={midpoint.y - 6}>
-                {edge.label}
-              </text>
-            </g>
-          );
-        })}
-      </g>
-      <g>
-        {nodes.map((node) => {
-          const position = positions.get(node.id);
-          if (!position) {
-            return null;
-          }
-          const color = TYPE_COLORS[node.entity_type] ?? TYPE_COLORS.Other;
-          return (
-            <g
-              className={styles.node}
-              key={node.id}
-              onClick={() => onNodeSelect?.(node)}
-              role="button"
-              tabIndex={0}
-              transform={`translate(${position.x}, ${position.y})`}
-              onKeyDown={(event) => {
-                if (event.key === "Enter" || event.key === " ") {
-                  onNodeSelect?.(node);
-                }
-              }}
-            >
-              <circle fill={color} r={node.id === root.id ? 24 : 17} />
-              <text className={styles.nodeLabel} textAnchor="middle" y={36}>
-                {node.label.length > 16 ? `${node.label.slice(0, 16)}…` : node.label}
-              </text>
-              <title>
-                {node.label} · {node.entity_type} · {node.status}
-              </title>
-            </g>
-          );
-        })}
-      </g>
-    </svg>
+    <div className={styles.graphShell}>
+      <div className={styles.graphToolbar} aria-label="图谱缩放工具">
+        <button aria-label="放大图谱" type="button" onClick={() => zoomBy(1.2)}>
+          +
+        </button>
+        <span>{Math.round(view.zoom * 100)}%</span>
+        <button aria-label="缩小图谱" type="button" onClick={() => zoomBy(1 / 1.2)}>
+          −
+        </button>
+        <button
+          className={styles.resetButton}
+          type="button"
+          onClick={() => {
+            setPositions(layoutNodes(nodes, rootEntityId));
+            setView({ x: 0, y: 0, zoom: 1 });
+          }}
+        >
+          重置布局
+        </button>
+      </div>
+      <svg
+        ref={svgRef}
+        aria-label="Report graph neighborhood"
+        className={styles.graph}
+        role="img"
+        viewBox={`0 0 ${VIEW_WIDTH} ${VIEW_HEIGHT}`}
+        onPointerDown={beginCanvasDrag}
+        onPointerMove={movePointer}
+        onPointerUp={endPointer}
+        onPointerCancel={endPointer}
+        onWheel={(event) => {
+          event.preventDefault();
+          zoomBy(event.deltaY < 0 ? 1.1 : 1 / 1.1);
+        }}
+      >
+        <g transform={`translate(${view.x} ${view.y}) scale(${view.zoom})`}>
+          <g className={styles.edges}>
+            {edges.map((edge) => {
+              const source = positions[edge.source];
+              const target = edge.target ? positions[edge.target] : null;
+              if (!source || !target) {
+                return null;
+              }
+              const midpoint = {
+                x: (source.x + target.x) / 2,
+                y: (source.y + target.y) / 2,
+              };
+              return (
+                <g key={edge.id}>
+                  <line
+                    className={styles.edgeLine}
+                    data-kind={edge.kind}
+                    onClick={() => onEdgeSelect?.(edge)}
+                    role="button"
+                    tabIndex={0}
+                    x1={source.x}
+                    x2={target.x}
+                    y1={source.y}
+                    y2={target.y}
+                    onKeyDown={(event) => {
+                      if (event.key === "Enter" || event.key === " ") {
+                        onEdgeSelect?.(edge);
+                      }
+                    }}
+                  >
+                    <title>
+                      {edge.label} · {edge.confidence.toFixed(2)} · {edge.modality} ·{" "}
+                      {edge.occurred_at
+                        ? new Date(edge.occurred_at).toLocaleString()
+                        : edge.valid_from
+                          ? `${new Date(edge.valid_from).toLocaleDateString()} – ${
+                              edge.valid_to ? new Date(edge.valid_to).toLocaleDateString() : "…"
+                            }`
+                          : "no time"}
+                    </title>
+                  </line>
+                  <text className={styles.edgeLabel} x={midpoint.x} y={midpoint.y - 6}>
+                    {edge.label}
+                  </text>
+                </g>
+              );
+            })}
+          </g>
+          <g>
+            {nodes.map((node) => {
+              const position = positions[node.id];
+              if (!position) {
+                return null;
+              }
+              const color = TYPE_COLORS[node.entity_type] ?? TYPE_COLORS.Other;
+              const isRoot = node.id === root.id;
+              return (
+                <g
+                  className={styles.node}
+                  data-root={isRoot || undefined}
+                  key={node.id}
+                  onPointerDown={(event) => beginNodeDrag(node, event)}
+                  onClick={() => {
+                    if (!movedRef.current) {
+                      onNodeSelect?.(node);
+                    }
+                  }}
+                  role="button"
+                  tabIndex={0}
+                  transform={`translate(${position.x}, ${position.y})`}
+                  onKeyDown={(event) => {
+                    if (event.key === "Enter" || event.key === " ") {
+                      onNodeSelect?.(node);
+                    }
+                  }}
+                >
+                  {isRoot ? <circle className={styles.rootHalo} r={31} /> : null}
+                  <circle className={styles.nodeCircle} fill={color} r={isRoot ? 24 : 17} />
+                  <text className={styles.nodeLabel} textAnchor="middle" y={36}>
+                    {node.label.length > 16 ? `${node.label.slice(0, 16)}…` : node.label}
+                  </text>
+                  <title>
+                    {node.label} · {node.entity_type} · {node.status}
+                  </title>
+                </g>
+              );
+            })}
+          </g>
+        </g>
+      </svg>
+      <div className={styles.graphHint}>拖动节点或空白区域 · 滚轮缩放</div>
+    </div>
   );
 }

@@ -10,10 +10,16 @@ import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { AgentWorkbenchScene } from "@/modules/data-ingestion";
-import { setDataIngestionSpace } from "@/modules/data-ingestion/services/data-ingestion.service";
+import {
+  setDataIngestionGraph,
+  setDataIngestionSpace,
+} from "@/modules/data-ingestion/services/data-ingestion.service";
 import { ReportExtractionRulesPanel } from "@/modules/report-graph/components/ReportExtractionRulesPanel";
 import { reportGraphService } from "@/modules/report-graph/services/report-graph.service";
-import type { ReportGraphSpace } from "@/modules/report-graph/types/report-graph";
+import type {
+  ReportGraphCollection,
+  ReportGraphSpace,
+} from "@/modules/report-graph/types/report-graph";
 
 const { Paragraph, Title } = Typography;
 
@@ -21,6 +27,8 @@ export function ReportGraphAgentPage() {
   const { t } = useTranslation();
   const [spaces, setSpaces] = useState<ReportGraphSpace[]>([]);
   const [spaceId, setSpaceId] = useState("");
+  const [graphCollections, setGraphCollections] = useState<ReportGraphCollection[]>([]);
+  const [graphId, setGraphId] = useState("");
   const [error, setError] = useState("");
 
   useEffect(() => {
@@ -42,13 +50,54 @@ export function ReportGraphAgentPage() {
       .catch((cause) => {
         setError(cause instanceof Error ? cause.message : String(cause));
       });
-    return () => setDataIngestionSpace("");
+    return () => {
+      setDataIngestionSpace("");
+      setDataIngestionGraph("");
+    };
   }, []);
 
   function changeSpace(next: string) {
     reportGraphService.setActiveSpace(next);
     setDataIngestionSpace(next);
     setSpaceId(next);
+    setGraphId("");
+    setGraphCollections([]);
+  }
+
+  useEffect(() => {
+    if (!spaceId) {
+      return;
+    }
+    let cancelled = false;
+    void reportGraphService
+      .listGraphCollections()
+      .then((items) => {
+        if (cancelled) {
+          return;
+        }
+        const remembered = reportGraphService.rememberedGraphId();
+        const next =
+          items.find((item) => item.id === remembered)?.id ||
+          items.find((item) => item.is_default)?.id ||
+          items[0]?.id ||
+          "";
+        setGraphCollections(items);
+        setGraphId(next);
+        reportGraphService.setActiveGraph(next);
+        setDataIngestionGraph(next);
+      })
+      .catch((cause) => {
+        setError(cause instanceof Error ? cause.message : String(cause));
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [spaceId]);
+
+  function changeGraph(next: string) {
+    setGraphId(next);
+    reportGraphService.setActiveGraph(next);
+    setDataIngestionGraph(next);
   }
 
   return (
@@ -65,15 +114,26 @@ export function ReportGraphAgentPage() {
             style={{ minWidth: 240 }}
             value={spaceId || undefined}
           />
+          <Typography.Text strong>{t("reportGraph.graphCollection.label")}</Typography.Text>
+          <Select
+            onChange={changeGraph}
+            options={graphCollections.map((item) => ({
+              label: item.name,
+              value: item.id,
+            }))}
+            placeholder={t("reportGraph.graphCollection.placeholder")}
+            style={{ minWidth: 220 }}
+            value={graphId || undefined}
+          />
         </Space>
       </div>
       {error ? <Alert message={error} showIcon type="error" /> : null}
-      {spaceId ? <ReportExtractionRulesPanel compact spaceId={spaceId} /> : null}
-      {spaceId ? (
+      {spaceId && graphId ? <ReportExtractionRulesPanel compact spaceId={spaceId} /> : null}
+      {spaceId && graphId ? (
         <AgentWorkbenchScene
           acceptedFileTypes=".txt,.md,.docx,.pdf"
           agentKey="marine-message-graph-agent"
-          key={spaceId}
+          key={`${spaceId}:${graphId}`}
           showBatchPlans={false}
           showCapabilityManagers={false}
         />

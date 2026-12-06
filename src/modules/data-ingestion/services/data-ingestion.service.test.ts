@@ -18,6 +18,7 @@ vi.mock("@/framework/request/http", () => ({ http }));
 
 import {
   dataIngestionService,
+  setDataIngestionGraph,
   setDataIngestionSpace,
 } from "@/modules/data-ingestion/services/data-ingestion.service";
 
@@ -36,6 +37,19 @@ describe("data-ingestion service", () => {
 
     expect(http.get).toHaveBeenCalledWith("/data-ingestion/datasets", {
       headers: { "x-data-ingestion-space": "default" },
+      params: { q: "marine" },
+    });
+  });
+
+  it("forwards the selected graph library to report-aware agent calls", async () => {
+    setDataIngestionGraph("graph-a");
+    await dataIngestionService.listDatasets("marine");
+
+    expect(http.get).toHaveBeenCalledWith("/data-ingestion/datasets", {
+      headers: {
+        "x-data-ingestion-space": "default",
+        "x-data-ingestion-graph": "graph-a",
+      },
       params: { q: "marine" },
     });
   });

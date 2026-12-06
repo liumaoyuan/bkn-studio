@@ -58,6 +58,7 @@ import type {
 
 const PREFIX = "/data-ingestion";
 let activeDataSpaceId = "";
+let activeDataGraphId = "";
 
 function readableMessage(value: unknown): string {
   if (typeof value === "string") {
@@ -78,6 +79,11 @@ function readableMessage(value: unknown): string {
 
 export function setDataIngestionSpace(spaceId: string) {
   activeDataSpaceId = spaceId.trim();
+  activeDataGraphId = "";
+}
+
+export function setDataIngestionGraph(graphId: string) {
+  activeDataGraphId = graphId.trim();
 }
 
 function scopedConfig(config: AxiosRequestConfig = {}): AxiosRequestConfig {
@@ -89,6 +95,7 @@ function scopedConfig(config: AxiosRequestConfig = {}): AxiosRequestConfig {
     headers: {
       ...config.headers,
       "x-data-ingestion-space": activeDataSpaceId,
+      ...(activeDataGraphId ? { "x-data-ingestion-graph": activeDataGraphId } : {}),
     },
   };
 }
@@ -127,6 +134,9 @@ async function openAgentStream(path: string, init: RequestInit, retry = true): P
   headers.set("Accept", "text/event-stream");
   headers.set("Accept-Language", runtimeConfig.locale);
   headers.set("x-data-ingestion-space", activeDataSpaceId);
+  if (activeDataGraphId) {
+    headers.set("x-data-ingestion-graph", activeDataGraphId);
+  }
   if (token) {
     headers.set("Authorization", `Bearer ${token}`);
   }

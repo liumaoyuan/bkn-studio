@@ -20,6 +20,7 @@ import type {
   PageResult,
   ReportDetail,
   ReportGraphCapabilities,
+  ReportGraphCollection,
   ReportGraphRuleCatalog,
   ReportGraphRuleProfile,
   ReportGraphSpace,
@@ -32,8 +33,10 @@ import type {
 const DATA_INGESTION_PREFIX = "/data-ingestion";
 const PREFIX = `${DATA_INGESTION_PREFIX}/report-graph`;
 const ACTIVE_SPACE_KEY = "report-graph.active-space";
+const ACTIVE_GRAPH_PREFIX = "report-graph.active-graph.";
 
 let activeSpaceId = "";
+let activeGraphId = "";
 
 function selectedSpaceId() {
   if (activeSpaceId) {
@@ -59,6 +62,7 @@ function scopedConfig(config: AxiosRequestConfig = {}): AxiosRequestConfig {
     headers: {
       ...config.headers,
       "x-data-ingestion-space": spaceId,
+      ...(activeGraphId ? { "x-data-ingestion-graph": activeGraphId } : {}),
     },
   };
 }
@@ -75,6 +79,7 @@ const scopedHttp = {
 
 export type ReportIngestPayload = {
   file: File;
+  graphId?: string;
   title?: string;
   reportType?: string;
   issuer?: string;
@@ -118,16 +123,41 @@ export type BatchReviewPayload = {
 export const reportGraphService = {
   setActiveSpace(spaceId: string) {
     activeSpaceId = spaceId.trim();
+    activeGraphId = "";
     if (typeof window !== "undefined" && activeSpaceId) {
       window.localStorage.setItem(ACTIVE_SPACE_KEY, activeSpaceId);
       window.localStorage.setItem("data-ingestion.active-space", activeSpaceId);
     }
   },
 
+  setActiveGraph(graphId: string) {
+    activeGraphId = graphId.trim();
+    if (typeof window !== "undefined" && activeSpaceId) {
+      window.localStorage.setItem(`${ACTIVE_GRAPH_PREFIX}${activeSpaceId}`, activeGraphId);
+    }
+  },
+
+  rememberedGraphId() {
+    if (typeof window === "undefined" || !selectedSpaceId()) {
+      return "";
+    }
+    return window.localStorage.getItem(`${ACTIVE_GRAPH_PREFIX}${selectedSpaceId()}`) || "";
+  },
+
   async listSpaces(): Promise<ReportGraphSpace[]> {
     const response = await http.get<ReportGraphSpace[]>(`${DATA_INGESTION_PREFIX}/spaces`);
     return response.data;
   },
+
+  listGraphCollections: () =>
+    scopedHttp
+      .get<ReportGraphCollection[]>(`${PREFIX}/graph-collections`)
+      .then((response) => response.data),
+
+  createGraphCollection: (payload: { name: string; description?: string }) =>
+    scopedHttp
+      .post<ReportGraphCollection>(`${PREFIX}/graph-collections`, payload)
+      .then((response) => response.data),
 
   capabilities: () =>
     scopedHttp
@@ -218,6 +248,7 @@ export const reportGraphService = {
   ingestReport: (payload: ReportIngestPayload) => {
     const body = new FormData();
     body.append("file", payload.file);
+    body.append("graph_id", payload.graphId ?? activeGraphId);
     body.append("title", payload.title ?? "");
     body.append("report_type", payload.reportType ?? "report");
     body.append("issuer", payload.issuer ?? "");
