@@ -522,6 +522,9 @@ export const dataIngestionEnUS = {
       sheetColumns_other: "{{count}} columns",
       sheetRunCount: "{{count}} worksheet ingestion jobs",
       waitForPreview: "Wait for every file to finish previewing before starting ingestion.",
+      previewConfirmTitle: "Preview is incomplete",
+      previewConfirmContent: "This file has not finished previewing. Continue with ingestion anyway?",
+      previewConfirmOk: "Ingest anyway",
       pipelineUnsupportedFiles:
         "The selected pipeline cannot process every file. Adjust the files or choose another pipeline.",
       uploadStatus: {

@@ -501,6 +501,9 @@ export const dataIngestionZhCN = {
       sheetColumns_other: "{{count}} 列",
       sheetRunCount: "{{count}} 个 Sheet 入库任务",
       waitForPreview: "请等待所有文件完成预览后再开始入库。",
+      previewConfirmTitle: "尚未完成预览",
+      previewConfirmContent: "文件还没有完成预览，是否确认直接入库？",
+      previewConfirmOk: "确认入库",
       pipelineUnsupportedFiles: "当前入库管线不能处理全部已选文件，请调整文件或更换管线。",
       uploadStatus: {
         inspecting: "正在解析",

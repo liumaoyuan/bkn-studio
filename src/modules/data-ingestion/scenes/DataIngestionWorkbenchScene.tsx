@@ -843,19 +843,6 @@ export function DataIngestionWorkbenchScene({
     (source) => source.id === sourceIngestionSourceId,
   );
   const selectedTemplate = templates.find((template) => template.code === selectedTemplateCode);
-  const allUploadsReady =
-    uploadItems.length > 0 &&
-    uploadItems.every(
-      (item) =>
-        Boolean(item.inspection) &&
-        !["inspecting", "error"].includes(item.status) &&
-        (item.inspection?.file_type !== "excel" || Boolean(item.selectedSheetNames?.length)) &&
-        (!(
-          item.inspection?.requires_header_confirmation ||
-          item.inspection?.sheets.some((sheet) => sheet.requires_header_confirmation)
-        ) ||
-          item.headerConfirmed === true),
-    );
   const allUploadsInspected =
     uploadItems.length > 0 && uploadItems.every((item) => Boolean(item.inspection));
   const allUploadsSupportedByTemplate =
@@ -2003,9 +1990,6 @@ export function DataIngestionWorkbenchScene({
       message.warning(t("dataIngestion.errors.selectFile"));
       return;
     }
-    if (!allUploadsReady) {
-      message.warning(t("dataIngestion.import.waitForPreview"));
-    }
     if (!selectedDatasetId) {
       message.warning(t("dataIngestion.errors.selectDataset"));
       return;
@@ -2150,6 +2134,34 @@ export function DataIngestionWorkbenchScene({
     } finally {
       setIngesting(false);
     }
+  }
+
+  function requestFileIngestion() {
+    if (!uploadItems.length) {
+      message.warning(t("dataIngestion.errors.selectFile"));
+      return;
+    }
+    if (!selectedDatasetId) {
+      message.warning(t("dataIngestion.errors.selectDataset"));
+      return;
+    }
+    if (!selectedTemplateCode) {
+      message.warning(t("dataIngestion.errors.selectTemplate"));
+      return;
+    }
+    if (allUploadsInspected) {
+      void startFileIngestion();
+      return;
+    }
+    Modal.confirm({
+      cancelText: t("dataIngestion.actions.cancel"),
+      content: t("dataIngestion.import.previewConfirmContent"),
+      okText: t("dataIngestion.import.previewConfirmOk"),
+      onOk: () => {
+        void startFileIngestion();
+      },
+      title: t("dataIngestion.import.previewConfirmTitle"),
+    });
   }
 
   async function startSourceIngestion() {
@@ -3550,14 +3562,6 @@ export function DataIngestionWorkbenchScene({
                 type="warning"
               />
             ) : null}
-            {importMode === "files" && uploadItems.length && !allUploadsReady ? (
-              <Alert
-                message={t("dataIngestion.import.waitForPreview")}
-                showIcon
-                style={{ marginBottom: 16 }}
-                type="info"
-              />
-            ) : null}
             <Space>
               <Button
                 disabled={
@@ -3571,7 +3575,9 @@ export function DataIngestionWorkbenchScene({
                 }
                 loading={importMode === "files" ? ingesting : sourceIngesting}
                 onClick={() =>
-                  void (importMode === "files" ? startFileIngestion() : startSourceIngestion())
+                  importMode === "files"
+                    ? requestFileIngestion()
+                    : void startSourceIngestion()
                 }
                 type="primary"
               >
