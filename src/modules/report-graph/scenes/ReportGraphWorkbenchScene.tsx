@@ -2606,7 +2606,7 @@ export function ReportGraphWorkbenchScene() {
                       result.consistent
                         ? t("reportGraph.sync.reconcileConsistent")
                         : t("reportGraph.sync.reconcileDrift", {
-                            count: result.drift_count + Object.keys(result.count_drift).length,
+                            count: result.drift_count,
                           }),
                     ),
                   )
@@ -2644,7 +2644,11 @@ export function ReportGraphWorkbenchScene() {
                 {
                   title: t("reportGraph.sync.storageVersion"),
                   dataIndex: "storage_version",
-                  render: (value: string) => <Typography.Text code>{value}</Typography.Text>,
+                  render: (value: string, record) => (
+                    <Typography.Text code>
+                      {value || String(record.summary?.storage_version || "—")}
+                    </Typography.Text>
+                  ),
                 },
                 {
                   title: t("reportGraph.sync.status"),

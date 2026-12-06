@@ -25,6 +25,7 @@ Object.defineProperty(window, "matchMedia", {
 });
 
 const approveAgentToolMock = vi.hoisted(() => vi.fn());
+const approveAgentToolsBatchMock = vi.hoisted(() => vi.fn());
 const getAgentManifestMock = vi.hoisted(() => vi.fn());
 const getAgentSessionMock = vi.hoisted(() => vi.fn());
 const getAgentSkillMock = vi.hoisted(() => vi.fn());
@@ -45,6 +46,7 @@ const validateDatasetNameMock = vi.hoisted(() => vi.fn());
 const messageMock = vi.hoisted(() => ({
   error: vi.fn(),
   success: vi.fn(),
+  warning: vi.fn(),
 }));
 
 vi.mock("@/framework/context/use-app-services", () => ({
@@ -72,6 +74,7 @@ vi.mock("@/modules/data-ingestion/services/data-ingestion.service", () => ({
     validateDatasetName: validateDatasetNameMock,
     streamApproveAgentTool: approveAgentToolMock,
     approveAgentTool: approveAgentToolMock,
+    approveAgentToolsBatch: approveAgentToolsBatchMock,
   },
 }));
 
@@ -296,6 +299,16 @@ describe("IngestionAgentPanel", () => {
         status: "idle",
       },
     });
+    approveAgentToolsBatchMock.mockResolvedValue({
+      failed: 0,
+      items: [],
+      session: {
+        ...sessionDetail,
+        approvals: [{ ...sessionDetail.approvals[0], status: "approved" }],
+        status: "idle",
+      },
+      succeeded: 1,
+    });
   });
 
   it("refreshes parent data after an Agent write is approved", async () => {
@@ -410,7 +423,7 @@ describe("IngestionAgentPanel", () => {
     expect(approveAgentToolMock).not.toHaveBeenCalled();
   });
 
-  it("approves all pending write tools in sequence", async () => {
+  it("approves all pending write tools through the ordered batch endpoint", async () => {
     const secondApproval = {
       ...sessionDetail.approvals[0],
       id: "approval-2",
@@ -422,19 +435,34 @@ describe("IngestionAgentPanel", () => {
       approvals: [sessionDetail.approvals[0], secondApproval],
     };
     getAgentSessionMock.mockResolvedValue(pendingDetail);
-    approveAgentToolMock
-      .mockResolvedValueOnce({
-        ...pendingDetail,
-        approvals: [{ ...sessionDetail.approvals[0], status: "approved" }, secondApproval],
-      })
-      .mockResolvedValueOnce({
+    approveAgentToolsBatchMock.mockResolvedValueOnce({
+      failed: 0,
+      items: [
+        {
+          approval_id: "approval-1",
+          error: "",
+          result: {},
+          status: "approved",
+          success: true,
+        },
+        {
+          approval_id: "approval-2",
+          error: "",
+          result: {},
+          status: "approved",
+          success: true,
+        },
+      ],
+      session: {
         ...pendingDetail,
         approvals: [
           { ...sessionDetail.approvals[0], status: "approved" },
           { ...secondApproval, status: "approved" },
         ],
         status: "idle",
-      });
+      },
+      succeeded: 2,
+    });
     const onDataChanged = vi.fn().mockResolvedValue(undefined);
 
     render(
@@ -446,8 +474,55 @@ describe("IngestionAgentPanel", () => {
     fireEvent.click(await screen.findByRole("button", { name: /批准全部 2 项/ }));
 
     await waitFor(() => expect(onDataChanged).toHaveBeenCalledTimes(1));
-    expect(approveAgentToolMock).toHaveBeenNthCalledWith(1, "session-1", "approval-1", "");
-    expect(approveAgentToolMock).toHaveBeenNthCalledWith(2, "session-1", "approval-2", "");
+    expect(approveAgentToolsBatchMock).toHaveBeenCalledWith(
+      "session-1",
+      ["approval-1", "approval-2"],
+      "",
+    );
+  });
+
+  it("reports partial batch approval results without claiming all succeeded", async () => {
+    const secondApproval = {
+      ...sessionDetail.approvals[0],
+      id: "approval-2",
+      tool_call_id: "call-2",
+      tool_name: "ingest_report_file",
+    };
+    const pendingDetail = {
+      ...sessionDetail,
+      approvals: [sessionDetail.approvals[0], secondApproval],
+    };
+    getAgentSessionMock.mockResolvedValue(pendingDetail);
+    approveAgentToolsBatchMock.mockResolvedValueOnce({
+      failed: 1,
+      items: [],
+      session: {
+        ...pendingDetail,
+        approvals: [
+          { ...sessionDetail.approvals[0], status: "approved" },
+          secondApproval,
+        ],
+        status: "awaiting_approval",
+      },
+      succeeded: 1,
+    });
+
+    render(
+      <MemoryRouter initialEntries={["/data-ingestion/agent"]}>
+        <IngestionAgentPanel />
+      </MemoryRouter>,
+    );
+
+    fireEvent.click(await screen.findByRole("button", { name: /批准全部 2 项/ }));
+
+    await waitFor(() =>
+      expect(messageMock.warning).toHaveBeenCalledWith(
+        "批准完成：成功 1 项，失败 1 项",
+      ),
+    );
+    expect(messageMock.success).not.toHaveBeenCalledWith(
+      "已批准全部 2 项",
+    );
   });
 
   it("loads the report agent profile without ingestion batch tools", async () => {

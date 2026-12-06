@@ -822,6 +822,19 @@ export interface DataIngestionAgentSessionDetail extends DataIngestionAgentSessi
   memories: DataIngestionAgentMemory[];
 }
 
+export interface DataIngestionAgentApprovalBatchResult {
+  items: Array<{
+    approval_id: string;
+    status: string;
+    success: boolean;
+    result: JsonObject;
+    error: string;
+  }>;
+  succeeded: number;
+  failed: number;
+  session: DataIngestionAgentSessionDetail;
+}
+
 export type DataIngestionAgentStreamEvent =
   | {
       type: "assistant_delta" | "content_delta" | "reasoning_delta";

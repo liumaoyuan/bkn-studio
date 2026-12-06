@@ -1066,6 +1066,7 @@ export const dataIngestionZhCN = {
       approved: "操作已批准",
       approveAll: "批准全部 {{count}} 项",
       approvedAll: "已批准全部 {{count}} 项",
+      approvedAllPartial: "批准完成：成功 {{succeeded}} 项，失败 {{failed}} 项",
       rejected: "操作已拒绝",
       overview: "智能体概览",
       preset: "运行预设",

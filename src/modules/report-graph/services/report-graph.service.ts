@@ -770,7 +770,7 @@ export const reportGraphService = {
           id: string;
           version: string;
           status: string;
-          summary: Record<string, number>;
+          summary: Record<string, string | number>;
         };
         sync: {
           processed: number;
