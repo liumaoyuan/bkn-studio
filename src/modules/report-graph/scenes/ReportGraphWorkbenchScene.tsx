@@ -904,12 +904,17 @@ export function ReportGraphWorkbenchScene() {
 
   const deadLetterColumns: TableColumnsType<DeadLetterView> = [
     {
-      title: "Aggregate",
+      title: t("reportGraph.sync.aggregate"),
       key: "aggregate",
       render: (_, record) => `${record.aggregate_type} / ${record.aggregate_id}`,
     },
     {
-      title: "Version",
+      title: t("reportGraph.sync.projectionVersion"),
+      dataIndex: "projection_version",
+      width: 180,
+    },
+    {
+      title: t("reportGraph.sync.version"),
       dataIndex: "version",
       width: 100,
     },
@@ -924,7 +929,7 @@ export function ReportGraphWorkbenchScene() {
       ellipsis: true,
     },
     {
-      title: "",
+      title: t("reportGraph.sync.actions"),
       key: "actions",
       width: 100,
       render: (_, record) => (
@@ -1669,14 +1674,29 @@ export function ReportGraphWorkbenchScene() {
           <Card title={t("reportGraph.sync.projectionVersions")}>
             <Table
               columns={[
-                { title: "Version", dataIndex: "version" },
                 {
-                  title: "Status",
+                  title: t("reportGraph.sync.version"),
+                  dataIndex: "version",
+                },
+                {
+                  title: t("reportGraph.sync.status"),
                   dataIndex: "status",
                   render: (value: string) => statusTag(value),
                 },
                 {
-                  title: "Summary",
+                  title: t("reportGraph.sync.resource"),
+                  dataIndex: "resource_id",
+                  render: (value: string) =>
+                    value ? (
+                      <Typography.Text code title={value}>
+                        {value}
+                      </Typography.Text>
+                    ) : (
+                      "-"
+                    ),
+                },
+                {
+                  title: t("reportGraph.sync.summary"),
                   dataIndex: "summary",
                   render: (value: Record<string, number>) =>
                     Object.entries(value ?? {})
@@ -1684,12 +1704,12 @@ export function ReportGraphWorkbenchScene() {
                       .join(" · "),
                 },
                 {
-                  title: "",
+                  title: t("reportGraph.sync.actions"),
                   key: "actions",
                   width: 140,
                   render: (_, record) => (
                     <Button
-                      disabled={record.status === "active"}
+                      disabled={!["ready", "inactive", "rolled_back"].includes(record.status)}
                       onClick={() => {
                         void reportGraphService
                           .activateProjectionVersion(record.id)

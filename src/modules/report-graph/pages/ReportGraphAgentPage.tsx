@@ -68,7 +68,7 @@ export function ReportGraphAgentPage() {
         </Space>
       </div>
       {error ? <Alert message={error} showIcon type="error" /> : null}
-      {spaceId ? <ReportExtractionRulesPanel compact /> : null}
+      {spaceId ? <ReportExtractionRulesPanel compact spaceId={spaceId} /> : null}
       {spaceId ? (
         <AgentWorkbenchScene
           acceptedFileTypes=".txt,.md,.docx,.pdf"

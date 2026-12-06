@@ -352,9 +352,11 @@ export type SyncOverview = {
   synced: number;
   lag_seconds: number;
   dead_letter_count: number;
+  active_projection_version: string;
   projection_versions: Array<{
     id: string;
     version: string;
+    resource_id: string;
     status: string;
     summary: Record<string, number>;
     error: string;
@@ -366,6 +368,7 @@ export type SyncOverview = {
 
 export type DeadLetterView = {
   id: string;
+  projection_version: string;
   outbox_id: string;
   aggregate_type: string;
   aggregate_id: string;

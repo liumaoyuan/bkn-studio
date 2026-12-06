@@ -8,7 +8,7 @@
 import { Alert, Button, Card, Collapse, Popconfirm, Space, Tag, Typography, Upload } from "antd";
 import type { UploadProps } from "antd";
 import { DeleteOutlined, PaperClipOutlined, UploadOutlined } from "@ant-design/icons";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { useAppServices } from "@/framework/context/use-app-services";
@@ -22,6 +22,7 @@ import type {
 export type ReportExtractionRulesPanelProps = {
   canManage?: boolean;
   compact?: boolean;
+  spaceId?: string;
   onChanged?: () => void | Promise<void>;
 };
 
@@ -38,6 +39,7 @@ function sourceTag(source: string, t: ReturnType<typeof useTranslation>["t"]) {
 export function ReportExtractionRulesPanel({
   canManage = true,
   compact = false,
+  spaceId = "",
   onChanged,
 }: ReportExtractionRulesPanelProps = {}) {
   const { t } = useTranslation();
@@ -47,21 +49,30 @@ export function ReportExtractionRulesPanel({
   const [uploading, setUploading] = useState(false);
   const [activatingId, setActivatingId] = useState("");
   const [deletingId, setDeletingId] = useState("");
+  const requestSequence = useRef(0);
 
   const load = useCallback(async () => {
+    const requestId = ++requestSequence.current;
     setLoading(true);
     try {
-      setCatalog(await reportGraphService.getRules());
+      const next = await reportGraphService.getRules();
+      if (requestId === requestSequence.current) {
+        setCatalog(next);
+      }
     } catch (error) {
-      message.error(error instanceof Error ? error.message : String(error));
+      if (requestId === requestSequence.current) {
+        message.error(error instanceof Error ? error.message : String(error));
+      }
     } finally {
-      setLoading(false);
+      if (requestId === requestSequence.current) {
+        setLoading(false);
+      }
     }
   }, [message]);
 
   useEffect(() => {
     void load();
-  }, [load]);
+  }, [load, spaceId]);
 
   const uploadProps: UploadProps = {
     accept: ".txt,.md,.docx,.pdf",

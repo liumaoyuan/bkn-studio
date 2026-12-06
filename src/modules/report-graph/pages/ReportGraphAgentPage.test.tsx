@@ -5,13 +5,15 @@
  * Conditions. See LICENSE for the full text.
  */
 
-import { render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
   listSpaces: vi.fn(),
   setActiveSpace: vi.fn(),
   setDataIngestionSpace: vi.fn(),
+  rulesMounts: 0,
+  rulesUnmounts: 0,
 }));
 
 vi.mock("@/modules/report-graph/services/report-graph.service", () => ({
@@ -29,15 +31,28 @@ vi.mock("@/modules/data-ingestion", () => ({
   AgentWorkbenchScene: () => <div data-testid="agent-workbench" />,
 }));
 
-vi.mock("@/modules/report-graph/components/ReportExtractionRulesPanel", () => ({
-  ReportExtractionRulesPanel: () => <div data-testid="extraction-rules" />,
-}));
+vi.mock("@/modules/report-graph/components/ReportExtractionRulesPanel", async () => {
+  const { useEffect } = await import("react");
+  return {
+    ReportExtractionRulesPanel: ({ spaceId }: { spaceId?: string }) => {
+      useEffect(() => {
+        mocks.rulesMounts += 1;
+        return () => {
+          mocks.rulesUnmounts += 1;
+        };
+      }, []);
+      return <div data-space-id={spaceId} data-testid="extraction-rules" />;
+    },
+  };
+});
 
 import { ReportGraphAgentPage } from "@/modules/report-graph/pages/ReportGraphAgentPage";
 
 describe("ReportGraphAgentPage", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    mocks.rulesMounts = 0;
+    mocks.rulesUnmounts = 0;
     window.localStorage.clear();
     mocks.listSpaces.mockResolvedValue([
       {
@@ -62,5 +77,42 @@ describe("ReportGraphAgentPage", () => {
     });
     expect(screen.getByTestId("agent-workbench")).toBeInTheDocument();
     expect(screen.getByTestId("extraction-rules")).toBeInTheDocument();
+  });
+
+  it("reloads extraction rules when the data space changes", async () => {
+    mocks.listSpaces.mockResolvedValue([
+      {
+        id: "space-a",
+        name: "space-a",
+        slug: "space-a",
+        database_label: "mysql://a",
+        is_default: true,
+        status: "ready",
+        last_error: "",
+        created_at: "2026-12-04T00:00:00Z",
+      },
+      {
+        id: "space-b",
+        name: "space-b",
+        slug: "space-b",
+        database_label: "mysql://b",
+        is_default: false,
+        status: "ready",
+        last_error: "",
+        created_at: "2026-12-04T00:00:00Z",
+      },
+    ]);
+    render(<ReportGraphAgentPage />);
+
+    await waitFor(() => {
+      expect(mocks.rulesMounts).toBe(1);
+    });
+    fireEvent.mouseDown(screen.getByRole("combobox"));
+    fireEvent.click((await screen.findAllByText("space-b")).at(-1)!);
+
+    await waitFor(() => {
+      expect(mocks.setActiveSpace).toHaveBeenLastCalledWith("space-b");
+      expect(screen.getByTestId("extraction-rules")).toHaveAttribute("data-space-id", "space-b");
+    });
   });
 });
