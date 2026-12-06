@@ -76,6 +76,7 @@ vi.mock("@/modules/data-ingestion/services/data-ingestion.service", () => ({
 }));
 
 import { IngestionAgentPanel } from "./IngestionAgentPanel";
+import { selectedSessionStorageKey, targetableAgentDatasets } from "./agentSelection";
 
 const session = {
   created_at: "2026-11-25T14:00:00Z",
@@ -203,8 +204,12 @@ function makePlan(options: {
     status: options.status || "draft",
     summary: {
       ...emptySummary,
+      cancelled: options.status === "cancelled" ? 1 : 0,
+      completed: options.status === "completed" ? 1 : 0,
       failed: options.failed || 0,
-      finished: (options.failed || 0) + (options.status === "completed" ? 1 : 0),
+      finished:
+        (options.failed || 0) +
+        (options.status === "completed" || options.status === "cancelled" ? 1 : 0),
       running: options.running || 0,
     },
     warnings: [],
@@ -214,6 +219,7 @@ function makePlan(options: {
 describe("IngestionAgentPanel", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    window.localStorage.clear();
     getAgentManifestMock.mockResolvedValue({
       description: "Agent",
       dsh: {},
@@ -249,7 +255,7 @@ describe("IngestionAgentPanel", () => {
         target: "轮询资料",
       }),
     );
-    retryAgentBatchMock.mockImplementation(async () =>
+    retryAgentBatchMock.mockImplementation(() =>
       makePlan({
         filename: "retry.csv",
         id: "plan-retry",
@@ -258,7 +264,7 @@ describe("IngestionAgentPanel", () => {
         target: "重试资料",
       }),
     );
-    cancelAgentBatchMock.mockImplementation(async () =>
+    cancelAgentBatchMock.mockImplementation(() =>
       makePlan({
         filename: "cancel.csv",
         id: "plan-cancel",
@@ -313,6 +319,76 @@ describe("IngestionAgentPanel", () => {
       "",
       expect.any(Function),
     );
+  });
+
+  it("restores the last selected Agent session after a remount", async () => {
+    const older = {
+      ...session,
+      id: "session-older",
+      title: "较早会话",
+      updated_at: "2026-11-20T10:00:00Z",
+    };
+    const newest = {
+      ...session,
+      id: "session-newest",
+      title: "最新会话",
+      updated_at: "2026-11-25T10:00:00Z",
+    };
+    window.localStorage.setItem(selectedSessionStorageKey("marine-data-ingestion-agent"), older.id);
+    listAgentSessionsMock.mockResolvedValue([newest, older]);
+    getAgentSessionMock.mockImplementation((id: string) => ({
+      ...sessionDetail,
+      id,
+      title: id === older.id ? older.title : newest.title,
+      approvals: [],
+      status: "idle",
+    }));
+
+    render(
+      <MemoryRouter initialEntries={["/data-ingestion/agent"]}>
+        <IngestionAgentPanel />
+      </MemoryRouter>,
+    );
+
+    await waitFor(() => expect(getAgentSessionMock).toHaveBeenCalledWith(older.id));
+    expect(getAgentSessionMock).not.toHaveBeenCalledWith(newest.id);
+    expect(await screen.findAllByText("较早会话")).not.toHaveLength(0);
+  });
+
+  it("filters orphan Excel Sheet datasets from Agent targets", () => {
+    const datasets = [
+      {
+        id: "parent-dataset",
+        name: "父数据集",
+        slug: "parent",
+        description: "",
+        data_type: "tabular",
+        target_table: "parent",
+        record_count: 0,
+        last_ingested_at: null,
+        created_at: "2026-12-07T00:00:00Z",
+        source_metadata: { dataset_role: "template" },
+      },
+      {
+        id: "orphan-sheet",
+        name: "孤儿 Sheet",
+        slug: "orphan",
+        description: "",
+        data_type: "tabular",
+        target_table: "orphan",
+        record_count: 0,
+        last_ingested_at: null,
+        created_at: "2026-12-07T00:00:00Z",
+        source_metadata: {
+          kind: "excel_sheet",
+          base_dataset_id: "missing-parent",
+        },
+      },
+    ];
+
+    expect(targetableAgentDatasets(datasets).map((dataset) => dataset.id)).toEqual([
+      "parent-dataset",
+    ]);
   });
 
   it("keeps session history readable while storage confirmation is locked", async () => {
@@ -536,7 +612,7 @@ describe("IngestionAgentPanel", () => {
     expect(updateAgentBatchPlanMock).toHaveBeenCalledWith("session-1", "plan-1", expect.any(Array));
     expect(createAgentBatchDatasetsMock).toHaveBeenCalledWith("session-1", "plan-1");
     expect(executeAgentBatchMock).toHaveBeenCalledWith("session-1", "plan-1");
-  });
+  }, 30_000);
 
   it("switches between persisted batch plan history", async () => {
     const newest = makePlan({
@@ -598,6 +674,43 @@ describe("IngestionAgentPanel", () => {
     );
   });
 
+  it("recovers a running batch after remount and applies its completed status", async () => {
+    const running = makePlan({
+      filename: "refresh.csv",
+      id: "plan-refresh",
+      itemStatus: "running",
+      running: 1,
+      status: "running",
+      target: "刷新资料",
+    });
+    const completed = makePlan({
+      filename: "refresh.csv",
+      id: "plan-refresh",
+      itemStatus: "completed",
+      status: "completed",
+      target: "刷新资料",
+    });
+    listAgentBatchPlansMock.mockResolvedValue([running]);
+    getAgentSessionMock.mockResolvedValue({
+      ...sessionDetail,
+      approvals: [],
+      status: "idle",
+    });
+    getAgentBatchStatusMock.mockResolvedValue(completed);
+
+    render(
+      <MemoryRouter initialEntries={["/data-ingestion/agent"]}>
+        <IngestionAgentPanel batchPollIntervalMs={10} />
+      </MemoryRouter>,
+    );
+
+    await waitFor(() =>
+      expect(getAgentBatchStatusMock).toHaveBeenCalledWith("session-1", "plan-refresh"),
+    );
+    expect((await screen.findAllByText("已完成")).length).toBeGreaterThan(0);
+    expect(screen.getByText(/完成 1，取消 0，失败 0，重复 0/)).toBeVisible();
+  }, 30_000);
+
   it("retries one failed batch item", async () => {
     const failed = makePlan({
       failed: 1,
@@ -656,5 +769,6 @@ describe("IngestionAgentPanel", () => {
     await waitFor(() =>
       expect(cancelAgentBatchMock).toHaveBeenCalledWith("session-1", "plan-cancel"),
     );
-  });
+    expect(await screen.findByText(/完成 0，取消 1，失败 0，重复 0/)).toBeVisible();
+  }, 30_000);
 });

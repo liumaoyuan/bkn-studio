@@ -523,7 +523,8 @@ export const dataIngestionEnUS = {
       sheetRunCount: "{{count}} worksheet ingestion jobs",
       waitForPreview: "Wait for every file to finish previewing before starting ingestion.",
       previewConfirmTitle: "Preview is incomplete",
-      previewConfirmContent: "This file has not finished previewing. Continue with ingestion anyway?",
+      previewConfirmContent:
+        "This file has not finished previewing. Continue with ingestion anyway?",
       previewConfirmOk: "Ingest anyway",
       pipelineUnsupportedFiles:
         "The selected pipeline cannot process every file. Adjust the files or choose another pipeline.",
@@ -1019,7 +1020,7 @@ export const dataIngestionEnUS = {
       cancelBatch: "Cancel Batch",
       cancelBatchConfirm: "Cancel all batch items that have not started?",
       batchTotals:
-        "{{total}} total, {{finished}} finished, {{failed}} failed, {{duplicate}} duplicate",
+        "{{total}} total, {{completed}} completed, {{cancelled}} cancelled, {{failed}} failed, {{duplicate}} duplicate",
       batchRuns: "{{count}} ingestion runs linked",
       batchEstimate: "{{datasets}} datasets to create, {{runs}} tasks to run, {{sheets}} sheets",
       batchRows: "{{inserted}} inserted, {{updated}} updated, {{duplicate}} duplicate",

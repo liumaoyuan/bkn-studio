@@ -359,21 +359,30 @@ export const dataIngestionService = {
   deleteSource: (sourceId: string) =>
     scopedHttp.delete(`${PREFIX}/sources/${encodeURIComponent(sourceId)}`),
 
-  listDatasets: (q = "") =>
+  listDatasets: (q = "", options: { targetableOnly?: boolean } = {}) =>
     scopedHttp
       .get<DataIngestionDataset[]>(`${PREFIX}/datasets`, {
-        params: { q: q || undefined },
+        params: {
+          q: q || undefined,
+          ...(options.targetableOnly ? { targetable: true } : {}),
+        },
       })
       .then((r) => r.data),
 
-  findDatasetByName: (datasetRef: string) =>
+  findDatasetByName: (datasetRef: string, options: { targetableOnly?: boolean } = {}) =>
     scopedHttp
       .get<{
         status: string;
         match: string;
+        reason: string;
         dataset: DataIngestionDataset | null;
         candidates: DataIngestionDataset[];
-      }>(`${PREFIX}/datasets/resolve`, { params: { ref: datasetRef } })
+      }>(`${PREFIX}/datasets/resolve`, {
+        params: {
+          ref: datasetRef,
+          ...(options.targetableOnly ? { targetable: true } : {}),
+        },
+      })
       .then((r) => r.data),
 
   validateDatasetName: (name: string, datasetId = "") =>

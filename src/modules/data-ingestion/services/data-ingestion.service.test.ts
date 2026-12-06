@@ -41,6 +41,15 @@ describe("data-ingestion service", () => {
     });
   });
 
+  it("requests only targetable datasets for Agent batch planning", async () => {
+    await dataIngestionService.listDatasets("", { targetableOnly: true });
+
+    expect(http.get).toHaveBeenCalledWith("/data-ingestion/datasets", {
+      headers: { "x-data-ingestion-space": "default" },
+      params: { targetable: true },
+    });
+  });
+
   it("forwards the selected graph library to report-aware agent calls", async () => {
     setDataIngestionGraph("graph-a");
     await dataIngestionService.listDatasets("marine");

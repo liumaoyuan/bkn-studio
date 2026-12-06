@@ -68,6 +68,11 @@ import type {
 
 import { CustomMcpToolManager, CustomSkillManager } from "./CapabilityManager";
 import styles from "./IngestionAgentPanel.module.css";
+import {
+  persistSelectedSessionId,
+  readSelectedSessionId,
+  targetableAgentDatasets,
+} from "./agentSelection";
 
 const { Paragraph, Text, Title } = Typography;
 
@@ -242,7 +247,9 @@ export function IngestionAgentPanel({
   const [agentStatus, setAgentStatus] = useState<DataIngestionAgentStatus | null>(null);
   const [sessions, setSessions] = useState<DataIngestionAgentSession[]>([]);
   const [detail, setDetail] = useState<DataIngestionAgentSessionDetail | null>(null);
-  const [selectedSessionId, setSelectedSessionId] = useState<string>();
+  const [selectedSessionId, setSelectedSessionId] = useState<string | undefined>(() =>
+    readSelectedSessionId(agentKey),
+  );
   const [input, setInput] = useState("");
   const [pendingAttachments, setPendingAttachments] = useState<File[]>([]);
   const [pendingAttachmentInspections, setPendingAttachmentInspections] = useState<
@@ -264,7 +271,7 @@ export function IngestionAgentPanel({
   const [resolvingApprovalId, setResolvingApprovalId] = useState<string>();
   const [streamActivity, setStreamActivity] = useState("");
   const [streamReasoning, setStreamReasoning] = useState("");
-  const selectedSessionIdRef = useRef<string | undefined>(undefined);
+  const selectedSessionIdRef = useRef<string | undefined>(selectedSessionId);
   const chatPanelRef = useRef<HTMLDivElement>(null);
   const isMessageGraphAgent = agentKey === "marine-message-graph-agent";
   const inputPlaceholder = t(
@@ -283,6 +290,7 @@ export function IngestionAgentPanel({
       ]);
       selectedSessionIdRef.current = sessionId;
       setSelectedSessionId(sessionId);
+      persistSelectedSessionId(agentKey, sessionId);
       setDetail(next);
       setBatchPlans(plans);
       setSelectedBatchPlanId((current) => current ?? plans[0]?.id);
@@ -310,7 +318,7 @@ export function IngestionAgentPanel({
       );
       return next;
     },
-    [showBatchPlans],
+    [agentKey, showBatchPlans],
   );
 
   const load = useCallback(async () => {
@@ -321,7 +329,9 @@ export function IngestionAgentPanel({
         dataIngestionService.getAgentSkill(agentKey),
         dataIngestionService.getAgentStatus(),
         dataIngestionService.listAgentSessions(agentKey),
-        showBatchPlans ? dataIngestionService.listDatasets().catch(() => []) : Promise.resolve([]),
+        showBatchPlans
+          ? dataIngestionService.listDatasets("", { targetableOnly: true }).catch(() => [])
+          : Promise.resolve([]),
       ]);
       setManifest(nextManifest);
       setSkill(nextSkill);
@@ -336,6 +346,7 @@ export function IngestionAgentPanel({
       } else {
         selectedSessionIdRef.current = undefined;
         setSelectedSessionId(undefined);
+        persistSelectedSessionId(agentKey, undefined);
         setDetail(null);
       }
     } catch (error) {
@@ -467,6 +478,7 @@ export function IngestionAgentPanel({
       const session = await dataIngestionService.createAgentSession("", agentKey);
       selectedSessionIdRef.current = session.id;
       setSelectedSessionId(session.id);
+      persistSelectedSessionId(agentKey, session.id);
       setSessions((current) => [session, ...current.filter((item) => item.id !== session.id)]);
       setDetail({
         ...session,
@@ -792,7 +804,7 @@ export function IngestionAgentPanel({
     const groups = plan.groups
       .map((group) => {
         const value = (batchTargetDrafts[group.id] || "").trim();
-        const existing = datasets.find(
+        const existing = targetableDatasets.find(
           (dataset) =>
             dataset.id === value ||
             dataset.name.trim().toLocaleLowerCase() === value.toLocaleLowerCase(),
@@ -889,6 +901,7 @@ export function IngestionAgentPanel({
       applyBatchPlan(running);
       message.success(t("dataIngestion.agent.batchStarted"));
     } catch (error) {
+      await loadSession(detail.id).catch(() => undefined);
       message.error(extractRequestErrorMessage(error));
     } finally {
       setBatchActionId(undefined);
@@ -1145,7 +1158,8 @@ export function IngestionAgentPanel({
     batchPlans.find((plan) => plan.id === selectedBatchPlanId) ??
     batchPlans.find((plan) => plan.status === "running") ??
     batchPlans[0];
-  const datasetOptions = datasets.map((dataset) => ({
+  const targetableDatasets = targetableAgentDatasets(datasets);
+  const datasetOptions = targetableDatasets.map((dataset) => ({
     label: dataset.name,
     value: dataset.id,
   }));
@@ -1494,7 +1508,8 @@ export function IngestionAgentPanel({
                         <Text>
                           {t("dataIngestion.agent.batchTotals", {
                             total: selectedBatchPlan.summary.total,
-                            finished: selectedBatchPlan.summary.finished,
+                            completed: selectedBatchPlan.summary.completed,
+                            cancelled: selectedBatchPlan.summary.cancelled,
                             failed: selectedBatchPlan.summary.failed,
                             duplicate: selectedBatchPlan.summary.duplicate,
                           })}
