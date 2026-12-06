@@ -9,6 +9,7 @@ import {
   Alert,
   Button,
   Card,
+  Checkbox,
   Col,
   DatePicker,
   Descriptions,
@@ -162,6 +163,17 @@ type AssertionCorrectionValues = {
   validTo?: Dayjs | null;
 };
 
+type ReviewTargetType = "entity" | "assertion" | "event";
+
+type ReviewSelectionItem = {
+  targetType: ReviewTargetType;
+  targetId: string;
+};
+
+function reviewSelectionKey(targetType: ReviewTargetType, targetId: string) {
+  return `${targetType}:${targetId}`;
+}
+
 function emptyPage<T>(): PageResult<T> {
   return {
     entries: [],
@@ -210,6 +222,7 @@ export function ReportGraphWorkbenchScene() {
   const [reviewEntities, setReviewEntities] = useState<EntityView[]>([]);
   const [reviewAssertions, setReviewAssertions] = useState<AssertionView[]>([]);
   const [reviewEvents, setReviewEvents] = useState<EventView[]>([]);
+  const [selectedReviewKeys, setSelectedReviewKeys] = useState<Set<string>>(new Set());
   const [selectedReport, setSelectedReport] = useState<ReportDetail | null>(null);
   const [comparison, setComparison] = useState<{
     counts_delta: Record<string, number>;
@@ -360,6 +373,14 @@ export function ReportGraphWorkbenchScene() {
     setReviewEntities(entityPage.entries);
     setReviewAssertions(assertionPage.entries);
     setReviewEvents(eventPage.entries);
+    const availableKeys = new Set([
+      ...entityPage.entries.map((item) => reviewSelectionKey("entity", item.id)),
+      ...assertionPage.entries.map((item) => reviewSelectionKey("assertion", item.id)),
+      ...eventPage.entries.map((item) => reviewSelectionKey("event", item.id)),
+    ]);
+    setSelectedReviewKeys(
+      (current) => new Set([...current].filter((key) => availableKeys.has(key))),
+    );
   }, []);
 
   const loadAll = useCallback(async () => {
@@ -516,10 +537,118 @@ export function ReportGraphWorkbenchScene() {
         decision,
       });
       message.success(t("reportGraph.review.reviewed"));
-      await Promise.all([loadReview(), loadEntities(), loadAssertions(), loadSync()]);
+      await Promise.all([loadReview(), loadEntities(), loadAssertions(), loadSync(true)]);
     } catch (error) {
       showError("reportGraph.errors.action", error);
     }
+  };
+
+  const reviewSelectionItems: ReviewSelectionItem[] = [
+    ...reviewEntities.map((item) => ({
+      targetType: "entity" as const,
+      targetId: item.id,
+    })),
+    ...reviewAssertions.map((item) => ({
+      targetType: "assertion" as const,
+      targetId: item.id,
+    })),
+    ...reviewEvents.map((item) => ({
+      targetType: "event" as const,
+      targetId: item.id,
+    })),
+  ];
+  const selectedReviewItems = reviewSelectionItems.filter((item) =>
+    selectedReviewKeys.has(reviewSelectionKey(item.targetType, item.targetId)),
+  );
+  const allReviewSelected =
+    reviewSelectionItems.length > 0 && selectedReviewItems.length === reviewSelectionItems.length;
+  const reviewItemsForType = (targetType: ReviewTargetType) =>
+    reviewSelectionItems.filter((item) => item.targetType === targetType);
+  const allSelectedForType = (targetType: ReviewTargetType) => {
+    const items = reviewItemsForType(targetType);
+    return (
+      items.length > 0 &&
+      items.every((item) =>
+        selectedReviewKeys.has(reviewSelectionKey(item.targetType, item.targetId)),
+      )
+    );
+  };
+  const partiallySelectedForType = (targetType: ReviewTargetType) => {
+    const items = reviewItemsForType(targetType);
+    const selected = items.filter((item) =>
+      selectedReviewKeys.has(reviewSelectionKey(item.targetType, item.targetId)),
+    ).length;
+    return selected > 0 && selected < items.length;
+  };
+
+  const toggleReviewSelection = (item: ReviewSelectionItem, checked: boolean) => {
+    const key = reviewSelectionKey(item.targetType, item.targetId);
+    setSelectedReviewKeys((current) => {
+      const next = new Set(current);
+      if (checked) {
+        next.add(key);
+      } else {
+        next.delete(key);
+      }
+      return next;
+    });
+  };
+
+  const setCategoryReviewSelection = (items: ReviewSelectionItem[], checked: boolean) => {
+    const keys = items.map((item) => reviewSelectionKey(item.targetType, item.targetId));
+    setSelectedReviewKeys((current) => {
+      const next = new Set(current);
+      for (const key of keys) {
+        if (checked) {
+          next.add(key);
+        } else {
+          next.delete(key);
+        }
+      }
+      return next;
+    });
+  };
+
+  const submitBatchReview = async (decision: "approve" | "reject") => {
+    if (selectedReviewItems.length === 0) {
+      return;
+    }
+    try {
+      const result = await reportGraphService.batchReview({
+        items: selectedReviewItems,
+        decision,
+        reason: t("reportGraph.review.batchReason"),
+      });
+      message.success(
+        t("reportGraph.review.batchReviewed", {
+          count: result.processed,
+        }),
+      );
+      setSelectedReviewKeys(new Set());
+      await Promise.all([loadReview(), loadEntities(), loadAssertions(), loadSync(true)]);
+    } catch (error) {
+      showError("reportGraph.errors.action", error);
+    }
+  };
+
+  const requestBatchReview = (decision: "approve" | "reject") => {
+    if (selectedReviewItems.length === 0) {
+      return;
+    }
+    if (decision === "approve") {
+      void submitBatchReview("approve");
+      return;
+    }
+    Modal.confirm({
+      title: t("reportGraph.review.batchRejectTitle"),
+      content: t("reportGraph.review.batchRejectConfirm", {
+        count: selectedReviewItems.length,
+      }),
+      okText: t("reportGraph.review.batchReject"),
+      okButtonProps: { danger: true },
+      cancelText: t("reportGraph.actions.cancel"),
+      onOk: () => submitBatchReview("reject"),
+    });
   };
 
   const openCorrection = (assertion: AssertionView) => {
@@ -559,7 +688,7 @@ export function ReportGraphWorkbenchScene() {
       message.success(t("reportGraph.assertions.correctionSaved"));
       setCorrectionOpen(false);
       setCorrectionAssertion(null);
-      await Promise.all([loadAssertions(), loadReview(), loadSync()]);
+      await Promise.all([loadAssertions(), loadReview(), loadSync(true)]);
     } catch (error) {
       showError("reportGraph.errors.action", error);
     }
@@ -1534,13 +1663,70 @@ export function ReportGraphWorkbenchScene() {
       label: t("reportGraph.tabs.review"),
       children: (
         <Space direction="vertical" size="large" className={styles.fullWidth}>
-          <Card title={t("reportGraph.review.pendingEntities")}>
+          <Card>
+            <Space wrap>
+              <Checkbox
+                checked={allReviewSelected}
+                disabled={reviewSelectionItems.length === 0}
+                indeterminate={selectedReviewItems.length > 0 && !allReviewSelected}
+                onChange={(event) =>
+                  setCategoryReviewSelection(reviewSelectionItems, event.target.checked)
+                }
+              >
+                {t("reportGraph.review.selectAll")}
+              </Checkbox>
+              <Typography.Text type="secondary">
+                {t("reportGraph.review.selectedCount", {
+                  selected: selectedReviewItems.length,
+                  total: reviewSelectionItems.length,
+                })}
+              </Typography.Text>
+              <Button
+                disabled={selectedReviewItems.length === 0}
+                type="primary"
+                onClick={() => requestBatchReview("approve")}
+              >
+                {t("reportGraph.review.batchApprove")}
+              </Button>
+              <Button
+                danger
+                disabled={selectedReviewItems.length === 0}
+                onClick={() => requestBatchReview("reject")}
+              >
+                {t("reportGraph.review.batchReject")}
+              </Button>
+            </Space>
+          </Card>
+          <Card
+            extra={
+              <Checkbox
+                checked={allSelectedForType("entity")}
+                disabled={reviewEntities.length === 0}
+                indeterminate={partiallySelectedForType("entity")}
+                onChange={(event) =>
+                  setCategoryReviewSelection(reviewItemsForType("entity"), event.target.checked)
+                }
+              >
+                {t("reportGraph.review.selectAllCategory")}
+              </Checkbox>
+            }
+            title={t("reportGraph.review.pendingEntities")}
+          >
             <Space direction="vertical" className={styles.fullWidth}>
               {reviewEntities.length === 0 ? (
                 <Typography.Text type="secondary">{t("reportGraph.review.empty")}</Typography.Text>
               ) : null}
               {reviewEntities.map((item) => (
                 <Space key={item.id} wrap>
+                  <Checkbox
+                    checked={selectedReviewKeys.has(reviewSelectionKey("entity", item.id))}
+                    onChange={(event) =>
+                      toggleReviewSelection(
+                        { targetType: "entity", targetId: item.id },
+                        event.target.checked,
+                      )
+                    }
+                  />
                   <Button type="link" onClick={() => void openEntity(item.id)}>
                     {item.canonical_name}
                   </Button>
@@ -1556,13 +1742,36 @@ export function ReportGraphWorkbenchScene() {
               ))}
             </Space>
           </Card>
-          <Card title={t("reportGraph.review.pendingAssertions")}>
+          <Card
+            extra={
+              <Checkbox
+                checked={allSelectedForType("assertion")}
+                disabled={reviewAssertions.length === 0}
+                indeterminate={partiallySelectedForType("assertion")}
+                onChange={(event) =>
+                  setCategoryReviewSelection(reviewItemsForType("assertion"), event.target.checked)
+                }
+              >
+                {t("reportGraph.review.selectAllCategory")}
+              </Checkbox>
+            }
+            title={t("reportGraph.review.pendingAssertions")}
+          >
             <Space direction="vertical" className={styles.fullWidth}>
               {reviewAssertions.length === 0 ? (
                 <Typography.Text type="secondary">{t("reportGraph.review.empty")}</Typography.Text>
               ) : null}
               {reviewAssertions.map((item) => (
                 <Space key={item.id} wrap>
+                  <Checkbox
+                    checked={selectedReviewKeys.has(reviewSelectionKey("assertion", item.id))}
+                    onChange={(event) =>
+                      toggleReviewSelection(
+                        { targetType: "assertion", targetId: item.id },
+                        event.target.checked,
+                      )
+                    }
+                  />
                   <Typography.Text>
                     {item.subject_name} {item.predicate} {item.object_name}
                   </Typography.Text>
@@ -1577,13 +1786,36 @@ export function ReportGraphWorkbenchScene() {
               ))}
             </Space>
           </Card>
-          <Card title={t("reportGraph.review.pendingEvents")}>
+          <Card
+            extra={
+              <Checkbox
+                checked={allSelectedForType("event")}
+                disabled={reviewEvents.length === 0}
+                indeterminate={partiallySelectedForType("event")}
+                onChange={(event) =>
+                  setCategoryReviewSelection(reviewItemsForType("event"), event.target.checked)
+                }
+              >
+                {t("reportGraph.review.selectAllCategory")}
+              </Checkbox>
+            }
+            title={t("reportGraph.review.pendingEvents")}
+          >
             <Space direction="vertical" className={styles.fullWidth}>
               {reviewEvents.length === 0 ? (
                 <Typography.Text type="secondary">{t("reportGraph.review.empty")}</Typography.Text>
               ) : null}
               {reviewEvents.map((item) => (
                 <Space key={item.id} wrap>
+                  <Checkbox
+                    checked={selectedReviewKeys.has(reviewSelectionKey("event", item.id))}
+                    onChange={(event) =>
+                      toggleReviewSelection(
+                        { targetType: "event", targetId: item.id },
+                        event.target.checked,
+                      )
+                    }
+                  />
                   <Typography.Text>{item.title}</Typography.Text>
                   <Tag>{item.event_type}</Tag>
                   <Button onClick={() => void submitReview("event", item.id, "approve")}>

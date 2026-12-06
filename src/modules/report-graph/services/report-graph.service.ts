@@ -106,6 +106,15 @@ export type ReviewPayload = {
   correction?: Record<string, unknown>;
 };
 
+export type BatchReviewPayload = {
+  items: Array<{
+    targetType: "entity" | "assertion" | "event";
+    targetId: string;
+  }>;
+  decision: "approve" | "reject" | "publish";
+  reason?: string;
+};
+
 export const reportGraphService = {
   setActiveSpace(spaceId: string) {
     activeSpaceId = spaceId.trim();
@@ -405,6 +414,34 @@ export const reportGraphService = {
         decision: payload.decision,
         reason: payload.reason ?? "",
         correction: payload.correction ?? {},
+      })
+      .then((response) => response.data),
+
+  batchReview: (payload: BatchReviewPayload) =>
+    scopedHttp
+      .post<{
+        processed: number;
+        results: Array<{
+          id: string;
+          target_type: string;
+          target_id: string;
+          decision: string;
+          new_status: string;
+        }>;
+        sync: {
+          processed: number;
+          succeeded: number;
+          skipped: number;
+          failed: number;
+          dead_lettered: number;
+        };
+      }>(`${PREFIX}/reviews/batch`, {
+        items: payload.items.map((item) => ({
+          target_type: item.targetType,
+          target_id: item.targetId,
+        })),
+        decision: payload.decision,
+        reason: payload.reason ?? "",
       })
       .then((response) => response.data),
 

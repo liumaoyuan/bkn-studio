@@ -225,6 +225,16 @@ export const reportGraphEnUS = {
       empty: "No pending reviews",
       reason: "Review note",
       reviewed: "Review saved",
+      selectAll: "Select all pending reviews",
+      selectAllCategory: "Select all in this category",
+      selectedCount: "{{selected}} / {{total}} selected",
+      batchApprove: "Approve selected",
+      batchReject: "Reject selected",
+      batchRejectTitle: "Reject pending reviews",
+      batchRejectConfirm:
+        "Reject the {{count}} selected item(s)? Rejected items will be removed from the graph.",
+      batchReviewed: "Processed {{count}} selected item(s)",
+      batchReason: "Batch review",
     },
     lexicon: {
       search: "Search term or canonical meaning",

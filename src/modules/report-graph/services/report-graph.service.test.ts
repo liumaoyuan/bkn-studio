@@ -130,4 +130,29 @@ describe("report graph service", () => {
       { headers: { "x-data-ingestion-space": "space-a" } },
     );
   });
+
+  it("submits mixed review selections through the batch endpoint", async () => {
+    reportGraphService.setActiveSpace("space-a");
+    await reportGraphService.batchReview({
+      items: [
+        { targetType: "entity", targetId: "entity-1" },
+        { targetType: "assertion", targetId: "assertion-1" },
+      ],
+      decision: "approve",
+      reason: "reviewed together",
+    });
+
+    expect(mocks.post).toHaveBeenCalledWith(
+      "/data-ingestion/report-graph/reviews/batch",
+      {
+        items: [
+          { target_type: "entity", target_id: "entity-1" },
+          { target_type: "assertion", target_id: "assertion-1" },
+        ],
+        decision: "approve",
+        reason: "reviewed together",
+      },
+      { headers: { "x-data-ingestion-space": "space-a" } },
+    );
+  });
 });
