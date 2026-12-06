@@ -46,6 +46,7 @@ import { EmptyStatePanel } from "@/framework/ui/common/EmptyStatePanel";
 import { ReportGraphGraph } from "@/modules/report-graph/components/ReportGraphGraph";
 import { ReportExtractionRulesPanel } from "@/modules/report-graph/components/ReportExtractionRulesPanel";
 import { reportGraphService } from "@/modules/report-graph/services/report-graph.service";
+import { graphSyncStatusDescriptor, statusDescriptor } from "@/modules/report-graph/status";
 import type {
   AssertionView,
   DeadLetterView,
@@ -157,28 +158,6 @@ type AssertionCorrectionValues = {
   validTo?: Dayjs | null;
 };
 
-const STATUS_COLORS: Record<string, string> = {
-  success: "green",
-  success_with_warnings: "gold",
-  completed: "green",
-  active: "green",
-  approved: "green",
-  published: "green",
-  synced: "green",
-  running: "processing",
-  processing: "processing",
-  queued: "blue",
-  pending: "gold",
-  review: "gold",
-  warning: "gold",
-  candidate: "default",
-  failed: "red",
-  rejected: "red",
-  withdrawn: "volcano",
-  merged: "purple",
-  dead: "red",
-};
-
 function emptyPage<T>(): PageResult<T> {
   return {
     entries: [],
@@ -248,6 +227,7 @@ export function ReportGraphWorkbenchScene() {
   const [selectedGraphAssertion, setSelectedGraphAssertion] = useState<AssertionView | null>(null);
   const [selectedGraphEvent, setSelectedGraphEvent] = useState<EventView | null>(null);
   const [graphRootId, setGraphRootId] = useState("");
+  const [graphEmptyReason, setGraphEmptyReason] = useState("");
   const [graphOptions, setGraphOptions] = useState<EntityView[]>([]);
   const [graphHops, setGraphHops] = useState(1);
   const [graphMaxNodes, setGraphMaxNodes] = useState(60);
@@ -459,6 +439,7 @@ export function ReportGraphWorkbenchScene() {
 
   const openGraph = async (entityId: string) => {
     setGraphRootId(entityId);
+    setGraphEmptyReason("");
     setActiveTab("graph");
     try {
       setGraph(
@@ -472,6 +453,31 @@ export function ReportGraphWorkbenchScene() {
           endAt: isoOrUndefined(graphRange?.[1]),
         }),
       );
+    } catch (error) {
+      showError("reportGraph.errors.load", error);
+    }
+  };
+
+  const openReportGraph = async (report: ReportSummary) => {
+    try {
+      const result = await reportGraphService.listEntities({
+        reportId: report.id,
+        page: 1,
+        pageSize: 200,
+      });
+      const root = [...result.entries].sort(
+        (left, right) =>
+          right.relation_count - left.relation_count || right.confidence - left.confidence,
+      )[0];
+      if (!root) {
+        setGraph(null);
+        setGraphRootId("");
+        setGraphEmptyReason(t("reportGraph.graph.noReportEntities"));
+        setActiveTab("graph");
+        message.warning(t("reportGraph.graph.noReportEntities"));
+        return;
+      }
+      await openGraph(root.id);
     } catch (error) {
       showError("reportGraph.errors.load", error);
     }
@@ -545,11 +551,15 @@ export function ReportGraphWorkbenchScene() {
     }
   };
 
-  const statusTag = (status: string) => (
-    <Tag color={STATUS_COLORS[status] ?? "default"}>
-      {t(`reportGraph.status.${status}`, { defaultValue: status })}
-    </Tag>
-  );
+  const statusTag = (status: string) => {
+    const descriptor = statusDescriptor(status);
+    return <Tag color={descriptor.color}>{t(descriptor.labelKey, { defaultValue: status })}</Tag>;
+  };
+
+  const graphSyncStatusTag = (status: string) => {
+    const descriptor = graphSyncStatusDescriptor(status);
+    return <Tag color={descriptor.color}>{t(descriptor.labelKey, { defaultValue: status })}</Tag>;
+  };
 
   const reportColumns: TableColumnsType<ReportSummary> = [
     {
@@ -598,31 +608,45 @@ export function ReportGraphWorkbenchScene() {
       title: t("reportGraph.reports.columns.sync"),
       dataIndex: "graph_sync_status",
       width: 130,
-      render: (value: string) => statusTag(value),
+      render: (value: string) => graphSyncStatusTag(value),
     },
     {
       title: "",
       key: "actions",
-      width: 130,
-      render: (_, record) =>
-        record.latest_run?.status === "failed" ? (
-          <Button
-            onClick={() => {
-              if (!record.latest_run) {
-                return;
-              }
-              void reportGraphService
-                .retryRun(record.latest_run.id)
-                .then(() => {
-                  message.success(t("reportGraph.reports.uploaded"));
-                  return loadReports();
-                })
-                .catch((error) => showError("reportGraph.errors.action", error));
-            }}
-          >
-            {t("reportGraph.actions.retry")}
-          </Button>
-        ) : null,
+      width: 280,
+      render: (_, record) => {
+        const modelFallback = record.latest_run?.warnings.some(
+          (warning) =>
+            warning.code === "model_rule_fallback" || warning.code === "model_extraction_fallback",
+        );
+        return (
+          <Space wrap>
+            <Button onClick={() => void openReportGraph(record)}>
+              {t("reportGraph.actions.graph")}
+            </Button>
+            {record.latest_run?.status === "failed" || modelFallback ? (
+              <Button
+                onClick={() => {
+                  if (!record.latest_run) {
+                    return;
+                  }
+                  void reportGraphService
+                    .retryRun(record.latest_run.id)
+                    .then(() => {
+                      message.success(t("reportGraph.reports.uploaded"));
+                      return openReport(record.id).then(() => loadReports());
+                    })
+                    .catch((error) => showError("reportGraph.errors.action", error));
+                }}
+              >
+                {modelFallback
+                  ? t("reportGraph.actions.retryWithModel")
+                  : t("reportGraph.actions.retry")}
+              </Button>
+            ) : null}
+          </Space>
+        );
+      },
     },
   ];
 
@@ -673,7 +697,7 @@ export function ReportGraphWorkbenchScene() {
       title: t("reportGraph.entities.columns.sync"),
       dataIndex: "graph_sync_status",
       width: 120,
-      render: (value: string) => statusTag(value),
+      render: (value: string) => graphSyncStatusTag(value),
     },
     {
       title: "",
@@ -772,7 +796,7 @@ export function ReportGraphWorkbenchScene() {
       title: t("reportGraph.assertions.columns.sync"),
       dataIndex: "graph_sync_status",
       width: 130,
-      render: (value: string) => statusTag(value),
+      render: (value: string) => graphSyncStatusTag(value),
     },
     {
       title: "",
@@ -1254,6 +1278,11 @@ export function ReportGraphWorkbenchScene() {
       label: t("reportGraph.tabs.graph"),
       children: (
         <Space direction="vertical" size="middle" className={styles.fullWidth}>
+          {graphEmptyReason ? (
+            <Alert showIcon message={graphEmptyReason} type="warning" />
+          ) : !graphRootId ? (
+            <Alert showIcon message={t("reportGraph.graph.selectHint")} type="info" />
+          ) : null}
           <Space wrap>
             <Select
               showSearch

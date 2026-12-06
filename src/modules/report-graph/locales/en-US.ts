@@ -39,6 +39,7 @@ export const reportGraphEnUS = {
     actions: {
       refresh: "Refresh",
       retry: "Retry extraction",
+      retryWithModel: "Re-extract with current model",
       compare: "Compare runs",
       openSource: "Open source report",
       upload: "Import report",
@@ -117,7 +118,7 @@ export const reportGraphEnUS = {
         entities: "Entities",
         relations: "Relations",
         events: "Events",
-        sync: "Graph sync",
+        sync: "Projection",
       },
       detailTitle: "Report details",
       version: "Extraction run versions",
@@ -208,6 +209,10 @@ export const reportGraphEnUS = {
       truncated: "Truncated at the node limit",
       projectionLag: "Projection lag {{seconds}}s",
       projectionDegraded: "Graph sync has failures; showing relational fallback data",
+      selectHint:
+        'Select "View graph" from Report tasks to open the report with its most connected entity, or choose a root entity here.',
+      noReportEntities:
+        "This report has no entities that can be displayed in the graph yet. Check or retry extraction.",
       empty: "Select an entity to inspect a 1–3 hop neighborhood",
       direct: "Direct relation",
       event: "Event relation",
@@ -311,6 +316,7 @@ export const reportGraphEnUS = {
       candidate: "Candidate",
       review: "Awaiting review",
       pending: "Pending",
+      pendingGraph: "Awaiting review",
       published: "Published",
       rejected: "Rejected",
       withdrawn: "Withdrawn",
