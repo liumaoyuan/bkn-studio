@@ -330,12 +330,20 @@ export function ReportGraphWorkbenchScene() {
     setTimeline(result.entries);
   }, []);
 
-  const loadSync = useCallback(async () => {
-    const [overview, dead, evalResult] = await Promise.all([
+  const loadSync = useCallback(async (retryFailed = false) => {
+    let [overview, dead, evalResult] = await Promise.all([
       reportGraphService.getSync(),
       reportGraphService.listDeadLetters({ page: 1, pageSize: 20 }),
       reportGraphService.getEvaluation(),
     ]);
+    if (retryFailed && overview.failed > 0) {
+      await reportGraphService.processSync();
+      [overview, dead, evalResult] = await Promise.all([
+        reportGraphService.getSync(),
+        reportGraphService.listDeadLetters({ page: 1, pageSize: 20 }),
+        reportGraphService.getEvaluation(),
+      ]);
+    }
     setSync(overview);
     setDeadLetters(dead);
     setEvaluation(evalResult);
@@ -369,7 +377,7 @@ export function ReportGraphWorkbenchScene() {
         loadEntities(),
         loadAssertions(),
         loadTimeline(),
-        loadSync(),
+        loadSync(true),
       ]);
       setCapabilities(capabilityResult);
       await loadTerms();
@@ -1603,6 +1611,7 @@ export function ReportGraphWorkbenchScene() {
       label: t("reportGraph.tabs.sync"),
       children: (
         <Space direction="vertical" size="large" className={styles.fullWidth}>
+          <Alert showIcon message={t("reportGraph.sync.autoHint")} type="info" />
           <Row gutter={[12, 12]}>
             {(
               [
@@ -1823,6 +1832,40 @@ export function ReportGraphWorkbenchScene() {
           <Button onClick={() => void loadAll()}>{t("reportGraph.actions.refresh")}</Button>
         </Space>
       </div>
+      {sync && sync.failed > 0 ? (
+        <Alert
+          action={
+            <Button
+              danger
+              size="small"
+              onClick={() => {
+                void reportGraphService
+                  .processSync()
+                  .then(() => {
+                    message.success(t("reportGraph.sync.processed"));
+                    return loadAll();
+                  })
+                  .catch((error) => showError("reportGraph.errors.action", error));
+              }}
+            >
+              {t("reportGraph.sync.retryNow")}
+            </Button>
+          }
+          showIcon
+          message={t("reportGraph.sync.needsAttention", {
+            failed: sync.failed,
+          })}
+          type="error"
+        />
+      ) : sync && sync.pending + sync.processing > 0 ? (
+        <Alert
+          showIcon
+          message={t("reportGraph.sync.inProgress", {
+            pending: sync.pending + sync.processing,
+          })}
+          type="info"
+        />
+      ) : null}
       {loading && !capabilities ? (
         <Skeleton active />
       ) : (

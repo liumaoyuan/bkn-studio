@@ -50,7 +50,7 @@ export const reportGraphEnUS = {
       reject: "Reject",
       approve: "Approve",
       withdraw: "Withdraw",
-      process: "Process outbox",
+      process: "Sync graph now",
       reconcile: "Reconcile",
       rebuild: "Full rebuild",
       replay: "Replay",
@@ -281,6 +281,11 @@ export const reportGraphEnUS = {
       rebuildDone: "Full rebuild submitted",
       error: "Error",
       retryCount: "Retry count",
+      retryNow: "Retry graph sync",
+      needsAttention: "{{failed}} graph sync item(s) failed. The graph may be incomplete.",
+      inProgress: "Graph sync is running in the background; {{pending}} item(s) are still pending.",
+      autoHint:
+        "The graph syncs automatically after extraction and review. Manual sync is normally unnecessary; use “Sync graph now” only when failures are shown.",
     },
     evaluation: {
       title: "Extraction quality evaluation",

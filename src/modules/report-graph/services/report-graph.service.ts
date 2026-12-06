@@ -492,7 +492,7 @@ export const reportGraphService = {
         failed: number;
         dead_lettered: number;
       }>(`${PREFIX}/sync/process`, {
-        limit: 100,
+        limit: 1000,
         worker_id: "studio-report-graph",
         max_attempts: 8,
       })

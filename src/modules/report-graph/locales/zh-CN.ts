@@ -50,7 +50,7 @@ export const reportGraphZhCN = {
       reject: "拒绝",
       approve: "通过",
       withdraw: "撤回",
-      process: "处理 Outbox",
+      process: "立即同步图谱",
       reconcile: "执行对账",
       rebuild: "全量重建",
       replay: "重放",
@@ -281,6 +281,11 @@ export const reportGraphZhCN = {
       rebuildDone: "全量重建已提交",
       error: "错误",
       retryCount: "重试次数",
+      retryNow: "重试图同步",
+      needsAttention: "图谱同步有 {{failed}} 项失败，当前图谱可能不完整。",
+      inProgress: "后台正在同步图谱，当前还有 {{pending}} 项等待处理。",
+      autoHint:
+        "抽取和审核完成后系统会自动同步图谱，通常无需手动操作；只有出现“失败”时才需要点击“立即同步图谱”。",
     },
     evaluation: {
       title: "抽取质量评测",
