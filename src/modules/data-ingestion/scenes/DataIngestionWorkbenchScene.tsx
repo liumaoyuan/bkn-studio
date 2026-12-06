@@ -82,6 +82,11 @@ import {
 import { classifySourceConnectionError } from "@/modules/data-ingestion/lib/source-connection-error";
 import { isTemplateDataset } from "@/modules/data-ingestion/lib/dataset-role";
 import {
+  datasetSupportsType,
+  isTemplateCompatibleWithInspections,
+  requiredDatasetTypeForInspections,
+} from "@/modules/data-ingestion/lib/dataset-type-compatibility";
+import {
   isNotFoundError,
   reconcileDatasetSelections,
   resolveDatasetSelection,
@@ -472,9 +477,14 @@ function RunDetailCard({
   const [assetPreviewUrl, setAssetPreviewUrl] = useState("");
   const [assetPreviewError, setAssetPreviewError] = useState("");
   const mediaStatus = mediaRuntimeStatus(run);
+  const mediaValidationFailed = ["failed", "invalid"].includes(mediaStatus.validationStatus);
 
   useEffect(() => {
-    if (!["image", "video"].includes(run.file_type)) {
+    if (
+      !["image", "video"].includes(run.file_type) ||
+      run.status !== "success" ||
+      mediaValidationFailed
+    ) {
       setAssetPreviewUrl("");
       setAssetPreviewError("");
       return;
@@ -506,7 +516,7 @@ function RunDetailCard({
         URL.revokeObjectURL(objectUrl);
       }
     };
-  }, [run.file_type, run.id]);
+  }, [mediaValidationFailed, run.file_type, run.id, run.status]);
 
   return (
     <Card
@@ -843,15 +853,26 @@ export function DataIngestionWorkbenchScene({
     (source) => source.id === sourceIngestionSourceId,
   );
   const selectedTemplate = templates.find((template) => template.code === selectedTemplateCode);
+  const uploadInspections = uploadItems.map((item) => item.inspection);
+  const requiredUploadDatasetType = useMemo(
+    () => requiredDatasetTypeForInspections(uploadInspections),
+    [uploadInspections],
+  );
+  const compatibleUploadDatasets = useMemo(
+    () => datasets.filter((dataset) => datasetSupportsType(dataset, requiredUploadDatasetType)),
+    [datasets, requiredUploadDatasetType],
+  );
+  const selectedDatasetCompatible =
+    importMode !== "files" ||
+    !selectedDatasetId ||
+    datasets.some(
+      (dataset) =>
+        dataset.id === selectedDatasetId && datasetSupportsType(dataset, requiredUploadDatasetType),
+    );
   const allUploadsInspected =
     uploadItems.length > 0 && uploadItems.every((item) => Boolean(item.inspection));
   const allUploadsSupportedByTemplate =
-    allUploadsInspected &&
-    Boolean(selectedTemplate) &&
-    uploadItems.every(
-      (item) =>
-        item.inspection && selectedTemplate?.supported_types.includes(item.inspection.file_type),
-    );
+    allUploadsInspected && isTemplateCompatibleWithInspections(selectedTemplate, uploadInspections);
   const activeSheet =
     inspection?.sheets[activeSheetIndex] ??
     (inspection
@@ -891,6 +912,13 @@ export function DataIngestionWorkbenchScene({
       `${dataset.name} ${dataset.description}`.toLowerCase().includes(keyword),
     );
   }, [datasetSearch, datasets]);
+
+  useEffect(() => {
+    if (importMode !== "files" || !requiredUploadDatasetType || selectedDatasetCompatible) {
+      return;
+    }
+    setSelectedDatasetId(compatibleUploadDatasets[0]?.id || "");
+  }, [compatibleUploadDatasets, importMode, requiredUploadDatasetType, selectedDatasetCompatible]);
 
   useEffect(() => {
     if (
@@ -1998,13 +2026,26 @@ export function DataIngestionWorkbenchScene({
       message.warning(t("dataIngestion.errors.selectTemplate"));
       return;
     }
+    if (!selectedDatasetCompatible) {
+      message.warning(
+        t("dataIngestion.import.datasetTypeIncompatible", {
+          type:
+            requiredUploadDatasetType === "mixed"
+              ? t("dataIngestion.import.datasetTypeMixed")
+              : requiredUploadDatasetType,
+        }),
+      );
+      return;
+    }
     if (allUploadsInspected && !allUploadsSupportedByTemplate) {
       message.warning(t("dataIngestion.import.pipelineUnsupportedFiles"));
+      return;
     }
     setIngesting(true);
     let succeeded = 0;
     let duplicated = 0;
     let failed = 0;
+    let publicationFailed = 0;
     const datasetIdsToPublish = new Set<string>();
     try {
       for (const item of uploadItems) {
@@ -2102,9 +2143,18 @@ export function DataIngestionWorkbenchScene({
       }
       if (succeeded > 0 && activeSpaceId) {
         for (const datasetId of datasetIdsToPublish) {
-          void dataIngestionService.publishDataset(datasetId).catch(() => {
-            // Ingestion already succeeded; publication can be retried from the dataset drawer.
-          });
+          try {
+            await dataIngestionService.publishDataset(datasetId);
+          } catch {
+            publicationFailed += 1;
+          }
+        }
+        if (publicationFailed > 0) {
+          message.warning(
+            t("dataIngestion.import.publicationPartial", {
+              count: publicationFailed,
+            }),
+          );
         }
       }
       if (duplicated > 0) {
@@ -2266,13 +2316,21 @@ export function DataIngestionWorkbenchScene({
     }
   }
 
-  async function openRun(run: DataIngestionRunListItem) {
+  async function openRun(run: DataIngestionRun | DataIngestionRunListItem) {
+    let openedImmediately = false;
+    if ("stages" in run) {
+      setDrawerRun(run);
+      setRunDetailOpen(true);
+      openedImmediately = true;
+    }
     try {
       const next = await dataIngestionService.getRun(run.id);
       setDrawerRun(next);
       setRunDetailOpen(true);
     } catch (error) {
-      message.error(extractRequestErrorMessage(error));
+      if (!openedImmediately) {
+        message.error(extractRequestErrorMessage(error));
+      }
     }
   }
 
@@ -3461,11 +3519,31 @@ export function DataIngestionWorkbenchScene({
                 >
                   <Space.Compact block>
                     <Select
-                      onChange={setSelectedDatasetId}
-                      options={datasets.map((item) => ({
-                        label: item.name,
-                        value: item.id,
-                      }))}
+                      onChange={(datasetId) => {
+                        const dataset = datasets.find((item) => item.id === datasetId);
+                        if (dataset && !datasetSupportsType(dataset, requiredUploadDatasetType)) {
+                          message.warning(
+                            t("dataIngestion.import.datasetTypeIncompatible", {
+                              type:
+                                requiredUploadDatasetType === "mixed"
+                                  ? t("dataIngestion.import.datasetTypeMixed")
+                                  : requiredUploadDatasetType,
+                            }),
+                          );
+                          return;
+                        }
+                        setSelectedDatasetId(datasetId);
+                      }}
+                      options={datasets.map((item) => {
+                        const compatible = datasetSupportsType(item, requiredUploadDatasetType);
+                        return {
+                          label: compatible
+                            ? item.name
+                            : `${item.name} · ${t("dataIngestion.import.datasetTypeDisabled")}`,
+                          value: item.id,
+                          disabled: importMode === "files" && !compatible,
+                        };
+                      })}
                       placeholder={t("dataIngestion.import.noDatasets")}
                       style={{ flex: 1 }}
                       value={selectedDatasetId || undefined}
@@ -3562,12 +3640,25 @@ export function DataIngestionWorkbenchScene({
                 type="warning"
               />
             ) : null}
+            {importMode === "files" && !selectedDatasetCompatible ? (
+              <Alert
+                message={t("dataIngestion.import.datasetTypeIncompatible", {
+                  type:
+                    requiredUploadDatasetType === "mixed"
+                      ? t("dataIngestion.import.datasetTypeMixed")
+                      : requiredUploadDatasetType,
+                })}
+                showIcon
+                style={{ marginBottom: 16 }}
+                type="warning"
+              />
+            ) : null}
             <Space>
               <Button
                 disabled={
                   !can("data_ingestion:create") ||
                   (importMode === "files"
-                    ? ingesting
+                    ? ingesting || !selectedDatasetCompatible
                     : sourceIngesting ||
                       !selectedIngestionSource ||
                       !selectedDatasetId ||
