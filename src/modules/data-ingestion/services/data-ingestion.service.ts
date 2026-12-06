@@ -1213,8 +1213,10 @@ export const dataIngestionService = {
       )
       .then((r) => r.data),
 
-  deleteAgentSession: (sessionId: string) =>
-    scopedHttp.delete(`${PREFIX}/agent/sessions/${sessionId}`),
+  deleteAgentSession: (sessionId: string, force = false) =>
+    scopedHttp.delete(`${PREFIX}/agent/sessions/${sessionId}`, {
+      params: force ? { force: true } : undefined,
+    }),
 
   sendAgentMessage: (sessionId: string, content: string) =>
     scopedHttp

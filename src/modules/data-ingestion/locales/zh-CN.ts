@@ -1075,6 +1075,10 @@ export const dataIngestionZhCN = {
       deleteSession: "删除会话",
       deleteMemory: "删除记忆",
       deleteConfirm: "确认删除？",
+      forceDeleteRunningTitle: "会话仍在运行",
+      forceDeleteRunningContent:
+        "如确认会话已经卡死或发生异常，可以停止当前任务并强制删除会话。未完成的写入不会继续执行。",
+      forceDeleteRunningOk: "停止并删除",
       copy: "复制",
       copied: "已复制",
       presetMode: "运行模式",

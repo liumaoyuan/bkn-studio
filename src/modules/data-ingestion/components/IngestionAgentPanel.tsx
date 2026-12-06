@@ -109,6 +109,15 @@ function safeText(value: unknown) {
   return JSON.stringify(value);
 }
 
+function isConflictError(error: unknown): boolean {
+  if (!error || typeof error !== "object") {
+    return false;
+  }
+  return (
+    (error as { response?: { status?: unknown } }).response?.status === 409
+  );
+}
+
 function eventText(value: unknown) {
   if (value === null || value === undefined || value === "") {
     return "";
@@ -728,7 +737,7 @@ export function IngestionAgentPanel({
     }
   }
 
-  async function deleteSession(sessionId: string) {
+  async function deleteSession(sessionId: string, force = false) {
     if (interactionDisabled) {
       return;
     }
@@ -745,7 +754,7 @@ export function IngestionAgentPanel({
       setDetail(null);
     }
     try {
-      await dataIngestionService.deleteAgentSession(sessionId);
+      await dataIngestionService.deleteAgentSession(sessionId, force);
       message.success(t("dataIngestion.agent.sessionDeleted"));
       if (selectedSessionIdRef.current && nextSessions[0]) {
         await loadSession(nextSessions[0].id);
@@ -755,7 +764,18 @@ export function IngestionAgentPanel({
       if (selectedSessionId && selectedSessionIdRef.current !== selectedSessionId) {
         await loadSession(selectedSessionId).catch(() => undefined);
       }
-      message.error(extractRequestErrorMessage(error));
+      if (isConflictError(error) && !force) {
+        Modal.confirm({
+          cancelText: t("dataIngestion.actions.cancel"),
+          content: t("dataIngestion.agent.forceDeleteRunningContent"),
+          okButtonProps: { danger: true },
+          okText: t("dataIngestion.agent.forceDeleteRunningOk"),
+          onOk: () => deleteSession(sessionId, true),
+          title: t("dataIngestion.agent.forceDeleteRunningTitle"),
+        });
+      } else {
+        message.error(extractRequestErrorMessage(error));
+      }
     } finally {
       setDeletingSessionId(undefined);
     }
@@ -1295,10 +1315,7 @@ export function IngestionAgentPanel({
                       >
                         <Button
                           danger
-                          disabled={
-                            interactionDisabled ||
-                            ["running", "awaiting_approval"].includes(session.status)
-                          }
+                          disabled={interactionDisabled}
                           icon={<DeleteOutlined />}
                           loading={deletingSessionId === session.id}
                           onClick={(event) => event.stopPropagation()}

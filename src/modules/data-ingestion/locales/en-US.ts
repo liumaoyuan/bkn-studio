@@ -1128,6 +1128,10 @@ export const dataIngestionEnUS = {
       deleteSession: "Delete Session",
       deleteMemory: "Delete Memory",
       deleteConfirm: "Delete this item?",
+      forceDeleteRunningTitle: "Session is still running",
+      forceDeleteRunningContent:
+        "If this session is stuck or failed unexpectedly, stop the current task and delete it. Incomplete writes will not continue.",
+      forceDeleteRunningOk: "Stop and delete",
       copy: "Copy",
       copied: "Copied",
       presetMode: "Run mode",
