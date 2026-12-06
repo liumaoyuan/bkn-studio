@@ -81,6 +81,11 @@ import {
 } from "@/modules/data-ingestion/lib/mysql-connection-url";
 import { classifySourceConnectionError } from "@/modules/data-ingestion/lib/source-connection-error";
 import { isTemplateDataset } from "@/modules/data-ingestion/lib/dataset-role";
+import {
+  isNotFoundError,
+  reconcileDatasetSelections,
+  resolveDatasetSelection,
+} from "@/modules/data-ingestion/lib/dataset-selection";
 import { mediaRuntimeStatus, mediaStatusColor } from "@/modules/data-ingestion/lib/media-status";
 import {
   dataIngestionService,
@@ -941,8 +946,10 @@ export function DataIngestionWorkbenchScene({
         void publishPendingDatasets(nextDatasets);
         setTemplates(nextTemplates);
         setAgentManifest(nextManifest);
-        setSelectedDatasetId((current) => current || nextDatasets[0]?.id || "");
-        setSelectedCatalogDatasetId((current) => current || nextDatasets[0]?.id || "");
+        setSelectedDatasetId((current) => resolveDatasetSelection(current, nextDatasets));
+        setSelectedCatalogDatasetId((current) =>
+          resolveDatasetSelection(current, nextDatasets),
+        );
         setSelectedSourceId(
           (current) =>
             (nextSources.some((source) => source.id === current && source.source_type === "upload")
@@ -1062,6 +1069,15 @@ export function DataIngestionWorkbenchScene({
         setRecords(result.items);
         setRecordsTotal(result.total);
       } catch (error) {
+        if (isNotFoundError(error)) {
+          setRecords([]);
+          setRecordsTotal(0);
+          setRecordsPage(1);
+          setRecordSearch("");
+          setSelectedCatalogDatasetId((current) =>
+            datasets.some((dataset) => dataset.id === current) ? current : "",
+          );
+        }
         message.error(
           t("dataIngestion.errors.load", {
             message: extractRequestErrorMessage(error),
@@ -1071,7 +1087,15 @@ export function DataIngestionWorkbenchScene({
         setRecordsLoading(false);
       }
     },
-    [activeSpaceId, message, recordSearch, recordsPage, selectedCatalogDatasetId, t],
+    [
+      activeSpaceId,
+      datasets,
+      message,
+      recordSearch,
+      recordsPage,
+      selectedCatalogDatasetId,
+      t,
+    ],
   );
 
   const loadDataSpaces = useCallback(async () => {
@@ -1137,6 +1161,35 @@ export function DataIngestionWorkbenchScene({
       void loadCore();
     }
   }, [activeSpaceId, loadCore, spacesReady]);
+
+  useEffect(() => {
+    if (!spacesReady || !activeSpaceId) {
+      return;
+    }
+    const reconciled = reconcileDatasetSelections(
+      {
+        catalogDatasetId: selectedCatalogDatasetId,
+        uploadDatasetId: selectedDatasetId,
+      },
+      datasets,
+    );
+    if (reconciled.recordsShouldReset) {
+      setSelectedCatalogDatasetId(reconciled.catalogDatasetId);
+      setRecords([]);
+      setRecordsTotal(0);
+      setRecordsPage(1);
+      setRecordSearch("");
+    }
+    if (reconciled.uploadDatasetId !== selectedDatasetId) {
+      setSelectedDatasetId(reconciled.uploadDatasetId);
+    }
+  }, [
+    activeSpaceId,
+    datasets,
+    selectedCatalogDatasetId,
+    selectedDatasetId,
+    spacesReady,
+  ]);
 
   useEffect(() => {
     if (spacesReady && activeSpaceId && activeView === "auto-scan") {
