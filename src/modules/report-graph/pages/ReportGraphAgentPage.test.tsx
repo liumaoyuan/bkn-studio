@@ -100,6 +100,8 @@ describe("ReportGraphAgentPage", () => {
       expect(mocks.setActiveGraph).toHaveBeenCalledWith("graph-test");
       expect(mocks.setDataIngestionGraph).toHaveBeenCalledWith("graph-test");
     });
+    expect(screen.queryByTestId("agent-workbench")).not.toBeInTheDocument();
+    fireEvent.click(screen.getByTestId("confirm-storage-location"));
     expect(screen.getByTestId("agent-workbench")).toBeInTheDocument();
     expect(screen.getByTestId("extraction-rules")).toBeInTheDocument();
   });
@@ -129,6 +131,7 @@ describe("ReportGraphAgentPage", () => {
     ]);
     render(<ReportGraphAgentPage />);
 
+    fireEvent.click(await screen.findByTestId("confirm-storage-location"));
     await waitFor(() => {
       expect(mocks.rulesMounts).toBe(1);
     });
@@ -137,6 +140,10 @@ describe("ReportGraphAgentPage", () => {
 
     await waitFor(() => {
       expect(mocks.setActiveSpace).toHaveBeenLastCalledWith("space-b");
+      expect(screen.queryByTestId("agent-workbench")).not.toBeInTheDocument();
+    });
+    fireEvent.click(screen.getByTestId("confirm-storage-location"));
+    await waitFor(() => {
       expect(screen.getByTestId("extraction-rules")).toHaveAttribute("data-space-id", "space-b");
     });
   });

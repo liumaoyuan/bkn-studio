@@ -1056,6 +1056,8 @@ export const dataIngestionEnUS = {
       memoryKey: "Memory key",
       memoryValue: "Memory value",
       approved: "Operation approved",
+      approveAll: "Approve all {{count}}",
+      approvedAll: "Approved all {{count}} operations",
       rejected: "Operation rejected",
       overview: "Agent Overview",
       preset: "Runtime Preset",

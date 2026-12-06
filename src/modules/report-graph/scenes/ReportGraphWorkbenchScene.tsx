@@ -858,6 +858,32 @@ export function ReportGraphWorkbenchScene() {
     return statusTag(record.parse_status);
   };
 
+  const requestDeleteReport = (record: ReportSummary) => {
+    Modal.confirm({
+      title: t("reportGraph.reports.deleteTitle"),
+      content: t("reportGraph.reports.deleteConfirm", { title: record.title }),
+      okText: t("reportGraph.actions.delete"),
+      okButtonProps: { danger: true },
+      cancelText: t("reportGraph.actions.cancel"),
+      onOk: async () => {
+        try {
+          const result = await reportGraphService.deleteReport(record.id);
+          if (selectedReport?.id === record.id) {
+            setSelectedReport(null);
+          }
+          setGraphRefreshToken((current) => current + 1);
+          await Promise.all([loadAll(), loadReview(), loadGraphCollections()]);
+          message.success(t("reportGraph.reports.deleted"));
+          if (result.storage_errors.length || result.sync?.failed) {
+            message.warning(t("reportGraph.reports.deletePartial"));
+          }
+        } catch (error) {
+          showError("reportGraph.errors.action", error);
+        }
+      },
+    });
+  };
+
   const reportColumns: TableColumnsType<ReportSummary> = [
     {
       title: t("reportGraph.reports.columns.title"),
@@ -947,6 +973,9 @@ export function ReportGraphWorkbenchScene() {
                   : t("reportGraph.actions.retry")}
               </Button>
             ) : null}
+            <Button danger onClick={() => requestDeleteReport(record)}>
+              {t("reportGraph.actions.delete")}
+            </Button>
           </Space>
         );
       },
@@ -2471,6 +2500,7 @@ export function ReportGraphWorkbenchScene() {
             showIcon
             message={t("reportGraph.graphCollection.storageHint", {
               space: spaces.find((item) => item.id === spaceId)?.name ?? spaceId,
+              database: spaces.find((item) => item.id === spaceId)?.database_label ?? "—",
             })}
             type="info"
           />

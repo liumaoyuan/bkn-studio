@@ -17,6 +17,7 @@ export type ReportGraphSpace = {
   id: string;
   name: string;
   slug: string;
+  database_label: string;
   is_default: boolean;
   status: string;
 };
@@ -140,6 +141,7 @@ export type EntityMentionView = {
 
 export type AssertionView = {
   id: string;
+  graph_id: string;
   subject_entity_id: string;
   subject_name: string;
   predicate_id: string;
@@ -182,6 +184,7 @@ export type AssertionView = {
 
 export type EventView = {
   id: string;
+  graph_id: string;
   event_type: string;
   title: string;
   time_start: string | null;
@@ -250,6 +253,7 @@ export type ReportDetail = ReportSummary & {
 
 export type EntityView = {
   id: string;
+  graph_id: string;
   entity_type: string;
   canonical_name: string;
   canonical_key: string;

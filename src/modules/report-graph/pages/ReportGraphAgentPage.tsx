@@ -5,7 +5,19 @@
  * Conditions. See LICENSE for the full text.
  */
 
-import { Alert, Select, Space, Typography } from "antd";
+import {
+  Alert,
+  Button,
+  Card,
+  Form,
+  Input,
+  Modal,
+  Select,
+  Space,
+  Tag,
+  Typography,
+  message,
+} from "antd";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 
@@ -30,6 +42,12 @@ export function ReportGraphAgentPage() {
   const [graphCollections, setGraphCollections] = useState<ReportGraphCollection[]>([]);
   const [graphId, setGraphId] = useState("");
   const [error, setError] = useState("");
+  const [storageConfirmed, setStorageConfirmed] = useState(false);
+  const [graphCollectionOpen, setGraphCollectionOpen] = useState(false);
+  const [graphCollectionForm] = Form.useForm<{
+    name: string;
+    description?: string;
+  }>();
 
   useEffect(() => {
     void reportGraphService
@@ -62,6 +80,7 @@ export function ReportGraphAgentPage() {
     setSpaceId(next);
     setGraphId("");
     setGraphCollections([]);
+    setStorageConfirmed(false);
   }
 
   useEffect(() => {
@@ -96,9 +115,33 @@ export function ReportGraphAgentPage() {
 
   function changeGraph(next: string) {
     setGraphId(next);
+    setStorageConfirmed(false);
     reportGraphService.setActiveGraph(next);
     setDataIngestionGraph(next);
   }
+
+  async function createGraphCollection() {
+    const values = await graphCollectionForm.validateFields();
+    try {
+      const created = await reportGraphService.createGraphCollection({
+        name: values.name,
+        description: values.description,
+      });
+      setGraphCollections((current) => [...current, created]);
+      setGraphId(created.id);
+      setStorageConfirmed(false);
+      reportGraphService.setActiveGraph(created.id);
+      setDataIngestionGraph(created.id);
+      setGraphCollectionOpen(false);
+      graphCollectionForm.resetFields();
+      message.success(t("reportGraph.graphCollection.created"));
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : String(cause));
+    }
+  }
+
+  const selectedSpace = spaces.find((item) => item.id === spaceId);
+  const selectedGraph = graphCollections.find((item) => item.id === graphId);
 
   return (
     <Space direction="vertical" size={16} style={{ width: "100%" }}>
@@ -128,18 +171,118 @@ export function ReportGraphAgentPage() {
         </Space>
       </div>
       {error ? <Alert message={error} showIcon type="error" /> : null}
-      {spaceId && graphId ? <ReportExtractionRulesPanel compact spaceId={spaceId} /> : null}
       {spaceId && graphId ? (
-        <AgentWorkbenchScene
-          acceptedFileTypes=".txt,.md,.docx,.pdf"
-          agentKey="marine-message-graph-agent"
-          key={`${spaceId}:${graphId}`}
-          showBatchPlans={false}
-          showCapabilityManagers={false}
-        />
+        <>
+          <Card size="small" title={t("reportGraph.storageLocation.title")}>
+            <Space direction="vertical" size={4} style={{ width: "100%" }}>
+              {[
+                {
+                  key: "space",
+                  label: t("reportGraph.storageLocation.space"),
+                  value: selectedSpace?.name || spaceId,
+                },
+                {
+                  key: "database",
+                  label: t("reportGraph.storageLocation.database"),
+                  value: selectedSpace?.database_label || "—",
+                },
+                {
+                  key: "graph",
+                  label: t("reportGraph.storageLocation.graph"),
+                  value: selectedGraph?.name || graphId,
+                },
+                {
+                  key: "tables",
+                  label: t("reportGraph.storageLocation.tables"),
+                  value: t("reportGraph.storageLocation.tableNames"),
+                },
+              ].map((item) => (
+                <div key={item.key}>
+                  <Typography.Text type="secondary">{item.label}</Typography.Text>
+                  <div>{item.value}</div>
+                </div>
+              ))}
+            </Space>
+            <Alert
+              showIcon
+              style={{ marginTop: 12 }}
+              type="info"
+              message={t("reportGraph.storageLocation.logicalIsolation")}
+            />
+            <Space wrap style={{ marginTop: 12 }}>
+              {storageConfirmed ? (
+                <>
+                  <Tag color="green">{t("reportGraph.storageLocation.confirmed")}</Tag>
+                  <Button onClick={() => setStorageConfirmed(false)}>
+                    {t("reportGraph.storageLocation.change")}
+                  </Button>
+                </>
+              ) : (
+                <Button
+                  data-testid="confirm-storage-location"
+                  type="primary"
+                  onClick={() => setStorageConfirmed(true)}
+                >
+                  {t("reportGraph.storageLocation.confirm")}
+                </Button>
+              )}
+              <Button onClick={() => setGraphCollectionOpen(true)}>
+                {t("reportGraph.graphCollection.create")}
+              </Button>
+            </Space>
+          </Card>
+          {storageConfirmed ? (
+            <>
+              <ReportExtractionRulesPanel compact spaceId={spaceId} />
+              <AgentWorkbenchScene
+                acceptedFileTypes=".txt,.md,.docx,.pdf"
+                agentKey="marine-message-graph-agent"
+                key={`${spaceId}:${graphId}`}
+                showBatchPlans={false}
+                showCapabilityManagers={false}
+              />
+            </>
+          ) : (
+            <Alert showIcon type="warning" message={t("reportGraph.storageLocation.required")} />
+          )}
+        </>
       ) : (
         <Alert message={t("reportGraph.space.required")} showIcon type="info" />
       )}
+      <Modal
+        destroyOnHidden
+        okText={t("reportGraph.graphCollection.create")}
+        open={graphCollectionOpen}
+        title={t("reportGraph.graphCollection.createTitle")}
+        onCancel={() => setGraphCollectionOpen(false)}
+        onOk={() => void createGraphCollection()}
+      >
+        <Form form={graphCollectionForm} layout="vertical">
+          <Form.Item
+            label={t("reportGraph.graphCollection.name")}
+            name="name"
+            rules={[
+              {
+                required: true,
+                message: t("reportGraph.graphCollection.nameRequired"),
+              },
+            ]}
+          >
+            <Input maxLength={160} placeholder={t("reportGraph.graphCollection.namePlaceholder")} />
+          </Form.Item>
+          <Form.Item label={t("reportGraph.graphCollection.description")} name="description">
+            <Input.TextArea maxLength={1000} rows={3} />
+          </Form.Item>
+          <Alert
+            showIcon
+            type="info"
+            message={t("reportGraph.graphCollection.storageHint", {
+              space: selectedSpace?.name || spaceId,
+              database: selectedSpace?.database_label || "—",
+            })}
+          />
+        </Form>
+      </Modal>
     </Space>
   );
 }

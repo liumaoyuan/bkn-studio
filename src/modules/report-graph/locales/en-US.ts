@@ -35,8 +35,24 @@ export const reportGraphEnUS = {
       namePlaceholder: "Example: Taiwan maritime situation",
       description: "Description",
       storageHint:
-        'Data is stored in the database for data space "{{space}}". A graph library can contain multiple documents, and separate domains can use separate graph libraries.',
+        'Data is written to the physical database {{database}} for data space "{{space}}". Entity and relation unification rules are independent for each graph library, and one graph library can contain multiple documents.',
       created: "Graph library created and selected",
+    },
+    storageLocation: {
+      title: "Confirm graph storage location",
+      space: "Data space",
+      database: "Physical database",
+      graph: "Target graph library",
+      tables: "Relational tables",
+      tableNames:
+        "report_graph_collection stores graph-library metadata; reports, entities, relations, events, and evidence are stored in related report_graph_* tables.",
+      logicalIsolation:
+        "A graph library is not a separate database, but entities, relation facts, events, and resolution records belong to their graph library. Same-named entities are not automatically merged across graph libraries.",
+      required:
+        "Review and confirm the data space and graph library this Agent will write to. Import remains disabled until then.",
+      confirm: "Confirm storage location and open Agent",
+      confirmed: "Storage location confirmed",
+      change: "Change storage location",
     },
     tabs: {
       reports: "Report tasks",
@@ -126,6 +142,12 @@ export const reportGraphEnUS = {
       modelName: "Model name override (optional)",
       modelOverrideHint: "Leave blank to use the default LLM configured in Model Management.",
       uploaded: "Report submitted for background extraction",
+      deleted: "Report and extraction results deleted",
+      deleteTitle: "Delete report",
+      deleteConfirm:
+        'Permanently delete "{{title}}" and all of its files, chunks, evidence, entities, relations, events, and review records? This cannot be undone.',
+      deletePartial:
+        "Database records were deleted, but some source files or graph projections still need cleanup. Retry from Graph Sync.",
       fileRequired: "Select a report file.",
       columns: {
         title: "Report",

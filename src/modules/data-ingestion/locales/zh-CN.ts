@@ -1010,6 +1010,8 @@ export const dataIngestionZhCN = {
       memoryKey: "记忆键",
       memoryValue: "记忆内容",
       approved: "操作已批准",
+      approveAll: "批准全部 {{count}} 项",
+      approvedAll: "已批准全部 {{count}} 项",
       rejected: "操作已拒绝",
       overview: "智能体概览",
       preset: "运行预设",

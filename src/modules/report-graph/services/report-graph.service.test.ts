@@ -45,6 +45,30 @@ describe("report graph service", () => {
     });
   });
 
+  it("deletes a report through the scoped report endpoint", async () => {
+    reportGraphService.setActiveSpace("space-a");
+    mocks.delete.mockResolvedValueOnce({
+      data: {
+        deleted_report_id: "report-1",
+        deleted_entity_ids: [],
+        deleted_assertion_ids: [],
+        retained_assertion_ids: [],
+        deleted_event_ids: [],
+        deleted_evidence_ids: [],
+        deleted_chunk_ids: [],
+        projection_deletes: 3,
+        storage_errors: [],
+      },
+    });
+
+    const result = await reportGraphService.deleteReport("report-1");
+
+    expect(mocks.delete).toHaveBeenCalledWith("/data-ingestion/report-graph/reports/report-1", {
+      headers: { "x-data-ingestion-space": "space-a" },
+    });
+    expect(result.projection_deletes).toBe(3);
+  });
+
   it("uploads report metadata and the source file as multipart data", async () => {
     reportGraphService.setActiveSpace("space-a");
     const file = new File(["2026年12月3日，东海舰队驻泊宁波基地。"], "report.txt", {

@@ -204,6 +204,29 @@ export const reportGraphService = {
       .get<ReportDetail>(`${PREFIX}/reports/${encodeURIComponent(reportId)}`)
       .then((response) => response.data),
 
+  deleteReport: (reportId: string) =>
+    scopedHttp
+      .delete<{
+        deleted_report_id: string;
+        deleted_entity_ids: string[];
+        deleted_assertion_ids: string[];
+        retained_assertion_ids: string[];
+        deleted_event_ids: string[];
+        deleted_evidence_ids: string[];
+        deleted_chunk_ids: string[];
+        projection_deletes: number;
+        storage_errors: string[];
+        sync?: {
+          processed: number;
+          succeeded: number;
+          skipped: number;
+          failed: number;
+          dead_lettered: number;
+          error?: string;
+        };
+      }>(`${PREFIX}/reports/${encodeURIComponent(reportId)}`)
+      .then((response) => response.data),
+
   compareRuns: (reportId: string, leftRunId: string, rightRunId: string) =>
     scopedHttp
       .get<{

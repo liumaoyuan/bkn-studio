@@ -35,8 +35,23 @@ export const reportGraphZhCN = {
       namePlaceholder: "例如：台湾周边海上态势",
       description: "说明",
       storageHint:
-        "数据将存入数据空间“{{space}}”对应的数据库。一个图谱库可关联多份文档，不同领域可分别建立图谱库。",
+        "数据将写入数据空间“{{space}}”的物理数据库 {{database}}。不同图谱库的实体和关系统一规则彼此独立；一个图谱库可关联多份文档。",
       created: "图谱库已创建并切换",
+    },
+    storageLocation: {
+      title: "确认图谱存储位置",
+      space: "数据空间",
+      database: "物理数据库",
+      graph: "目标图谱库",
+      tables: "关系数据表",
+      tableNames:
+        "report_graph_collection 保存图谱库元数据；报文、实体、关系、事件、证据等数据存入 report_graph_* 关联表。",
+      logicalIsolation:
+        "图谱库不是独立数据库，但实体、关系事实、事件和消歧记录都归属于对应图谱库。同名实体在不同图谱库中不会自动合并。",
+      required: "请先核对并确认本次 Agent 要写入的数据空间和图谱库，确认前不会开放导入。",
+      confirm: "确认存储位置并进入 Agent",
+      confirmed: "存储位置已确认",
+      change: "更换存储位置",
     },
     tabs: {
       reports: "报文任务",
@@ -126,6 +141,12 @@ export const reportGraphZhCN = {
       modelName: "模型名称覆盖（可选）",
       modelOverrideHint: "留空时使用“模型管理”的默认大模型。",
       uploaded: "报文已提交后台抽取",
+      deleted: "报文及其抽取结果已删除",
+      deleteTitle: "删除报文",
+      deleteConfirm:
+        "将永久删除“{{title}}”的原始文件、分段、证据、实体关系、事件和审核记录，且无法恢复。确定继续吗？",
+      deletePartial:
+        "数据库记录已删除，但原始文件或图谱投影仍有清理项未完成，可稍后在“图同步与评测”中重试。",
       fileRequired: "请选择报文文件",
       columns: {
         title: "报文",

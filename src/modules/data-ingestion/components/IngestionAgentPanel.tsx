@@ -601,6 +601,40 @@ export function IngestionAgentPanel({
     }
   }
 
+  async function approveAllPending() {
+    if (!detail || resolvingApprovalId || pendingApprovals.length === 0) {
+      return;
+    }
+    const approvalIds = pendingApprovals.map((approval) => approval.id);
+    setResolvingApprovalId("__all__");
+    setStreamActivity(t("dataIngestion.agent.streamPreparing"));
+    try {
+      let latest = detail;
+      for (const approvalId of approvalIds) {
+        latest = await dataIngestionService.approveAgentTool(detail.id, approvalId, "");
+        applySessionSnapshot(latest);
+      }
+      message.success(
+        t("dataIngestion.agent.approvedAll", {
+          count: approvalIds.length,
+        }),
+      );
+    } catch (error) {
+      await loadSession(detail.id).catch(() => undefined);
+      message.error(extractRequestErrorMessage(error));
+    } finally {
+      await reconcileSession(detail.id);
+      try {
+        await onDataChanged?.();
+      } catch {
+        // The parent owns its refresh error presentation.
+      }
+      setStreamActivity("");
+      setStreamReasoning("");
+      setResolvingApprovalId(undefined);
+    }
+  }
+
   async function addMemory() {
     if (!detail || !memoryKey.trim() || !memoryValue.trim()) {
       return;
@@ -1044,6 +1078,14 @@ export function IngestionAgentPanel({
 
   const pendingApprovals =
     detail?.approvals.filter((approval) => approval.status === "pending") ?? [];
+  const visibleMessages =
+    detail?.messages.filter(
+      (entry) =>
+        entry.role !== "assistant" ||
+        Boolean(entry.content?.trim()) ||
+        Boolean(entry.tool_calls?.length) ||
+        Boolean(entry.attachments?.length),
+    ) ?? [];
   const selectedBatchPlan =
     batchPlans.find((plan) => plan.id === selectedBatchPlanId) ??
     batchPlans.find((plan) => plan.status === "running") ??
@@ -1232,6 +1274,18 @@ export function IngestionAgentPanel({
                     <Alert
                       description={
                         <Space direction="vertical" style={{ width: "100%" }}>
+                          {pendingApprovals.length > 1 ? (
+                            <Button
+                              icon={<CheckOutlined />}
+                              loading={resolvingApprovalId === "__all__"}
+                              onClick={() => void approveAllPending()}
+                              type="primary"
+                            >
+                              {t("dataIngestion.agent.approveAll", {
+                                count: pendingApprovals.length,
+                              })}
+                            </Button>
+                          ) : null}
                           {pendingApprovals.map((approval) => (
                             <Card className={styles.approvalCard} key={approval.id} size="small">
                               <div className={styles.approvalHeading}>
@@ -1249,6 +1303,7 @@ export function IngestionAgentPanel({
                               </details>
                               <Space className={styles.approvalActions}>
                                 <Button
+                                  disabled={Boolean(resolvingApprovalId)}
                                   icon={<CheckOutlined />}
                                   loading={resolvingApprovalId === approval.id}
                                   onClick={() => void resolveApproval(approval.id, true)}
@@ -1602,13 +1657,13 @@ export function IngestionAgentPanel({
                 {showBatchPlans && selectedBatchPlan ? <Divider /> : null}
 
                 <div aria-live="polite" className={styles.chatPanel} ref={chatPanelRef}>
-                  {detail.messages.length === 0 ? (
+                  {visibleMessages.length === 0 ? (
                     <Empty
                       description={inputPlaceholder}
                       image={<RobotOutlined style={{ fontSize: 42 }} />}
                     />
                   ) : (
-                    detail.messages.map((entry) => {
+                    visibleMessages.map((entry) => {
                       const isUser = entry.role === "user";
                       const isTool = entry.role === "tool";
                       return (
