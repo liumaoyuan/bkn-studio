@@ -19,6 +19,7 @@ import {
   SendOutlined,
   SettingOutlined,
   UserOutlined,
+  WarningOutlined,
 } from "@ant-design/icons";
 import {
   Alert,
@@ -1372,9 +1373,30 @@ export function IngestionAgentPanel({
               <>
                 {pendingApprovals.length > 0 ? (
                   <>
-                    <Alert
-                      description={
-                        <Space direction="vertical" style={{ width: "100%" }}>
+                    <section
+                      className={styles.approvalPanel}
+                      data-testid="agent-approval-panel"
+                    >
+                      <div className={styles.approvalPanelHeader}>
+                        <div className={styles.approvalPanelTitle}>
+                          <span className={styles.approvalPanelIcon}>
+                            <WarningOutlined />
+                          </span>
+                          <div>
+                            <Text strong>{t("dataIngestion.agent.approvals")}</Text>
+                            <Text className={styles.approvalPanelDescription} type="secondary">
+                              {t("dataIngestion.agent.approvalPanelDescription", {
+                                count: pendingApprovals.length,
+                              })}
+                            </Text>
+                          </div>
+                        </div>
+                        <Space wrap>
+                          <Tag color="warning">
+                            {t("dataIngestion.agent.pendingApprovalCount", {
+                              count: pendingApprovals.length,
+                            })}
+                          </Tag>
                           {pendingApprovals.length > 1 ? (
                             <Button
                               disabled={interactionDisabled}
@@ -1388,48 +1410,47 @@ export function IngestionAgentPanel({
                               })}
                             </Button>
                           ) : null}
-                          {pendingApprovals.map((approval) => (
-                            <Card className={styles.approvalCard} key={approval.id} size="small">
-                              <div className={styles.approvalHeading}>
-                                <Text strong>{approval.tool_name}</Text>
-                                <Tag color="orange">
-                                  {t("dataIngestion.agent.requiresApproval")}
-                                </Tag>
-                              </div>
-                              <Text className={styles.approvalReason} type="secondary">
-                                {approval.reason || t("dataIngestion.agent.writeApproval")}
-                              </Text>
-                              <details className={styles.approvalDetails}>
-                                <summary>{t("dataIngestion.agent.showApprovalArguments")}</summary>
-                                <pre>{JSON.stringify(approval.arguments, null, 2)}</pre>
-                              </details>
-                              <Space className={styles.approvalActions}>
-                                <Button
-                                  disabled={Boolean(resolvingApprovalId) || interactionDisabled}
-                                  icon={<CheckOutlined />}
-                                  loading={resolvingApprovalId === approval.id}
-                                  onClick={() => void resolveApproval(approval.id, true)}
-                                  type="primary"
-                                >
-                                  {t("dataIngestion.actions.approve")}
-                                </Button>
-                                <Button
-                                  danger
-                                  icon={<CloseOutlined />}
-                                  disabled={Boolean(resolvingApprovalId) || interactionDisabled}
-                                  onClick={() => void resolveApproval(approval.id, false)}
-                                >
-                                  {t("dataIngestion.actions.reject")}
-                                </Button>
-                              </Space>
-                            </Card>
-                          ))}
                         </Space>
-                      }
-                      message={t("dataIngestion.agent.writeApproval")}
-                      showIcon
-                      type="warning"
-                    />
+                      </div>
+                      <div className={styles.approvalList}>
+                        {pendingApprovals.map((approval) => (
+                          <Card className={styles.approvalCard} key={approval.id} size="small">
+                            <div className={styles.approvalHeading}>
+                              <Text strong>{approval.tool_name}</Text>
+                              <Tag color="orange">
+                                {t("dataIngestion.agent.requiresApproval")}
+                              </Tag>
+                            </div>
+                            <Text className={styles.approvalReason} type="secondary">
+                              {approval.reason || t("dataIngestion.agent.writeApproval")}
+                            </Text>
+                            <details className={styles.approvalDetails}>
+                              <summary>{t("dataIngestion.agent.showApprovalArguments")}</summary>
+                              <pre>{JSON.stringify(approval.arguments, null, 2)}</pre>
+                            </details>
+                            <Space className={styles.approvalActions}>
+                              <Button
+                                disabled={Boolean(resolvingApprovalId) || interactionDisabled}
+                                icon={<CheckOutlined />}
+                                loading={resolvingApprovalId === approval.id}
+                                onClick={() => void resolveApproval(approval.id, true)}
+                                type="primary"
+                              >
+                                {t("dataIngestion.actions.approve")}
+                              </Button>
+                              <Button
+                                danger
+                                icon={<CloseOutlined />}
+                                disabled={Boolean(resolvingApprovalId) || interactionDisabled}
+                                onClick={() => void resolveApproval(approval.id, false)}
+                              >
+                                {t("dataIngestion.actions.reject")}
+                              </Button>
+                            </Space>
+                          </Card>
+                        ))}
+                      </div>
+                    </section>
                     <Divider />
                   </>
                 ) : null}

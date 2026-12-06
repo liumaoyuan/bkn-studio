@@ -1104,6 +1104,9 @@ export const dataIngestionEnUS = {
       streamWaitingApproval: "A new approval is ready",
       streamReasoning: "Processing",
       approvals: "Pending Approvals",
+        approvalPanelDescription:
+          "The following operations write data. Review their targets and impact before approving; execution stays paused until you decide.",
+        pendingApprovalCount: "{{count}} pending",
       memories: "Long-term Memories",
       tools: "Agent Tools",
       technicalName: "Call identifier",

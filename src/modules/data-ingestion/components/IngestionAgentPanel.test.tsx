@@ -5,7 +5,7 @@
  * Conditions. See LICENSE for the full text.
  */
 
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -320,10 +320,11 @@ describe("IngestionAgentPanel", () => {
       </MemoryRouter>,
     );
 
-    const approvalTool = await screen.findByText("ingest_local_file");
-    const approveButton = approvalTool.closest(".ant-alert")?.querySelector("button");
+    const approvalPanel = await screen.findByTestId("agent-approval-panel");
+    expect(within(approvalPanel).getByText("ingest_local_file")).toBeInTheDocument();
+    const approveButton = within(approvalPanel).getByRole("button", { name: /批准/ });
     expect(approveButton).toHaveTextContent("批准");
-    fireEvent.click(approveButton!);
+    fireEvent.click(approveButton);
 
     await waitFor(() => expect(onDataChanged).toHaveBeenCalledTimes(1));
     expect(approveAgentToolMock).toHaveBeenCalledWith(

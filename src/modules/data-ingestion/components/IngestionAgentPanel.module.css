@@ -522,18 +522,90 @@
   white-space: pre-wrap;
 }
 
-.approvalCard {
-  border-color: var(--ant-color-warning-border);
-  background: var(--ant-color-warning-bg);
-}
-
 .batchCard {
   margin-bottom: 16px;
 }
 
+.approvalPanel {
+  margin-bottom: 16px;
+  padding: 18px;
+  border: 1px solid var(--ant-color-warning-border);
+  border-left: 4px solid var(--ant-color-warning);
+  border-radius: 16px;
+  background:
+    linear-gradient(135deg, var(--ant-color-warning-bg), var(--ant-color-bg-container));
+  box-shadow: 0 8px 28px rgb(212 136 6 / 10%);
+}
+
+.approvalPanelHeader {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 18px;
+}
+
+.approvalPanelTitle {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  min-width: 0;
+}
+
+.approvalPanelTitle > div {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.approvalPanelTitle > div > :global(.ant-typography:first-child) {
+  color: var(--ant-color-text-heading);
+  font-size: 15px;
+}
+
+.approvalPanelIcon {
+  display: grid;
+  flex: 0 0 38px;
+  width: 38px;
+  height: 38px;
+  place-items: center;
+  border-radius: 50%;
+  background: var(--ant-color-warning);
+  box-shadow: 0 0 0 6px rgb(250 173 20 / 12%);
+  color: var(--ant-color-text-light-solid);
+  font-size: 18px;
+}
+
+.approvalPanelDescription {
+  display: block;
+  font-size: 12px;
+  line-height: 1.6;
+}
+
+.approvalList {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  margin-top: 16px;
+}
+
+.approvalCard {
+  height: 100%;
+  border-color: var(--ant-color-warning-border);
+  background: var(--ant-color-bg-container);
+  box-shadow: 0 4px 16px rgb(0 0 0 / 5%);
+}
+
+.approvalCard :global(.ant-card-body) {
+  display: flex;
+  height: 100%;
+  flex-direction: column;
+  padding: 14px;
+}
+
 .approvalHeading {
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   justify-content: space-between;
   gap: 12px;
 }
@@ -569,6 +641,8 @@
 }
 
 .approvalActions {
+  display: flex;
+  justify-content: flex-end;
   margin-top: 12px;
 }
 
@@ -579,6 +653,10 @@
 
   .messageBubble {
     max-width: 90%;
+  }
+
+  .approvalList {
+    grid-template-columns: minmax(0, 1fr);
   }
 }
 
@@ -607,6 +685,19 @@
 
   .composerHeading {
     flex-direction: column;
+  }
+
+  .approvalPanel {
+    padding: 15px;
+  }
+
+  .approvalPanelHeader {
+    flex-direction: column;
+    gap: 12px;
+  }
+
+  .approvalList {
+    margin-top: 14px;
   }
 
   .messageBubble {
