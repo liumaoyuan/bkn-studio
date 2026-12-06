@@ -252,7 +252,7 @@ export function ReportGraphWorkbenchScene() {
   const [graphHops, setGraphHops] = useState(1);
   const [graphMaxNodes, setGraphMaxNodes] = useState(60);
   const [graphMode, setGraphMode] = useState<"canonical" | "evidence">("canonical");
-  const [graphIncludeUnreviewed, setGraphIncludeUnreviewed] = useState(false);
+  const [graphIncludeUnreviewed, setGraphIncludeUnreviewed] = useState(true);
   const [graphRelationTypes, setGraphRelationTypes] = useState<string[]>([]);
   const [graphRange, setGraphRange] = useState<RangeValue>(null);
   const [uploadOpen, setUploadOpen] = useState(false);
