@@ -81,15 +81,29 @@ function layoutNodes(nodes: GraphNode[], rootEntityId: string): Record<string, P
   const others = nodes.filter((node) => node.id !== root.id);
   const radiusX = others.length > 14 ? 285 : others.length > 7 ? 245 : 205;
   const radiusY = others.length > 14 ? 185 : others.length > 7 ? 155 : 125;
+  let ringStart = 0;
+  let ringIndex = 0;
+  const rings =
+    others.length > 16
+      ? [
+          { size: 10, scale: 0.62 },
+          { size: 16, scale: 0.9 },
+          { size: Number.POSITIVE_INFINITY, scale: 1.16 },
+        ]
+      : [{ size: Number.POSITIVE_INFINITY, scale: 1 }];
+  let ring = rings[0];
   others.forEach((node, index) => {
-    const ring = index < 12 ? 0 : 1;
-    const ringNodes = ring === 0 ? Math.min(others.length, 12) : others.length - 12;
-    const ringIndex = ring === 0 ? index : index - 12;
-    const angle = -Math.PI / 2 + (ringIndex / Math.max(1, ringNodes)) * Math.PI * 2;
-    const ringScale = ring === 0 ? 1 : 0.62;
+    while (ringStart + ring.size <= index) {
+      ringStart += ring.size;
+      ringIndex += 1;
+      ring = rings[Math.min(rings.length - 1, ringIndex)];
+    }
+    const ringNodes = Math.min(ring.size, others.length - ringStart);
+    const itemIndex = index - ringStart;
+    const itemAngle = -Math.PI / 2 + (itemIndex / Math.max(1, ringNodes)) * Math.PI * 2;
     result[node.id] = {
-      x: VIEW_WIDTH / 2 + Math.cos(angle) * radiusX * ringScale,
-      y: VIEW_HEIGHT / 2 + Math.sin(angle) * radiusY * ringScale,
+      x: VIEW_WIDTH / 2 + Math.cos(itemAngle) * radiusX * ring.scale,
+      y: VIEW_HEIGHT / 2 + Math.sin(itemAngle) * radiusY * ring.scale,
     };
   });
   return result;
@@ -122,6 +136,7 @@ export function ReportGraphGraph({
     nodes.find((node) => node.id === rootEntityId) ??
     nodes.find((node) => node.kind === "entity") ??
     nodes[0];
+  const denseGraph = nodes.length > 20 || edges.length > 18;
 
   const clientToGraph = (clientX: number, clientY: number): Position => {
     const rect = svgRef.current?.getBoundingClientRect();
@@ -292,9 +307,11 @@ export function ReportGraphGraph({
                           : "no time"}
                     </title>
                   </line>
-                  <text className={styles.edgeLabel} x={midpoint.x} y={midpoint.y - 6}>
-                    {edge.label}
-                  </text>
+                  {denseGraph ? null : (
+                    <text className={styles.edgeLabel} x={midpoint.x} y={midpoint.y - 6}>
+                      {edge.label}
+                    </text>
+                  )}
                 </g>
               );
             })}
@@ -330,7 +347,7 @@ export function ReportGraphGraph({
                   {isRoot ? <circle className={styles.rootHalo} r={31} /> : null}
                   <circle className={styles.nodeCircle} fill={color} r={isRoot ? 24 : 17} />
                   <text className={styles.nodeLabel} textAnchor="middle" y={36}>
-                    {node.label.length > 16 ? `${node.label.slice(0, 16)}…` : node.label}
+                    {node.label.length > 14 ? `${node.label.slice(0, 14)}…` : node.label}
                   </text>
                   <title>
                     {node.label} · {node.entity_type} · {node.status}
