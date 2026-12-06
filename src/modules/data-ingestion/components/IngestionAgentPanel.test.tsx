@@ -38,6 +38,9 @@ const approveAgentBatchPlanMock = vi.hoisted(() => vi.fn());
 const executeAgentBatchMock = vi.hoisted(() => vi.fn());
 const createAgentBatchDatasetsMock = vi.hoisted(() => vi.fn());
 const updateAgentBatchPlanMock = vi.hoisted(() => vi.fn());
+const getAgentBatchStatusMock = vi.hoisted(() => vi.fn());
+const retryAgentBatchMock = vi.hoisted(() => vi.fn());
+const cancelAgentBatchMock = vi.hoisted(() => vi.fn());
 const validateDatasetNameMock = vi.hoisted(() => vi.fn());
 const messageMock = vi.hoisted(() => ({
   error: vi.fn(),
@@ -63,6 +66,9 @@ vi.mock("@/modules/data-ingestion/services/data-ingestion.service", () => ({
     executeAgentBatch: executeAgentBatchMock,
     createAgentBatchDatasets: createAgentBatchDatasetsMock,
     updateAgentBatchPlan: updateAgentBatchPlanMock,
+    getAgentBatchStatus: getAgentBatchStatusMock,
+    retryAgentBatch: retryAgentBatchMock,
+    cancelAgentBatch: cancelAgentBatchMock,
     validateDatasetName: validateDatasetNameMock,
     streamApproveAgentTool: approveAgentToolMock,
     approveAgentTool: approveAgentToolMock,
@@ -104,6 +110,107 @@ const sessionDetail = {
   messages: [],
 };
 
+const emptySummary = {
+  active: 0,
+  cancelled: 0,
+  completed: 0,
+  duplicate: 0,
+  duplicate_count: 0,
+  failed: 0,
+  finished: 0,
+  inserted_count: 0,
+  progress: 0,
+  queued: 0,
+  remaining: 0,
+  run_count: 0,
+  running: 0,
+  skipped: 0,
+  total: 1,
+  updated_count: 0,
+};
+
+function makePlan(options: {
+  id: string;
+  filename: string;
+  target: string;
+  status?: string;
+  itemStatus?: string;
+  failed?: number;
+  running?: number;
+}) {
+  const itemStatus = options.itemStatus || "queued";
+  return {
+    approved_at: null,
+    created_at: "2026-12-04T12:00:00Z",
+    created_by: "alice",
+    data_space_id: "default",
+    groups: [
+      {
+        attachment_ids: [`${options.id}-attachment`],
+        data_type_group: "tabular_group",
+        dataset_action: "use_existing",
+        dataset_confirmation: {
+          allow_mixed_data_types: false,
+          data_type: "tabular",
+          name: options.target,
+          physical_table: "di_records_orders",
+          storage_mode: "dedicated",
+          target_table: "orders",
+        },
+        dataset_create_spec: {
+          allow_mixed_data_types: false,
+          data_type: "tabular",
+          name: options.target,
+          physical_table: "di_records_orders",
+          storage_mode: "dedicated",
+          target_table: "orders",
+          upsert_keys: [],
+        },
+        file_types: ["csv"],
+        id: `${options.id}-group`,
+        plan_id: options.id,
+        status: "pending",
+        target_dataset_id: "dataset-1",
+        target_dataset_name: options.target,
+        template_code: "tabular_standard",
+      },
+    ],
+    id: options.id,
+    items: [
+      {
+        attachment_id: `${options.id}-attachment`,
+        dataset_action: "use_existing",
+        dataset_create_spec: {},
+        error: itemStatus === "failed" ? "模拟失败" : "",
+        file_path: `/tmp/${options.filename}`,
+        file_type: "csv",
+        filename: options.filename,
+        group_id: `${options.id}-group`,
+        id: `${options.id}-item`,
+        plan_id: options.id,
+        run_ids: [],
+        runs: [],
+        sheet_names: [],
+        source_kind: "attachment",
+        status: itemStatus,
+        target_dataset_id: "dataset-1",
+        target_dataset_name: options.target,
+        target_source: "existing",
+        template_code: "tabular_standard",
+      },
+    ],
+    session_id: "session-1",
+    status: options.status || "draft",
+    summary: {
+      ...emptySummary,
+      failed: options.failed || 0,
+      finished: (options.failed || 0) + (options.status === "completed" ? 1 : 0),
+      running: options.running || 0,
+    },
+    warnings: [],
+  };
+}
+
 describe("IngestionAgentPanel", () => {
   beforeEach(() => {
     vi.clearAllMocks();
@@ -133,6 +240,33 @@ describe("IngestionAgentPanel", () => {
     });
     listAgentSessionsMock.mockResolvedValue([session]);
     listAgentBatchPlansMock.mockResolvedValue([]);
+    getAgentBatchStatusMock.mockResolvedValue(
+      makePlan({
+        filename: "poll.csv",
+        id: "plan-poll",
+        itemStatus: "completed",
+        status: "completed",
+        target: "轮询资料",
+      }),
+    );
+    retryAgentBatchMock.mockImplementation(async () =>
+      makePlan({
+        filename: "retry.csv",
+        id: "plan-retry",
+        itemStatus: "queued",
+        status: "running",
+        target: "重试资料",
+      }),
+    );
+    cancelAgentBatchMock.mockImplementation(async () =>
+      makePlan({
+        filename: "cancel.csv",
+        id: "plan-cancel",
+        itemStatus: "cancelled",
+        status: "cancelled",
+        target: "取消资料",
+      }),
+    );
     listDatasetsMock.mockResolvedValue([]);
     getAgentSessionMock.mockResolvedValue(sessionDetail);
     inspectUploadMock.mockResolvedValue({
@@ -319,8 +453,12 @@ describe("IngestionAgentPanel", () => {
           data_type_group: "tabular_group",
           dataset_action: "create_dataset",
           dataset_create_spec: {
+            allow_mixed_data_types: true,
             data_type: "tabular",
             name: "新资料",
+            planned_physical_table: "di_records_xinziliao_1234567890",
+            planned_target_table: "xinziliao",
+            storage_mode: "dedicated",
             upsert_keys: [],
           },
           file_types: ["csv"],
@@ -384,7 +522,13 @@ describe("IngestionAgentPanel", () => {
       </MemoryRouter>,
     );
 
-    fireEvent.click(await screen.findByRole("button", { name: "确认并执行" }));
+    const confirmButton = await screen.findByRole("button", {
+      name: "确认并执行",
+    });
+    expect(screen.getByText(/混合数据类型:\s*允许/)).toBeVisible();
+    expect(screen.getByText(/存储模式:\s*dedicated/)).toBeVisible();
+    expect(screen.getByText("di_records_xinziliao_1234567890")).toBeVisible();
+    fireEvent.click(confirmButton);
     await waitFor(() =>
       expect(approveAgentBatchPlanMock).toHaveBeenCalledWith("session-1", "plan-1"),
     );
@@ -392,5 +536,125 @@ describe("IngestionAgentPanel", () => {
     expect(updateAgentBatchPlanMock).toHaveBeenCalledWith("session-1", "plan-1", expect.any(Array));
     expect(createAgentBatchDatasetsMock).toHaveBeenCalledWith("session-1", "plan-1");
     expect(executeAgentBatchMock).toHaveBeenCalledWith("session-1", "plan-1");
+  });
+
+  it("switches between persisted batch plan history", async () => {
+    const newest = makePlan({
+      filename: "newest.csv",
+      id: "plan-newest",
+      target: "新资料",
+    });
+    const older = makePlan({
+      filename: "older.csv",
+      id: "plan-older",
+      target: "旧资料",
+    });
+    listAgentBatchPlansMock.mockResolvedValue([newest, older]);
+    getAgentSessionMock.mockResolvedValue({
+      ...sessionDetail,
+      approvals: [],
+      status: "idle",
+    });
+
+    render(
+      <MemoryRouter initialEntries={["/data-ingestion/agent"]}>
+        <IngestionAgentPanel />
+      </MemoryRouter>,
+    );
+
+    expect(await screen.findByDisplayValue("新资料")).toBeVisible();
+    fireEvent.mouseDown(screen.getByRole("combobox", { name: "批次历史计划" }));
+    fireEvent.click(await screen.findByText(/older\.csv/));
+    expect(await screen.findByDisplayValue("旧资料")).toBeVisible();
+  });
+
+  it("keeps polling after a temporary batch status failure", async () => {
+    const running = makePlan({
+      filename: "running.csv",
+      id: "plan-running",
+      itemStatus: "running",
+      running: 1,
+      status: "running",
+      target: "运行资料",
+    });
+    listAgentBatchPlansMock.mockResolvedValue([running]);
+    getAgentSessionMock.mockResolvedValue({
+      ...sessionDetail,
+      approvals: [],
+      status: "idle",
+    });
+    getAgentBatchStatusMock.mockReset();
+    getAgentBatchStatusMock.mockRejectedValue(new Error("temporary"));
+
+    render(
+      <MemoryRouter initialEntries={["/data-ingestion/agent"]}>
+        <IngestionAgentPanel batchPollIntervalMs={10} />
+      </MemoryRouter>,
+    );
+
+    expect(await screen.findByText("批次状态刷新暂时失败", {}, { timeout: 5000 })).toBeVisible();
+    await waitFor(() =>
+      expect(getAgentBatchStatusMock.mock.calls.length).toBeGreaterThanOrEqual(2),
+    );
+  });
+
+  it("retries one failed batch item", async () => {
+    const failed = makePlan({
+      failed: 1,
+      filename: "retry.csv",
+      id: "plan-retry",
+      itemStatus: "failed",
+      status: "completed_with_errors",
+      target: "重试资料",
+    });
+    listAgentBatchPlansMock.mockResolvedValue([failed]);
+    getAgentSessionMock.mockResolvedValue({
+      ...sessionDetail,
+      approvals: [],
+      status: "idle",
+    });
+
+    render(
+      <MemoryRouter initialEntries={["/data-ingestion/agent"]}>
+        <IngestionAgentPanel />
+      </MemoryRouter>,
+    );
+
+    fireEvent.click(await screen.findByRole("button", { name: "重试" }));
+    await waitFor(() =>
+      expect(retryAgentBatchMock).toHaveBeenCalledWith("session-1", "plan-retry", [
+        "plan-retry-item",
+      ]),
+    );
+  });
+
+  it("cancels the remaining work of a running batch", async () => {
+    const running = makePlan({
+      failed: 1,
+      filename: "cancel.csv",
+      id: "plan-cancel",
+      itemStatus: "running",
+      running: 1,
+      status: "running",
+      target: "取消资料",
+    });
+    listAgentBatchPlansMock.mockResolvedValue([running]);
+    getAgentSessionMock.mockResolvedValue({
+      ...sessionDetail,
+      approvals: [],
+      status: "idle",
+    });
+
+    render(
+      <MemoryRouter initialEntries={["/data-ingestion/agent"]}>
+        <IngestionAgentPanel batchPollIntervalMs={60_000} />
+      </MemoryRouter>,
+    );
+
+    fireEvent.click(await screen.findByRole("button", { name: "取消批次" }));
+    fireEvent.click(await screen.findByRole("button", { name: /确\s*定|OK/ }));
+    await waitFor(() =>
+      expect(cancelAgentBatchMock).toHaveBeenCalledWith("session-1", "plan-cancel"),
+    );
   });
 });

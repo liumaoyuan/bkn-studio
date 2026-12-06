@@ -59,7 +59,14 @@ export interface DataIngestionSourceRoute {
   match: JsonObject;
   target_dataset_id: string;
   target_dataset_name: string;
+  target_dataset_type?: string;
   template_code: string;
+  template_name?: string;
+  supported_types?: string[];
+  compatibility_status?: "compatible" | "incompatible" | "missing" | "disabled" | "unknown";
+  compatibility_message?: string;
+  dataset_compatibility_status?: "compatible" | "mixed" | "warning" | "not_checked";
+  dataset_compatibility_message?: string;
   enabled: boolean;
   created_at: string;
   updated_at: string;
@@ -81,7 +88,14 @@ export interface DataIngestionSourceRoutePlan {
     signature: string;
     target_dataset_id: string;
     target_dataset_name: string;
+    target_dataset_type?: string;
     template_code: string;
+    template_name?: string;
+    supported_types?: string[];
+    compatibility_status?: "compatible" | "incompatible" | "missing" | "disabled" | "unknown";
+    compatibility_message?: string;
+    dataset_compatibility_status?: "compatible" | "mixed" | "warning" | "not_checked";
+    dataset_compatibility_message?: string;
     enabled: boolean;
   }>;
   warnings: string[];
@@ -858,6 +872,14 @@ export interface DataIngestionBatchGroup {
   target_dataset_name: string;
   dataset_action: string;
   dataset_create_spec: JsonObject;
+  dataset_confirmation?: {
+    name: string;
+    data_type: string;
+    storage_mode: string;
+    allow_mixed_data_types: boolean;
+    physical_table: string;
+    target_table: string;
+  };
   status: string;
 }
 
