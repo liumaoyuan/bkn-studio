@@ -46,7 +46,11 @@ import { EmptyStatePanel } from "@/framework/ui/common/EmptyStatePanel";
 import { ReportGraphGraph } from "@/modules/report-graph/components/ReportGraphGraph";
 import { ReportExtractionRulesPanel } from "@/modules/report-graph/components/ReportExtractionRulesPanel";
 import { reportGraphService } from "@/modules/report-graph/services/report-graph.service";
-import { graphSyncStatusDescriptor, statusDescriptor } from "@/modules/report-graph/status";
+import {
+  graphSyncStatusDescriptor,
+  shouldDrainProjection,
+  statusDescriptor,
+} from "@/modules/report-graph/status";
 import type {
   AssertionView,
   DeadLetterView,
@@ -310,13 +314,13 @@ export function ReportGraphWorkbenchScene() {
     setTimeline(result.entries);
   }, []);
 
-  const loadSync = useCallback(async (retryFailed = false) => {
+  const loadSync = useCallback(async (drainQueue = false) => {
     let [overview, dead, evalResult] = await Promise.all([
       reportGraphService.getSync(),
       reportGraphService.listDeadLetters({ page: 1, pageSize: 20 }),
       reportGraphService.getEvaluation(),
     ]);
-    if (retryFailed && overview.failed > 0) {
+    if (drainQueue && shouldDrainProjection(overview)) {
       await reportGraphService.processSync();
       [overview, dead, evalResult] = await Promise.all([
         reportGraphService.getSync(),
@@ -328,6 +332,16 @@ export function ReportGraphWorkbenchScene() {
     setDeadLetters(dead);
     setEvaluation(evalResult);
   }, []);
+
+  useEffect(() => {
+    if (!sync || (!shouldDrainProjection(sync) && sync.processing === 0)) {
+      return;
+    }
+    const timer = window.setTimeout(() => {
+      void loadSync(true);
+    }, 1500);
+    return () => window.clearTimeout(timer);
+  }, [loadSync, sync]);
 
   const loadTerms = useCallback(async () => {
     setTerms(await reportGraphService.listTerms({ q: termQuery }));

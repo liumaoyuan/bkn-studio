@@ -48,3 +48,7 @@ export function graphSyncStatusDescriptor(status: string): StatusDescriptor {
   }
   return statusDescriptor(status);
 }
+
+export function shouldDrainProjection(overview: { failed: number; pending: number }): boolean {
+  return overview.failed > 0 || overview.pending > 0;
+}

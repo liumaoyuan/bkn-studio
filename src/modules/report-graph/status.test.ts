@@ -7,7 +7,11 @@
 
 import { describe, expect, it } from "vitest";
 
-import { graphSyncStatusDescriptor, statusDescriptor } from "@/modules/report-graph/status";
+import {
+  graphSyncStatusDescriptor,
+  shouldDrainProjection,
+  statusDescriptor,
+} from "@/modules/report-graph/status";
 
 describe("report graph status descriptors", () => {
   it("distinguishes pending projection from work awaiting review", () => {
@@ -27,5 +31,11 @@ describe("report graph status descriptors", () => {
       color: "red",
       labelKey: "reportGraph.status.failed",
     });
+  });
+
+  it("drains pending and failed projection work automatically", () => {
+    expect(shouldDrainProjection({ failed: 0, pending: 1 })).toBe(true);
+    expect(shouldDrainProjection({ failed: 1, pending: 0 })).toBe(true);
+    expect(shouldDrainProjection({ failed: 0, pending: 0 })).toBe(false);
   });
 });
