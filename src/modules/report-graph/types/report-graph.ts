@@ -103,6 +103,7 @@ export type ReportSummary = {
   relation_count: number;
   event_count: number;
   time_count: number;
+  pending_review_count: number;
   graph_sync_status: string;
 };
 

@@ -160,6 +160,12 @@ describe("report graph service", () => {
     reportGraphService.setActiveSpace("space-a");
     reportGraphService.setActiveGraph("graph-a");
     await reportGraphService.listReports({ page: 1 });
+    await reportGraphService.getGraphOverview({
+      maxNodes: 120,
+      mode: "canonical",
+      includeUnreviewed: true,
+      relationTypes: ["located_at"],
+    });
     await reportGraphService.listGraphCollections();
     await reportGraphService.createGraphCollection({
       name: "Maritime",
@@ -179,6 +185,17 @@ describe("report graph service", () => {
         page_size: 20,
         q: undefined,
         status: undefined,
+      },
+    });
+    expect(mocks.get).toHaveBeenCalledWith("/data-ingestion/report-graph/graph-overview", {
+      ...graphHeaders,
+      params: {
+        max_nodes: 120,
+        mode: "canonical",
+        include_unreviewed: true,
+        relation_types: "located_at",
+        start_at: undefined,
+        end_at: undefined,
       },
     });
     expect(mocks.get).toHaveBeenCalledWith(

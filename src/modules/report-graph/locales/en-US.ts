@@ -60,6 +60,7 @@ export const reportGraphEnUS = {
       ingest: "Start extraction",
       evidence: "Source evidence",
       graph: "View graph",
+      warningDetails: "Why warning",
       loadMore: "Load more nodes",
       publish: "Publish",
       reject: "Reject",
@@ -146,6 +147,18 @@ export const reportGraphEnUS = {
       reviews: "Review decisions",
       trace: "Model and rule versions",
       noEvidence: "No evidence",
+      extractionWarnings: "Extraction warnings and actions",
+      modelFallback: "Model extraction fell back",
+      factsNeedReview: "Some facts require review",
+      factsReviewed: "Review items are resolved",
+      pendingReviewCount: "{{count}} awaiting review",
+      warningResolved: "Completed (historical notice)",
+      warning: "Extraction notice",
+      modelWarningHint:
+        "Built-in rules were used as fallback. Verify the default model in Model Management, then re-extract with the current model.",
+      reviewWarningHint:
+        "Lower-confidence relations remain in the relational store but are not projected as confirmed facts. Approve or reject them in Review.",
+      goReview: "Go to Review",
     },
     entities: {
       search: "Search canonical name or alias",
@@ -216,6 +229,8 @@ export const reportGraphEnUS = {
     graph: {
       root: "Root entity",
       rootPlaceholder: "Search and select an entity",
+      overview: "Graph overview",
+      entityScope: "Entity neighborhood",
       hops: "Hops",
       mode: "Graph mode",
       canonical: "Canonical graph",
@@ -230,7 +245,10 @@ export const reportGraphEnUS = {
         "This report has no entities that can be displayed in the graph yet. Check or retry extraction.",
       autoRefreshHint:
         "Filters refresh automatically. Drag nodes or the canvas and use the wheel to zoom.",
+      nodeCount: "{{count}} nodes",
+      edgeCount: "{{count}} relations",
       empty: "Select an entity to inspect a 1–3 hop neighborhood",
+      emptyOverview: "This graph library has no displayable entities or relations yet",
       direct: "Direct relation",
       event: "Event relation",
       inferred: "Inferred relation",

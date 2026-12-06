@@ -336,6 +336,27 @@ export const reportGraphService = {
       })
       .then((response) => response.data),
 
+  getGraphOverview: (params: {
+    maxNodes?: number;
+    mode?: "canonical" | "evidence";
+    includeUnreviewed?: boolean;
+    relationTypes?: string[];
+    startAt?: string;
+    endAt?: string;
+  }) =>
+    scopedHttp
+      .get<SubgraphView>(`${PREFIX}/graph-overview`, {
+        params: {
+          max_nodes: params.maxNodes ?? 200,
+          mode: params.mode ?? "canonical",
+          include_unreviewed: params.includeUnreviewed ?? true,
+          relation_types: params.relationTypes?.join(",") || undefined,
+          start_at: params.startAt || undefined,
+          end_at: params.endAt || undefined,
+        },
+      })
+      .then((response) => response.data),
+
   listAssertions: (params: {
     page?: number;
     pageSize?: number;

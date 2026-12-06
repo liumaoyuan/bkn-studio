@@ -87,6 +87,8 @@ type TabKey =
   | "hardCases"
   | "sync";
 
+type GraphScope = "overview" | "entity";
+
 type EvidenceDetail = {
   evidence: EvidenceView;
   report: {
@@ -253,6 +255,7 @@ export function ReportGraphWorkbenchScene() {
   const [graph, setGraph] = useState<SubgraphView | null>(null);
   const [graphLoading, setGraphLoading] = useState(false);
   const [graphRefreshToken, setGraphRefreshToken] = useState(0);
+  const [graphScope, setGraphScope] = useState<GraphScope>("overview");
   const [selectedGraphAssertion, setSelectedGraphAssertion] = useState<AssertionView | null>(null);
   const [selectedGraphEvent, setSelectedGraphEvent] = useState<EventView | null>(null);
   const [graphRootId, setGraphRootId] = useState("");
@@ -543,6 +546,7 @@ export function ReportGraphWorkbenchScene() {
 
   const openGraph = (entityId: string) => {
     setGraphRootId(entityId);
+    setGraphScope("entity");
     setGraphEmptyReason("");
     setActiveTab("graph");
   };
@@ -573,30 +577,43 @@ export function ReportGraphWorkbenchScene() {
   };
 
   const refreshGraph = () => {
-    if (!graphRootId) {
+    if (graphScope === "entity" && !graphRootId) {
       return;
     }
     setGraphRefreshToken((current) => current + 1);
   };
 
   useEffect(() => {
-    if (!graphRootId) {
+    if (activeTab !== "graph") {
+      return;
+    }
+    if (graphScope === "entity" && !graphRootId) {
       setGraph(null);
       return;
     }
     let cancelled = false;
     const timer = window.setTimeout(() => {
       setGraphLoading(true);
-      void reportGraphService
-        .getSubgraph(graphRootId, {
-          hops: graphHops,
-          maxNodes: graphMaxNodes,
-          mode: graphMode,
-          includeUnreviewed: graphIncludeUnreviewed,
-          relationTypes: graphRelationTypes,
-          startAt: isoOrUndefined(graphRange?.[0]),
-          endAt: isoOrUndefined(graphRange?.[1]),
-        })
+      const request =
+        graphScope === "overview"
+          ? reportGraphService.getGraphOverview({
+              maxNodes: graphMaxNodes,
+              mode: graphMode,
+              includeUnreviewed: graphIncludeUnreviewed,
+              relationTypes: graphRelationTypes,
+              startAt: isoOrUndefined(graphRange?.[0]),
+              endAt: isoOrUndefined(graphRange?.[1]),
+            })
+          : reportGraphService.getSubgraph(graphRootId, {
+              hops: graphHops,
+              maxNodes: graphMaxNodes,
+              mode: graphMode,
+              includeUnreviewed: graphIncludeUnreviewed,
+              relationTypes: graphRelationTypes,
+              startAt: isoOrUndefined(graphRange?.[0]),
+              endAt: isoOrUndefined(graphRange?.[1]),
+            });
+      void request
         .then((result) => {
           if (!cancelled) {
             setGraph(result);
@@ -627,6 +644,8 @@ export function ReportGraphWorkbenchScene() {
     graphRefreshToken,
     graphRelationTypes,
     graphRootId,
+    graphScope,
+    activeTab,
     showError,
   ]);
 
@@ -809,6 +828,35 @@ export function ReportGraphWorkbenchScene() {
     return <Tag color={descriptor.color}>{t(descriptor.labelKey, { defaultValue: status })}</Tag>;
   };
 
+  const reportProcessTag = (record: ReportSummary) => {
+    const warnings = record.latest_run?.warnings ?? [];
+    const modelFallback = warnings.some(
+      (warning) =>
+        warning.code === "model_rule_fallback" || warning.code === "model_extraction_fallback",
+    );
+    const warningText = warnings.map((warning) => warning.message).join("\n");
+    if (modelFallback) {
+      return (
+        <Tag color="orange" title={warningText}>
+          {t("reportGraph.reports.modelFallback")}
+        </Tag>
+      );
+    }
+    if (record.pending_review_count > 0) {
+      return (
+        <Tag color="gold" title={warningText}>
+          {t("reportGraph.reports.pendingReviewCount", {
+            count: record.pending_review_count,
+          })}
+        </Tag>
+      );
+    }
+    if (warnings.length > 0) {
+      return <Tag title={warningText}>{t("reportGraph.reports.warningResolved")}</Tag>;
+    }
+    return statusTag(record.parse_status);
+  };
+
   const reportColumns: TableColumnsType<ReportSummary> = [
     {
       title: t("reportGraph.reports.columns.title"),
@@ -835,7 +883,8 @@ export function ReportGraphWorkbenchScene() {
       title: t("reportGraph.reports.columns.parse"),
       dataIndex: "parse_status",
       width: 150,
-      render: (value: string) => statusTag(value),
+      render: (value: string, record) =>
+        record.latest_run ? reportProcessTag(record) : statusTag(value),
     },
     {
       title: t("reportGraph.reports.columns.entities"),
@@ -861,7 +910,7 @@ export function ReportGraphWorkbenchScene() {
     {
       title: "",
       key: "actions",
-      width: 280,
+      width: 360,
       render: (_, record) => {
         const modelFallback = record.latest_run?.warnings.some(
           (warning) =>
@@ -872,6 +921,11 @@ export function ReportGraphWorkbenchScene() {
             <Button onClick={() => void openReportGraph(record)}>
               {t("reportGraph.actions.graph")}
             </Button>
+            {record.latest_run?.warnings.length ? (
+              <Button onClick={() => void openReport(record.id)}>
+                {t("reportGraph.actions.warningDetails")}
+              </Button>
+            ) : null}
             {record.latest_run?.status === "failed" || modelFallback ? (
               <Button
                 onClick={() => {
@@ -1559,16 +1613,33 @@ export function ReportGraphWorkbenchScene() {
         <Space direction="vertical" size="middle" className={styles.fullWidth}>
           {graphEmptyReason ? (
             <Alert showIcon message={graphEmptyReason} type="warning" />
-          ) : !graphRootId ? (
+          ) : graphScope === "entity" && !graphRootId ? (
             <Alert showIcon message={t("reportGraph.graph.selectHint")} type="info" />
           ) : null}
           <Space wrap>
+            <Segmented
+              options={[
+                { label: t("reportGraph.graph.overview"), value: "overview" },
+                { label: t("reportGraph.graph.entityScope"), value: "entity" },
+              ]}
+              value={graphScope}
+              onChange={(value) => {
+                const next = value as GraphScope;
+                setGraphScope(next);
+                setGraph(null);
+                if (next === "overview") {
+                  setGraphRootId("");
+                }
+                setGraphRefreshToken((current) => current + 1);
+              }}
+            />
             <Select
               showSearch
               filterOption={false}
               placeholder={t("reportGraph.graph.rootPlaceholder")}
               style={{ minWidth: 300 }}
               value={graphRootId || undefined}
+              disabled={graphScope === "overview"}
               onSearch={(value) => {
                 void reportGraphService
                   .listEntities({ q: value, pageSize: 50 })
@@ -1588,6 +1659,7 @@ export function ReportGraphWorkbenchScene() {
                 min={1}
                 style={{ width: 120 }}
                 value={graphHops}
+                disabled={graphScope === "overview"}
                 onChange={setGraphHops}
               />
               <span>{graphHops}</span>
@@ -1621,7 +1693,7 @@ export function ReportGraphWorkbenchScene() {
               value={graphRange}
               onChange={(value) => setGraphRange(value)}
             />
-            <Button type="primary" onClick={() => void refreshGraph()}>
+            <Button type="primary" onClick={refreshGraph}>
               {t("reportGraph.actions.refresh")}
             </Button>
             <Typography.Text type="secondary">
@@ -1636,6 +1708,8 @@ export function ReportGraphWorkbenchScene() {
               <Tag color="green">{t("reportGraph.graph.direct")}</Tag>
               <Tag color="cyan">{t("reportGraph.graph.event")}</Tag>
               <Tag color="gold">{t("reportGraph.graph.inferred")}</Tag>
+              <Tag>{t("reportGraph.graph.nodeCount", { count: graph.nodes.length })}</Tag>
+              <Tag>{t("reportGraph.graph.edgeCount", { count: graph.edges.length })}</Tag>
               <Typography.Text type="secondary">
                 {t("reportGraph.graph.projectionLag", {
                   seconds: graph.projection.lag_seconds,
@@ -1659,7 +1733,11 @@ export function ReportGraphWorkbenchScene() {
           <Spin spinning={graphLoading}>
             <ReportGraphGraph
               edges={graph?.edges ?? []}
-              emptyText={t("reportGraph.graph.empty")}
+              emptyText={t(
+                graphScope === "overview"
+                  ? "reportGraph.graph.emptyOverview"
+                  : "reportGraph.graph.empty",
+              )}
               nodes={graph?.nodes ?? []}
               rootEntityId={graphRootId}
               onEdgeSelect={(edge) => {
@@ -2522,6 +2600,87 @@ export function ReportGraphWorkbenchScene() {
                 showIcon
                 type="warning"
               />
+            ) : null}
+            {selectedReport.latest_run?.warnings.length ? (
+              <Card title={t("reportGraph.reports.extractionWarnings")}>
+                <Space direction="vertical" size="middle" className={styles.fullWidth}>
+                  {selectedReport.latest_run.warnings.map((warning, index) => {
+                    const modelFallback =
+                      warning.code === "model_rule_fallback" ||
+                      warning.code === "model_extraction_fallback";
+                    const needsReview = warning.code === "facts_require_review";
+                    const reviewResolved = needsReview && selectedReport.pending_review_count === 0;
+                    return (
+                      <Alert
+                        key={`${warning.code ?? "warning"}-${index}`}
+                        action={
+                          modelFallback ? (
+                            <Button
+                              size="small"
+                              onClick={() => {
+                                if (!selectedReport.latest_run) {
+                                  return;
+                                }
+                                void reportGraphService
+                                  .retryRun(selectedReport.latest_run.id)
+                                  .then(() => openReport(selectedReport.id))
+                                  .then(() => loadReports())
+                                  .catch((error) => showError("reportGraph.errors.action", error));
+                              }}
+                            >
+                              {t("reportGraph.actions.retryWithModel")}
+                            </Button>
+                          ) : needsReview && !reviewResolved ? (
+                            <Button
+                              size="small"
+                              onClick={() => {
+                                setSelectedReport(null);
+                                setActiveTab("review");
+                                void loadReview();
+                              }}
+                            >
+                              {t("reportGraph.reports.goReview")}
+                            </Button>
+                          ) : null
+                        }
+                        description={
+                          <Space direction="vertical" size={2}>
+                            <span>{warning.message}</span>
+                            {modelFallback ? (
+                              <Typography.Text type="secondary">
+                                {t("reportGraph.reports.modelWarningHint")}
+                              </Typography.Text>
+                            ) : null}
+                            {needsReview && !reviewResolved ? (
+                              <Typography.Text type="secondary">
+                                {t("reportGraph.reports.reviewWarningHint")}
+                              </Typography.Text>
+                            ) : null}
+                          </Space>
+                        }
+                        message={
+                          <Space>
+                            <Tag color={modelFallback ? "orange" : "gold"}>
+                              {warning.code || t("reportGraph.reports.warning")}
+                            </Tag>
+                            <span>
+                              {modelFallback
+                                ? t("reportGraph.reports.modelFallback")
+                                : needsReview
+                                  ? reviewResolved
+                                    ? t("reportGraph.reports.factsReviewed")
+                                    : t("reportGraph.reports.factsNeedReview")
+                                  : t("reportGraph.reports.warning")}
+                            </span>
+                          </Space>
+                        }
+                        showIcon
+                        type={reviewResolved ? "success" : "warning"}
+                      />
+                    );
+                  })}
+                </Space>
+              </Card>
             ) : null}
             <Card title={t("reportGraph.reports.version")}>
               <Space direction="vertical" size="middle" className={styles.fullWidth}>
