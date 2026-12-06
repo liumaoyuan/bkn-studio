@@ -470,7 +470,7 @@ export function ReportGraphGraph({
                           : "no time"}
                     </title>
                   </path>
-                  {denseGraph ? null : (
+                  {denseGraph && !edgeHighlighted ? null : (
                     <text
                       className={styles.edgeLabel}
                       x={labelPoint.x}
@@ -484,16 +484,18 @@ export function ReportGraphGraph({
             })}
           </g>
           <g>
-            {viewportNodes.map((node) => {
+            {viewportNodes.map((node, nodeIndex) => {
               const position = positions[node.id];
               if (!position) {
                 return null;
               }
               const color = TYPE_COLORS[node.entity_type] ?? TYPE_COLORS.Other;
               const isRoot = node.id === root.id;
+              const labelLength =
+                isRoot || hoveredNodeId === node.id ? 24 : 12;
               const displayLabel =
-                node.label.length > 18
-                  ? `${node.label.slice(0, 18)}…`
+                node.label.length > labelLength
+                  ? `${node.label.slice(0, labelLength)}…`
                   : node.label;
               const labelWidth = Math.max(
                 54,
@@ -502,6 +504,7 @@ export function ReportGraphGraph({
               const degree = nodeDegrees.get(node.id) ?? 0;
               const related =
                 !hoveredNodeId || highlightedNodeIds.has(node.id);
+              const labelAbove = nodeIndex % 2 === 1;
               return (
                 <g
                   className={`${styles.node} ${
@@ -542,9 +545,13 @@ export function ReportGraphGraph({
                     rx={7}
                     width={labelWidth}
                     x={-labelWidth / 2}
-                    y={27}
+                    y={labelAbove ? -48 : 27}
                   />
-                  <text className={styles.nodeLabel} textAnchor="middle" y={36}>
+                  <text
+                    className={styles.nodeLabel}
+                    textAnchor="middle"
+                    y={labelAbove ? -34 : 36}
+                  >
                     {displayLabel}
                   </text>
                   <title>
