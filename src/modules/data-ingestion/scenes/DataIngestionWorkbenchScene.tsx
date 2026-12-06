@@ -856,7 +856,10 @@ export function DataIngestionWorkbenchScene({
         ) ||
           item.headerConfirmed === true),
     );
+  const allUploadsInspected =
+    uploadItems.length > 0 && uploadItems.every((item) => Boolean(item.inspection));
   const allUploadsSupportedByTemplate =
+    allUploadsInspected &&
     Boolean(selectedTemplate) &&
     uploadItems.every(
       (item) =>
@@ -2011,7 +2014,7 @@ export function DataIngestionWorkbenchScene({
       message.warning(t("dataIngestion.errors.selectTemplate"));
       return;
     }
-    if (!allUploadsSupportedByTemplate) {
+    if (allUploadsInspected && !allUploadsSupportedByTemplate) {
       message.warning(t("dataIngestion.import.pipelineUnsupportedFiles"));
     }
     setIngesting(true);
@@ -3537,7 +3540,9 @@ export function DataIngestionWorkbenchScene({
                 ) : null}
               </>
             ) : null}
-            {importMode === "files" && uploadItems.length && !allUploadsSupportedByTemplate ? (
+            {importMode === "files" &&
+            allUploadsInspected &&
+            !allUploadsSupportedByTemplate ? (
               <Alert
                 message={t("dataIngestion.import.pipelineUnsupportedFiles")}
                 showIcon
