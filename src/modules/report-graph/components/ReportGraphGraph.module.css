@@ -59,7 +59,7 @@
 .graph {
   display: block;
   width: 100%;
-  min-height: 460px;
+  min-height: 540px;
   border: 1px solid var(--openbkn-color-border-secondary, #f0f0f0);
   border-radius: 12px;
   background:
@@ -89,10 +89,15 @@
 }
 
 .edgeLine {
+  fill: none;
   stroke: #aab4c4;
   stroke-width: 1.8;
   cursor: pointer;
   outline: none;
+  transition:
+    opacity 160ms ease,
+    stroke 160ms ease,
+    stroke-width 160ms ease;
 }
 
 .edgeLine:hover {
@@ -110,6 +115,16 @@
   stroke-dasharray: 3 4;
 }
 
+.edgeFocused {
+  opacity: 1;
+  stroke: #2563eb;
+  stroke-width: 3;
+}
+
+.edgeDimmed {
+  opacity: 0.12;
+}
+
 .edgeLabel {
   fill: var(--openbkn-color-text-secondary, #737373);
   font-size: 11px;
@@ -124,6 +139,7 @@
 .node {
   cursor: grab;
   outline: none;
+  transition: opacity 160ms ease;
 }
 
 .node:active {
@@ -136,13 +152,23 @@
   filter: drop-shadow(0 4px 5px rgba(15, 30, 54, 0.18));
   transition:
     stroke 140ms ease,
-    stroke-width 140ms ease;
+    stroke-width 140ms ease,
+    filter 140ms ease;
 }
 
 .node:hover .nodeCircle,
 .node:focus .nodeCircle {
   stroke: #0958d9;
   stroke-width: 4;
+  filter: drop-shadow(0 6px 9px rgba(37, 99, 235, 0.25));
+}
+
+.nodeRelated {
+  opacity: 1;
+}
+
+.nodeDimmed {
+  opacity: 0.18;
 }
 
 .rootHalo {
@@ -154,11 +180,23 @@
 .nodeLabel {
   fill: var(--openbkn-color-text, #262626);
   font-size: 12px;
+  font-weight: 550;
   pointer-events: none;
-  paint-order: stroke;
-  stroke: var(--openbkn-color-bg-container, #fff);
-  stroke-linejoin: round;
-  stroke-width: 4px;
+}
+
+.nodeLabelBackground {
+  fill: color-mix(
+    in srgb,
+    var(--openbkn-color-bg-container, #fff) 94%,
+    transparent
+  );
+  stroke: color-mix(
+    in srgb,
+    var(--openbkn-color-border-secondary, #e7eaf0) 78%,
+    transparent
+  );
+  stroke-width: 1;
+  pointer-events: none;
 }
 
 .graphHint {
@@ -168,4 +206,10 @@
   color: var(--openbkn-color-text-secondary, #7b8794);
   font-size: 11px;
   pointer-events: none;
+}
+
+@media (max-width: 760px) {
+  .graph {
+    min-height: 420px;
+  }
 }

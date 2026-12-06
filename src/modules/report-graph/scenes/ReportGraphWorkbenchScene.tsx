@@ -294,7 +294,7 @@ export function ReportGraphWorkbenchScene() {
   const [graphEmptyReason, setGraphEmptyReason] = useState("");
   const [graphOptions, setGraphOptions] = useState<EntityView[]>([]);
   const [graphHops, setGraphHops] = useState(1);
-  const [graphMaxNodes, setGraphMaxNodes] = useState(60);
+  const [graphMaxNodes, setGraphMaxNodes] = useState(36);
   const [graphMode, setGraphMode] = useState<"canonical" | "evidence">("canonical");
   const [graphIncludeUnreviewed, setGraphIncludeUnreviewed] = useState(false);
   const [graphRelationTypes, setGraphRelationTypes] = useState<string[]>([]);
@@ -1933,6 +1933,11 @@ export function ReportGraphWorkbenchScene() {
             <Alert showIcon message={graphEmptyReason} type="warning" />
           ) : graphScope === "entity" && !graphRootId ? (
             <Alert showIcon message={t("reportGraph.graph.selectHint")} type="info" />
+          ) : null}
+          {graphScope === "overview" && graphMode === "canonical" ? (
+            <Typography.Text type="secondary">
+              {t("reportGraph.graph.canonicalOverviewHint")}
+            </Typography.Text>
           ) : null}
           <Space wrap>
             <Segmented

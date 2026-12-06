@@ -179,4 +179,61 @@ describe("ReportGraphAgentPage", () => {
     });
     expect(screen.getByTestId("extraction-rules")).toBeInTheDocument();
   });
+
+  it("uses the unified storage selectors to change location and requires confirmation", async () => {
+    mocks.listGraphCollections.mockResolvedValue([
+      {
+        id: "graph-test",
+        space_id: "space-test",
+        name: "test graph",
+        description: "",
+        status: "active",
+        is_default: true,
+        report_count: 1,
+        created_by: "admin",
+        created_at: "2026-12-04T00:00:00Z",
+        updated_at: "2026-12-04T00:00:00Z",
+      },
+      {
+        id: "graph-next",
+        space_id: "space-test",
+        name: "next graph",
+        description: "",
+        status: "active",
+        is_default: false,
+        report_count: 3,
+        created_by: "admin",
+        created_at: "2026-12-04T00:00:00Z",
+        updated_at: "2026-12-04T00:00:00Z",
+      },
+    ]);
+    window.localStorage.setItem(
+      "report-graph.storage-confirmation:space-test:graph-test",
+      "confirmed",
+    );
+
+    render(<ReportGraphAgentPage />);
+
+    await waitFor(() => {
+      expect(screen.getByTestId("agent-workbench")).toHaveAttribute(
+        "data-interaction-disabled",
+        "false",
+      );
+    });
+    const graphCombobox = screen
+      .getByTestId("storage-graph-select")
+      .querySelector("input[role='combobox']");
+    expect(graphCombobox).not.toBeNull();
+    fireEvent.mouseDown(graphCombobox!);
+    fireEvent.click((await screen.findAllByText("next graph")).at(-1)!);
+
+    await waitFor(() => {
+      expect(mocks.setActiveGraph).toHaveBeenLastCalledWith("graph-next");
+      expect(screen.getByTestId("agent-workbench")).toHaveAttribute(
+        "data-interaction-disabled",
+        "true",
+      );
+      expect(screen.getByTestId("confirm-storage-location")).toBeInTheDocument();
+    });
+  });
 });

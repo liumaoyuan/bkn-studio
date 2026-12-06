@@ -33,13 +33,17 @@ export const reportGraphEnUS = {
       name: "Name",
       nameRequired: "Enter a graph library name",
       namePlaceholder: "Example: Taiwan maritime situation",
+      option: "{{name}} · {{count}} reports",
       description: "Description",
       storageHint:
         'Data is written to the physical database {{database}} for data space "{{space}}". Entity and relation unification rules are independent for each graph library, and one graph library can contain multiple documents.',
       created: "Graph library created and selected",
     },
     storageLocation: {
-      title: "Confirm graph storage location",
+      title: "Storage location",
+      description:
+        "Choose the data space and graph library in one place. The Agent runs extraction and writes only after confirmation.",
+      pending: "Needs confirmation",
       space: "Data space",
       database: "Physical database",
       graph: "Target graph library",
@@ -53,6 +57,8 @@ export const reportGraphEnUS = {
       confirm: "Confirm storage location and enable Agent",
       confirmed: "Storage location confirmed",
       change: "Change storage location",
+      changeHint:
+        "To change it, update the data space or graph library above. The system will require confirmation again.",
     },
     sourcePreview: {
       title: "Source and OCR text: {{title}}",
@@ -283,6 +289,8 @@ export const reportGraphEnUS = {
         "This report has no entities that can be displayed in the graph yet. Check or retry extraction.",
       autoRefreshHint:
         "Filters refresh automatically. Drag nodes or the canvas and use the wheel to zoom.",
+      canonicalOverviewHint:
+        "The overview shows only approved canonical entities that participate in relations. Times, speed, bearings, and source phrases remain fact attributes or evidence instead of standalone nodes.",
       nodeCount: "{{count}} nodes",
       edgeCount: "{{count}} relations",
       empty: "Select an entity to inspect a 1–3 hop neighborhood",

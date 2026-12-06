@@ -33,13 +33,16 @@ export const reportGraphZhCN = {
       name: "名称",
       nameRequired: "请输入图谱库名称",
       namePlaceholder: "例如：台湾周边海上态势",
+      option: "{{name}} · {{count}} 份报文",
       description: "说明",
       storageHint:
         "数据将写入数据空间“{{space}}”的物理数据库 {{database}}。不同图谱库的实体和关系统一规则彼此独立；一个图谱库可关联多份文档。",
       created: "图谱库已创建并切换",
     },
     storageLocation: {
-      title: "确认图谱存储位置",
+      title: "存储位置",
+      description: "在一个入口中选择数据空间和图谱库，确认后 Agent 才会执行抽取和写入。",
+      pending: "待确认",
       space: "数据空间",
       database: "物理数据库",
       graph: "目标图谱库",
@@ -53,6 +56,7 @@ export const reportGraphZhCN = {
       confirm: "确认存储位置并启用 Agent",
       confirmed: "存储位置已确认",
       change: "更换存储位置",
+      changeHint: "如需更换，直接修改上方的数据空间或图谱库；系统会自动要求重新确认。",
     },
     sourcePreview: {
       title: "原文与 OCR 文本：{{title}}",
@@ -278,6 +282,8 @@ export const reportGraphZhCN = {
         "从“报文任务”点击“查看关系图”，系统会自动选择该报文关系最多的实体；也可以在这里手动选择根实体。",
       noReportEntities: "这份报文还没有可用于展示图谱的实体，请先检查抽取结果或重新抽取。",
       autoRefreshHint: "筛选条件修改后自动更新；节点、画布可拖动，滚轮可缩放。",
+      canonicalOverviewHint:
+        "总览只展示已审核且有关系连接的规范实体；时间、航速、方位和原文短语作为事实属性或证据，不单独铺成节点。",
       nodeCount: "节点 {{count}}",
       edgeCount: "关系 {{count}}",
       empty: "选择实体后查看 1–3 跳邻域",

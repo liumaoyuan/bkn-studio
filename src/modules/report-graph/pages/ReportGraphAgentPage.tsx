@@ -6,6 +6,11 @@
  */
 
 import {
+  CheckCircleFilled,
+  DatabaseOutlined,
+  PlusOutlined,
+} from "@ant-design/icons";
+import {
   Alert,
   Button,
   Card,
@@ -27,6 +32,7 @@ import {
   setDataIngestionSpace,
 } from "@/modules/data-ingestion/services/data-ingestion.service";
 import { ReportExtractionRulesPanel } from "@/modules/report-graph/components/ReportExtractionRulesPanel";
+import styles from "@/modules/report-graph/pages/ReportGraphAgentPage.module.css";
 import { reportGraphService } from "@/modules/report-graph/services/report-graph.service";
 import type {
   ReportGraphCollection,
@@ -141,13 +147,6 @@ export function ReportGraphAgentPage() {
     setStorageConfirmed(true);
   }
 
-  function changeStorageLocation() {
-    if (spaceId && graphId) {
-      window.localStorage.removeItem(storageConfirmationKey(spaceId, graphId));
-    }
-    setStorageConfirmed(false);
-  }
-
   async function createGraphCollection() {
     const values = await graphCollectionForm.validateFields();
     try {
@@ -170,99 +169,108 @@ export function ReportGraphAgentPage() {
   }
 
   const selectedSpace = spaces.find((item) => item.id === spaceId);
-  const selectedGraph = graphCollections.find((item) => item.id === graphId);
-
   return (
     <Space direction="vertical" size={16} style={{ width: "100%" }}>
-      <div>
+      <div className={styles.pageHeading}>
         <Title level={2}>{t("reportGraph.agent.title")}</Title>
         <Paragraph type="secondary">{t("reportGraph.agent.description")}</Paragraph>
-        <Space>
-          <Typography.Text strong>{t("reportGraph.space.label")}</Typography.Text>
-          <Select
-            onChange={changeSpace}
-            options={spaces.map((item) => ({ label: item.name, value: item.id }))}
-            placeholder={t("reportGraph.space.placeholder")}
-            style={{ minWidth: 240 }}
-            value={spaceId || undefined}
-          />
-          <Typography.Text strong>{t("reportGraph.graphCollection.label")}</Typography.Text>
-          <Select
-            onChange={changeGraph}
-            options={graphCollections.map((item) => ({
-              label: item.name,
-              value: item.id,
-            }))}
-            placeholder={t("reportGraph.graphCollection.placeholder")}
-            style={{ minWidth: 220 }}
-            value={graphId || undefined}
-          />
-        </Space>
       </div>
       {error ? <Alert message={error} showIcon type="error" /> : null}
-      {spaceId && graphId ? (
+      {spaceId ? (
         <>
-          <Card size="small" title={t("reportGraph.storageLocation.title")}>
-            <Space direction="vertical" size={4} style={{ width: "100%" }}>
-              {[
-                {
-                  key: "space",
-                  label: t("reportGraph.storageLocation.space"),
-                  value: selectedSpace?.name || spaceId,
-                },
-                {
-                  key: "database",
-                  label: t("reportGraph.storageLocation.database"),
-                  value: selectedSpace?.database_label || "—",
-                },
-                {
-                  key: "graph",
-                  label: t("reportGraph.storageLocation.graph"),
-                  value: selectedGraph?.name || graphId,
-                },
-                {
-                  key: "tables",
-                  label: t("reportGraph.storageLocation.tables"),
-                  value: t("reportGraph.storageLocation.tableNames"),
-                },
-              ].map((item) => (
-                <div key={item.key}>
-                  <Typography.Text type="secondary">{item.label}</Typography.Text>
-                  <div>{item.value}</div>
+          <Card className={styles.storageCard}>
+            <div className={styles.storageHeader}>
+              <div className={styles.storageTitle}>
+                <span className={styles.storageTitleIcon}>
+                  <DatabaseOutlined />
+                </span>
+                <div>
+                  <Typography.Text strong>
+                    {t("reportGraph.storageLocation.title")}
+                  </Typography.Text>
+                  <Typography.Text className={styles.storageDescription} type="secondary">
+                    {t("reportGraph.storageLocation.description")}
+                  </Typography.Text>
                 </div>
-              ))}
-            </Space>
-            <Alert
-              showIcon
-              style={{ marginTop: 12 }}
-              type="info"
-              message={t("reportGraph.storageLocation.logicalIsolation")}
-            />
-            <Space wrap style={{ marginTop: 12 }}>
+              </div>
               {storageConfirmed ? (
-                <>
-                  <Tag color="green">{t("reportGraph.storageLocation.confirmed")}</Tag>
-                  <Button onClick={changeStorageLocation}>
-                    {t("reportGraph.storageLocation.change")}
-                  </Button>
-                </>
+                <Tag color="success" icon={<CheckCircleFilled />}>
+                  {t("reportGraph.storageLocation.confirmed")}
+                </Tag>
               ) : (
+                <Tag color="warning">{t("reportGraph.storageLocation.pending")}</Tag>
+              )}
+            </div>
+            <div className={styles.storageControls}>
+              <label className={styles.storageField}>
+                <span>{t("reportGraph.space.label")}</span>
+                <Select
+                  data-testid="storage-space-select"
+                  onChange={changeSpace}
+                  options={spaces.map((item) => ({
+                    label: item.name,
+                    value: item.id,
+                  }))}
+                  placeholder={t("reportGraph.space.placeholder")}
+                  value={spaceId || undefined}
+                />
+              </label>
+              <label className={styles.storageField}>
+                <span>{t("reportGraph.graphCollection.label")}</span>
+                <Space.Compact block>
+                  <Select
+                    className={styles.graphSelect}
+                    data-testid="storage-graph-select"
+                    onChange={changeGraph}
+                    options={graphCollections.map((item) => ({
+                      label: (
+                        <span className={styles.graphOption}>
+                          <span>{item.name}</span>
+                          <span>{item.report_count}</span>
+                        </span>
+                      ),
+                      value: item.id,
+                    }))}
+                    placeholder={t("reportGraph.graphCollection.placeholder")}
+                    value={graphId || undefined}
+                  />
+                  <Button
+                    icon={<PlusOutlined />}
+                    onClick={() => setGraphCollectionOpen(true)}
+                  >
+                    {t("reportGraph.graphCollection.create")}
+                  </Button>
+                </Space.Compact>
+              </label>
+              <div className={styles.databaseBox}>
+                <DatabaseOutlined />
+                <div>
+                  <span>{t("reportGraph.storageLocation.database")}</span>
+                  <code>{selectedSpace?.database_label || "—"}</code>
+                </div>
+              </div>
+            </div>
+            <div className={styles.storageFooter}>
+              <Typography.Text type="secondary">
+                {storageConfirmed
+                  ? t("reportGraph.storageLocation.changeHint")
+                  : t("reportGraph.storageLocation.required")}
+              </Typography.Text>
+              {!storageConfirmed ? (
                 <Button
                   data-testid="confirm-storage-location"
+                  disabled={!graphId}
                   type="primary"
                   onClick={confirmStorageLocation}
                 >
                   {t("reportGraph.storageLocation.confirm")}
                 </Button>
-              )}
-              <Button onClick={() => setGraphCollectionOpen(true)}>
-                {t("reportGraph.graphCollection.create")}
-              </Button>
-            </Space>
+              ) : null}
+            </div>
+            <Typography.Text className={styles.storageNote} type="secondary">
+              {t("reportGraph.storageLocation.logicalIsolation")}
+            </Typography.Text>
           </Card>
-          {!storageConfirmed ? (
-            <Alert showIcon type="warning" message={t("reportGraph.storageLocation.required")} />
-          ) : null}
           {storageConfirmed ? <ReportExtractionRulesPanel compact spaceId={spaceId} /> : null}
           <AgentWorkbenchScene
             acceptedFileTypes=".txt,.md,.docx,.pdf"

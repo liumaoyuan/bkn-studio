@@ -29,8 +29,8 @@ const TYPE_COLORS: Record<string, string> = {
   Other: "#8c8c8c",
 };
 
-const VIEW_WIDTH = 700;
-const VIEW_HEIGHT = 460;
+const VIEW_WIDTH = 900;
+const VIEW_HEIGHT = 540;
 
 type Position = {
   x: number;
@@ -79,8 +79,8 @@ function layoutNodes(nodes: GraphNode[], rootEntityId: string): Record<string, P
     [root.id]: { x: VIEW_WIDTH / 2, y: VIEW_HEIGHT / 2 },
   };
   const others = nodes.filter((node) => node.id !== root.id);
-  const radiusX = others.length > 14 ? 285 : others.length > 7 ? 245 : 205;
-  const radiusY = others.length > 14 ? 185 : others.length > 7 ? 155 : 125;
+  const radiusX = others.length > 14 ? 355 : others.length > 7 ? 305 : 225;
+  const radiusY = others.length > 14 ? 220 : others.length > 7 ? 185 : 140;
   let ringStart = 0;
   let ringIndex = 0;
   const rings =
@@ -109,6 +109,95 @@ function layoutNodes(nodes: GraphNode[], rootEntityId: string): Record<string, P
   return result;
 }
 
+function organicLayout(
+  nodes: GraphNode[],
+  edges: GraphEdge[],
+  rootEntityId: string,
+): Record<string, Position> {
+  const result = layoutNodes(nodes, rootEntityId);
+  const root =
+    nodes.find((node) => node.id === rootEntityId) ??
+    nodes.find((node) => node.kind === "entity") ??
+    nodes[0];
+  if (!root) {
+    return result;
+  }
+  const nodeIds = new Set(nodes.map((node) => node.id));
+  const graphEdges = edges.filter(
+    (edge) =>
+      nodeIds.has(edge.source) &&
+      Boolean(edge.target) &&
+      nodeIds.has(edge.target as string),
+  );
+  for (let iteration = 0; iteration < 72; iteration += 1) {
+    const forces = Object.fromEntries(
+      nodes.map((node) => [node.id, { x: 0, y: 0 }]),
+    ) as Record<string, Position>;
+    for (let leftIndex = 0; leftIndex < nodes.length; leftIndex += 1) {
+      for (
+        let rightIndex = leftIndex + 1;
+        rightIndex < nodes.length;
+        rightIndex += 1
+      ) {
+        const left = nodes[leftIndex];
+        const right = nodes[rightIndex];
+        const deltaX = result[right.id].x - result[left.id].x;
+        const deltaY = result[right.id].y - result[left.id].y;
+        const distance = Math.max(1, Math.hypot(deltaX, deltaY));
+        const push =
+          distance < 82
+            ? (82 - distance) * 0.14
+            : 1300 / (distance * distance);
+        const unitX = deltaX / distance;
+        const unitY = deltaY / distance;
+        forces[left.id].x -= unitX * push;
+        forces[left.id].y -= unitY * push;
+        forces[right.id].x += unitX * push;
+        forces[right.id].y += unitY * push;
+      }
+    }
+    for (const edge of graphEdges) {
+      const targetId = edge.target as string;
+      const deltaX = result[targetId].x - result[edge.source].x;
+      const deltaY = result[targetId].y - result[edge.source].y;
+      const distance = Math.max(1, Math.hypot(deltaX, deltaY));
+      const pull = (distance - 145) * 0.016;
+      const unitX = deltaX / distance;
+      const unitY = deltaY / distance;
+      forces[edge.source].x += unitX * pull;
+      forces[edge.source].y += unitY * pull;
+      forces[targetId].x -= unitX * pull;
+      forces[targetId].y -= unitY * pull;
+    }
+    for (const node of nodes) {
+      if (node.id === root.id) {
+        result[node.id] = { x: VIEW_WIDTH / 2, y: VIEW_HEIGHT / 2 };
+        continue;
+      }
+      const force = forces[node.id];
+      const centerPullX = (VIEW_WIDTH / 2 - result[node.id].x) * 0.003;
+      const centerPullY = (VIEW_HEIGHT / 2 - result[node.id].y) * 0.003;
+      result[node.id] = {
+        x: Math.max(
+          74,
+          Math.min(
+            VIEW_WIDTH - 74,
+            result[node.id].x + (force.x + centerPullX) * 0.55,
+          ),
+        ),
+        y: Math.max(
+          62,
+          Math.min(
+            VIEW_HEIGHT - 68,
+            result[node.id].y + (force.y + centerPullY) * 0.55,
+          ),
+        ),
+      };
+    }
+  }
+  return result;
+}
+
 export function ReportGraphGraph({
   edges,
   emptyText,
@@ -122,11 +211,13 @@ export function ReportGraphGraph({
   const movedRef = useRef(false);
   const [positions, setPositions] = useState<Record<string, Position>>({});
   const [view, setView] = useState<ViewTransform>({ x: 0, y: 0, zoom: 1 });
+  const [hoveredNodeId, setHoveredNodeId] = useState("");
 
   useEffect(() => {
-    setPositions(layoutNodes(nodes, rootEntityId));
+    setPositions(organicLayout(nodes, edges, rootEntityId));
     setView({ x: 0, y: 0, zoom: 1 });
-  }, [nodes, rootEntityId]);
+    setHoveredNodeId("");
+  }, [edges, nodes, rootEntityId]);
 
   if (nodes.length === 0) {
     return <EmptyStatePanel title={emptyText} />;
@@ -137,6 +228,25 @@ export function ReportGraphGraph({
     nodes.find((node) => node.kind === "entity") ??
     nodes[0];
   const denseGraph = nodes.length > 20 || edges.length > 18;
+  const nodeDegrees = new Map<string, number>();
+  for (const edge of edges) {
+    nodeDegrees.set(edge.source, (nodeDegrees.get(edge.source) ?? 0) + 1);
+    if (edge.target) {
+      nodeDegrees.set(edge.target, (nodeDegrees.get(edge.target) ?? 0) + 1);
+    }
+  }
+  const highlightedNodeIds = new Set<string>();
+  if (hoveredNodeId) {
+    highlightedNodeIds.add(hoveredNodeId);
+    for (const edge of edges) {
+      if (edge.source === hoveredNodeId && edge.target) {
+        highlightedNodeIds.add(edge.target);
+      }
+      if (edge.target === hoveredNodeId) {
+        highlightedNodeIds.add(edge.source);
+      }
+    }
+  }
   const viewportPadding = 80 / view.zoom;
   const viewportLeft = -view.x / view.zoom - viewportPadding;
   const viewportTop = -view.y / view.zoom - viewportPadding;
@@ -263,7 +373,7 @@ export function ReportGraphGraph({
           className={styles.resetButton}
           type="button"
           onClick={() => {
-            setPositions(layoutNodes(nodes, rootEntityId));
+            setPositions(organicLayout(nodes, edges, rootEntityId));
             setView({ x: 0, y: 0, zoom: 1 });
           }}
         >
@@ -303,18 +413,46 @@ export function ReportGraphGraph({
                 x: (source.x + target.x) / 2,
                 y: (source.y + target.y) / 2,
               };
+              const deltaX = target.x - source.x;
+              const deltaY = target.y - source.y;
+              const distance = Math.max(1, Math.hypot(deltaX, deltaY));
+              const curveDirection =
+                [...edge.id].reduce(
+                  (total, character) => total + character.charCodeAt(0),
+                  0,
+                ) %
+                  2 ===
+                0
+                  ? 1
+                  : -1;
+              const curveOffset =
+                Math.min(32, 12 + distance * 0.035) * curveDirection;
+              const control = {
+                x: midpoint.x + (-deltaY / distance) * curveOffset,
+                y: midpoint.y + (deltaX / distance) * curveOffset,
+              };
+              const labelPoint = {
+                x: source.x * 0.25 + control.x * 0.5 + target.x * 0.25,
+                y: source.y * 0.25 + control.y * 0.5 + target.y * 0.25,
+              };
+              const edgeHighlighted =
+                Boolean(hoveredNodeId) &&
+                (edge.source === hoveredNodeId || edge.target === hoveredNodeId);
               return (
                 <g key={edge.id}>
-                  <line
-                    className={styles.edgeLine}
+                  <path
+                    className={`${styles.edgeLine} ${
+                      hoveredNodeId
+                        ? edgeHighlighted
+                          ? styles.edgeFocused
+                          : styles.edgeDimmed
+                        : ""
+                    }`}
                     data-kind={edge.kind}
                     onClick={() => onEdgeSelect?.(edge)}
                     role="button"
                     tabIndex={0}
-                    x1={source.x}
-                    x2={target.x}
-                    y1={source.y}
-                    y2={target.y}
+                    d={`M ${source.x} ${source.y} Q ${control.x} ${control.y} ${target.x} ${target.y}`}
                     onKeyDown={(event) => {
                       if (event.key === "Enter" || event.key === " ") {
                         onEdgeSelect?.(edge);
@@ -331,9 +469,13 @@ export function ReportGraphGraph({
                             }`
                           : "no time"}
                     </title>
-                  </line>
+                  </path>
                   {denseGraph ? null : (
-                    <text className={styles.edgeLabel} x={midpoint.x} y={midpoint.y - 6}>
+                    <text
+                      className={styles.edgeLabel}
+                      x={labelPoint.x}
+                      y={labelPoint.y - 6}
+                    >
                       {edge.label}
                     </text>
                   )}
@@ -349,12 +491,31 @@ export function ReportGraphGraph({
               }
               const color = TYPE_COLORS[node.entity_type] ?? TYPE_COLORS.Other;
               const isRoot = node.id === root.id;
+              const displayLabel =
+                node.label.length > 18
+                  ? `${node.label.slice(0, 18)}…`
+                  : node.label;
+              const labelWidth = Math.max(
+                54,
+                Math.min(220, displayLabel.length * 12 + 16),
+              );
+              const degree = nodeDegrees.get(node.id) ?? 0;
+              const related =
+                !hoveredNodeId || highlightedNodeIds.has(node.id);
               return (
                 <g
-                  className={styles.node}
+                  className={`${styles.node} ${
+                    hoveredNodeId
+                      ? related
+                        ? styles.nodeRelated
+                        : styles.nodeDimmed
+                      : ""
+                  }`}
                   data-root={isRoot || undefined}
                   key={node.id}
                   onPointerDown={(event) => beginNodeDrag(node, event)}
+                  onPointerEnter={() => setHoveredNodeId(node.id)}
+                  onPointerLeave={() => setHoveredNodeId("")}
                   onClick={() => {
                     if (!movedRef.current) {
                       onNodeSelect?.(node);
@@ -370,9 +531,21 @@ export function ReportGraphGraph({
                   }}
                 >
                   {isRoot ? <circle className={styles.rootHalo} r={31} /> : null}
-                  <circle className={styles.nodeCircle} fill={color} r={isRoot ? 24 : 17} />
+                  <circle
+                    className={styles.nodeCircle}
+                    fill={color}
+                    r={isRoot ? 25 : Math.min(22, 14 + degree * 1.4)}
+                  />
+                  <rect
+                    className={styles.nodeLabelBackground}
+                    height={21}
+                    rx={7}
+                    width={labelWidth}
+                    x={-labelWidth / 2}
+                    y={27}
+                  />
                   <text className={styles.nodeLabel} textAnchor="middle" y={36}>
-                    {node.label.length > 14 ? `${node.label.slice(0, 14)}…` : node.label}
+                    {displayLabel}
                   </text>
                   <title>
                     {node.label} · {node.entity_type} · {node.status}
