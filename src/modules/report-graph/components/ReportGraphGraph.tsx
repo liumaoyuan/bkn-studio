@@ -137,6 +137,25 @@ export function ReportGraphGraph({
     nodes.find((node) => node.kind === "entity") ??
     nodes[0];
   const denseGraph = nodes.length > 20 || edges.length > 18;
+  const viewportPadding = 80 / view.zoom;
+  const viewportLeft = -view.x / view.zoom - viewportPadding;
+  const viewportTop = -view.y / view.zoom - viewportPadding;
+  const viewportRight = (VIEW_WIDTH - view.x) / view.zoom + viewportPadding;
+  const viewportBottom = (VIEW_HEIGHT - view.y) / view.zoom + viewportPadding;
+  const viewportNodes = nodes.filter((node) => {
+    if (node.id === root.id) {
+      return true;
+    }
+    const position = positions[node.id];
+    return Boolean(
+      position &&
+      position.x >= viewportLeft &&
+      position.x <= viewportRight &&
+      position.y >= viewportTop &&
+      position.y <= viewportBottom,
+    );
+  });
+  const viewportNodeIds = new Set(viewportNodes.map((node) => node.id));
 
   const clientToGraph = (clientX: number, clientY: number): Position => {
     const rect = svgRef.current?.getBoundingClientRect();
@@ -271,7 +290,13 @@ export function ReportGraphGraph({
             {edges.map((edge) => {
               const source = positions[edge.source];
               const target = edge.target ? positions[edge.target] : null;
-              if (!source || !target) {
+              if (
+                !source ||
+                !target ||
+                !viewportNodeIds.has(edge.source) ||
+                !edge.target ||
+                !viewportNodeIds.has(edge.target)
+              ) {
                 return null;
               }
               const midpoint = {
@@ -317,7 +342,7 @@ export function ReportGraphGraph({
             })}
           </g>
           <g>
-            {nodes.map((node) => {
+            {viewportNodes.map((node) => {
               const position = positions[node.id];
               if (!position) {
                 return null;
@@ -358,7 +383,9 @@ export function ReportGraphGraph({
           </g>
         </g>
       </svg>
-      <div className={styles.graphHint}>拖动节点或空白区域 · 滚轮缩放</div>
+      <div className={styles.graphHint}>
+        拖动节点或空白区域 · 滚轮缩放 · 视口内显示 {viewportNodes.length}/{nodes.length} 个节点
+      </div>
     </div>
   );
 }

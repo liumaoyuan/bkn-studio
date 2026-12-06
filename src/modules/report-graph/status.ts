@@ -26,6 +26,7 @@ const STATUS_COLORS: Record<string, string> = {
   warning: "gold",
   candidate: "default",
   failed: "red",
+  ocr_required: "orange",
   rejected: "red",
   withdrawn: "volcano",
   merged: "purple",

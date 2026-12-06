@@ -92,7 +92,7 @@ describe("report graph service", () => {
     expect(body.get("issuer")).toBe("东海舰队");
     expect(body.get("issued_at")).toBe("2026-12-04T01:00:00.000Z");
     expect(body.get("extraction_mode")).toBe("auto");
-    expect(body.get("model_version")).toBe("rules-report-extractor-v2");
+    expect(body.get("model_version")).toBe("rules-report-extractor-v3");
     expect(config.headers["x-data-ingestion-space"]).toBe("space-a");
   });
 
@@ -233,6 +233,122 @@ describe("report graph service", () => {
         description: "Maritime reports",
       },
       graphHeaders,
+    );
+  });
+
+  it("defaults graph results to published-only and uses server pagination", async () => {
+    reportGraphService.setActiveSpace("space-a");
+    reportGraphService.setActiveGraph("graph-a");
+    await reportGraphService.getGraphOverview({});
+    await reportGraphService.listEntityAlignments({ page: 2, pageSize: 10 });
+    await reportGraphService.listEventAlignments({ page: 3, pageSize: 10 });
+    await reportGraphService.listTerms({ page: 2, pageSize: 10 });
+    await reportGraphService.listHardCases({ page: 2, pageSize: 10 });
+    await reportGraphService.listDeadLetters({ page: 2, pageSize: 10 });
+    await reportGraphService.getReportChunks("report-1", { page: 2, pageSize: 10 });
+    await reportGraphService.getReportMentions("report-1", { page: 2, pageSize: 10 });
+    await reportGraphService.getReportAssertions("report-1", {
+      page: 2,
+      pageSize: 10,
+    });
+    await reportGraphService.getReportEvents("report-1", { page: 2, pageSize: 10 });
+
+    const config = {
+      headers: {
+        "x-data-ingestion-space": "space-a",
+        "x-data-ingestion-graph": "graph-a",
+      },
+    };
+    expect(mocks.get).toHaveBeenCalledWith("/data-ingestion/report-graph/graph-overview", {
+      ...config,
+      params: {
+        max_nodes: 200,
+        mode: "canonical",
+        include_unreviewed: false,
+        relation_types: undefined,
+        start_at: undefined,
+        end_at: undefined,
+      },
+    });
+    expect(mocks.get).toHaveBeenCalledWith("/data-ingestion/report-graph/entity-alignments", {
+      ...config,
+      params: { page: 2, page_size: 10 },
+    });
+    expect(mocks.get).toHaveBeenCalledWith("/data-ingestion/report-graph/event-alignments", {
+      ...config,
+      params: { page: 3, page_size: 10 },
+    });
+    expect(mocks.get).toHaveBeenCalledWith("/data-ingestion/report-graph/terms", {
+      ...config,
+      params: { q: undefined, page: 2, page_size: 10 },
+    });
+    expect(mocks.get).toHaveBeenCalledWith("/data-ingestion/report-graph/hard-cases", {
+      ...config,
+      params: { status: undefined, page: 2, page_size: 10 },
+    });
+    expect(mocks.get).toHaveBeenCalledWith("/data-ingestion/report-graph/reports/report-1/chunks", {
+      ...config,
+      params: { page: 2, page_size: 10 },
+    });
+    expect(mocks.get).toHaveBeenCalledWith(
+      "/data-ingestion/report-graph/reports/report-1/assertions",
+      { ...config, params: { page: 2, page_size: 10, status: undefined } },
+    );
+  });
+
+  it("submits alignment reviews and reads evidence source entries", async () => {
+    reportGraphService.setActiveSpace("space-a");
+    reportGraphService.setActiveGraph("graph-a");
+    await reportGraphService.reviewEntityAlignment({
+      sourceEntityId: "entity-1",
+      candidateEntityId: "entity-2",
+      decision: "approve",
+    });
+    await reportGraphService.reviewEventAlignment({
+      alignmentId: "alignment-1",
+      decision: "reject",
+    });
+    await reportGraphService.getReportText("report-1");
+    await reportGraphService.getReportSourceBlob("report-1");
+    await reportGraphService.rollbackProjectionVersion("projection-1");
+
+    const config = {
+      headers: {
+        "x-data-ingestion-space": "space-a",
+        "x-data-ingestion-graph": "graph-a",
+      },
+    };
+    expect(mocks.post).toHaveBeenCalledWith(
+      "/data-ingestion/report-graph/entity-alignments/review",
+      {
+        source_entity_id: "entity-1",
+        candidate_entity_id: "entity-2",
+        decision: "approve",
+        reason: "",
+      },
+      config,
+    );
+    expect(mocks.post).toHaveBeenCalledWith(
+      "/data-ingestion/report-graph/event-alignments/review",
+      {
+        alignment_id: "alignment-1",
+        decision: "reject",
+        reason: "",
+      },
+      config,
+    );
+    expect(mocks.get).toHaveBeenCalledWith(
+      "/data-ingestion/report-graph/reports/report-1/text",
+      config,
+    );
+    expect(mocks.get).toHaveBeenCalledWith("/data-ingestion/report-graph/reports/report-1/source", {
+      ...config,
+      responseType: "blob",
+    });
+    expect(mocks.post).toHaveBeenCalledWith(
+      "/data-ingestion/report-graph/sync/projection-versions/projection-1/rollback",
+      undefined,
+      config,
     );
   });
 });

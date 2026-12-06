@@ -11,10 +11,13 @@ import { http } from "@/framework/request/http";
 import type {
   AssertionView,
   DeadLetterView,
+  EntityAlignmentView,
   EntityDetail,
+  EntityMentionView,
   EntityView,
   EvaluationRunView,
   EventView,
+  EventAlignmentView,
   HardCaseView,
   LexiconTermView,
   PageResult,
@@ -205,6 +208,59 @@ export const reportGraphService = {
       .get<ReportDetail>(`${PREFIX}/reports/${encodeURIComponent(reportId)}`)
       .then((response) => response.data),
 
+  getReportChunks: (reportId: string, params: { page?: number; pageSize?: number } = {}) =>
+    scopedHttp
+      .get<PageResult<ReportDetail["chunks"][number]>>(
+        `${PREFIX}/reports/${encodeURIComponent(reportId)}/chunks`,
+        {
+          params: {
+            page: params.page ?? 1,
+            page_size: params.pageSize ?? 20,
+          },
+        },
+      )
+      .then((response) => response.data),
+
+  getReportMentions: (reportId: string, params: { page?: number; pageSize?: number } = {}) =>
+    scopedHttp
+      .get<PageResult<EntityMentionView>>(
+        `${PREFIX}/reports/${encodeURIComponent(reportId)}/mentions`,
+        {
+          params: {
+            page: params.page ?? 1,
+            page_size: params.pageSize ?? 20,
+          },
+        },
+      )
+      .then((response) => response.data),
+
+  getReportAssertions: (
+    reportId: string,
+    params: { page?: number; pageSize?: number; status?: string } = {},
+  ) =>
+    scopedHttp
+      .get<PageResult<AssertionView>>(
+        `${PREFIX}/reports/${encodeURIComponent(reportId)}/assertions`,
+        {
+          params: {
+            page: params.page ?? 1,
+            page_size: params.pageSize ?? 20,
+            status: params.status || undefined,
+          },
+        },
+      )
+      .then((response) => response.data),
+
+  getReportEvents: (reportId: string, params: { page?: number; pageSize?: number } = {}) =>
+    scopedHttp
+      .get<PageResult<EventView>>(`${PREFIX}/reports/${encodeURIComponent(reportId)}/events`, {
+        params: {
+          page: params.page ?? 1,
+          page_size: params.pageSize ?? 20,
+        },
+      })
+      .then((response) => response.data),
+
   deleteReport: (reportId: string) =>
     scopedHttp
       .delete<{
@@ -287,7 +343,7 @@ export const reportGraphService = {
     body.append("classification", payload.classification ?? "internal");
     body.append("security_scope", payload.securityScope ?? "default");
     body.append("extraction_mode", payload.extractionMode ?? "auto");
-    body.append("model_version", payload.modelVersion ?? "rules-report-extractor-v2");
+    body.append("model_version", payload.modelVersion ?? "rules-report-extractor-v3");
     body.append("model_id", payload.modelId ?? "");
     body.append("model_name", payload.modelName ?? "");
     body.append("rule_profile_id", payload.ruleProfileId ?? "");
@@ -339,6 +395,35 @@ export const reportGraphService = {
       .get<EntityDetail>(`${PREFIX}/entities/${encodeURIComponent(entityId)}`)
       .then((response) => response.data),
 
+  listEntityAlignments: (params: { page?: number; pageSize?: number } = {}) =>
+    scopedHttp
+      .get<PageResult<EntityAlignmentView>>(`${PREFIX}/entity-alignments`, {
+        params: {
+          page: params.page ?? 1,
+          page_size: params.pageSize ?? 20,
+        },
+      })
+      .then((response) => response.data),
+
+  reviewEntityAlignment: (payload: {
+    sourceEntityId: string;
+    candidateEntityId: string;
+    decision: "approve" | "reject";
+    reason?: string;
+  }) =>
+    scopedHttp
+      .post<{
+        decision: string;
+        source_entity_id: string;
+        candidate_entity_id: string;
+      }>(`${PREFIX}/entity-alignments/review`, {
+        source_entity_id: payload.sourceEntityId,
+        candidate_entity_id: payload.candidateEntityId,
+        decision: payload.decision,
+        reason: payload.reason ?? "",
+      })
+      .then((response) => response.data),
+
   getSubgraph: (
     entityId: string,
     params: {
@@ -378,7 +463,7 @@ export const reportGraphService = {
         params: {
           max_nodes: params.maxNodes ?? 200,
           mode: params.mode ?? "canonical",
-          include_unreviewed: params.includeUnreviewed ?? true,
+          include_unreviewed: params.includeUnreviewed ?? false,
           relation_types: params.relationTypes?.join(",") || undefined,
           start_at: params.startAt || undefined,
           end_at: params.endAt || undefined,
@@ -442,6 +527,35 @@ export const reportGraphService = {
   getEvent: (eventId: string) =>
     scopedHttp
       .get<EventView>(`${PREFIX}/events/${encodeURIComponent(eventId)}`)
+      .then((response) => response.data),
+
+  listEventAlignments: (params: { page?: number; pageSize?: number } = {}) =>
+    scopedHttp
+      .get<PageResult<EventAlignmentView>>(`${PREFIX}/event-alignments`, {
+        params: {
+          page: params.page ?? 1,
+          page_size: params.pageSize ?? 20,
+        },
+      })
+      .then((response) => response.data),
+
+  reviewEventAlignment: (payload: {
+    alignmentId: string;
+    decision: "approve" | "reject";
+    reason?: string;
+  }) =>
+    scopedHttp
+      .post<{
+        decision: string;
+        alignment_id: string;
+        source_event_id: string;
+        target_event_id: string;
+        moved_assertions: number;
+      }>(`${PREFIX}/event-alignments/review`, {
+        alignment_id: payload.alignmentId,
+        decision: payload.decision,
+        reason: payload.reason ?? "",
+      })
       .then((response) => response.data),
 
   timeline: (params: { reportId?: string; startAt?: string; endAt?: string }) =>
@@ -637,7 +751,13 @@ export const reportGraphService = {
     scopedHttp
       .post<{
         consistent: boolean;
+        graph_id: string;
         drift_count: number;
+        count_drift: Record<string, { relational: number; outbox: number; graph: number }>;
+        relational_counts: Record<string, number>;
+        outbox_counts: Record<string, number>;
+        graph_counts: Record<string, number>;
+        summary_digest: string;
         outbox_aggregates: number;
         graph_aggregates: number;
       }>(`${PREFIX}/sync/reconcile`)
@@ -673,6 +793,18 @@ export const reportGraphService = {
       }>(`${PREFIX}/sync/projection-versions/${encodeURIComponent(projectionId)}/activate`)
       .then((response) => response.data),
 
+  rollbackProjectionVersion: (projectionId: string) =>
+    scopedHttp
+      .post<{
+        id: string;
+        graph_id: string;
+        version: string;
+        storage_version: string;
+        status: string;
+        activated_at: string | null;
+      }>(`${PREFIX}/sync/projection-versions/${encodeURIComponent(projectionId)}/rollback`)
+      .then((response) => response.data),
+
   getEvaluation: () =>
     scopedHttp
       .get<{
@@ -691,7 +823,7 @@ export const reportGraphService = {
       }>(`${PREFIX}/evaluation`)
       .then((response) => response.data),
 
-  runEvaluation: (datasetVersion = "report-graph-gold-v1") =>
+  runEvaluation: (datasetVersion = "report-graph-gold-v2") =>
     scopedHttp
       .post<EvaluationRunView>(`${PREFIX}/evaluation/run`, {
         dataset_version: datasetVersion,
