@@ -18,7 +18,7 @@ export const reportGraphEnUS = {
     },
     title: "Report Knowledge and Event Graph",
     description:
-      "Extract entities, relations, events, and normalized time from TXT, DOCX, and PDF reports. The relational database owns facts and evidence; the BKN graph is updated asynchronously through an outbox.",
+      "Extract entities, relations, events, and normalized time from TXT, MD, DOCX, and PDF reports. The relational database owns facts and evidence; the BKN graph is updated asynchronously through an outbox.",
     space: {
       label: "Data space",
       placeholder: "Select a data space",
@@ -91,7 +91,7 @@ export const reportGraphEnUS = {
     reports: {
       uploadTitle: "Import report and extract graph",
       file: "Report file",
-      fileHint: "TXT, DOCX, and PDF are supported. Scanned PDFs are marked as requiring OCR.",
+      fileHint: "TXT, MD, DOCX, and PDF are supported. Scanned PDFs are marked as requiring OCR.",
       titleField: "Report title",
       reportType: "Report type",
       issuer: "Issuer",
