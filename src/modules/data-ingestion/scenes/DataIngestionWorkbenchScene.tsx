@@ -3547,15 +3547,20 @@ export function DataIngestionWorkbenchScene({
                 type="warning"
               />
             ) : null}
+            {importMode === "files" && uploadItems.length && !allUploadsReady ? (
+              <Alert
+                message={t("dataIngestion.import.waitForPreview")}
+                showIcon
+                style={{ marginBottom: 16 }}
+                type="info"
+              />
+            ) : null}
             <Space>
               <Button
                 disabled={
                   !can("data_ingestion:create") ||
                   (importMode === "files"
-                    ? ingesting ||
-                      !selectedDatasetId ||
-                      !allUploadsReady ||
-                      !allUploadsSupportedByTemplate
+                    ? ingesting
                     : sourceIngesting ||
                       !selectedIngestionSource ||
                       !selectedDatasetId ||
