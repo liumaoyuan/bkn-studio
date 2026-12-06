@@ -54,6 +54,7 @@ export const reportGraphEnUS = {
       refresh: "Refresh",
       retry: "Retry extraction",
       retryWithModel: "Re-extract with current model",
+      retryAllFallbacks: "Re-extract all model fallbacks",
       compare: "Compare runs",
       openSource: "Open source report",
       upload: "Import report",
@@ -159,6 +160,9 @@ export const reportGraphEnUS = {
       reviewWarningHint:
         "Lower-confidence relations remain in the relational store but are not projected as confirmed facts. Approve or reject them in Review.",
       goReview: "Go to Review",
+      fallbackRetried: "Re-extracted {{count}} report(s) with the current model",
+      fallbackRetryFailed:
+        "Failed to re-extract {{count}} report(s); open details for more information",
     },
     entities: {
       search: "Search canonical name or alias",

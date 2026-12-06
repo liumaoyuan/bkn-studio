@@ -211,6 +211,7 @@ export function ReportGraphWorkbenchScene() {
   const [graphId, setGraphId] = useState("");
   const [capabilities, setCapabilities] = useState<ReportGraphCapabilities | null>(null);
   const [loading, setLoading] = useState(false);
+  const [retryingFallbacks, setRetryingFallbacks] = useState(false);
   const [reports, setReports] = useState<PageResult<ReportSummary>>(emptyPage());
   const [reportQuery, setReportQuery] = useState("");
   const [reportStatus, setReportStatus] = useState("");
@@ -1323,6 +1324,55 @@ export function ReportGraphWorkbenchScene() {
     }
   };
 
+  const retryModelFallbacks = async () => {
+    const candidates = reports.entries.filter((record) =>
+      record.latest_run?.warnings.some(
+        (warning) =>
+          warning.code === "model_rule_fallback" || warning.code === "model_extraction_fallback",
+      ),
+    );
+    if (!candidates.length) {
+      return;
+    }
+    setRetryingFallbacks(true);
+    let succeeded = 0;
+    let failed = 0;
+    for (const report of candidates) {
+      if (!report.latest_run) {
+        continue;
+      }
+      try {
+        await reportGraphService.retryRun(report.latest_run.id);
+        succeeded += 1;
+      } catch {
+        failed += 1;
+      }
+    }
+    setRetryingFallbacks(false);
+    if (succeeded) {
+      message.success(
+        t("reportGraph.reports.fallbackRetried", {
+          count: succeeded,
+        }),
+      );
+    }
+    if (failed) {
+      message.warning(
+        t("reportGraph.reports.fallbackRetryFailed", {
+          count: failed,
+        }),
+      );
+    }
+    await Promise.all([
+      loadReports(),
+      loadGraphCollections(),
+      loadEntities(),
+      loadAssertions(),
+      loadReview(),
+      loadSync(true),
+    ]);
+  };
+
   const submitGraphCollection = async () => {
     const values = await graphCollectionForm.validateFields();
     try {
@@ -1458,6 +1508,17 @@ export function ReportGraphWorkbenchScene() {
             >
               {t("reportGraph.actions.upload")}
             </Button>
+            {reports.entries.some((record) =>
+              record.latest_run?.warnings.some(
+                (warning) =>
+                  warning.code === "model_rule_fallback" ||
+                  warning.code === "model_extraction_fallback",
+              ),
+            ) ? (
+              <Button loading={retryingFallbacks} onClick={() => void retryModelFallbacks()}>
+                {t("reportGraph.actions.retryAllFallbacks")}
+              </Button>
+            ) : null}
           </Space>
           <Table
             columns={reportColumns}

@@ -54,6 +54,7 @@ export const reportGraphZhCN = {
       refresh: "刷新",
       retry: "重试抽取",
       retryWithModel: "用当前模型重新抽取",
+      retryAllFallbacks: "批量用当前模型重抽",
       compare: "对比运行",
       openSource: "打开原始报文",
       upload: "导入报文",
@@ -159,6 +160,8 @@ export const reportGraphZhCN = {
       reviewWarningHint:
         "中低置信度关系已保留在关系库，但未作为确定事实入图。进入“审核”批量通过或拒绝后即可处理。",
       goReview: "前往审核",
+      fallbackRetried: "已用当前模型重新抽取 {{count}} 份报文",
+      fallbackRetryFailed: "{{count}} 份报文重新抽取失败，请查看详情",
     },
     entities: {
       search: "搜索规范名称或别名",
