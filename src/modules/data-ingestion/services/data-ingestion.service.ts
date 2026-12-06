@@ -14,6 +14,7 @@ import {
   triggerBrowserDownload,
 } from "@/framework/download/file-download";
 import type {
+  DataIngestionAgentApprovalBatchResult,
   DataIngestionAgentManifest,
   DataIngestionAgentSession,
   DataIngestionAgentSessionDetail,
@@ -1281,6 +1282,14 @@ export const dataIngestionService = {
       .post<DataIngestionAgentSessionDetail>(
         `${PREFIX}/agent/sessions/${sessionId}/approvals/${approvalId}/approve`,
         { reason },
+      )
+      .then((r) => r.data),
+
+  approveAgentToolsBatch: (sessionId: string, approvalIds: string[], reason: string) =>
+    scopedHttp
+      .post<DataIngestionAgentApprovalBatchResult>(
+        `${PREFIX}/agent/sessions/${sessionId}/approvals/approve-batch`,
+        { approval_ids: approvalIds, reason },
       )
       .then((r) => r.data),
 

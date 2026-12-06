@@ -1111,6 +1111,8 @@ export const dataIngestionEnUS = {
       approved: "Operation approved",
       approveAll: "Approve all {{count}}",
       approvedAll: "Approved all {{count}} operations",
+      approvedAllPartial:
+        "Approval finished: {{succeeded}} succeeded, {{failed}} failed",
       rejected: "Operation rejected",
       overview: "Agent Overview",
       preset: "Runtime Preset",

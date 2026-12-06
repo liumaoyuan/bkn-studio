@@ -448,7 +448,7 @@ export type SyncOverview = {
     storage_version: string;
     resource_id: string;
     status: string;
-    summary: Record<string, number>;
+    summary: Record<string, string | number>;
     error: string;
     started_at: string;
     activated_at: string | null;

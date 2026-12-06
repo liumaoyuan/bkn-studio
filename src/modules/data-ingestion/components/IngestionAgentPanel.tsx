@@ -654,16 +654,26 @@ export function IngestionAgentPanel({
     setResolvingApprovalId("__all__");
     setStreamActivity(t("dataIngestion.agent.streamPreparing"));
     try {
-      let latest = detail;
-      for (const approvalId of approvalIds) {
-        latest = await dataIngestionService.approveAgentTool(detail.id, approvalId, "");
-        applySessionSnapshot(latest);
-      }
-      message.success(
-        t("dataIngestion.agent.approvedAll", {
-          count: approvalIds.length,
-        }),
+      const result = await dataIngestionService.approveAgentToolsBatch(
+        detail.id,
+        approvalIds,
+        "",
       );
+      applySessionSnapshot(result.session);
+      if (result.failed === 0) {
+        message.success(
+          t("dataIngestion.agent.approvedAll", {
+            count: result.succeeded,
+          }),
+        );
+      } else {
+        message.warning(
+          t("dataIngestion.agent.approvedAllPartial", {
+            succeeded: result.succeeded,
+            failed: result.failed,
+          }),
+        );
+      }
     } catch (error) {
       await loadSession(detail.id).catch(() => undefined);
       message.error(extractRequestErrorMessage(error));
