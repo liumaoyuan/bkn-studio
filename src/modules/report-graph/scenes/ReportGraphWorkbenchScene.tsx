@@ -19,6 +19,7 @@ import {
   Input,
   InputNumber,
   Modal,
+  Pagination,
   Row,
   Select,
   Segmented,
@@ -45,6 +46,7 @@ import { useTranslation } from "react-i18next";
 
 import { extractRequestErrorMessage } from "@/framework/request/error-message";
 import { EmptyStatePanel } from "@/framework/ui/common/EmptyStatePanel";
+import { EvidenceSourceActions } from "@/modules/report-graph/components/EvidenceSourceActions";
 import { ReportGraphGraph } from "@/modules/report-graph/components/ReportGraphGraph";
 import { ReportExtractionRulesPanel } from "@/modules/report-graph/components/ReportExtractionRulesPanel";
 import { reportGraphService } from "@/modules/report-graph/services/report-graph.service";
@@ -57,9 +59,11 @@ import type {
   AssertionView,
   DeadLetterView,
   EntityDetail,
+  EntityAlignmentView,
   EntityView,
   EvaluationRunView,
   EventView,
+  EventAlignmentView,
   EvidenceView,
   HardCaseView,
   LexiconTermView,
@@ -148,6 +152,11 @@ type SplitFormValues = {
   reason?: string;
 };
 
+type EntityCorrectionValues = {
+  canonicalName?: string;
+  entityType?: string;
+};
+
 type RangeValue = [Dayjs | null, Dayjs | null] | null;
 
 type HardCaseFormValues = {
@@ -232,12 +241,31 @@ export function ReportGraphWorkbenchScene() {
   } | null>(null);
   const [terms, setTerms] = useState<PageResult<LexiconTermView>>(emptyPage());
   const [termQuery, setTermQuery] = useState("");
+  const [termPage, setTermPage] = useState(1);
   const [hardCases, setHardCases] = useState<PageResult<HardCaseView>>(emptyPage());
+  const [hardCasePage, setHardCasePage] = useState(1);
+  const [deadLetterPage, setDeadLetterPage] = useState(1);
   const [reviewEntities, setReviewEntities] = useState<EntityView[]>([]);
   const [reviewAssertions, setReviewAssertions] = useState<AssertionView[]>([]);
   const [reviewEvents, setReviewEvents] = useState<EventView[]>([]);
+  const [reviewEntityAlignments, setReviewEntityAlignments] =
+    useState<PageResult<EntityAlignmentView>>(emptyPage());
+  const [reviewEventAlignments, setReviewEventAlignments] =
+    useState<PageResult<EventAlignmentView>>(emptyPage());
+  const [reviewEntityPage, setReviewEntityPage] = useState(1);
+  const [reviewAssertionPage, setReviewAssertionPage] = useState(1);
+  const [reviewEventPage, setReviewEventPage] = useState(1);
+  const [reviewEntityAlignmentPage, setReviewEntityAlignmentPage] = useState(1);
+  const [reviewEventAlignmentPage, setReviewEventAlignmentPage] = useState(1);
+  const [reviewEntityTotal, setReviewEntityTotal] = useState(0);
+  const [reviewAssertionTotal, setReviewAssertionTotal] = useState(0);
+  const [reviewEventTotal, setReviewEventTotal] = useState(0);
   const [selectedReviewKeys, setSelectedReviewKeys] = useState<Set<string>>(new Set());
   const [selectedReport, setSelectedReport] = useState<ReportDetail | null>(null);
+  const [reportChunkPage, setReportChunkPage] = useState(1);
+  const [reportMentionPage, setReportMentionPage] = useState(1);
+  const [reportAssertionPage, setReportAssertionPage] = useState(1);
+  const [reportEventPage, setReportEventPage] = useState(1);
   const [sourceTextReport, setSourceTextReport] = useState<ReportSourceText | null>(null);
   const [sourceTextOpen, setSourceTextOpen] = useState(false);
   const [comparison, setComparison] = useState<{
@@ -268,7 +296,7 @@ export function ReportGraphWorkbenchScene() {
   const [graphHops, setGraphHops] = useState(1);
   const [graphMaxNodes, setGraphMaxNodes] = useState(60);
   const [graphMode, setGraphMode] = useState<"canonical" | "evidence">("canonical");
-  const [graphIncludeUnreviewed, setGraphIncludeUnreviewed] = useState(true);
+  const [graphIncludeUnreviewed, setGraphIncludeUnreviewed] = useState(false);
   const [graphRelationTypes, setGraphRelationTypes] = useState<string[]>([]);
   const [graphRange, setGraphRange] = useState<RangeValue>(null);
   const [uploadOpen, setUploadOpen] = useState(false);
@@ -280,6 +308,7 @@ export function ReportGraphWorkbenchScene() {
   const [correctionOpen, setCorrectionOpen] = useState(false);
   const [mergeOpen, setMergeOpen] = useState(false);
   const [splitOpen, setSplitOpen] = useState(false);
+  const [entityCorrectionOpen, setEntityCorrectionOpen] = useState(false);
   const [projectionVersion, setProjectionVersion] = useState(
     `studio-${new Date().toISOString().slice(0, 19).replaceAll(":", "-")}`,
   );
@@ -288,6 +317,7 @@ export function ReportGraphWorkbenchScene() {
   const [termForm] = Form.useForm<TermFormValues>();
   const [mergeForm] = Form.useForm<MergeFormValues>();
   const [splitForm] = Form.useForm<SplitFormValues>();
+  const [entityCorrectionForm] = Form.useForm<EntityCorrectionValues>();
   const [hardCaseForm] = Form.useForm<HardCaseFormValues>();
   const [correctionForm] = Form.useForm<AssertionCorrectionValues>();
 
@@ -348,24 +378,27 @@ export function ReportGraphWorkbenchScene() {
     setTimeline(result.entries);
   }, []);
 
-  const loadSync = useCallback(async (drainQueue = false) => {
-    let [overview, dead, evalResult] = await Promise.all([
-      reportGraphService.getSync(),
-      reportGraphService.listDeadLetters({ page: 1, pageSize: 20 }),
-      reportGraphService.getEvaluation(),
-    ]);
-    if (drainQueue && shouldDrainProjection(overview)) {
-      await reportGraphService.processSync();
-      [overview, dead, evalResult] = await Promise.all([
+  const loadSync = useCallback(
+    async (drainQueue = false) => {
+      let [overview, dead, evalResult] = await Promise.all([
         reportGraphService.getSync(),
-        reportGraphService.listDeadLetters({ page: 1, pageSize: 20 }),
+        reportGraphService.listDeadLetters({ page: deadLetterPage, pageSize: 20 }),
         reportGraphService.getEvaluation(),
       ]);
-    }
-    setSync(overview);
-    setDeadLetters(dead);
-    setEvaluation(evalResult);
-  }, []);
+      if (drainQueue && shouldDrainProjection(overview)) {
+        await reportGraphService.processSync();
+        [overview, dead, evalResult] = await Promise.all([
+          reportGraphService.getSync(),
+          reportGraphService.listDeadLetters({ page: deadLetterPage, pageSize: 20 }),
+          reportGraphService.getEvaluation(),
+        ]);
+      }
+      setSync(overview);
+      setDeadLetters(dead);
+      setEvaluation(evalResult);
+    },
+    [deadLetterPage],
+  );
 
   useEffect(() => {
     if (!sync || (!shouldDrainProjection(sync) && sync.processing === 0)) {
@@ -378,31 +411,99 @@ export function ReportGraphWorkbenchScene() {
   }, [loadSync, sync]);
 
   const loadTerms = useCallback(async () => {
-    setTerms(await reportGraphService.listTerms({ q: termQuery }));
-  }, [termQuery]);
+    setTerms(
+      await reportGraphService.listTerms({
+        q: termQuery,
+        page: termPage,
+        pageSize: 20,
+      }),
+    );
+  }, [termPage, termQuery]);
 
   const loadHardCases = useCallback(async () => {
-    setHardCases(await reportGraphService.listHardCases({ pageSize: 100 }));
-  }, []);
-
-  const loadReview = useCallback(async () => {
-    const [entityPage, assertionPage, eventPage] = await Promise.all([
-      reportGraphService.listEntities({ status: "candidate", pageSize: 100 }),
-      reportGraphService.listAssertions({ status: "review", pageSize: 100 }),
-      reportGraphService.listEvents({ status: "pending", pageSize: 100 }),
-    ]);
-    setReviewEntities(entityPage.entries);
-    setReviewAssertions(assertionPage.entries);
-    setReviewEvents(eventPage.entries);
-    const availableKeys = new Set([
-      ...entityPage.entries.map((item) => reviewSelectionKey("entity", item.id)),
-      ...assertionPage.entries.map((item) => reviewSelectionKey("assertion", item.id)),
-      ...eventPage.entries.map((item) => reviewSelectionKey("event", item.id)),
-    ]);
-    setSelectedReviewKeys(
-      (current) => new Set([...current].filter((key) => availableKeys.has(key))),
+    setHardCases(
+      await reportGraphService.listHardCases({
+        page: hardCasePage,
+        pageSize: 20,
+      }),
     );
-  }, []);
+  }, [hardCasePage]);
+
+  const loadReview = useCallback(
+    async (
+      overrides: {
+        entityPage?: number;
+        assertionPage?: number;
+        eventPage?: number;
+        entityAlignmentPage?: number;
+        eventAlignmentPage?: number;
+      } = {},
+    ) => {
+      const entityPageNumber = overrides.entityPage ?? reviewEntityPage;
+      const assertionPageNumber = overrides.assertionPage ?? reviewAssertionPage;
+      const eventPageNumber = overrides.eventPage ?? reviewEventPage;
+      const entityAlignmentPageNumber = overrides.entityAlignmentPage ?? reviewEntityAlignmentPage;
+      const eventAlignmentPageNumber = overrides.eventAlignmentPage ?? reviewEventAlignmentPage;
+      const [entityPage, assertionPage, eventPage, entityAlignmentPage, eventAlignmentPage] =
+        await Promise.all([
+          reportGraphService.listEntities({
+            status: "review",
+            page: entityPageNumber,
+            pageSize: 20,
+          }),
+          reportGraphService.listAssertions({
+            status: "review",
+            page: assertionPageNumber,
+            pageSize: 20,
+          }),
+          reportGraphService.listEvents({
+            status: "pending",
+            page: eventPageNumber,
+            pageSize: 20,
+          }),
+          reportGraphService.listEntityAlignments({
+            page: entityAlignmentPageNumber,
+            pageSize: 20,
+          }),
+          reportGraphService.listEventAlignments({
+            page: eventAlignmentPageNumber,
+            pageSize: 20,
+          }),
+        ]);
+      setReviewEntities(entityPage.entries);
+      setReviewAssertions(assertionPage.entries);
+      setReviewEvents(eventPage.entries);
+      setReviewEntityTotal(entityPage.total);
+      setReviewAssertionTotal(assertionPage.total);
+      setReviewEventTotal(eventPage.total);
+      setReviewEntityAlignments(entityAlignmentPage);
+      setReviewEventAlignments(eventAlignmentPage);
+      const availableKeys = new Set([
+        ...entityPage.entries.map((item) => reviewSelectionKey("entity", item.id)),
+        ...assertionPage.entries.map((item) => reviewSelectionKey("assertion", item.id)),
+        ...eventPage.entries.map((item) => reviewSelectionKey("event", item.id)),
+      ]);
+      setSelectedReviewKeys(
+        (current) =>
+          new Set(
+            [...current].filter(
+              (key) =>
+                availableKeys.has(key) ||
+                key.startsWith("entity:") ||
+                key.startsWith("assertion:") ||
+                key.startsWith("event:"),
+            ),
+          ),
+      );
+    },
+    [
+      reviewAssertionPage,
+      reviewEntityAlignmentPage,
+      reviewEntityPage,
+      reviewEventAlignmentPage,
+      reviewEventPage,
+    ],
+  );
 
   const loadAll = useCallback(async () => {
     setLoading(true);
@@ -524,6 +625,10 @@ export function ReportGraphWorkbenchScene() {
     try {
       const detail = await reportGraphService.getReport(reportId);
       setSelectedReport(detail);
+      setReportChunkPage(1);
+      setReportMentionPage(1);
+      setReportAssertionPage(1);
+      setReportEventPage(1);
       setCompareLeft(detail.runs[0]?.id ?? "");
       setCompareRight(detail.runs[1]?.id ?? "");
       setComparison(null);
@@ -538,6 +643,42 @@ export function ReportGraphWorkbenchScene() {
       const url = URL.createObjectURL(blob);
       window.open(url, "_blank", "noopener,noreferrer");
       window.setTimeout(() => URL.revokeObjectURL(url), 60_000);
+    } catch (error) {
+      showError("reportGraph.errors.load", error);
+    }
+  };
+
+  const loadReportSection = async (
+    reportId: string,
+    section: "chunks" | "mentions" | "assertions" | "events",
+    page: number,
+  ) => {
+    try {
+      if (section === "chunks") {
+        const result = await reportGraphService.getReportChunks(reportId, { page });
+        setReportChunkPage(page);
+        setSelectedReport((current) =>
+          current ? { ...current, chunks: result.entries } : current,
+        );
+      } else if (section === "mentions") {
+        const result = await reportGraphService.getReportMentions(reportId, { page });
+        setReportMentionPage(page);
+        setSelectedReport((current) =>
+          current ? { ...current, mentions: result.entries } : current,
+        );
+      } else if (section === "assertions") {
+        const result = await reportGraphService.getReportAssertions(reportId, { page });
+        setReportAssertionPage(page);
+        setSelectedReport((current) =>
+          current ? { ...current, assertions: result.entries } : current,
+        );
+      } else {
+        const result = await reportGraphService.getReportEvents(reportId, { page });
+        setReportEventPage(page);
+        setSelectedReport((current) =>
+          current ? { ...current, events: result.entries } : current,
+        );
+      }
     } catch (error) {
       showError("reportGraph.errors.load", error);
     }
@@ -686,6 +827,39 @@ export function ReportGraphWorkbenchScene() {
       });
       message.success(t("reportGraph.review.reviewed"));
       await Promise.all([loadReview(), loadEntities(), loadAssertions(), loadSync(true)]);
+    } catch (error) {
+      showError("reportGraph.errors.action", error);
+    }
+  };
+
+  const submitEntityAlignment = async (
+    item: EntityAlignmentView,
+    candidateEntityId: string,
+    decision: "approve" | "reject",
+  ) => {
+    try {
+      await reportGraphService.reviewEntityAlignment({
+        sourceEntityId: item.source_entity.id,
+        candidateEntityId,
+        decision,
+        reason: t("reportGraph.review.alignmentReason"),
+      });
+      message.success(t("reportGraph.review.reviewed"));
+      await Promise.all([loadReview(), loadEntities(), loadSync(true)]);
+    } catch (error) {
+      showError("reportGraph.errors.action", error);
+    }
+  };
+
+  const submitEventAlignment = async (item: EventAlignmentView, decision: "approve" | "reject") => {
+    try {
+      await reportGraphService.reviewEventAlignment({
+        alignmentId: item.id,
+        decision,
+        reason: t("reportGraph.review.alignmentReason"),
+      });
+      message.success(t("reportGraph.review.reviewed"));
+      await Promise.all([loadReview(), loadAssertions(), loadEntities(), loadSync(true)]);
     } catch (error) {
       showError("reportGraph.errors.action", error);
     }
@@ -1530,6 +1704,34 @@ export function ReportGraphWorkbenchScene() {
     }
   };
 
+  const submitEntityCorrection = async () => {
+    const values = await entityCorrectionForm.validateFields();
+    if (!selectedEntity) {
+      return;
+    }
+    try {
+      await reportGraphService.review({
+        targetType: "entity",
+        targetId: selectedEntity.id,
+        decision: "correct_type",
+        correction: {
+          entity_type: values.entityType,
+          canonical_name: values.canonicalName || selectedEntity.canonical_name,
+        },
+      });
+      message.success(t("reportGraph.entities.typeCorrected"));
+      setEntityCorrectionOpen(false);
+      await Promise.all([
+        openEntity(selectedEntity.id),
+        loadReview(),
+        loadEntities(),
+        loadSync(true),
+      ]);
+    } catch (error) {
+      showError("reportGraph.errors.action", error);
+    }
+  };
+
   const tabs = [
     {
       key: "reports",
@@ -2058,6 +2260,77 @@ export function ReportGraphWorkbenchScene() {
                   </Button>
                 </Space>
               ))}
+              <Pagination
+                current={reviewEntityPage}
+                pageSize={20}
+                showSizeChanger={false}
+                total={reviewEntityTotal}
+                onChange={(page) => {
+                  setReviewEntityPage(page);
+                  void loadReview({ entityPage: page });
+                }}
+              />
+            </Space>
+          </Card>
+          <Card
+            extra={
+              <Pagination
+                current={reviewEntityAlignmentPage}
+                pageSize={20}
+                showSizeChanger={false}
+                total={reviewEntityAlignments.total}
+                onChange={(page) => {
+                  setReviewEntityAlignmentPage(page);
+                  void loadReview({ entityAlignmentPage: page });
+                }}
+              />
+            }
+            title={t("reportGraph.review.entityAlignments")}
+          >
+            <Space direction="vertical" className={styles.fullWidth}>
+              {reviewEntityAlignments.entries.length === 0 ? (
+                <Typography.Text type="secondary">{t("reportGraph.review.empty")}</Typography.Text>
+              ) : null}
+              {reviewEntityAlignments.entries.map((item) =>
+                item.candidates.length === 0 ? (
+                  <Typography.Text key={item.source_entity.id} type="secondary">
+                    {item.source_entity.name}
+                  </Typography.Text>
+                ) : (
+                  item.candidates.slice(0, 3).map((candidate) => (
+                    <Space key={`${item.source_entity.id}:${candidate.id}`} wrap>
+                      <Typography.Text>{item.source_entity.name}</Typography.Text>
+                      <Typography.Text type="secondary">→</Typography.Text>
+                      <Button
+                        type="link"
+                        onClick={() => void openEntity(candidate.candidate_entity_id)}
+                      >
+                        {candidate.candidate_name}
+                      </Button>
+                      <Tag>{candidate.candidate_type}</Tag>
+                      <Tag color="blue">{candidate.total_score.toFixed(2)}</Tag>
+                      <Typography.Text type="secondary" ellipsis>
+                        {candidate.recall_source}
+                      </Typography.Text>
+                      <Button
+                        onClick={() =>
+                          void submitEntityAlignment(item, candidate.candidate_entity_id, "approve")
+                        }
+                      >
+                        {t("reportGraph.actions.approve")}
+                      </Button>
+                      <Button
+                        danger
+                        onClick={() =>
+                          void submitEntityAlignment(item, candidate.candidate_entity_id, "reject")
+                        }
+                      >
+                        {t("reportGraph.actions.reject")}
+                      </Button>
+                    </Space>
+                  ))
+                ),
+              )}
             </Space>
           </Card>
           <Card
@@ -2102,6 +2375,16 @@ export function ReportGraphWorkbenchScene() {
                   </Button>
                 </Space>
               ))}
+              <Pagination
+                current={reviewAssertionPage}
+                pageSize={20}
+                showSizeChanger={false}
+                total={reviewAssertionTotal}
+                onChange={(page) => {
+                  setReviewAssertionPage(page);
+                  void loadReview({ assertionPage: page });
+                }}
+              />
             </Space>
           </Card>
           <Card
@@ -2144,6 +2427,52 @@ export function ReportGraphWorkbenchScene() {
                   </Button>
                 </Space>
               ))}
+              <Pagination
+                current={reviewEventPage}
+                pageSize={20}
+                showSizeChanger={false}
+                total={reviewEventTotal}
+                onChange={(page) => {
+                  setReviewEventPage(page);
+                  void loadReview({ eventPage: page });
+                }}
+              />
+            </Space>
+          </Card>
+          <Card
+            extra={
+              <Pagination
+                current={reviewEventAlignmentPage}
+                pageSize={20}
+                showSizeChanger={false}
+                total={reviewEventAlignments.total}
+                onChange={(page) => {
+                  setReviewEventAlignmentPage(page);
+                  void loadReview({ eventAlignmentPage: page });
+                }}
+              />
+            }
+            title={t("reportGraph.review.eventAlignments")}
+          >
+            <Space direction="vertical" className={styles.fullWidth}>
+              {reviewEventAlignments.entries.length === 0 ? (
+                <Typography.Text type="secondary">{t("reportGraph.review.empty")}</Typography.Text>
+              ) : null}
+              {reviewEventAlignments.entries.map((item) => (
+                <Space key={item.id} wrap>
+                  <Typography.Text>{item.source_event?.title ?? item.id}</Typography.Text>
+                  <Typography.Text type="secondary">→</Typography.Text>
+                  <Typography.Text>{item.target_event?.title ?? "—"}</Typography.Text>
+                  <Tag color="blue">{item.score.toFixed(2)}</Tag>
+                  <Typography.Text type="secondary">{item.rationale}</Typography.Text>
+                  <Button onClick={() => void submitEventAlignment(item, "approve")}>
+                    {t("reportGraph.actions.approve")}
+                  </Button>
+                  <Button danger onClick={() => void submitEventAlignment(item, "reject")}>
+                    {t("reportGraph.actions.reject")}
+                  </Button>
+                </Space>
+              ))}
             </Space>
           </Card>
         </Space>
@@ -2165,7 +2494,13 @@ export function ReportGraphWorkbenchScene() {
               placeholder={t("reportGraph.lexicon.search")}
               value={termQuery}
               onChange={(event) => setTermQuery(event.target.value)}
-              onSearch={() => void loadTerms()}
+              onSearch={() => {
+                setTermPage(1);
+                void reportGraphService
+                  .listTerms({ q: termQuery, page: 1, pageSize: 20 })
+                  .then(setTerms)
+                  .catch((error) => showError("reportGraph.errors.load", error));
+              }}
             />
             <Button type="primary" onClick={() => setTermOpen(true)}>
               {t("reportGraph.actions.createTerm")}
@@ -2174,7 +2509,19 @@ export function ReportGraphWorkbenchScene() {
           <Table
             columns={termColumns}
             dataSource={terms.entries}
-            pagination={{ pageSize: 50 }}
+            pagination={{
+              current: termPage,
+              pageSize: 20,
+              showSizeChanger: false,
+              total: terms.total,
+              onChange: (page) => {
+                setTermPage(page);
+                void reportGraphService
+                  .listTerms({ q: termQuery, page, pageSize: 20 })
+                  .then(setTerms)
+                  .catch((error) => showError("reportGraph.errors.load", error));
+              },
+            }}
             rowKey="id"
             scroll={{ x: 1000 }}
           />
@@ -2193,7 +2540,19 @@ export function ReportGraphWorkbenchScene() {
             columns={hardCaseColumns}
             dataSource={hardCases.entries}
             locale={{ emptyText: t("reportGraph.hardCase.empty") }}
-            pagination={{ pageSize: 20 }}
+            pagination={{
+              current: hardCasePage,
+              pageSize: 20,
+              showSizeChanger: false,
+              total: hardCases.total,
+              onChange: (page) => {
+                setHardCasePage(page);
+                void reportGraphService
+                  .listHardCases({ page, pageSize: 20 })
+                  .then(setHardCases)
+                  .catch((error) => showError("reportGraph.errors.load", error));
+              },
+            }}
             rowKey="id"
           />
         </Space>
@@ -2246,7 +2605,9 @@ export function ReportGraphWorkbenchScene() {
                     message.success(
                       result.consistent
                         ? t("reportGraph.sync.reconcileConsistent")
-                        : t("reportGraph.sync.reconcileDrift", { count: result.drift_count }),
+                        : t("reportGraph.sync.reconcileDrift", {
+                            count: result.drift_count + Object.keys(result.count_drift).length,
+                          }),
                     ),
                   )
                   .catch((error) => showError("reportGraph.errors.action", error));
@@ -2281,6 +2642,11 @@ export function ReportGraphWorkbenchScene() {
                   dataIndex: "version",
                 },
                 {
+                  title: t("reportGraph.sync.storageVersion"),
+                  dataIndex: "storage_version",
+                  render: (value: string) => <Typography.Text code>{value}</Typography.Text>,
+                },
+                {
                   title: t("reportGraph.sync.status"),
                   dataIndex: "status",
                   render: (value: string) => statusTag(value),
@@ -2308,19 +2674,32 @@ export function ReportGraphWorkbenchScene() {
                 {
                   title: t("reportGraph.sync.actions"),
                   key: "actions",
-                  width: 140,
+                  width: 240,
                   render: (_, record) => (
-                    <Button
-                      disabled={!["ready", "inactive", "rolled_back"].includes(record.status)}
-                      onClick={() => {
-                        void reportGraphService
-                          .activateProjectionVersion(record.id)
-                          .then(() => loadSync())
-                          .catch((error) => showError("reportGraph.errors.action", error));
-                      }}
-                    >
-                      {t("reportGraph.actions.activate")}
-                    </Button>
+                    <Space>
+                      <Button
+                        disabled={!["ready", "inactive", "rolled_back"].includes(record.status)}
+                        onClick={() => {
+                          void reportGraphService
+                            .activateProjectionVersion(record.id)
+                            .then(() => loadSync())
+                            .catch((error) => showError("reportGraph.errors.action", error));
+                        }}
+                      >
+                        {t("reportGraph.actions.activate")}
+                      </Button>
+                      <Button
+                        disabled={!["ready", "inactive", "rolled_back"].includes(record.status)}
+                        onClick={() => {
+                          void reportGraphService
+                            .rollbackProjectionVersion(record.id)
+                            .then(() => loadSync())
+                            .catch((error) => showError("reportGraph.errors.action", error));
+                        }}
+                      >
+                        {t("reportGraph.actions.rollback")}
+                      </Button>
+                    </Space>
                   ),
                 },
               ]}
@@ -2334,7 +2713,19 @@ export function ReportGraphWorkbenchScene() {
             <Table
               columns={deadLetterColumns}
               dataSource={deadLetters.entries}
-              pagination={{ pageSize: 20 }}
+              pagination={{
+                current: deadLetterPage,
+                pageSize: 20,
+                showSizeChanger: false,
+                total: deadLetters.total,
+                onChange: (page) => {
+                  setDeadLetterPage(page);
+                  void reportGraphService
+                    .listDeadLetters({ page, pageSize: 20 })
+                    .then(setDeadLetters)
+                    .catch((error) => showError("reportGraph.errors.load", error));
+                },
+              }}
               rowKey="id"
               scroll={{ x: 850 }}
             />
@@ -2347,7 +2738,7 @@ export function ReportGraphWorkbenchScene() {
                     .runEvaluation()
                     .then((result) => {
                       setEvaluation({
-                        dataset_version: "report-graph-gold-v1",
+                        dataset_version: "report-graph-gold-v2",
                         runs: [result],
                       });
                     })
@@ -2377,6 +2768,15 @@ export function ReportGraphWorkbenchScene() {
                       ["entityRecall", evaluation.runs[0].metrics.entity_recall],
                       ["relationPrecision", evaluation.runs[0].metrics.relation_precision],
                       ["relationRecall", evaluation.runs[0].metrics.relation_recall],
+                      [
+                        "entityAlignmentPrecision",
+                        evaluation.runs[0].metrics.entity_alignment_precision,
+                      ],
+                      [
+                        "eventAlignmentAccuracy",
+                        evaluation.runs[0].metrics.event_alignment_accuracy,
+                      ],
+                      ["publishErrorRate", evaluation.runs[0].metrics.publish_error_rate],
                       ["timeAccuracy", evaluation.runs[0].metrics.time_normalization_accuracy],
                       ["evidenceCoverage", evaluation.runs[0].metrics.evidence_coverage],
                     ] satisfies Array<[string, unknown]>
@@ -2895,7 +3295,7 @@ export function ReportGraphWorkbenchScene() {
             </Card>
             <Card title={t("reportGraph.reports.chunks")}>
               <Space direction="vertical" className={styles.fullWidth}>
-                {selectedReport.chunks.slice(0, 10).map((chunk) => (
+                {selectedReport.chunks.map((chunk) => (
                   <Card key={chunk.id} size="small" type="inner">
                     <Typography.Text type="secondary">
                       #{chunk.chunk_index} · {chunk.char_start}-{chunk.char_end} · p.
@@ -2906,6 +3306,13 @@ export function ReportGraphWorkbenchScene() {
                     </Typography.Paragraph>
                   </Card>
                 ))}
+                <Pagination
+                  current={reportChunkPage}
+                  pageSize={selectedReport.section_page_size}
+                  showSizeChanger={false}
+                  total={selectedReport.section_totals.chunks}
+                  onChange={(page) => void loadReportSection(selectedReport.id, "chunks", page)}
+                />
               </Space>
             </Card>
             <Card title={t("reportGraph.reports.mentions")}>
@@ -2937,7 +3344,13 @@ export function ReportGraphWorkbenchScene() {
                   },
                 ]}
                 dataSource={selectedReport.mentions}
-                pagination={{ pageSize: 10 }}
+                pagination={{
+                  current: reportMentionPage,
+                  pageSize: selectedReport.section_page_size,
+                  showSizeChanger: false,
+                  total: selectedReport.section_totals.mentions,
+                  onChange: (page) => void loadReportSection(selectedReport.id, "mentions", page),
+                }}
                 rowKey="id"
                 size="small"
               />
@@ -2946,7 +3359,13 @@ export function ReportGraphWorkbenchScene() {
               <Table
                 columns={assertionColumns}
                 dataSource={selectedReport.assertions}
-                pagination={{ pageSize: 10 }}
+                pagination={{
+                  current: reportAssertionPage,
+                  pageSize: selectedReport.section_page_size,
+                  showSizeChanger: false,
+                  total: selectedReport.section_totals.assertions,
+                  onChange: (page) => void loadReportSection(selectedReport.id, "assertions", page),
+                }}
                 rowKey="id"
                 scroll={{ x: 1000 }}
                 size="small"
@@ -2966,7 +3385,13 @@ export function ReportGraphWorkbenchScene() {
                   { title: "Status", dataIndex: "review_status", render: statusTag },
                 ]}
                 dataSource={selectedReport.events}
-                pagination={false}
+                pagination={{
+                  current: reportEventPage,
+                  pageSize: selectedReport.section_page_size,
+                  showSizeChanger: false,
+                  total: selectedReport.section_totals.events,
+                  onChange: (page) => void loadReportSection(selectedReport.id, "events", page),
+                }}
                 rowKey="id"
                 size="small"
               />
@@ -2980,6 +3405,17 @@ export function ReportGraphWorkbenchScene() {
         extra={
           selectedEntity ? (
             <Space>
+              <Button
+                onClick={() => {
+                  entityCorrectionForm.setFieldsValue({
+                    canonicalName: selectedEntity.canonical_name,
+                    entityType: selectedEntity.entity_type,
+                  });
+                  setEntityCorrectionOpen(true);
+                }}
+              >
+                {t("reportGraph.actions.correctType")}
+              </Button>
               <Button onClick={() => setMergeOpen(true)}>{t("reportGraph.actions.merge")}</Button>
               <Button onClick={() => setSplitOpen(true)}>{t("reportGraph.actions.split")}</Button>
             </Space>
@@ -3060,6 +3496,75 @@ export function ReportGraphWorkbenchScene() {
                 size="small"
               />
             </Card>
+            <Card title={t("reportGraph.review.entityAlignments")}>
+              <Table
+                columns={[
+                  { title: "Candidate", dataIndex: "candidate_name" },
+                  { title: "Type", dataIndex: "candidate_type" },
+                  {
+                    title: "Score",
+                    dataIndex: "total_score",
+                    render: (value: number) => value.toFixed(2),
+                  },
+                  { title: "Recall", dataIndex: "recall_source" },
+                  {
+                    title: "Actions",
+                    key: "actions",
+                    render: (_: unknown, candidate) => (
+                      <Space>
+                        <Button
+                          onClick={() =>
+                            void submitEntityAlignment(
+                              {
+                                source_entity: {
+                                  id: selectedEntity.id,
+                                  name: selectedEntity.canonical_name,
+                                  entity_type: selectedEntity.entity_type,
+                                  status: selectedEntity.status,
+                                  confidence: selectedEntity.confidence,
+                                },
+                                decision: null,
+                                candidates: selectedEntity.resolution_candidates ?? [],
+                              },
+                              candidate.candidate_entity_id,
+                              "approve",
+                            )
+                          }
+                        >
+                          {t("reportGraph.actions.approve")}
+                        </Button>
+                        <Button
+                          danger
+                          onClick={() =>
+                            void submitEntityAlignment(
+                              {
+                                source_entity: {
+                                  id: selectedEntity.id,
+                                  name: selectedEntity.canonical_name,
+                                  entity_type: selectedEntity.entity_type,
+                                  status: selectedEntity.status,
+                                  confidence: selectedEntity.confidence,
+                                },
+                                decision: null,
+                                candidates: selectedEntity.resolution_candidates ?? [],
+                              },
+                              candidate.candidate_entity_id,
+                              "reject",
+                            )
+                          }
+                        >
+                          {t("reportGraph.actions.reject")}
+                        </Button>
+                      </Space>
+                    ),
+                  },
+                ]}
+                dataSource={selectedEntity.resolution_candidates ?? []}
+                pagination={false}
+                rowKey="id"
+                size="small"
+              />
+            </Card>
             <Card title={t("reportGraph.reports.assertions")}>
               <Table
                 columns={assertionColumns}
@@ -3099,6 +3604,11 @@ export function ReportGraphWorkbenchScene() {
                 {evidenceDetail.evidence.prompt_version}
               </Descriptions.Item>
             </Descriptions>
+            <EvidenceSourceActions
+              reportId={evidenceDetail.report.id}
+              onOpenFile={(reportId) => void openReportSourceFile(reportId)}
+              onOpenText={(reportId) => void openSourceText(reportId)}
+            />
             <Card title="Quote">
               <Typography.Paragraph>{evidenceDetail.evidence.quote}</Typography.Paragraph>
             </Card>
@@ -3172,6 +3682,32 @@ export function ReportGraphWorkbenchScene() {
           </Form.Item>
           <Form.Item label={t("reportGraph.entities.splitReason")} name="reason">
             <Input.TextArea rows={3} />
+          </Form.Item>
+        </Form>
+      </Modal>
+
+      <Modal
+        destroyOnHidden
+        open={entityCorrectionOpen}
+        title={t("reportGraph.entities.correctTypeTitle")}
+        onCancel={() => setEntityCorrectionOpen(false)}
+        onOk={() => void submitEntityCorrection()}
+      >
+        <Form form={entityCorrectionForm} layout="vertical">
+          <Form.Item label={t("reportGraph.entities.splitName")} name="canonicalName">
+            <Input />
+          </Form.Item>
+          <Form.Item
+            label={t("reportGraph.entities.type")}
+            name="entityType"
+            rules={[{ required: true }]}
+          >
+            <Select
+              options={(capabilities?.entity_types ?? ["Other"]).map((value) => ({
+                value,
+                label: value,
+              }))}
+            />
           </Form.Item>
         </Form>
       </Modal>

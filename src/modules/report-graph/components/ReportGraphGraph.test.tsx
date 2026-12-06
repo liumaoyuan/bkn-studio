@@ -51,6 +51,14 @@ describe("ReportGraphGraph", () => {
             status: "active",
             confidence: 0.95,
           },
+          {
+            id: "entity-3",
+            kind: "entity",
+            label: "第4支队",
+            entity_type: "Organization",
+            status: "active",
+            confidence: 0.95,
+          },
         ]}
         onNodeSelect={onNodeSelect}
         rootEntityId="entity-1"
@@ -65,5 +73,10 @@ describe("ReportGraphGraph", () => {
     expect(screen.getByText("120%")).toBeInTheDocument();
     fireEvent.click(screen.getByText("重置布局"));
     expect(screen.getByText("100%")).toBeInTheDocument();
+    for (let index = 0; index < 7; index += 1) {
+      fireEvent.click(screen.getByLabelText("放大图谱"));
+    }
+    expect(screen.queryByText("第4支队")).not.toBeInTheDocument();
+    expect(screen.getByText("东海舰队")).toBeInTheDocument();
   });
 });

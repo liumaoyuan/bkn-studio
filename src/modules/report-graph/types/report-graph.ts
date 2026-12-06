@@ -238,6 +238,14 @@ export type ReportDetail = ReportSummary & {
   mentions: EntityMentionView[];
   assertions: AssertionView[];
   events: EventView[];
+  section_totals: {
+    chunks: number;
+    mentions: number;
+    assertions: number;
+    events: number;
+    review_items: number;
+  };
+  section_page_size: number;
   review_items: Array<{
     id: string;
     target_type: string;
@@ -284,6 +292,7 @@ export type EntityView = {
 export type EntityDetail = EntityView & {
   mentions: EntityMentionView[];
   assertions: AssertionView[];
+  resolution_candidates: EntityResolutionCandidateView[];
   resolution_decisions: Array<{
     id: string;
     selected_entity_id: string | null;
@@ -294,6 +303,54 @@ export type EntityDetail = EntityView & {
     review_status: string;
     created_at: string;
   }>;
+};
+
+export type EntityResolutionCandidateView = {
+  id: string;
+  candidate_entity_id: string;
+  candidate_name: string;
+  candidate_type: string;
+  rank: number;
+  recall_source: string;
+  rule_score: number;
+  lexical_score: number;
+  bm25_score: number;
+  vector_score: number;
+  model_score: number;
+  total_score: number;
+  evidence: Record<string, unknown>;
+};
+
+export type EntityAlignmentView = {
+  source_entity: {
+    id: string;
+    name: string;
+    entity_type: string;
+    status: string;
+    confidence: number;
+  };
+  decision: {
+    id: string;
+    decision: string;
+    confidence: number;
+    rationale: string;
+    review_status: string;
+  } | null;
+  candidates: EntityResolutionCandidateView[];
+};
+
+export type EventAlignmentView = {
+  id: string;
+  graph_id: string;
+  source_event: EventView | null;
+  target_event: EventView | null;
+  same_event: boolean;
+  method: string;
+  score: number;
+  rationale: string;
+  model_reason: string;
+  review_status: string;
+  created_at: string;
 };
 
 export type TimelineItem = {
@@ -386,7 +443,9 @@ export type SyncOverview = {
   active_projection_version: string;
   projection_versions: Array<{
     id: string;
+    graph_id: string;
     version: string;
+    storage_version: string;
     resource_id: string;
     status: string;
     summary: Record<string, number>;
@@ -451,6 +510,5 @@ export type ReportGraphCapabilities = {
     target_types: string[];
     review_status: string;
   }>;
-  excluded: Record<string, boolean>;
   rule_priority?: string[];
 };
