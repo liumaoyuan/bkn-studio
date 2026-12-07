@@ -65,7 +65,22 @@ beforeEach(() => {
 
 describe("knowledgeNetworkFunctionToolboxName", () => {
   it("uses the network id when it fits the 50-character limit", () => {
-    expect(knowledgeNetworkFunctionToolboxName("short")).toBe("kn-fn-short");
+    expect(knowledgeNetworkFunctionToolboxName("short")).toBe("kn_fn_short");
+  });
+
+  it("produces a name the execution factory's name rule accepts", () => {
+    // Network ids may contain hyphens, but toolbox names cannot.
+    const name = knowledgeNetworkFunctionToolboxName("combat-sandbox-event-network");
+
+    expect(name).toMatch(/^[A-Za-z0-9_一-龥]+$/);
+    expect(name.startsWith("kn_fn_")).toBe(true);
+    expect(name.length).toBeLessThanOrEqual(50);
+  });
+
+  it("keeps hyphenated and underscored ids on separate toolboxes", () => {
+    expect(knowledgeNetworkFunctionToolboxName("a-b")).not.toBe(
+      knowledgeNetworkFunctionToolboxName("a_b"),
+    );
   });
 
   it("truncates long ids with a stable suffix instead of growing the name", () => {
@@ -74,7 +89,8 @@ describe("knowledgeNetworkFunctionToolboxName", () => {
 
     expect(name.length).toBeLessThanOrEqual(50);
     expect(name).toBe(knowledgeNetworkFunctionToolboxName(networkId));
-    expect(name.startsWith("kn-fn-")).toBe(true);
+    expect(name.startsWith("kn_fn_")).toBe(true);
+    expect(name).toMatch(/^[A-Za-z0-9_一-龥]+$/);
   });
 });
 

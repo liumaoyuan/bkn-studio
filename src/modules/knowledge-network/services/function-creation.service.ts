@@ -17,8 +17,11 @@ import type { FunctionParameterDef } from "@/modules/execution-factory/types/fun
 import { attachKnowledgeNetworkCapabilities } from "@/modules/knowledge-network/services/capability-binding.service";
 
 const TOOLBOX_NAME_MAX_LENGTH = 50;
-const TOOLBOX_NAME_PREFIX = "kn-fn-";
+// The execution factory accepts only Han characters, letters, digits and
+// underscores in a toolbox name; network ids may also contain hyphens.
+const TOOLBOX_NAME_PREFIX = "kn_fn_";
 const TOOLBOX_NAME_NETWORK_LIMIT = 32;
+const TOOLBOX_NAME_INVALID_CHARS = /[^一-龥A-Za-z0-9_]+/g;
 
 export type KnowledgeNetworkFunctionInput = {
   name: string;
@@ -42,15 +45,19 @@ export type KnowledgeNetworkFunctionResult = {
  * search is a LIKE match, so callers must compare the whole name instead of trusting one result.
  */
 export function knowledgeNetworkFunctionToolboxName(networkId: string) {
-  const plain = `${TOOLBOX_NAME_PREFIX}${networkId}`;
+  // Sanitizing is lossy: "a-b" and "a_b" collapse to the same segment. A changed id therefore
+  // carries its stable hash so two networks can never share one toolbox.
+  const sanitized = networkId.replace(TOOLBOX_NAME_INVALID_CHARS, "_");
+  const readable = sanitized === networkId ? sanitized : `${sanitized}_${stableHash(networkId)}`;
+  const plain = `${TOOLBOX_NAME_PREFIX}${readable}`;
   if (plain.length <= TOOLBOX_NAME_MAX_LENGTH) {
     return plain;
   }
 
-  return `${TOOLBOX_NAME_PREFIX}${networkId.slice(
+  return `${TOOLBOX_NAME_PREFIX}${sanitized.slice(
     0,
     TOOLBOX_NAME_NETWORK_LIMIT,
-  )}-${stableHash(networkId)}`;
+  )}_${stableHash(networkId)}`;
 }
 
 /** FNV-1a keeps the same network on the same toolbox name across sessions and clients. */
