@@ -94,6 +94,7 @@ import {
 import { mediaRuntimeStatus, mediaStatusColor } from "@/modules/data-ingestion/lib/media-status";
 import {
   dataIngestionService,
+  clearDataIngestionSpace,
   setDataIngestionSpace,
 } from "@/modules/data-ingestion/services/data-ingestion.service";
 import type {
@@ -1725,7 +1726,7 @@ export function DataIngestionWorkbenchScene({
 
   async function handleControlDatabaseInitialized(status: DataIngestionControlDatabaseStatus) {
     setControlDatabaseStatus(status);
-    setDataIngestionSpace("");
+    clearDataIngestionSpace();
     setActiveSpaceId("");
     setSpaces([]);
     setSpacesReady(false);

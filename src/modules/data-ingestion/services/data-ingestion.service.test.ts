@@ -17,6 +17,7 @@ const http = vi.hoisted(() => ({
 vi.mock("@/framework/request/http", () => ({ http }));
 
 import {
+  clearDataIngestionSpace,
   dataIngestionService,
   setDataIngestionGraph,
   setDataIngestionSpace,
@@ -42,6 +43,24 @@ describe("data-ingestion service", () => {
       headers: { "x-data-ingestion-space": "default" },
       params: { q: "marine", page: 1, page_size: 200 },
     });
+  });
+
+  it("falls back to the persisted data space after an in-memory reset", async () => {
+    http.get.mockResolvedValue({
+      data: { items: [], total: 0, page: 1, page_size: 200 },
+    });
+    setDataIngestionSpace("persisted-space");
+    setDataIngestionSpace("");
+
+    await dataIngestionService.listDatasets();
+
+    expect(http.get).toHaveBeenCalledWith("/data-ingestion/datasets/page", {
+      headers: { "x-data-ingestion-space": "persisted-space" },
+      params: { page: 1, page_size: 200 },
+    });
+
+    clearDataIngestionSpace();
+    await expect(dataIngestionService.listDatasets()).rejects.toThrow("请选择数据空间");
   });
 
   it("requests only targetable datasets for Agent batch planning", async () => {
@@ -572,7 +591,7 @@ describe("data-ingestion service", () => {
   });
 
   it("rejects scoped requests when no data space is selected", () => {
-    setDataIngestionSpace("");
+    clearDataIngestionSpace();
 
     expect(() => dataIngestionService.overview()).toThrow("请选择数据空间");
     expect(http.get).not.toHaveBeenCalled();

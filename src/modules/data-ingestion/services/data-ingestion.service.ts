@@ -61,14 +61,13 @@ import type {
 
 const PREFIX = "/data-ingestion";
 const DATASET_PAGE_SIZE = 200;
+const ACTIVE_SPACE_STORAGE_KEY = "data-ingestion.active-space";
 let activeDataSpaceId = "";
 let activeDataGraphId = "";
+let allowStoredSpaceFallback = true;
 
 async function loadAllDatasetPages<T>(
-  loadPage: (
-    page: number,
-    pageSize: number,
-  ) => Promise<{ items: T[]; total: number }>,
+  loadPage: (page: number, pageSize: number) => Promise<{ items: T[]; total: number }>,
 ): Promise<T[]> {
   const items: T[] = [];
   let page = 1;
@@ -102,6 +101,21 @@ function readableMessage(value: unknown): string {
 export function setDataIngestionSpace(spaceId: string) {
   activeDataSpaceId = spaceId.trim();
   activeDataGraphId = "";
+  if (activeDataSpaceId) {
+    allowStoredSpaceFallback = true;
+  }
+  if (typeof window !== "undefined" && activeDataSpaceId) {
+    window.localStorage.setItem(ACTIVE_SPACE_STORAGE_KEY, activeDataSpaceId);
+  }
+}
+
+export function clearDataIngestionSpace() {
+  activeDataSpaceId = "";
+  activeDataGraphId = "";
+  allowStoredSpaceFallback = false;
+  if (typeof window !== "undefined") {
+    window.localStorage.removeItem(ACTIVE_SPACE_STORAGE_KEY);
+  }
 }
 
 export function setDataIngestionGraph(graphId: string) {
@@ -109,14 +123,19 @@ export function setDataIngestionGraph(graphId: string) {
 }
 
 function scopedConfig(config: AxiosRequestConfig = {}): AxiosRequestConfig {
-  if (!activeDataSpaceId) {
+  const spaceId =
+    activeDataSpaceId ||
+    (allowStoredSpaceFallback && typeof window !== "undefined"
+      ? window.localStorage.getItem(ACTIVE_SPACE_STORAGE_KEY) || ""
+      : "");
+  if (!spaceId) {
     throw new Error("请选择数据空间");
   }
   return {
     ...config,
     headers: {
       ...config.headers,
-      "x-data-ingestion-space": activeDataSpaceId,
+      "x-data-ingestion-space": spaceId,
       ...(activeDataGraphId ? { "x-data-ingestion-graph": activeDataGraphId } : {}),
     },
   };
@@ -146,7 +165,12 @@ const scopedHttp = {
 };
 
 async function openAgentStream(path: string, init: RequestInit, retry = true): Promise<Response> {
-  if (!activeDataSpaceId) {
+  const spaceId =
+    activeDataSpaceId ||
+    (allowStoredSpaceFallback && typeof window !== "undefined"
+      ? window.localStorage.getItem(ACTIVE_SPACE_STORAGE_KEY) || ""
+      : "");
+  if (!spaceId) {
     throw new Error("请选择数据空间");
   }
   const runtimeConfig = getRuntimeConfig();
@@ -155,7 +179,7 @@ async function openAgentStream(path: string, init: RequestInit, retry = true): P
   const headers = new Headers(init.headers);
   headers.set("Accept", "text/event-stream");
   headers.set("Accept-Language", runtimeConfig.locale);
-  headers.set("x-data-ingestion-space", activeDataSpaceId);
+  headers.set("x-data-ingestion-space", spaceId);
   if (activeDataGraphId) {
     headers.set("x-data-ingestion-graph", activeDataGraphId);
   }
@@ -397,10 +421,7 @@ export const dataIngestionService = {
         params: {
           q: q || undefined,
           page: options.page ?? 1,
-          page_size: Math.min(
-            Math.max(1, options.pageSize ?? 100),
-            DATASET_PAGE_SIZE,
-          ),
+          page_size: Math.min(Math.max(1, options.pageSize ?? 100), DATASET_PAGE_SIZE),
           ...(options.targetableOnly ? { targetable: true } : {}),
         },
       })

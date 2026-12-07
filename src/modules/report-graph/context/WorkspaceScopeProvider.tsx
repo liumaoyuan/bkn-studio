@@ -8,6 +8,7 @@
 import { useCallback, useEffect, useMemo, useState, type PropsWithChildren } from "react";
 
 import {
+  clearDataIngestionSpace,
   setDataIngestionGraph,
   setDataIngestionSpace,
 } from "@/modules/data-ingestion/services/data-ingestion.service";
@@ -102,7 +103,7 @@ export function WorkspaceScopeProvider({ children }: PropsWithChildren) {
           setDataIngestionSpace(next);
         } else {
           reportGraphService.setActiveSpace("");
-          setDataIngestionSpace("");
+          clearDataIngestionSpace();
         }
       })
       .catch((cause) => {
