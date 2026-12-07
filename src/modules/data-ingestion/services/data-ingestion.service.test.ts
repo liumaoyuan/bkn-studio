@@ -18,6 +18,7 @@ vi.mock("@/framework/request/http", () => ({ http }));
 
 import {
   dataIngestionService,
+  setDataIngestionGraph,
   setDataIngestionSpace,
 } from "@/modules/data-ingestion/services/data-ingestion.service";
 
@@ -36,6 +37,28 @@ describe("data-ingestion service", () => {
 
     expect(http.get).toHaveBeenCalledWith("/data-ingestion/datasets", {
       headers: { "x-data-ingestion-space": "default" },
+      params: { q: "marine" },
+    });
+  });
+
+  it("requests only targetable datasets for Agent batch planning", async () => {
+    await dataIngestionService.listDatasets("", { targetableOnly: true });
+
+    expect(http.get).toHaveBeenCalledWith("/data-ingestion/datasets", {
+      headers: { "x-data-ingestion-space": "default" },
+      params: { targetable: true },
+    });
+  });
+
+  it("forwards the selected graph library to report-aware agent calls", async () => {
+    setDataIngestionGraph("graph-a");
+    await dataIngestionService.listDatasets("marine");
+
+    expect(http.get).toHaveBeenCalledWith("/data-ingestion/datasets", {
+      headers: {
+        "x-data-ingestion-space": "default",
+        "x-data-ingestion-graph": "graph-a",
+      },
       params: { q: "marine" },
     });
   });
@@ -70,6 +93,7 @@ describe("data-ingestion service", () => {
     await dataIngestionService.createRun({
       file,
       datasetId: "dataset-1",
+      parsePlan: { header_mode: "manual", header_row: 3 },
       templateCode: "tabular_standard",
     });
 
@@ -78,6 +102,7 @@ describe("data-ingestion service", () => {
     expect(body).toBeInstanceOf(FormData);
     expect(body.get("dataset_id")).toBe("dataset-1");
     expect(body.get("template_code")).toBe("tabular_standard");
+    expect(body.get("parse_plan")).toBe(JSON.stringify({ header_mode: "manual", header_row: 3 }));
   });
 
   it("sends selected Excel worksheets through the sheet-split endpoint", async () => {
@@ -90,6 +115,10 @@ describe("data-ingestion service", () => {
       datasetId: "base-dataset",
       file,
       sheetNames: ["基础信息", "维修记录"],
+      sheetPlans: [
+        { header_mode: "manual", header_row: 2, sheet_name: "基础信息" },
+        { header_mode: "none", sheet_name: "维修记录" },
+      ],
       templateCode: "tabular_standard",
     });
 
@@ -98,6 +127,97 @@ describe("data-ingestion service", () => {
     expect(body).toBeInstanceOf(FormData);
     expect(body.get("dataset_id")).toBe("base-dataset");
     expect(body.get("sheet_names")).toBe(JSON.stringify(["基础信息", "维修记录"]));
+    expect(body.get("sheet_plans")).toBe(
+      JSON.stringify([
+        { header_mode: "manual", header_row: 2, sheet_name: "基础信息" },
+        { header_mode: "none", sheet_name: "维修记录" },
+      ]),
+    );
+  });
+
+  it("loads scan execution history and item-level events", async () => {
+    http.get
+      .mockResolvedValueOnce({ data: [{ id: "scan-1" }] })
+      .mockResolvedValueOnce({ data: { id: "scan-1", events: [] } });
+
+    await dataIngestionService.listScanRuns({ jobId: "job-1", limit: 25 });
+    await dataIngestionService.getScanRun("scan-1");
+
+    expect(http.get).toHaveBeenNthCalledWith(1, "/data-ingestion/auto-scan/runs", {
+      headers: { "x-data-ingestion-space": "default" },
+      params: { job_id: "job-1", status: undefined, limit: 25 },
+    });
+    expect(http.get).toHaveBeenNthCalledWith(2, "/data-ingestion/auto-scan/runs/scan-1", {
+      headers: { "x-data-ingestion-space": "default" },
+    });
+  });
+
+  it("supports queue pause, resume, concurrency, and item retry", async () => {
+    http.get.mockResolvedValueOnce({
+      data: { max_concurrency: 3, active_jobs: 1 },
+    });
+    http.post
+      .mockResolvedValueOnce({ data: { id: "job-1", status: "paused" } })
+      .mockResolvedValueOnce({ data: { id: "job-1", status: "ready" } })
+      .mockResolvedValueOnce({
+        data: { event: { id: "event-1", status: "succeeded" } },
+      });
+    http.put.mockResolvedValueOnce({
+      data: { max_concurrency: 4, active_jobs: 1 },
+    });
+
+    await dataIngestionService.getScanStatus();
+    await dataIngestionService.pauseScanJob("job-1");
+    await dataIngestionService.resumeScanJob("job-1");
+    await dataIngestionService.updateScanConcurrency(4);
+    await dataIngestionService.retryScanEvent("scan-1", "event-1", {
+      parse_plan: { header_mode: "manual", header_row: 2 },
+    });
+
+    expect(http.get).toHaveBeenCalledWith("/data-ingestion/auto-scan/status", {
+      headers: { "x-data-ingestion-space": "default" },
+    });
+    expect(http.post).toHaveBeenNthCalledWith(
+      1,
+      "/data-ingestion/auto-scan/jobs/job-1/pause",
+      undefined,
+      { headers: { "x-data-ingestion-space": "default" } },
+    );
+    expect(http.post).toHaveBeenNthCalledWith(
+      2,
+      "/data-ingestion/auto-scan/jobs/job-1/resume",
+      undefined,
+      { headers: { "x-data-ingestion-space": "default" } },
+    );
+    expect(http.put).toHaveBeenCalledWith(
+      "/data-ingestion/auto-scan/concurrency",
+      { max_concurrency: 4 },
+      { headers: { "x-data-ingestion-space": "default" } },
+    );
+    expect(http.post).toHaveBeenNthCalledWith(
+      3,
+      "/data-ingestion/auto-scan/runs/scan-1/events/event-1/retry",
+      { parse_plan: { header_mode: "manual", header_row: 2 } },
+      { headers: { "x-data-ingestion-space": "default" } },
+    );
+  });
+
+  it("uses dedicated endpoints for cancellation and compatible video streams", async () => {
+    http.post.mockResolvedValueOnce({
+      data: { id: "run-1", status: "cancelled" },
+    });
+    http.get.mockResolvedValueOnce({ data: new Blob(["mp4"]) });
+
+    await dataIngestionService.cancelRun("run-1");
+    await dataIngestionService.getRunVideoPreview("run-1");
+
+    expect(http.post).toHaveBeenCalledWith("/data-ingestion/runs/run-1/cancel", undefined, {
+      headers: { "x-data-ingestion-space": "default" },
+    });
+    expect(http.get).toHaveBeenCalledWith("/data-ingestion/runs/run-1/asset/stream", {
+      headers: { "x-data-ingestion-space": "default" },
+      responseType: "blob",
+    });
   });
 
   it("sends an Agent attachment together with the user message", async () => {

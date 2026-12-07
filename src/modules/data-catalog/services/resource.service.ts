@@ -591,6 +591,13 @@ export async function countCatalogResources(query: ResourceListQuery = {}): Prom
   return (await listCatalogResourcePage({ ...query, limit: 1, offset: 0 })).total;
 }
 
+export async function getInternalTableNames(): Promise<string[]> {
+  const response = await http.get<{ tables?: string[] }>("/data-ingestion/internal-tables");
+  return (response.data.tables ?? []).filter(
+    (value): value is string => typeof value === "string" && value.trim().length > 0,
+  );
+}
+
 export async function getCatalogResource(id: string) {
   const [resource] = await getCatalogResources([id]);
   return resource ?? null;

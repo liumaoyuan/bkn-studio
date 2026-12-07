@@ -23,6 +23,7 @@ import {
   Tag,
   Tooltip,
 } from "antd";
+import type { ColumnsType } from "antd/es/table";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
@@ -33,11 +34,17 @@ import type {
   DataIngestionPipelineExecution,
   DataIngestionRun,
   DataIngestionRunListItem,
+  DataIngestionScanRun,
   DataIngestionSpace,
 } from "@/modules/data-ingestion/types/data-ingestion";
 
 type IngestionTaskRow = DataIngestionRunListItem & {
   dataset_name: string;
+  space_id: string;
+  space_name: string;
+};
+
+type ScanTaskRow = DataIngestionScanRun & {
   space_id: string;
   space_name: string;
 };
@@ -59,11 +66,13 @@ export function IngestionRunTaskPanel() {
   const [pipelineExecutions, setPipelineExecutions] = useState<DataIngestionPipelineExecution[]>(
     [],
   );
+  const [scanRuns, setScanRuns] = useState<ScanTaskRow[]>([]);
   const [spaces, setSpaces] = useState<DataIngestionSpace[]>([]);
   const [status, setStatus] = useState("");
   const [loading, setLoading] = useState(false);
   const [detail, setDetail] = useState<DataIngestionRun | null>(null);
   const [pipelineDetail, setPipelineDetail] = useState<DataIngestionPipelineExecution | null>(null);
+  const [scanDetail, setScanDetail] = useState<ScanTaskRow | null>(null);
   const loadInFlightRef = useRef(false);
   const detailInFlightRef = useRef(false);
 
@@ -81,7 +90,7 @@ export function IngestionRunTaskPanel() {
         setSpaces(nextSpaces);
         const perSpace = await Promise.all(
           nextSpaces.map(async (space) => {
-            const [runs, datasets, executions] = await Promise.all([
+            const [runs, datasets, executions, scans] = await Promise.all([
               silent
                 ? dataIngestionService
                     .listRunsForSpacePage(space.id, {
@@ -99,10 +108,18 @@ export function IngestionRunTaskPanel() {
                     .listPipelineExecutionsForSpacePage(space.id, 1, 200)
                     .then((result) => result.items)
                 : dataIngestionService.listAllPipelineExecutionsForSpace(space.id),
+              dataIngestionService.listScanRunsForSpace(space.id, {
+                limit: 100,
+              }),
             ]);
             const datasetNames = new Map(datasets.map((dataset) => [dataset.id, dataset.name]));
             return {
               executions,
+              scans: scans.map((scan) => ({
+                ...scan,
+                space_id: space.id,
+                space_name: space.name,
+              })),
               runs: runs.map((run) => ({
                 ...run,
                 dataset_name: datasetNames.get(run.dataset_id) || run.dataset_id,
@@ -128,6 +145,11 @@ export function IngestionRunTaskPanel() {
           ].sort((a, b) => b.created_at.localeCompare(a.created_at));
         });
         const nextExecutions = perSpace.flatMap((item) => item.executions);
+        setScanRuns(
+          perSpace
+            .flatMap((item) => item.scans)
+            .sort((a, b) => b.created_at.localeCompare(a.created_at)),
+        );
         setPipelineExecutions((current) => {
           if (!silent) {
             return nextExecutions;
@@ -405,6 +427,79 @@ export function IngestionRunTaskPanel() {
     [removePipelineExecution, spaces, t],
   );
 
+  const scanColumns = useMemo<ColumnsType<ScanTaskRow>>(
+    () => [
+      {
+        dataIndex: "space_name",
+        key: "space",
+        title: t("dataIngestion.runs.space"),
+      },
+      {
+        dataIndex: "scope",
+        ellipsis: true,
+        key: "scope",
+        title: t("dataIngestion.scanRuns.scope"),
+      },
+      {
+        dataIndex: "status",
+        key: "status",
+        title: t("dataIngestion.scanRuns.status"),
+        render: (value: string) => (
+          <Tag color={statusColor(value)}>
+            {t(`dataIngestion.status.${value}`, { defaultValue: value })}
+          </Tag>
+        ),
+      },
+      {
+        key: "counts",
+        title: t("dataIngestion.scanRuns.counts"),
+        render: (_: unknown, row) => (
+          <Space size={[4, 4]} wrap>
+            <Tag>{t("dataIngestion.scanRuns.added", { count: row.added_count })}</Tag>
+            <Tag>{t("dataIngestion.scanRuns.modified", { count: row.modified_count })}</Tag>
+            <Tag>{t("dataIngestion.scanRuns.deleted", { count: row.deleted_count })}</Tag>
+            <Tag>{t("dataIngestion.scanRuns.skipped", { count: row.skipped_count })}</Tag>
+            <Tag color={row.failed_count ? "red" : undefined}>
+              {t("dataIngestion.scanRuns.failed", { count: row.failed_count })}
+            </Tag>
+            {row.remaining_count ? (
+              <Tag color="orange">
+                {t("dataIngestion.scanRuns.remaining", { count: row.remaining_count })}
+              </Tag>
+            ) : null}
+          </Space>
+        ),
+      },
+      {
+        dataIndex: "created_at",
+        key: "created",
+        title: t("dataIngestion.runs.createdAt"),
+        render: (value: string) => value.replace("T", " ").replace(/\.\d+Z?$/, ""),
+      },
+      {
+        key: "actions",
+        title: t("dataIngestion.agent.actions"),
+        render: (_: unknown, row) => (
+          <Button
+            onClick={() =>
+              void dataIngestionService.getScanRunForSpace(row.space_id, row.id).then((detail) => {
+                setScanDetail({
+                  ...detail,
+                  space_id: row.space_id,
+                  space_name: row.space_name,
+                });
+              })
+            }
+            type="link"
+          >
+            {t("dataIngestion.runs.detail")}
+          </Button>
+        ),
+      },
+    ],
+    [t],
+  );
+
   return (
     <>
       <Card
@@ -455,6 +550,17 @@ export function IngestionRunTaskPanel() {
           pagination={{ pageSize: 20 }}
           rowKey="id"
           scroll={{ x: 900 }}
+        />
+      </Card>
+      <Card style={{ marginTop: 16 }} title={t("dataIngestion.scanRuns.title")}>
+        <Table
+          columns={scanColumns}
+          dataSource={scanRuns}
+          loading={loading}
+          locale={{ emptyText: t("dataIngestion.scanRuns.empty") }}
+          pagination={{ pageSize: 20 }}
+          rowKey={(row) => `${row.space_id}:${row.id}`}
+          scroll={{ x: 1000 }}
         />
       </Card>
       <Drawer
@@ -515,6 +621,90 @@ export function IngestionRunTaskPanel() {
               dataSource={detail.stages}
               pagination={false}
               rowKey="id"
+              size="small"
+            />
+          </Space>
+        ) : null}
+      </Drawer>
+      <Drawer
+        onClose={() => setScanDetail(null)}
+        open={Boolean(scanDetail)}
+        title={t("dataIngestion.scanRuns.detailTitle")}
+        width="min(1100px, 94vw)"
+      >
+        {scanDetail ? (
+          <Space direction="vertical" size={16} style={{ width: "100%" }}>
+            <Descriptions bordered column={2} size="small">
+              <Descriptions.Item label={t("dataIngestion.runs.space")}>
+                {scanDetail.space_name}
+              </Descriptions.Item>
+              <Descriptions.Item label={t("dataIngestion.scanRuns.scope")}>
+                {scanDetail.scope}
+              </Descriptions.Item>
+              <Descriptions.Item label={t("dataIngestion.scanRuns.status")}>
+                <Tag color={statusColor(scanDetail.status)}>
+                  {t(`dataIngestion.status.${scanDetail.status}`, {
+                    defaultValue: scanDetail.status,
+                  })}
+                </Tag>
+              </Descriptions.Item>
+              <Descriptions.Item label={t("dataIngestion.scanRuns.remaining")}>
+                {scanDetail.remaining_count}
+              </Descriptions.Item>
+            </Descriptions>
+            {scanDetail.error_message ? (
+              <Card title={t("dataIngestion.runs.error")}>
+                <pre style={{ margin: 0, whiteSpace: "pre-wrap" }}>{scanDetail.error_message}</pre>
+              </Card>
+            ) : null}
+            <Table
+              columns={[
+                {
+                  dataIndex: "item_name",
+                  key: "item",
+                  title: t("dataIngestion.scanRuns.item"),
+                },
+                {
+                  dataIndex: "change_type",
+                  key: "change",
+                  title: t("dataIngestion.scanRuns.change"),
+                  render: (value: string) => <Tag>{value}</Tag>,
+                },
+                {
+                  dataIndex: "status",
+                  key: "status",
+                  title: t("dataIngestion.scanRuns.status"),
+                  render: (value: string) => <Tag>{value}</Tag>,
+                },
+                {
+                  dataIndex: "message",
+                  key: "message",
+                  title: t("dataIngestion.scanRuns.message"),
+                },
+                {
+                  key: "run",
+                  title: t("dataIngestion.agent.actions"),
+                  render: (_: unknown, event) =>
+                    event.ingestion_run_id ? (
+                      <Button
+                        onClick={() =>
+                          void dataIngestionService
+                            .getRunForSpace(scanDetail.space_id, event.ingestion_run_id as string)
+                            .then(setDetail)
+                        }
+                        type="link"
+                      >
+                        {t("dataIngestion.scanRuns.openRun")}
+                      </Button>
+                    ) : (
+                      "-"
+                    ),
+                },
+              ]}
+              dataSource={scanDetail.events ?? []}
+              pagination={false}
+              rowKey="id"
+              scroll={{ x: 900 }}
               size="small"
             />
           </Space>

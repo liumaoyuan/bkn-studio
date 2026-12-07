@@ -20,12 +20,14 @@ import { executionFactoryNavigation } from "@/modules/execution-factory/navigati
 import { homeNavigation } from "@/modules/home/navigation";
 import { knowledgeNetworkNavigation } from "@/modules/knowledge-network/navigation";
 import { modelResourcesNavigation } from "@/modules/model-resources/navigation";
+import { reportGraphNavigation } from "@/modules/report-graph/navigation";
 
 const navigationContributions: ConsoleNavContribution[] = [
   homeNavigation,
   knowledgeNetworkNavigation,
   dataConnectNavigation,
   dataIngestionNavigation,
+  reportGraphNavigation,
   dataCatalogNavigation,
   executionFactoryNavigation,
   modelResourcesNavigation,

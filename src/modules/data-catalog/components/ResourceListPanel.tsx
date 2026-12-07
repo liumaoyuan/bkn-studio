@@ -43,13 +43,20 @@ import { canRequestResourcePermission } from "@/modules/knowledge-network/compon
 import { authzPoints } from "@/modules/system-admin/permissions";
 import { resourceQueryBlockReason } from "@/modules/data-catalog/lib/resource-query-availability";
 import { isCatalogPhysical } from "@/modules/data-catalog/lib/index-state";
-import { listCatalogResourcePage } from "@/modules/data-catalog/services/resource.service";
+import {
+  getInternalTableNames,
+  listCatalogResourcePage,
+} from "@/modules/data-catalog/services/resource.service";
 import type {
   CatalogResource,
   ResourceDiscoverStatus,
 } from "@/modules/data-catalog/types/data-catalog";
 import { hasCatalogResourceOperation } from "@/modules/data-catalog/utils/resource-operations";
 import { hasCatalogOperation, type CatalogRecord } from "@/shared/catalog";
+import {
+  isInternalResourceName,
+  isResourceVisibleByDefault,
+} from "@/modules/data-catalog/lib/resource-visibility";
 
 import styles from "./ResourceListPanel.module.css";
 
@@ -144,8 +151,9 @@ export function ResourceListPanel({
   const permissionRequestsEnabled = !isCommunityBuild(useEntitlement());
   const { snapshot } = useEntitlementContext();
   const navigate = useNavigate();
-  const [searchParams] = useSearchParams();
+  const [searchParams, setSearchParams] = useSearchParams();
   const activeSchema = searchParams.get("schema")?.trim() || "";
+  const showHidden = searchParams.get("showHidden") === "true";
   const [resourceKeyword, setResourceKeyword] = useState("");
   const [categoryFilter, setCategoryFilter] = useState<string>("");
   const [statusFilter, setStatusFilter] = useState<CatalogResource["status"] | "">("");
@@ -162,6 +170,7 @@ export function ResourceListPanel({
   const [resourcesLoading, setResourcesLoading] = useState(false);
   const [resourceRevision, setResourceRevision] = useState(0);
   const [resourceLoadError, setResourceLoadError] = useState<string | null>(null);
+  const [internalTableNames, setInternalTableNames] = useState<Set<string>>(() => new Set());
   const [authorizeOpen, setAuthorizeOpen] = useState(false);
   const [authorizeResource, setAuthorizeResource] = useState<CatalogResource | null>(null);
   const physical = isCatalogPhysical(catalog);
@@ -202,7 +211,32 @@ export function ResourceListPanel({
     canCreateView ||
     (dataCatalogCreationAvailable && !physical && !catalog.builtin);
 
-  const displayResources = resources;
+  const displayResources = resources.filter((resource) => {
+    if (isInternalResourceName(resource, internalTableNames)) {
+      return false;
+    }
+    if (showHidden || statusFilter || enabledFilter || discoverStatusFilter) {
+      return true;
+    }
+    return isResourceVisibleByDefault(resource);
+  });
+  const hideUnavailable = !showHidden && !statusFilter && !enabledFilter && !discoverStatusFilter;
+
+  useEffect(() => {
+    let cancelled = false;
+    void getInternalTableNames()
+      .then((names) => {
+        if (!cancelled) {
+          setInternalTableNames(new Set(names));
+        }
+      })
+      .catch(() => {
+        // Lifecycle filtering still hides stale and disabled resources.
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   useEffect(() => {
     setPage(1);
@@ -224,8 +258,8 @@ export function ResourceListPanel({
     void listCatalogResourcePage({
       catalogId: catalog.id,
       category: categoryFilter ? (categoryFilter as CatalogResource["category"]) : undefined,
-      status: statusFilter || undefined,
-      enabled: enabledFilter === "" ? undefined : enabledFilter === "true",
+      status: hideUnavailable ? "active" : statusFilter || undefined,
+      enabled: hideUnavailable ? true : enabledFilter === "" ? undefined : enabledFilter === "true",
       lastDiscoverStatus: discoverStatusFilter || undefined,
       schema: activeSchema || undefined,
       keyword: resourceKeyword,
@@ -264,6 +298,7 @@ export function ResourceListPanel({
     categoryFilter,
     discoverStatusFilter,
     enabledFilter,
+    hideUnavailable,
     nameSortDirection,
     page,
     pageSize,
@@ -649,6 +684,23 @@ export function ResourceListPanel({
                   { count: activeFilterCount },
                 )}
               </AppButton>
+              <AppButton
+                onClick={() => {
+                  const next = new URLSearchParams(searchParams);
+                  if (showHidden) {
+                    next.delete("showHidden");
+                  } else {
+                    next.set("showHidden", "true");
+                  }
+                  setSearchParams(next, { replace: true });
+                }}
+              >
+                {t(
+                  showHidden
+                    ? "dataCatalog.resource.hideUnavailable"
+                    : "dataCatalog.resource.showUnavailable",
+                )}
+              </AppButton>
               {filtersExpanded ? (
                 <div className={styles.moreFilters}>
                   <div className={styles.filterField}>
@@ -739,7 +791,7 @@ export function ResourceListPanel({
             showIcon
             type="error"
           />
-        ) : resourceTotal === 0 && !hasResourceQuery ? (
+        ) : displayResources.length === 0 && !hasResourceQuery ? (
           <EmptyStatePanel
             action={
               physical && canManageResourceTasks ? (

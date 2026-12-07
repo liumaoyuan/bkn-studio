@@ -78,6 +78,24 @@ function authHeaders(): Record<string, string> {
   return token ? { authorization: `Bearer ${token}` } : {};
 }
 
+function readableErrorMessage(value: unknown, fallback: string): string {
+  if (typeof value === "string") {
+    return value.trim() || fallback;
+  }
+  if (typeof value === "number" || typeof value === "boolean") {
+    return String(value);
+  }
+  if (value && typeof value === "object") {
+    const record = value as Record<string, unknown>;
+    for (const key of ["message", "detail", "error"]) {
+      if (typeof record[key] === "string" && record[key].trim()) {
+        return record[key];
+      }
+    }
+  }
+  return fallback;
+}
+
 async function requestJson<T>(url: string, init: RequestInit): Promise<T> {
   const response = await fetch(url, {
     ...init,
@@ -91,11 +109,10 @@ async function requestJson<T>(url: string, init: RequestInit): Promise<T> {
     payload = null;
   }
   if (!response.ok) {
-    const raw =
+    const message =
       payload && typeof payload === "object" && "error" in payload
-        ? (payload as { error?: unknown }).error
-        : undefined;
-    const message = typeof raw === "string" ? raw : raw == null ? "" : JSON.stringify(raw);
+        ? readableErrorMessage((payload as { error?: unknown }).error, "")
+        : "";
     throw new Error(message || `请求失败（HTTP ${response.status}）`);
   }
   return payload as T;
@@ -206,10 +223,7 @@ async function readStepStream(
         if (event.ok) {
           result = event;
         } else {
-          const raw = event.error;
-          throw new Error(
-            typeof raw === "string" ? raw : raw == null ? "变更失败" : JSON.stringify(raw),
-          );
+          throw new Error(readableErrorMessage(event.error, "变更失败"));
         }
       }
     }

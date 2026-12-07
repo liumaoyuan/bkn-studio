@@ -64,6 +64,7 @@ import { ControlDatabaseSetup } from "@/modules/data-ingestion/components/Contro
 import { DatabaseConnectionPicker } from "@/modules/data-ingestion/components/DatabaseConnectionPicker";
 import { DatasetProvenanceDrawer } from "@/modules/data-ingestion/components/DatasetProvenanceDrawer";
 import { IngestionAgentPanel } from "@/modules/data-ingestion/components/IngestionAgentPanel";
+import { SourceRoutingPanel } from "@/modules/data-ingestion/components/SourceRoutingPanel";
 import {
   PipelineComposerModal,
   PipelineRunModal,
@@ -79,6 +80,18 @@ import {
   type ControlDatabaseEngine,
 } from "@/modules/data-ingestion/lib/mysql-connection-url";
 import { classifySourceConnectionError } from "@/modules/data-ingestion/lib/source-connection-error";
+import { isTemplateDataset } from "@/modules/data-ingestion/lib/dataset-role";
+import {
+  datasetSupportsType,
+  isTemplateCompatibleWithInspections,
+  requiredDatasetTypeForInspections,
+} from "@/modules/data-ingestion/lib/dataset-type-compatibility";
+import {
+  isNotFoundError,
+  reconcileDatasetSelections,
+  resolveDatasetSelection,
+} from "@/modules/data-ingestion/lib/dataset-selection";
+import { mediaRuntimeStatus, mediaStatusColor } from "@/modules/data-ingestion/lib/media-status";
 import {
   dataIngestionService,
   setDataIngestionSpace,
@@ -100,6 +113,10 @@ import type {
   DataIngestionQualityCheck,
   DataIngestionRun,
   DataIngestionRunListItem,
+  DataIngestionScanEvent,
+  DataIngestionScanRun,
+  DataIngestionScanSchedulerStatus,
+  DataIngestionSheetParsePlan,
   DataIngestionSpace,
   DataIngestionStage,
   DataIngestionStorageInfo,
@@ -136,6 +153,8 @@ interface UploadQueueItem {
   runs?: DataIngestionRun[];
   datasetIds?: string[];
   selectedSheetNames?: string[];
+  sheetPlans?: DataIngestionSheetParsePlan[];
+  headerConfirmed?: boolean;
 }
 
 function formatBytes(value: number) {
@@ -262,6 +281,7 @@ function emptyScanForm() {
     name: "",
     source_id: "",
     dataset_id: "",
+    routing_mode: "single" as "single" | "routes",
     template_code: "auto",
     scan_type: "local",
     path: "",
@@ -313,7 +333,8 @@ function scanFormFromJob(job: DataIngestionAutoScanJob) {
   return {
     name: job.name,
     source_id: job.source_id,
-    dataset_id: job.dataset_id,
+    dataset_id: job.dataset_id || "",
+    routing_mode: job.routing_mode,
     template_code: job.template_code,
     scan_type: job.scan_type,
     path: job.path,
@@ -435,6 +456,7 @@ function RunDetailCard({
   template,
   onBack,
   onRetry,
+  onCancel,
   onDownload,
   canRetry,
 }: {
@@ -442,12 +464,59 @@ function RunDetailCard({
   template?: DataIngestionPipelineTemplate;
   onBack?: () => void;
   onRetry?: () => void;
+  onCancel?: () => void;
   onDownload?: () => void;
   canRetry: boolean;
 }) {
   const { t } = useTranslation();
   const completed = run.stages.filter((stage) => stage.status === "success").length;
   const progress = run.stages.length ? Math.round((completed / run.stages.length) * 100) : 0;
+  const qualityWarnings = Array.isArray(run.quality_metadata?.warnings)
+    ? run.quality_metadata.warnings.filter((value): value is string => typeof value === "string")
+    : [];
+  const [assetPreviewUrl, setAssetPreviewUrl] = useState("");
+  const [assetPreviewError, setAssetPreviewError] = useState("");
+  const mediaStatus = mediaRuntimeStatus(run);
+  const mediaValidationFailed = ["failed", "invalid"].includes(mediaStatus.validationStatus);
+
+  useEffect(() => {
+    if (
+      !["image", "video"].includes(run.file_type) ||
+      run.status !== "success" ||
+      mediaValidationFailed
+    ) {
+      setAssetPreviewUrl("");
+      setAssetPreviewError("");
+      return;
+    }
+    let cancelled = false;
+    let objectUrl = "";
+    setAssetPreviewError("");
+    const request =
+      run.file_type === "video"
+        ? dataIngestionService.getRunVideoPreview(run.id)
+        : dataIngestionService.getRunAssetPreview(run.id);
+    void request
+      .then((blob) => {
+        if (cancelled) {
+          return;
+        }
+        objectUrl = URL.createObjectURL(blob);
+        setAssetPreviewUrl(objectUrl);
+      })
+      .catch((error) => {
+        if (!cancelled) {
+          setAssetPreviewUrl("");
+          setAssetPreviewError(extractRequestErrorMessage(error));
+        }
+      });
+    return () => {
+      cancelled = true;
+      if (objectUrl) {
+        URL.revokeObjectURL(objectUrl);
+      }
+    };
+  }, [mediaValidationFailed, run.file_type, run.id, run.status]);
 
   return (
     <Card
@@ -461,6 +530,11 @@ function RunDetailCard({
           ) : null}
           {onBack ? <Button onClick={onBack}>{t("dataIngestion.actions.close")}</Button> : null}
           <Tag color={statusColor(run.status)}>{t(`dataIngestion.status.${run.status}`)}</Tag>
+          {canRetry && ["queued", "running"].includes(run.status) ? (
+            <Button danger icon={<LockOutlined />} onClick={onCancel}>
+              {t("dataIngestion.actions.cancelRun")}
+            </Button>
+          ) : null}
           {canRetry && run.status === "failed" ? (
             <Button icon={<ReloadOutlined />} onClick={onRetry}>
               {t("dataIngestion.actions.retry")}
@@ -497,11 +571,56 @@ function RunDetailCard({
         <Descriptions.Item label="Template">
           <Text code>{run.template_code}</Text>
         </Descriptions.Item>
+        <Descriptions.Item label={t("dataIngestion.import.extractionStatus")}>
+          {run.extraction_status ? (
+            <Tag
+              color={
+                run.extraction_status === "failed"
+                  ? "red"
+                  : ["warning", "ocr_required"].includes(run.extraction_status)
+                    ? "orange"
+                    : "green"
+              }
+            >
+              {t(`dataIngestion.import.extractionStatuses.${run.extraction_status}`, {
+                defaultValue: run.extraction_status,
+              })}
+            </Tag>
+          ) : (
+            "-"
+          )}
+        </Descriptions.Item>
         <Descriptions.Item label={t("dataIngestion.contract.source")}>
           <Text ellipsis={{ tooltip: run.source_object }}>
             {run.source_object || run.original_name}
           </Text>
         </Descriptions.Item>
+        {["image", "video"].includes(run.file_type) ? (
+          <>
+            <Descriptions.Item label={t("dataIngestion.provenance.validationStatus")}>
+              <Tag color={mediaStatusColor(mediaStatus.validationStatus)}>
+                {mediaStatus.validationStatus || "-"}
+              </Tag>
+            </Descriptions.Item>
+            <Descriptions.Item label={t("dataIngestion.provenance.previewStatus")}>
+              <Tag color={mediaStatusColor(mediaStatus.previewStatus)}>
+                {mediaStatus.previewStatus || "-"}
+              </Tag>
+            </Descriptions.Item>
+            <Descriptions.Item label={t("dataIngestion.provenance.transcodeStatus")}>
+              <Tag color={mediaStatusColor(mediaStatus.transcodeStatus)}>
+                {mediaStatus.transcodeStatus || "-"}
+              </Tag>
+            </Descriptions.Item>
+            <Descriptions.Item label={t("dataIngestion.provenance.mediaDetails")}>
+              {mediaStatus.width && mediaStatus.height
+                ? `${mediaStatus.width} × ${mediaStatus.height}`
+                : "-"}
+              {mediaStatus.durationSeconds ? ` · ${mediaStatus.durationSeconds}s` : ""}
+              {mediaStatus.codec ? ` · ${mediaStatus.codec}` : ""}
+            </Descriptions.Item>
+          </>
+        ) : null}
         <Descriptions.Item label={t("dataIngestion.runs.cursorBefore")}>
           <Text code>{run.incremental_cursor_before || "-"}</Text>
         </Descriptions.Item>
@@ -522,6 +641,45 @@ function RunDetailCard({
           style={{ marginBottom: 16 }}
           type="error"
         />
+      ) : null}
+      {qualityWarnings.length ? (
+        <Alert
+          description={qualityWarnings.join("; ")}
+          message={t("dataIngestion.import.warnings")}
+          showIcon
+          style={{ marginBottom: 16 }}
+          type="warning"
+        />
+      ) : null}
+      {assetPreviewError ? (
+        <Alert
+          message={t("dataIngestion.provenance.mediaValidationFailed")}
+          description={assetPreviewError}
+          showIcon
+          style={{ marginBottom: 16 }}
+          type="error"
+        />
+      ) : null}
+      {assetPreviewUrl ? (
+        run.file_type === "video" ? (
+          <video
+            controls
+            src={assetPreviewUrl}
+            style={{ display: "block", margin: "0 auto 16px", maxWidth: "100%" }}
+          />
+        ) : (
+          <img
+            alt={run.original_name}
+            src={assetPreviewUrl}
+            style={{
+              display: "block",
+              margin: "0 auto 16px",
+              maxHeight: 420,
+              maxWidth: "100%",
+              objectFit: "contain",
+            }}
+          />
+        )
       ) : null}
       <StageDetail run={run} template={template} />
     </Card>
@@ -552,6 +710,12 @@ export function DataIngestionWorkbenchScene({
   const [datasets, setDatasets] = useState<DataIngestionDataset[]>([]);
   const [templates, setTemplates] = useState<DataIngestionPipelineTemplate[]>([]);
   const [scanJobs, setScanJobs] = useState<DataIngestionAutoScanJob[]>([]);
+  const [scanRuns, setScanRuns] = useState<DataIngestionScanRun[]>([]);
+  const [scanRunDetail, setScanRunDetail] = useState<DataIngestionScanRun | null>(null);
+  const [scanSchedulerStatus, setScanSchedulerStatus] =
+    useState<DataIngestionScanSchedulerStatus | null>(null);
+  const [scanConcurrency, setScanConcurrency] = useState(3);
+  const [retryHeaderRows, setRetryHeaderRows] = useState<Record<string, number>>({});
   const [controlDatabaseStatus, setControlDatabaseStatus] =
     useState<DataIngestionControlDatabaseStatus | null>(null);
   const [controlDatabaseLoading, setControlDatabaseLoading] = useState(true);
@@ -628,7 +792,31 @@ export function DataIngestionWorkbenchScene({
   const drawerPollInFlightRef = useRef(false);
   const scanJobsPollInFlightRef = useRef(false);
   const qualityCheckPollInFlightRef = useRef(false);
+  const autoPublishingDatasetIdsRef = useRef(new Set<string>());
   const autoOpenedDrawerRef = useRef("");
+
+  const publishPendingDatasets = useCallback(async (items: DataIngestionDataset[]) => {
+    const pending = items.filter(
+      (dataset) =>
+        dataset.publication_status === "pending" &&
+        !autoPublishingDatasetIdsRef.current.has(dataset.id),
+    );
+    for (const dataset of pending) {
+      autoPublishingDatasetIdsRef.current.add(dataset.id);
+      try {
+        const publication = await dataIngestionService.publishDataset(dataset.id);
+        setDatasets((current) =>
+          current.map((item) =>
+            item.id === dataset.id ? { ...item, publication_status: publication.status } : item,
+          ),
+        );
+      } catch {
+        // Keep it pending so the next data refresh retries publication.
+      } finally {
+        autoPublishingDatasetIdsRef.current.delete(dataset.id);
+      }
+    }
+  }, []);
 
   const [selectedCatalogDatasetId, setSelectedCatalogDatasetId] = useState("");
   const [datasetSearch, setDatasetSearch] = useState("");
@@ -665,20 +853,26 @@ export function DataIngestionWorkbenchScene({
     (source) => source.id === sourceIngestionSourceId,
   );
   const selectedTemplate = templates.find((template) => template.code === selectedTemplateCode);
-  const allUploadsReady =
-    uploadItems.length > 0 &&
-    uploadItems.every(
-      (item) =>
-        Boolean(item.inspection) &&
-        !["inspecting", "error"].includes(item.status) &&
-        (item.inspection?.file_type !== "excel" || Boolean(item.selectedSheetNames?.length)),
+  const uploadInspections = uploadItems.map((item) => item.inspection);
+  const requiredUploadDatasetType = useMemo(
+    () => requiredDatasetTypeForInspections(uploadInspections),
+    [uploadInspections],
+  );
+  const compatibleUploadDatasets = useMemo(
+    () => datasets.filter((dataset) => datasetSupportsType(dataset, requiredUploadDatasetType)),
+    [datasets, requiredUploadDatasetType],
+  );
+  const selectedDatasetCompatible =
+    importMode !== "files" ||
+    !selectedDatasetId ||
+    datasets.some(
+      (dataset) =>
+        dataset.id === selectedDatasetId && datasetSupportsType(dataset, requiredUploadDatasetType),
     );
+  const allUploadsInspected =
+    uploadItems.length > 0 && uploadItems.every((item) => Boolean(item.inspection));
   const allUploadsSupportedByTemplate =
-    Boolean(selectedTemplate) &&
-    uploadItems.every(
-      (item) =>
-        item.inspection && selectedTemplate?.supported_types.includes(item.inspection.file_type),
-    );
+    allUploadsInspected && isTemplateCompatibleWithInspections(selectedTemplate, uploadInspections);
   const activeSheet =
     inspection?.sheets[activeSheetIndex] ??
     (inspection
@@ -691,6 +885,16 @@ export function DataIngestionWorkbenchScene({
           rows: inspection.rows,
           metadata: inspection.metadata,
           warnings: inspection.warnings,
+          header_mode: inspection.header_mode,
+          header_row: inspection.header_row,
+          data_start_row: inspection.data_start_row,
+          sheet_title: inspection.sheet_title,
+          preamble_text: inspection.preamble_text,
+          header_candidates: inspection.header_candidates,
+          recommended_header_row: inspection.recommended_header_row,
+          header_confidence: inspection.header_confidence,
+          requires_header_confirmation: inspection.requires_header_confirmation,
+          parse_plan: inspection.parse_plan,
         }
       : null);
 
@@ -708,6 +912,13 @@ export function DataIngestionWorkbenchScene({
       `${dataset.name} ${dataset.description}`.toLowerCase().includes(keyword),
     );
   }, [datasetSearch, datasets]);
+
+  useEffect(() => {
+    if (importMode !== "files" || !requiredUploadDatasetType || selectedDatasetCompatible) {
+      return;
+    }
+    setSelectedDatasetId(compatibleUploadDatasets[0]?.id || "");
+  }, [compatibleUploadDatasets, importMode, requiredUploadDatasetType, selectedDatasetCompatible]);
 
   useEffect(() => {
     if (
@@ -750,10 +961,13 @@ export function DataIngestionWorkbenchScene({
         setStorageInfo(nextStorage);
         setSources(nextSources);
         setDatasets(nextDatasets);
+        void publishPendingDatasets(nextDatasets);
         setTemplates(nextTemplates);
         setAgentManifest(nextManifest);
-        setSelectedDatasetId((current) => current || nextDatasets[0]?.id || "");
-        setSelectedCatalogDatasetId((current) => current || nextDatasets[0]?.id || "");
+        setSelectedDatasetId((current) => resolveDatasetSelection(current, nextDatasets));
+        setSelectedCatalogDatasetId((current) =>
+          resolveDatasetSelection(current, nextDatasets),
+        );
         setSelectedSourceId(
           (current) =>
             (nextSources.some((source) => source.id === current && source.source_type === "upload")
@@ -781,13 +995,14 @@ export function DataIngestionWorkbenchScene({
         setRefreshing(false);
       }
     },
-    [activeSpaceId, message, t],
+    [activeSpaceId, message, publishPendingDatasets, t],
   );
 
   const loadScanJobs = useCallback(
     async (silent = false) => {
       if (!activeSpaceId) {
         setScanJobs([]);
+        setScanRuns([]);
         return;
       }
       if (scanJobsPollInFlightRef.current) {
@@ -795,8 +1010,15 @@ export function DataIngestionWorkbenchScene({
       }
       scanJobsPollInFlightRef.current = true;
       try {
-        const next = await dataIngestionService.listScanJobs();
+        const [next, nextRuns, nextStatus] = await Promise.all([
+          dataIngestionService.listScanJobs(),
+          dataIngestionService.listScanRuns({ limit: 50 }),
+          dataIngestionService.getScanStatus(),
+        ]);
         setScanJobs(next);
+        setScanRuns(nextRuns);
+        setScanSchedulerStatus(nextStatus);
+        setScanConcurrency(nextStatus.max_concurrency);
       } catch (error) {
         if (!silent) {
           message.error(
@@ -824,6 +1046,7 @@ export function DataIngestionWorkbenchScene({
       ]);
       setOverview(nextOverview);
       setDatasets(nextDatasets);
+      void publishPendingDatasets(nextDatasets);
       if (activeView === "catalog" && selectedCatalogDatasetId) {
         const nextRecords = await dataIngestionService.listRecords(selectedCatalogDatasetId, {
           page: recordsPage,
@@ -838,7 +1061,14 @@ export function DataIngestionWorkbenchScene({
     } finally {
       liveDataPollInFlightRef.current = false;
     }
-  }, [activeSpaceId, activeView, recordSearch, recordsPage, selectedCatalogDatasetId]);
+  }, [
+    activeSpaceId,
+    activeView,
+    publishPendingDatasets,
+    recordSearch,
+    recordsPage,
+    selectedCatalogDatasetId,
+  ]);
 
   const loadRecords = useCallback(
     async (datasetId = selectedCatalogDatasetId, page = recordsPage) => {
@@ -857,6 +1087,15 @@ export function DataIngestionWorkbenchScene({
         setRecords(result.items);
         setRecordsTotal(result.total);
       } catch (error) {
+        if (isNotFoundError(error)) {
+          setRecords([]);
+          setRecordsTotal(0);
+          setRecordsPage(1);
+          setRecordSearch("");
+          setSelectedCatalogDatasetId((current) =>
+            datasets.some((dataset) => dataset.id === current) ? current : "",
+          );
+        }
         message.error(
           t("dataIngestion.errors.load", {
             message: extractRequestErrorMessage(error),
@@ -866,7 +1105,15 @@ export function DataIngestionWorkbenchScene({
         setRecordsLoading(false);
       }
     },
-    [activeSpaceId, message, recordSearch, recordsPage, selectedCatalogDatasetId, t],
+    [
+      activeSpaceId,
+      datasets,
+      message,
+      recordSearch,
+      recordsPage,
+      selectedCatalogDatasetId,
+      t,
+    ],
   );
 
   const loadDataSpaces = useCallback(async () => {
@@ -932,6 +1179,35 @@ export function DataIngestionWorkbenchScene({
       void loadCore();
     }
   }, [activeSpaceId, loadCore, spacesReady]);
+
+  useEffect(() => {
+    if (!spacesReady || !activeSpaceId) {
+      return;
+    }
+    const reconciled = reconcileDatasetSelections(
+      {
+        catalogDatasetId: selectedCatalogDatasetId,
+        uploadDatasetId: selectedDatasetId,
+      },
+      datasets,
+    );
+    if (reconciled.recordsShouldReset) {
+      setSelectedCatalogDatasetId(reconciled.catalogDatasetId);
+      setRecords([]);
+      setRecordsTotal(0);
+      setRecordsPage(1);
+      setRecordSearch("");
+    }
+    if (reconciled.uploadDatasetId !== selectedDatasetId) {
+      setSelectedDatasetId(reconciled.uploadDatasetId);
+    }
+  }, [
+    activeSpaceId,
+    datasets,
+    selectedCatalogDatasetId,
+    selectedDatasetId,
+    spacesReady,
+  ]);
 
   useEffect(() => {
     if (spacesReady && activeSpaceId && activeView === "auto-scan") {
@@ -1103,8 +1379,16 @@ export function DataIngestionWorkbenchScene({
     }
     const sourceIsDatabase = ["mysql", "postgres", "postgresql"].includes(sourceForm.source_type);
     if (sourceIsDatabase) {
-      if (!sourceForm.table_name.trim()) {
+      if (!sourceForm.table_names.length) {
         message.error(t("dataIngestion.sources.tableNameRequired"));
+        return;
+      }
+      if (
+        sourceForm.table_names.length === 1 &&
+        sourceForm.sync_mode === "incremental" &&
+        !sourceForm.watermark_column
+      ) {
+        message.error(t("dataIngestion.sources.changeFieldRequired"));
         return;
       }
     }
@@ -1145,15 +1429,30 @@ export function DataIngestionWorkbenchScene({
           database: sourceForm.database || undefined,
           private_key: sourceForm.private_key || undefined,
           query_mode: sourceIsDatabase ? "table" : undefined,
-          sync_mode: sourceIsDatabase ? "full" : undefined,
-          table_name: sourceIsDatabase ? sourceForm.table_name.trim() : undefined,
-          table_names: undefined,
+          sync_mode:
+            sourceIsDatabase && sourceForm.table_names.length === 1
+              ? sourceForm.sync_mode
+              : sourceIsDatabase
+                ? "full"
+                : undefined,
+          table_name:
+            sourceIsDatabase && sourceForm.table_names.length === 1
+              ? sourceForm.table_names[0]
+              : undefined,
+          table_names: sourceIsDatabase ? sourceForm.table_names : undefined,
           primary_keys: sourceIsDatabase ? sourceForm.primary_keys : undefined,
           schema_name: sourceIsDatabase ? sourceForm.schema_name || undefined : undefined,
           record_path:
             sourceForm.source_type === "api" ? sourceForm.record_path || undefined : undefined,
           use_tls: sourceForm.source_type === "ftp" ? sourceForm.use_tls : undefined,
-          watermark_column: undefined,
+          watermark_column:
+            sourceIsDatabase && sourceForm.table_names.length === 1
+              ? sourceForm.watermark_column || undefined
+              : undefined,
+          initial_cursor:
+            sourceIsDatabase && sourceForm.table_names.length === 1
+              ? sourceForm.initial_cursor || undefined
+              : undefined,
         },
       };
       if (editingSourceId) {
@@ -1202,9 +1501,9 @@ export function DataIngestionWorkbenchScene({
           table_names: catalog.table_name ? [catalog.table_name] : current.table_names.slice(0, 1),
           primary_keys: catalog.primary_keys,
           schema_name: catalog.schema_name,
-          sync_mode: "full",
-          watermark_column: "",
-          initial_cursor: "",
+          sync_mode: catalog.recommended_sync_mode,
+          watermark_column: catalog.recommended_watermark,
+          initial_cursor: catalog.recommended_initial_cursor,
         }));
       }
     } catch (error) {
@@ -1495,7 +1794,7 @@ export function DataIngestionWorkbenchScene({
       database: typeof config.database === "string" ? config.database : "",
       private_key: "",
       query_mode: "table",
-      sync_mode: "full",
+      sync_mode: config.sync_mode === "incremental" ? "incremental" : "full",
       table_name:
         typeof config.table_name === "string"
           ? config.table_name
@@ -1503,20 +1802,19 @@ export function DataIngestionWorkbenchScene({
             ? config.table_names.find((value): value is string => typeof value === "string") || ""
             : "",
       table_names: [
-        typeof config.table_name === "string"
-          ? config.table_name
-          : Array.isArray(config.table_names)
-            ? config.table_names.find((value): value is string => typeof value === "string") || ""
-            : "",
-      ].filter(Boolean),
+        ...(typeof config.table_name === "string" ? [config.table_name] : []),
+        ...(Array.isArray(config.table_names)
+          ? config.table_names.filter((value): value is string => typeof value === "string")
+          : []),
+      ].filter((value, index, values) => Boolean(value) && values.indexOf(value) === index),
       primary_keys: Array.isArray(config.primary_keys)
         ? config.primary_keys.filter((value): value is string => typeof value === "string")
         : [],
       schema_name: typeof config.schema_name === "string" ? config.schema_name : "",
-      initial_cursor: "",
+      initial_cursor: typeof config.initial_cursor === "string" ? config.initial_cursor : "",
       record_path: typeof config.record_path === "string" ? config.record_path : "",
       use_tls: config.use_tls === true,
-      watermark_column: "",
+      watermark_column: typeof config.watermark_column === "string" ? config.watermark_column : "",
     });
     setSourceCatalog(null);
     setSourceCatalogError("");
@@ -1607,10 +1905,19 @@ export function DataIngestionWorkbenchScene({
               .filter((sheet) => sheet.state === "visible")
               .map((sheet) => sheet.name)
           : undefined;
+      const sheetPlans = inspectionResult.sheets.map((sheet) => ({
+        ...sheet.parse_plan,
+        sheet_name: sheet.name,
+      }));
       updateUploadItem(item.id, {
         error: "",
+        headerConfirmed: !(
+          inspectionResult.requires_header_confirmation ||
+          inspectionResult.sheets.some((sheet) => sheet.requires_header_confirmation)
+        ),
         inspection: inspectionResult,
         selectedSheetNames,
+        sheetPlans,
         status: "ready",
       });
       if (activeUploadId === item.id || !activeUploadId) {
@@ -1644,6 +1951,46 @@ export function DataIngestionWorkbenchScene({
     }
   }
 
+  async function updateSheetHeaderPlan(
+    item: UploadQueueItem,
+    sheetName: string,
+    plan: DataIngestionSheetParsePlan,
+  ) {
+    const plans = (
+      item.sheetPlans ??
+      item.inspection?.sheets.map((sheet) => sheet.parse_plan) ??
+      []
+    )
+      .map((candidate) => ({
+        ...candidate,
+        sheet_name: candidate.sheet_name || sheetName,
+      }))
+      .filter((candidate) => candidate.sheet_name !== sheetName);
+    plans.push({ ...plan, sheet_name: sheetName });
+    updateUploadItem(item.id, { headerConfirmed: true, sheetPlans: plans, status: "inspecting" });
+    try {
+      const updated = await dataIngestionService.inspectUpload(item.file, plans);
+      updateUploadItem(item.id, {
+        error: "",
+        headerConfirmed: true,
+        inspection: updated,
+        selectedSheetNames: (item.selectedSheetNames ?? []).filter((name) =>
+          updated.sheets.some((sheet) => sheet.name === name),
+        ),
+        sheetPlans: updated.sheets.map((sheet) => ({
+          ...sheet.parse_plan,
+          sheet_name: sheet.name,
+        })),
+        status: "ready",
+      });
+    } catch (error) {
+      updateUploadItem(item.id, {
+        error: extractRequestErrorMessage(error),
+        status: "error",
+      });
+    }
+  }
+
   function removeUploadItem(id: string) {
     const item = uploadItems.find((candidate) => candidate.id === id);
     if (item && !ingesting) {
@@ -1671,10 +2018,6 @@ export function DataIngestionWorkbenchScene({
       message.warning(t("dataIngestion.errors.selectFile"));
       return;
     }
-    if (!allUploadsReady) {
-      message.warning(t("dataIngestion.import.waitForPreview"));
-      return;
-    }
     if (!selectedDatasetId) {
       message.warning(t("dataIngestion.errors.selectDataset"));
       return;
@@ -1683,7 +2026,18 @@ export function DataIngestionWorkbenchScene({
       message.warning(t("dataIngestion.errors.selectTemplate"));
       return;
     }
-    if (!allUploadsSupportedByTemplate) {
+    if (!selectedDatasetCompatible) {
+      message.warning(
+        t("dataIngestion.import.datasetTypeIncompatible", {
+          type:
+            requiredUploadDatasetType === "mixed"
+              ? t("dataIngestion.import.datasetTypeMixed")
+              : requiredUploadDatasetType,
+        }),
+      );
+      return;
+    }
+    if (allUploadsInspected && !allUploadsSupportedByTemplate) {
       message.warning(t("dataIngestion.import.pipelineUnsupportedFiles"));
       return;
     }
@@ -1691,6 +2045,7 @@ export function DataIngestionWorkbenchScene({
     let succeeded = 0;
     let duplicated = 0;
     let failed = 0;
+    let publicationFailed = 0;
     const datasetIdsToPublish = new Set<string>();
     try {
       for (const item of uploadItems) {
@@ -1713,6 +2068,7 @@ export function DataIngestionWorkbenchScene({
               datasetId: selectedDatasetId,
               file: item.file,
               sheetNames: item.selectedSheetNames ?? [],
+              sheetPlans: item.sheetPlans,
               sourceId: selectedSourceId || undefined,
               templateCode: selectedTemplateCode,
             });
@@ -1720,6 +2076,7 @@ export function DataIngestionWorkbenchScene({
             const run = await dataIngestionService.createRun({
               datasetId: selectedDatasetId,
               file: item.file,
+              parsePlan: item.inspection?.parse_plan,
               sourceId: selectedSourceId || undefined,
               templateCode: selectedTemplateCode,
             });
@@ -1786,9 +2143,18 @@ export function DataIngestionWorkbenchScene({
       }
       if (succeeded > 0 && activeSpaceId) {
         for (const datasetId of datasetIdsToPublish) {
-          void dataIngestionService.publishDataset(datasetId).catch(() => {
-            // Ingestion already succeeded; publication can be retried from the dataset drawer.
-          });
+          try {
+            await dataIngestionService.publishDataset(datasetId);
+          } catch {
+            publicationFailed += 1;
+          }
+        }
+        if (publicationFailed > 0) {
+          message.warning(
+            t("dataIngestion.import.publicationPartial", {
+              count: publicationFailed,
+            }),
+          );
         }
       }
       if (duplicated > 0) {
@@ -1818,6 +2184,34 @@ export function DataIngestionWorkbenchScene({
     } finally {
       setIngesting(false);
     }
+  }
+
+  function requestFileIngestion() {
+    if (!uploadItems.length) {
+      message.warning(t("dataIngestion.errors.selectFile"));
+      return;
+    }
+    if (!selectedDatasetId) {
+      message.warning(t("dataIngestion.errors.selectDataset"));
+      return;
+    }
+    if (!selectedTemplateCode) {
+      message.warning(t("dataIngestion.errors.selectTemplate"));
+      return;
+    }
+    if (allUploadsInspected) {
+      void startFileIngestion();
+      return;
+    }
+    Modal.confirm({
+      cancelText: t("dataIngestion.actions.cancel"),
+      content: t("dataIngestion.import.previewConfirmContent"),
+      okText: t("dataIngestion.import.previewConfirmOk"),
+      onOk: () => {
+        void startFileIngestion();
+      },
+      title: t("dataIngestion.import.previewConfirmTitle"),
+    });
   }
 
   async function startSourceIngestion() {
@@ -1922,13 +2316,21 @@ export function DataIngestionWorkbenchScene({
     }
   }
 
-  async function openRun(run: DataIngestionRunListItem) {
+  async function openRun(run: DataIngestionRun | DataIngestionRunListItem) {
+    let openedImmediately = false;
+    if ("stages" in run) {
+      setDrawerRun(run);
+      setRunDetailOpen(true);
+      openedImmediately = true;
+    }
     try {
       const next = await dataIngestionService.getRun(run.id);
       setDrawerRun(next);
       setRunDetailOpen(true);
     } catch (error) {
-      message.error(extractRequestErrorMessage(error));
+      if (!openedImmediately) {
+        message.error(extractRequestErrorMessage(error));
+      }
     }
   }
 
@@ -1938,6 +2340,17 @@ export function DataIngestionWorkbenchScene({
       if (onOpenRun) {
         onOpenRun(next.id);
       }
+    } catch (error) {
+      message.error(extractRequestErrorMessage(error));
+    }
+  }
+
+  async function cancelRun(runToCancel: DataIngestionRun) {
+    try {
+      const next = await dataIngestionService.cancelRun(runToCancel.id);
+      setDrawerRun(next);
+      message.success(t("dataIngestion.runs.cancelRequested"));
+      await loadLiveIngestionData();
     } catch (error) {
       message.error(extractRequestErrorMessage(error));
     }
@@ -1960,7 +2373,7 @@ export function DataIngestionWorkbenchScene({
       message.error(t("dataIngestion.import.selectSource"));
       return;
     }
-    if (!scanForm.dataset_id) {
+    if (scanForm.routing_mode === "single" && !scanForm.dataset_id) {
       message.error(t("dataIngestion.errors.selectDataset"));
       return;
     }
@@ -1991,6 +2404,63 @@ export function DataIngestionWorkbenchScene({
     try {
       await dataIngestionService.runScanJob(jobId);
       message.success(t("dataIngestion.autoScan.triggered"));
+      await loadScanJobs();
+    } catch (error) {
+      message.error(extractRequestErrorMessage(error));
+    }
+  }
+
+  async function toggleScanJobPause(job: DataIngestionAutoScanJob) {
+    try {
+      if (job.status === "paused") {
+        await dataIngestionService.resumeScanJob(job.id);
+        message.success(t("dataIngestion.autoScan.resumed"));
+      } else {
+        await dataIngestionService.pauseScanJob(job.id);
+        message.success(t("dataIngestion.autoScan.paused"));
+      }
+      await loadScanJobs();
+    } catch (error) {
+      message.error(extractRequestErrorMessage(error));
+    }
+  }
+
+  async function saveScanConcurrency() {
+    try {
+      const result = await dataIngestionService.updateScanConcurrency(scanConcurrency);
+      setScanConcurrency(result.max_concurrency);
+      setScanSchedulerStatus((current) =>
+        current ? { ...current, max_concurrency: result.max_concurrency } : current,
+      );
+      message.success(
+        t("dataIngestion.autoScan.concurrencyUpdated", {
+          count: result.max_concurrency,
+        }),
+      );
+    } catch (error) {
+      message.error(extractRequestErrorMessage(error));
+    }
+  }
+
+  async function retryScanEvent(scanRun: DataIngestionScanRun, event: DataIngestionScanEvent) {
+    try {
+      const headerRow = retryHeaderRows[event.id];
+      const requiresConfirmation = event.status === "requires_confirmation";
+      if (requiresConfirmation && (!headerRow || headerRow < 1)) {
+        message.error(t("dataIngestion.scanRuns.headerRowRequired"));
+        return;
+      }
+      await dataIngestionService.retryScanEvent(scanRun.id, event.id, {
+        parse_plan: requiresConfirmation
+          ? {
+              sheet_name: event.item_name,
+              header_mode: "manual",
+              header_row: headerRow,
+            }
+          : undefined,
+      });
+      message.success(t("dataIngestion.scanRuns.retried"));
+      setScanRunDetail(await dataIngestionService.getScanRun(scanRun.id));
       await loadScanJobs();
     } catch (error) {
       message.error(extractRequestErrorMessage(error));
@@ -2315,6 +2785,15 @@ export function DataIngestionWorkbenchScene({
               </Text>
             </Space>
           ) : null}
+          {item.source_metadata?.kind === "database_table" ? (
+            <Tag color="cyan">{t("dataIngestion.catalog.databaseTableBadge")}</Tag>
+          ) : null}
+          {isTemplateDataset(item) ? (
+            <Tag>{t("dataIngestion.catalog.templateDatasetBadge")}</Tag>
+          ) : null}
+          {item.publication_status === "pending" ? (
+            <Tag color="gold">{t("dataIngestion.catalog.publicationPending")}</Tag>
+          ) : null}
           <Text type="secondary">{item.description || "-"}</Text>
         </Space>
       ),
@@ -2429,7 +2908,7 @@ export function DataIngestionWorkbenchScene({
           ) : null}
           <Popconfirm
             onConfirm={() => void deleteDataset(item.id)}
-            title={t("dataIngestion.actions.delete")}
+            title={t("dataIngestion.catalog.deleteCascadeConfirm")}
           >
             <Button danger disabled={!can("data_ingestion:delete")} type="link">
               {t("dataIngestion.actions.delete")}
@@ -2568,6 +3047,26 @@ export function DataIngestionWorkbenchScene({
           <Text type="secondary">
             {item.source_name} → {item.dataset_name}
           </Text>
+          {item.queue?.discovered ? (
+            <Space size={[4, 4]} wrap>
+              <Tag>
+                {t("dataIngestion.scanRuns.processed", { count: item.queue.processed ?? 0 })}
+              </Tag>
+              <Tag color={item.queue.failed ? "red" : undefined}>
+                {t("dataIngestion.scanRuns.failed", { count: item.queue.failed ?? 0 })}
+              </Tag>
+              <Tag color={item.queue.remaining ? "orange" : undefined}>
+                {t("dataIngestion.scanRuns.remaining", { count: item.queue.remaining ?? 0 })}
+              </Tag>
+              {item.pending_confirmation_count ? (
+                <Tag color="gold">
+                  {t("dataIngestion.autoScan.pendingConfirmations", {
+                    count: item.pending_confirmation_count,
+                  })}
+                </Tag>
+              ) : null}
+            </Space>
+          ) : null}
         </Space>
       ),
     },
@@ -2643,6 +3142,15 @@ export function DataIngestionWorkbenchScene({
           >
             {t("dataIngestion.actions.runNow")}
           </Button>
+          <Button
+            disabled={!can("data_ingestion:task_manage")}
+            onClick={() => void toggleScanJobPause(item)}
+            type="link"
+          >
+            {item.status === "paused"
+              ? t("dataIngestion.autoScan.resume")
+              : t("dataIngestion.autoScan.pause")}
+          </Button>
           <Popconfirm
             onConfirm={() => void deleteScanJob(item.id)}
             title={t("dataIngestion.actions.delete")}
@@ -2652,6 +3160,59 @@ export function DataIngestionWorkbenchScene({
             </Button>
           </Popconfirm>
         </Space>
+      ),
+    },
+  ];
+
+  const scanRunColumns: ColumnsType<DataIngestionScanRun> = [
+    {
+      title: t("dataIngestion.scanRuns.scope"),
+      dataIndex: "scope",
+      ellipsis: true,
+      key: "scope",
+    },
+    {
+      title: t("dataIngestion.scanRuns.status"),
+      dataIndex: "status",
+      key: "status",
+      render: (value: string) => <Tag color={statusColor(value)}>{value}</Tag>,
+    },
+    {
+      title: t("dataIngestion.scanRuns.counts"),
+      key: "counts",
+      render: (_, item) => (
+        <Space size={[4, 4]} wrap>
+          <Tag>{t("dataIngestion.scanRuns.added", { count: item.added_count })}</Tag>
+          <Tag>{t("dataIngestion.scanRuns.modified", { count: item.modified_count })}</Tag>
+          <Tag>{t("dataIngestion.scanRuns.deleted", { count: item.deleted_count })}</Tag>
+          <Tag>{t("dataIngestion.scanRuns.renamed", { count: item.renamed_count })}</Tag>
+          <Tag>{t("dataIngestion.scanRuns.skipped", { count: item.skipped_count })}</Tag>
+          <Tag color={item.failed_count ? "red" : undefined}>
+            {t("dataIngestion.scanRuns.failed", { count: item.failed_count })}
+          </Tag>
+          {item.remaining_count ? (
+            <Tag color="orange">
+              {t("dataIngestion.scanRuns.remaining", { count: item.remaining_count })}
+            </Tag>
+          ) : null}
+        </Space>
+      ),
+    },
+    {
+      title: t("dataIngestion.scanRuns.startedAt"),
+      dataIndex: "started_at",
+      key: "startedAt",
+      render: formatTime,
+    },
+    {
+      key: "actions",
+      render: (_, item) => (
+        <Button
+          onClick={() => void dataIngestionService.getScanRun(item.id).then(setScanRunDetail)}
+          type="link"
+        >
+          {t("dataIngestion.scanRuns.details")}
+        </Button>
       ),
     },
   ];
@@ -2958,11 +3519,31 @@ export function DataIngestionWorkbenchScene({
                 >
                   <Space.Compact block>
                     <Select
-                      onChange={setSelectedDatasetId}
-                      options={datasets.map((item) => ({
-                        label: item.name,
-                        value: item.id,
-                      }))}
+                      onChange={(datasetId) => {
+                        const dataset = datasets.find((item) => item.id === datasetId);
+                        if (dataset && !datasetSupportsType(dataset, requiredUploadDatasetType)) {
+                          message.warning(
+                            t("dataIngestion.import.datasetTypeIncompatible", {
+                              type:
+                                requiredUploadDatasetType === "mixed"
+                                  ? t("dataIngestion.import.datasetTypeMixed")
+                                  : requiredUploadDatasetType,
+                            }),
+                          );
+                          return;
+                        }
+                        setSelectedDatasetId(datasetId);
+                      }}
+                      options={datasets.map((item) => {
+                        const compatible = datasetSupportsType(item, requiredUploadDatasetType);
+                        return {
+                          label: compatible
+                            ? item.name
+                            : `${item.name} · ${t("dataIngestion.import.datasetTypeDisabled")}`,
+                          value: item.id,
+                          disabled: importMode === "files" && !compatible,
+                        };
+                      })}
                       placeholder={t("dataIngestion.import.noDatasets")}
                       style={{ flex: 1 }}
                       value={selectedDatasetId || undefined}
@@ -3049,9 +3630,24 @@ export function DataIngestionWorkbenchScene({
                 ) : null}
               </>
             ) : null}
-            {importMode === "files" && uploadItems.length && !allUploadsSupportedByTemplate ? (
+            {importMode === "files" &&
+            allUploadsInspected &&
+            !allUploadsSupportedByTemplate ? (
               <Alert
                 message={t("dataIngestion.import.pipelineUnsupportedFiles")}
+                showIcon
+                style={{ marginBottom: 16 }}
+                type="warning"
+              />
+            ) : null}
+            {importMode === "files" && !selectedDatasetCompatible ? (
+              <Alert
+                message={t("dataIngestion.import.datasetTypeIncompatible", {
+                  type:
+                    requiredUploadDatasetType === "mixed"
+                      ? t("dataIngestion.import.datasetTypeMixed")
+                      : requiredUploadDatasetType,
+                })}
                 showIcon
                 style={{ marginBottom: 16 }}
                 type="warning"
@@ -3062,10 +3658,7 @@ export function DataIngestionWorkbenchScene({
                 disabled={
                   !can("data_ingestion:create") ||
                   (importMode === "files"
-                    ? ingesting ||
-                      !selectedDatasetId ||
-                      !allUploadsReady ||
-                      !allUploadsSupportedByTemplate
+                    ? ingesting || !selectedDatasetCompatible
                     : sourceIngesting ||
                       !selectedIngestionSource ||
                       !selectedDatasetId ||
@@ -3073,7 +3666,9 @@ export function DataIngestionWorkbenchScene({
                 }
                 loading={importMode === "files" ? ingesting : sourceIngesting}
                 onClick={() =>
-                  void (importMode === "files" ? startFileIngestion() : startSourceIngestion())
+                  importMode === "files"
+                    ? requestFileIngestion()
+                    : void startSourceIngestion()
                 }
                 type="primary"
               >
@@ -3127,6 +3722,114 @@ export function DataIngestionWorkbenchScene({
                     onChange={(key) => setActiveSheetIndex(Number(key))}
                     size="small"
                   />
+                ) : null}
+                {inspection.preview_type === "table" && activeSheet && activeUploadItem ? (
+                  <Card
+                    size="small"
+                    style={{ marginBottom: 12 }}
+                    title={t("dataIngestion.import.headerRecognition")}
+                  >
+                    <Space align="center" wrap>
+                      <Text>{t("dataIngestion.import.headerMode")}</Text>
+                      <Select
+                        disabled={ingesting}
+                        onChange={(mode: "auto" | "manual" | "none") => {
+                          const headerRow =
+                            mode === "manual"
+                              ? (activeSheet.header_row ?? activeSheet.recommended_header_row ?? 1)
+                              : mode === "auto"
+                                ? activeSheet.recommended_header_row
+                                : null;
+                          void updateSheetHeaderPlan(activeUploadItem, activeSheet.name, {
+                            header_mode: mode,
+                            header_row: headerRow,
+                            sheet_name: activeSheet.name,
+                          });
+                        }}
+                        options={[
+                          { label: t("dataIngestion.import.headerModeAuto"), value: "auto" },
+                          { label: t("dataIngestion.import.headerModeManual"), value: "manual" },
+                          { label: t("dataIngestion.import.headerModeNone"), value: "none" },
+                        ]}
+                        style={{ width: 140 }}
+                        value={activeSheet.header_mode}
+                      />
+                      <Text>{t("dataIngestion.import.headerRow")}</Text>
+                      <InputNumber
+                        disabled={ingesting || activeSheet.header_mode !== "manual"}
+                        min={1}
+                        onChange={(value) => {
+                          if (!value) {
+                            return;
+                          }
+                          void updateSheetHeaderPlan(activeUploadItem, activeSheet.name, {
+                            header_mode: "manual",
+                            header_row: Number(value),
+                            sheet_name: activeSheet.name,
+                          });
+                        }}
+                        value={activeSheet.header_row ?? activeSheet.recommended_header_row ?? 1}
+                      />
+                      {activeSheet.header_candidates.length > 1 ? (
+                        <Select
+                          allowClear
+                          disabled={ingesting}
+                          onChange={(row: number | undefined) => {
+                            if (!row) {
+                              return;
+                            }
+                            void updateSheetHeaderPlan(activeUploadItem, activeSheet.name, {
+                              header_mode: "manual",
+                              header_row: row,
+                              sheet_name: activeSheet.name,
+                            });
+                          }}
+                          options={activeSheet.header_candidates.map((candidate) => ({
+                            label: t("dataIngestion.import.headerCandidate", {
+                              row: candidate.row_number,
+                              values: candidate.values.slice(0, 4).join(" | "),
+                            }),
+                            value: candidate.row_number,
+                          }))}
+                          placeholder={t("dataIngestion.import.headerCandidates")}
+                          style={{ minWidth: 220 }}
+                        />
+                      ) : null}
+                      {activeSheet.requires_header_confirmation ? (
+                        <Button
+                          onClick={() =>
+                            void updateSheetHeaderPlan(activeUploadItem, activeSheet.name, {
+                              ...activeSheet.parse_plan,
+                              header_mode: "manual",
+                              header_row:
+                                activeSheet.recommended_header_row ?? activeSheet.header_row ?? 1,
+                              sheet_name: activeSheet.name,
+                            })
+                          }
+                        >
+                          {t("dataIngestion.import.confirmHeader")}
+                        </Button>
+                      ) : null}
+                      {activeSheet.recommended_header_row ? (
+                        <Tag color="blue">
+                          {t("dataIngestion.import.recommendedHeader", {
+                            row: activeSheet.recommended_header_row,
+                          })}
+                        </Tag>
+                      ) : null}
+                      <Tag>
+                        {t("dataIngestion.import.headerConfidence", {
+                          value: Math.round((activeSheet.header_confidence || 0) * 100),
+                        })}
+                      </Tag>
+                    </Space>
+                    {activeSheet.sheet_title || activeSheet.preamble_text.length ? (
+                      <Paragraph style={{ margin: "8px 0 0" }} type="secondary">
+                        {activeSheet.sheet_title ? `${activeSheet.sheet_title} · ` : ""}
+                        {activeSheet.preamble_text.join(" | ")}
+                      </Paragraph>
+                    ) : null}
+                  </Card>
                 ) : null}
                 {inspection.file_type === "excel" ? (
                   <Alert
@@ -3207,10 +3910,74 @@ export function DataIngestionWorkbenchScene({
                   ) : null}
                   <Descriptions.Item label="Type">{inspection.file_type}</Descriptions.Item>
                   <Descriptions.Item label="Size">{formatBytes(inspection.size)}</Descriptions.Item>
+                  {typeof inspection.metadata.extraction_status === "string" ? (
+                    <Descriptions.Item label={t("dataIngestion.import.extractionStatus")}>
+                      <Tag
+                        color={
+                          inspection.metadata.extraction_status === "failed"
+                            ? "red"
+                            : inspection.metadata.extraction_status === "ocr_required" ||
+                                inspection.metadata.extraction_status === "warning"
+                              ? "orange"
+                              : "green"
+                        }
+                      >
+                        {t(
+                          `dataIngestion.import.extractionStatuses.${inspection.metadata.extraction_status}`,
+                          { defaultValue: inspection.metadata.extraction_status },
+                        )}
+                      </Tag>
+                    </Descriptions.Item>
+                  ) : null}
                   {typeof inspection.metadata.table_count === "number" ? (
                     <Descriptions.Item label={t("dataIngestion.import.tables")}>
                       {inspection.metadata.table_count}
                     </Descriptions.Item>
+                  ) : null}
+                  {typeof inspection.metadata.page_count === "number" ? (
+                    <Descriptions.Item label={t("dataIngestion.import.pages")}>
+                      {inspection.metadata.page_count}
+                    </Descriptions.Item>
+                  ) : null}
+                  {Array.isArray(inspection.metadata.failed_pages) &&
+                  inspection.metadata.failed_pages.length ? (
+                    <Descriptions.Item label={t("dataIngestion.import.failedPages")}>
+                      {inspection.metadata.failed_pages.join(", ")}
+                    </Descriptions.Item>
+                  ) : null}
+                  {inspection.preview_type === "media" ? (
+                    <>
+                      <Descriptions.Item label={t("dataIngestion.import.dimensions")}>
+                        {inspection.metadata.width && inspection.metadata.height
+                          ? `${displayValue(inspection.metadata.width)} × ${displayValue(
+                              inspection.metadata.height,
+                            )}`
+                          : "-"}
+                      </Descriptions.Item>
+                      <Descriptions.Item label={t("dataIngestion.import.duration")}>
+                        {inspection.metadata.duration_seconds
+                          ? `${displayValue(inspection.metadata.duration_seconds)}s`
+                          : "-"}
+                      </Descriptions.Item>
+                      <Descriptions.Item label={t("dataIngestion.import.codec")}>
+                        {displayValue(inspection.metadata.codec || inspection.metadata.format)}
+                      </Descriptions.Item>
+                      <Descriptions.Item label={t("dataIngestion.import.previewCompatibility")}>
+                        <Tag
+                          color={
+                            inspection.metadata.browser_preview_supported === false
+                              ? "orange"
+                              : "green"
+                          }
+                        >
+                          {t(
+                            inspection.metadata.browser_preview_supported === false
+                              ? "dataIngestion.import.previewUnsupported"
+                              : "dataIngestion.import.previewSupported",
+                          )}
+                        </Tag>
+                      </Descriptions.Item>
+                    </>
                   ) : null}
                 </Descriptions>
                 {browserPreviewUrl && uploadPreviewIsBrowserNative ? (
@@ -3620,6 +4387,11 @@ export function DataIngestionWorkbenchScene({
             scroll={{ x: 900 }}
           />
         </Card>
+        <SourceRoutingPanel
+          canManage={can("data_ingestion:modify")}
+          datasets={datasets}
+          sources={sources}
+        />
         <Card className={styles.storageCard} title={t("dataIngestion.sources.storageLanding")}>
           <Row gutter={[16, 16]}>
             <Col md={8} xs={24}>
@@ -3799,12 +4571,53 @@ export function DataIngestionWorkbenchScene({
         title={t("dataIngestion.autoScan.title")}
       >
         <Paragraph type="secondary">{t("dataIngestion.autoScan.description")}</Paragraph>
+        <Space align="center" wrap style={{ marginBottom: 16 }}>
+          <Tag color={scanSchedulerStatus?.scheduler_enabled ? "green" : "default"}>
+            {t("dataIngestion.autoScan.schedulerRunning", {
+              active: scanSchedulerStatus?.active_jobs ?? 0,
+              max: scanSchedulerStatus?.max_concurrency ?? scanConcurrency,
+            })}
+          </Tag>
+          <Text>{t("dataIngestion.autoScan.concurrency")}</Text>
+          <InputNumber
+            disabled={!can("data_ingestion:task_manage")}
+            max={32}
+            min={1}
+            onChange={(value) => setScanConcurrency(Number(value ?? 1))}
+            value={scanConcurrency}
+          />
+          <Button
+            disabled={!can("data_ingestion:task_manage")}
+            onClick={() => void saveScanConcurrency()}
+            size="small"
+          >
+            {t("dataIngestion.autoScan.applyConcurrency")}
+          </Button>
+        </Space>
         <Table
           columns={scanColumns}
           dataSource={scanJobs}
           locale={{ emptyText: t("dataIngestion.autoScan.empty") }}
           rowKey="id"
           scroll={{ x: 1000 }}
+        />
+        <Divider />
+        <Space align="center" style={{ marginBottom: 12 }} wrap>
+          <Title level={5} style={{ margin: 0 }}>
+            {t("dataIngestion.scanRuns.title")}
+          </Title>
+          <Tag>{scanRuns.length}</Tag>
+          <Button icon={<ReloadOutlined />} onClick={() => void loadScanJobs()} size="small">
+            {t("dataIngestion.actions.refresh")}
+          </Button>
+        </Space>
+        <Table
+          columns={scanRunColumns}
+          dataSource={scanRuns}
+          locale={{ emptyText: t("dataIngestion.scanRuns.empty") }}
+          rowKey="id"
+          scroll={{ x: 1100 }}
+          size="small"
         />
       </Card>
     );
@@ -3835,7 +4648,11 @@ export function DataIngestionWorkbenchScene({
     "auto-scan": renderAutoScan,
     agent: () =>
       can("data_ingestion:agent_use") ? (
-        <IngestionAgentPanel onDataChanged={() => loadCore(true)} />
+        <IngestionAgentPanel
+          canCreate={can("data_ingestion:create")}
+          canManage={can("data_ingestion:task_manage")}
+          onDataChanged={() => loadCore(true)}
+        />
       ) : (
         <Alert message={t("dataIngestion.errors.noPermission")} showIcon type="error" />
       ),
@@ -3996,11 +4813,133 @@ export function DataIngestionWorkbenchScene({
         {drawerRun ? (
           <RunDetailCard
             canRetry={can("data_ingestion:task_manage")}
+            onCancel={() => void cancelRun(drawerRun)}
             onDownload={() => void downloadRunAsset(drawerRun)}
             onRetry={() => void retryRun(drawerRun)}
             run={drawerRun}
             template={templates.find((template) => template.code === drawerRun.template_code)}
           />
+        ) : null}
+      </Drawer>
+
+      <Drawer
+        destroyOnClose
+        onClose={() => setScanRunDetail(null)}
+        open={Boolean(scanRunDetail)}
+        title={t("dataIngestion.scanRuns.detailTitle")}
+        width="min(1100px, 96vw)"
+      >
+        {scanRunDetail ? (
+          <Space direction="vertical" size={16} style={{ width: "100%" }}>
+            <Descriptions bordered column={3} size="small">
+              <Descriptions.Item label={t("dataIngestion.scanRuns.scope")}>
+                {scanRunDetail.scope}
+              </Descriptions.Item>
+              <Descriptions.Item label={t("dataIngestion.scanRuns.status")}>
+                <Tag color={statusColor(scanRunDetail.status)}>{scanRunDetail.status}</Tag>
+              </Descriptions.Item>
+              <Descriptions.Item label={t("dataIngestion.scanRuns.discovered")}>
+                {scanRunDetail.discovered_count}
+              </Descriptions.Item>
+              <Descriptions.Item label={t("dataIngestion.scanRuns.startedAt")}>
+                {formatTime(scanRunDetail.started_at)}
+              </Descriptions.Item>
+              <Descriptions.Item label={t("dataIngestion.scanRuns.finishedAt")}>
+                {formatTime(scanRunDetail.finished_at)}
+              </Descriptions.Item>
+              <Descriptions.Item label={t("dataIngestion.scanRuns.remaining")}>
+                {scanRunDetail.remaining_count}
+              </Descriptions.Item>
+            </Descriptions>
+            {scanRunDetail.error_message ? (
+              <Alert message={scanRunDetail.error_message} showIcon type="error" />
+            ) : null}
+            <Table
+              columns={[
+                {
+                  title: t("dataIngestion.scanRuns.item"),
+                  dataIndex: "item_name",
+                  key: "item",
+                  ellipsis: true,
+                },
+                {
+                  title: t("dataIngestion.scanRuns.change"),
+                  dataIndex: "change_type",
+                  key: "change",
+                  render: (value: string) => <Tag>{value}</Tag>,
+                },
+                {
+                  title: t("dataIngestion.scanRuns.status"),
+                  dataIndex: "status",
+                  key: "status",
+                  render: (value: string) => <Tag>{value}</Tag>,
+                },
+                {
+                  title: t("dataIngestion.scanRuns.message"),
+                  dataIndex: "message",
+                  key: "message",
+                  ellipsis: true,
+                },
+                {
+                  key: "run",
+                  render: (_, event) => (
+                    <Space wrap>
+                      {event.ingestion_run_id ? (
+                        <Button
+                          onClick={() => {
+                            void dataIngestionService
+                              .getRun(event.ingestion_run_id as string)
+                              .then((run) => {
+                                setScanRunDetail(null);
+                                setDrawerRun(run);
+                                setRunDetailOpen(true);
+                              });
+                          }}
+                          type="link"
+                        >
+                          {t("dataIngestion.scanRuns.openRun")}
+                        </Button>
+                      ) : null}
+                      {["failed", "requires_confirmation"].includes(event.status) &&
+                      event.item_type === "file" ? (
+                        <>
+                          {event.status === "requires_confirmation" ? (
+                            <InputNumber
+                              min={1}
+                              onChange={(value) =>
+                                setRetryHeaderRows((current) => ({
+                                  ...current,
+                                  [event.id]: Number(value ?? 0),
+                                }))
+                              }
+                              placeholder={t("dataIngestion.scanRuns.headerRow")}
+                              size="small"
+                              style={{ width: 96 }}
+                              value={retryHeaderRows[event.id]}
+                            />
+                          ) : null}
+                          <Button
+                            disabled={!can("data_ingestion:task_manage")}
+                            onClick={() => void retryScanEvent(scanRunDetail, event)}
+                            size="small"
+                            type="link"
+                          >
+                            {t("dataIngestion.actions.retry")}
+                          </Button>
+                        </>
+                      ) : null}
+                    </Space>
+                  ),
+                },
+              ]}
+              dataSource={scanRunDetail.events ?? []}
+              locale={{ emptyText: t("dataIngestion.scanRuns.emptyEvents") }}
+              pagination={false}
+              rowKey="id"
+              scroll={{ x: 900 }}
+              size="small"
+            />
+          </Space>
         ) : null}
       </Drawer>
 
@@ -4891,15 +5830,17 @@ export function DataIngestionWorkbenchScene({
                 <Space.Compact block>
                   <Select
                     loading={sourceCatalogLoading}
-                    onChange={(tableName: string | undefined) => {
+                    mode="multiple"
+                    onChange={(tableNames: string[]) => {
+                      const normalized = [...new Set(tableNames.filter(Boolean))];
                       setSourceForm((current) => ({
                         ...current,
-                        table_name: tableName ?? "",
-                        table_names: tableName ? [tableName] : [],
+                        table_name: normalized.length === 1 ? normalized[0] : "",
+                        table_names: normalized,
                         primary_keys: [],
                       }));
-                      if (tableName) {
-                        void loadDatabaseCatalog(tableName);
+                      if (normalized.length === 1) {
+                        void loadDatabaseCatalog(normalized[0]);
                       }
                     }}
                     options={
@@ -4913,7 +5854,7 @@ export function DataIngestionWorkbenchScene({
                     placeholder={t("dataIngestion.sources.tableNamePlaceholder")}
                     showSearch
                     style={{ width: "100%" }}
-                    value={sourceForm.table_name || undefined}
+                    value={sourceForm.table_names}
                   />
                   <Button
                     icon={<ReloadOutlined />}
@@ -4924,10 +5865,72 @@ export function DataIngestionWorkbenchScene({
                   </Button>
                 </Space.Compact>
               </Form.Item>
+              {sourceCatalog && sourceForm.table_names.length === 1 ? (
+                <>
+                  <Form.Item label={t("dataIngestion.sources.syncMode")}>
+                    <Segmented
+                      onChange={(value) =>
+                        setSourceForm((current) => ({
+                          ...current,
+                          sync_mode: value as "full" | "incremental",
+                        }))
+                      }
+                      options={[
+                        {
+                          label: t("dataIngestion.sources.syncModes.full"),
+                          value: "full",
+                        },
+                        {
+                          label: t("dataIngestion.sources.syncModes.incremental"),
+                          value: "incremental",
+                        },
+                      ]}
+                      value={sourceForm.sync_mode}
+                    />
+                  </Form.Item>
+                  {sourceForm.sync_mode === "incremental" ? (
+                    <>
+                      <Form.Item
+                        extra={t("dataIngestion.sources.changeFieldHint")}
+                        label={t("dataIngestion.sources.changeField")}
+                      >
+                        <Select
+                          onChange={(watermark_column) =>
+                            setSourceForm((current) => ({
+                              ...current,
+                              watermark_column,
+                            }))
+                          }
+                          options={sourceCatalog.columns.map((column) => ({
+                            label: `${column.name} · ${column.type}`,
+                            value: column.name,
+                          }))}
+                          placeholder={t("dataIngestion.sources.changeFieldPlaceholder")}
+                          value={sourceForm.watermark_column || undefined}
+                        />
+                      </Form.Item>
+                      <Form.Item
+                        extra={t("dataIngestion.sources.initialCursorHint")}
+                        label={t("dataIngestion.sources.initialCursor")}
+                      >
+                        <Input
+                          onChange={(event) =>
+                            setSourceForm((current) => ({
+                              ...current,
+                              initial_cursor: event.target.value,
+                            }))
+                          }
+                          value={sourceForm.initial_cursor}
+                        />
+                      </Form.Item>
+                    </>
+                  ) : null}
+                </>
+              ) : null}
               {sourceCatalog ? (
                 <Alert
                   description={t("dataIngestion.sources.autoQueryFull", {
-                    count: sourceForm.table_name ? 1 : 0,
+                    count: sourceForm.table_names.length,
                   })}
                   message={t("dataIngestion.sources.autoQueryReady")}
                   showIcon
@@ -5055,7 +6058,7 @@ export function DataIngestionWorkbenchScene({
             />
           </Form.Item>
           <Row gutter={12}>
-            <Col span={12}>
+            <Col span={8}>
               <Form.Item label={t("dataIngestion.autoScan.source")}>
                 <Select
                   onChange={(source_id) => {
@@ -5081,9 +6084,10 @@ export function DataIngestionWorkbenchScene({
                 />
               </Form.Item>
             </Col>
-            <Col span={12}>
+            <Col span={8}>
               <Form.Item label={t("dataIngestion.autoScan.dataset")}>
                 <Select
+                  disabled={scanForm.routing_mode === "routes"}
                   onChange={(dataset_id) => setScanForm((current) => ({ ...current, dataset_id }))}
                   options={datasets.map((item) => ({
                     value: item.id,
@@ -5093,7 +6097,39 @@ export function DataIngestionWorkbenchScene({
                 />
               </Form.Item>
             </Col>
+            <Col span={8}>
+              <Form.Item label={t("dataIngestion.autoScan.routingMode")}>
+                <Select
+                  onChange={(routing_mode: "single" | "routes") =>
+                    setScanForm((current) => ({
+                      ...current,
+                      routing_mode,
+                      dataset_id: routing_mode === "routes" ? "" : current.dataset_id,
+                    }))
+                  }
+                  options={[
+                    {
+                      value: "single",
+                      label: t("dataIngestion.autoScan.singleDatasetMode"),
+                    },
+                    {
+                      value: "routes",
+                      label: t("dataIngestion.autoScan.routeMode"),
+                    },
+                  ]}
+                  value={scanForm.routing_mode}
+                />
+              </Form.Item>
+            </Col>
           </Row>
+          {scanForm.routing_mode === "routes" ? (
+            <Alert
+              message={t("dataIngestion.autoScan.routeModeHint")}
+              showIcon
+              style={{ marginBottom: 16 }}
+              type="info"
+            />
+          ) : null}
           {scanForm.scan_type === "database" && selectedScanSource ? (
             <Alert
               message={t("dataIngestion.autoScan.databaseSettingsFromSource")}

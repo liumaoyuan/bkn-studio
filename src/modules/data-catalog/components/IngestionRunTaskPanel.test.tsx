@@ -16,6 +16,8 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const mocks = vi.hoisted(() => ({
   getRunForSpace: vi.fn(),
   listAllPipelineExecutionsForSpace: vi.fn(),
+  listScanRunsForSpace: vi.fn(),
+  getScanRunForSpace: vi.fn(),
   listAllRunsForSpace: vi.fn(),
   listDataSpaces: vi.fn(),
   listDatasetsForSpace: vi.fn(),
@@ -42,6 +44,8 @@ vi.mock("@/modules/data-ingestion/services/data-ingestion.service", () => ({
   dataIngestionService: {
     getRunForSpace: mocks.getRunForSpace,
     listAllPipelineExecutionsForSpace: mocks.listAllPipelineExecutionsForSpace,
+    listScanRunsForSpace: mocks.listScanRunsForSpace,
+    getScanRunForSpace: mocks.getScanRunForSpace,
     listAllRunsForSpace: mocks.listAllRunsForSpace,
     listDataSpaces: mocks.listDataSpaces,
     listDatasetsForSpace: mocks.listDatasetsForSpace,
@@ -101,6 +105,8 @@ describe("IngestionRunTaskPanel", () => {
     ]);
     mocks.listDatasetsForSpace.mockResolvedValue([{ id: "dataset-1", name: "dataset" }]);
     mocks.listAllPipelineExecutionsForSpace.mockResolvedValue([]);
+    mocks.listScanRunsForSpace.mockResolvedValue([]);
+    mocks.getScanRunForSpace.mockResolvedValue({ events: [] });
     mocks.listRunsForSpacePage.mockResolvedValue({
       items: [run("success")],
       page: 1,
@@ -134,5 +140,39 @@ describe("IngestionRunTaskPanel", () => {
       "space-1",
       expect.objectContaining({ page: 1, pageSize: 200 }),
     );
+  });
+
+  it("shows scan executions with change counters in task management", async () => {
+    mocks.listScanRunsForSpace.mockResolvedValue([
+      {
+        id: "scan-1",
+        job_id: "job-1",
+        source_id: "source-1",
+        scope: "/data/reports",
+        status: "success",
+        discovered_count: 3,
+        added_count: 1,
+        modified_count: 1,
+        deleted_count: 1,
+        renamed_count: 0,
+        schema_changed_count: 0,
+        unchanged_count: 0,
+        skipped_count: 0,
+        failed_count: 0,
+        remaining_count: 0,
+        error_message: "",
+        started_at: "2026-12-04T10:00:00Z",
+        finished_at: "2026-12-04T10:00:02Z",
+        created_at: "2026-12-04T10:00:00Z",
+      },
+    ]);
+
+    render(<IngestionRunTaskPanel />);
+
+    expect(await screen.findByText("/data/reports")).toBeInTheDocument();
+    expect(screen.getByText("dataIngestion.scanRuns.added")).toBeInTheDocument();
+    expect(mocks.listScanRunsForSpace).toHaveBeenCalledWith("space-1", {
+      limit: 100,
+    });
   });
 });
