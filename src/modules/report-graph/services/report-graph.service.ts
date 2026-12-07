@@ -371,6 +371,7 @@ export const reportGraphService = {
     entityType?: string;
     status?: string;
     reportId?: string;
+    excludeAligned?: boolean;
   }) =>
     scopedHttp
       .get<PageResult<EntityView>>(`${PREFIX}/entities`, {
@@ -381,6 +382,7 @@ export const reportGraphService = {
           entity_type: params.entityType || undefined,
           status: params.status || undefined,
           report_id: params.reportId || undefined,
+          exclude_aligned: params.excludeAligned || undefined,
         },
       })
       .then((response) => response.data),

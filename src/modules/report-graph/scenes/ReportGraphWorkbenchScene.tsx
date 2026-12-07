@@ -83,7 +83,6 @@ import type {
 import {
   collectAllPages,
   entityAlignmentBatchSelection,
-  entityAlignmentReviewSelection,
   pairBatchReviewFailures,
   reviewSelectionKey,
   type FailedReviewSelection,
@@ -498,6 +497,7 @@ export function ReportGraphWorkbenchScene() {
         await Promise.all([
           reportGraphService.listEntities({
             status: "review",
+            excludeAligned: true,
             page: entityPageNumber,
             pageSize: 20,
           }),
@@ -972,10 +972,7 @@ export function ReportGraphWorkbenchScene() {
     entity_alignment: reviewEntityAlignments.total,
     event_alignment: reviewEventAlignments.total,
   };
-  const totalApprovalItems =
-    Math.max(0, reviewEntityTotal - reviewEntityAlignments.total) +
-    reviewAssertionTotal +
-    reviewEventTotal;
+  const totalApprovalItems = reviewEntityTotal + reviewAssertionTotal + reviewEventTotal;
   const totalAlignmentItems = reviewEntityAlignments.total + reviewEventAlignments.total;
   const selectedApprovalItems = selectedReviewItems.filter(
     (item) =>
@@ -1055,6 +1052,7 @@ export function ReportGraphWorkbenchScene() {
             ? collectAllPages((page, pageSize) =>
                 reportGraphService.listEntities({
                   status: "review",
+                  excludeAligned: true,
                   page,
                   pageSize,
                 }),
@@ -1078,7 +1076,7 @@ export function ReportGraphWorkbenchScene() {
                 }),
               )
             : Promise.resolve([]),
-          targetTypes.includes("entity") || targetTypes.includes("entity_alignment")
+          targetTypes.includes("entity_alignment")
             ? collectAllPages((page, pageSize) =>
                 reportGraphService.listEntityAlignments({ page, pageSize }),
               )
@@ -1089,14 +1087,6 @@ export function ReportGraphWorkbenchScene() {
               )
             : Promise.resolve([]),
         ]);
-      const entityAlignmentSelections: ReviewSelectionItem[] = entityAlignmentItems.map(
-        entityAlignmentReviewSelection,
-      );
-      const alignedEntityIds = new Set(
-        entityAlignmentSelections
-          .filter((item) => item.targetType === "entity_alignment")
-          .map((item) => item.targetId),
-      );
       const selectedAlignmentItems = targetTypes.includes("entity_alignment")
         ? entityAlignmentItems
             .map(entityAlignmentBatchSelection)
@@ -1109,12 +1099,10 @@ export function ReportGraphWorkbenchScene() {
             targetType: "event_alignment" as const,
             targetId: item.id,
           })),
-          ...entityItems
-            .filter((item) => !alignedEntityIds.has(item.id))
-            .map((item) => ({
-              targetType: "entity" as const,
-              targetId: item.id,
-            })),
+          ...entityItems.map((item) => ({
+            targetType: "entity" as const,
+            targetId: item.id,
+          })),
           ...assertionItems.map((item) => ({
             targetType: "assertion" as const,
             targetId: item.id,
@@ -2561,7 +2549,7 @@ export function ReportGraphWorkbenchScene() {
       key: "review",
       label: t("reportGraph.tabs.review"),
       children: (
-        <Space direction="vertical" size="large" className={styles.fullWidth}>
+        <div className={styles.reviewWorkspace}>
           <Alert
             showIcon
             description={
@@ -2633,7 +2621,10 @@ export function ReportGraphWorkbenchScene() {
               type="warning"
             />
           ) : null}
-          <Card title={t("reportGraph.review.approvalBatchTitle")}>
+          <Card
+            className={styles.reviewApprovalPane}
+            title={t("reportGraph.review.approvalBatchTitle")}
+          >
             <Space wrap>
               <Checkbox
                 checked={allApprovalSelected}
@@ -2678,7 +2669,10 @@ export function ReportGraphWorkbenchScene() {
               </Button>
             </Space>
           </Card>
-          <Card title={t("reportGraph.review.alignmentBatchTitle")}>
+          <Card
+            className={styles.reviewAlignmentPane}
+            title={t("reportGraph.review.alignmentBatchTitle")}
+          >
             <Space wrap>
               <Checkbox
                 checked={allAlignmentSelected}
@@ -2727,6 +2721,7 @@ export function ReportGraphWorkbenchScene() {
             </Space>
           </Card>
           <Card
+            className={styles.reviewApprovalPane}
             extra={
               <Checkbox
                 checked={allSelectedForType("entity")}
@@ -2780,6 +2775,7 @@ export function ReportGraphWorkbenchScene() {
             </Space>
           </Card>
           <Card
+            className={styles.reviewAlignmentPane}
             extra={
               <Space>
                 <Checkbox
@@ -2830,6 +2826,7 @@ export function ReportGraphWorkbenchScene() {
             )}
           </Card>
           <Card
+            className={styles.reviewApprovalPane}
             extra={
               <Checkbox
                 checked={allSelectedForType("assertion")}
@@ -2882,6 +2879,7 @@ export function ReportGraphWorkbenchScene() {
             </Space>
           </Card>
           <Card
+            className={styles.reviewApprovalPane}
             extra={
               <Checkbox
                 checked={allSelectedForType("event")}
@@ -2932,6 +2930,7 @@ export function ReportGraphWorkbenchScene() {
             </Space>
           </Card>
           <Card
+            className={styles.reviewAlignmentPane}
             extra={
               <Space>
                 <Checkbox
@@ -2979,7 +2978,7 @@ export function ReportGraphWorkbenchScene() {
               ))}
             </Space>
           </Card>
-        </Space>
+        </div>
       ),
     },
     {

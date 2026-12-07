@@ -32,6 +32,26 @@
   width: 100%;
 }
 
+.reviewWorkspace {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  align-items: start;
+  gap: 16px;
+  width: 100%;
+}
+
+.reviewWorkspace > * {
+  grid-column: 1 / -1;
+}
+
+.reviewApprovalPane {
+  grid-column: 1 !important;
+}
+
+.reviewAlignmentPane {
+  grid-column: 2 !important;
+}
+
 .batchReviewFailures {
   display: flex;
   flex-direction: column;
@@ -66,5 +86,14 @@
 @media (max-width: 900px) {
   .intro {
     flex-direction: column;
+  }
+
+  .reviewWorkspace {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .reviewApprovalPane,
+  .reviewAlignmentPane {
+    grid-column: 1 !important;
   }
 }
