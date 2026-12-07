@@ -14,6 +14,11 @@ const mocks = vi.hoisted(() => ({
   messageError: vi.fn(),
 }));
 
+vi.mock("@/framework/entitlement/product-edition-policy", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/framework/entitlement/product-edition-policy")>()),
+  COMMERCIAL_EDITIONS_ENABLED: true,
+}));
+
 vi.mock("react-i18next", async (importOriginal) => ({
   ...(await importOriginal<typeof import("react-i18next")>()),
   useTranslation: () => ({ t: (key: string) => key }),

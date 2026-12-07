@@ -14,6 +14,11 @@ import type { Entitlement } from "@/framework/entitlement/types";
 import { registerExtension, resetExtensionsForTesting } from "@/framework/extension/registry";
 import { WorkspaceExtensionNavItems } from "@/modules/knowledge-network/scenes/workspace/WorkspaceExtensionNavItems";
 
+vi.mock("@/framework/entitlement/product-edition-policy", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/framework/entitlement/product-edition-policy")>()),
+  COMMERCIAL_EDITIONS_ENABLED: true,
+}));
+
 afterEach(() => {
   resetExtensionsForTesting();
   vi.restoreAllMocks();
