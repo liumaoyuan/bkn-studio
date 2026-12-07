@@ -18,7 +18,6 @@ import { persistLocale, resolveAuthenticatedStandaloneLocale } from "@/framework
 import { setRuntimeConfig } from "@/framework/runtime/config";
 import type { RuntimeConfig, RuntimeUser, SupportedLocale } from "@/framework/runtime/types";
 import { AntdProviders } from "@/framework/ui/AntdProviders";
-import { WorkspaceScopeProvider } from "@/modules/report-graph/context/WorkspaceScopeProvider";
 
 type AppProps = {
   runtimeConfig: RuntimeConfig;
@@ -64,9 +63,7 @@ export function App({ runtimeConfig }: AppProps) {
           <AuthGate onCurrentUser={handleCurrentUser}>
             {/* Entitlements require an authentication token, so load them inside AuthGate. */}
             <EntitlementProvider>
-              <WorkspaceScopeProvider>
-                <RouterProvider router={router} />
-              </WorkspaceScopeProvider>
+              <RouterProvider router={router} />
             </EntitlementProvider>
           </AuthGate>
         </AntdProviders>
