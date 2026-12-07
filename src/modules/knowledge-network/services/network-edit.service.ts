@@ -91,10 +91,11 @@ async function requestJson<T>(url: string, init: RequestInit): Promise<T> {
     payload = null;
   }
   if (!response.ok) {
-    const message =
+    const raw =
       payload && typeof payload === "object" && "error" in payload
-        ? String((payload as { error?: unknown }).error ?? "")
-        : "";
+        ? (payload as { error?: unknown }).error
+        : undefined;
+    const message = typeof raw === "string" ? raw : raw == null ? "" : JSON.stringify(raw);
     throw new Error(message || `请求失败（HTTP ${response.status}）`);
   }
   return payload as T;
@@ -205,7 +206,10 @@ async function readStepStream(
         if (event.ok) {
           result = event;
         } else {
-          throw new Error(String(event.error ?? "变更失败"));
+          const raw = event.error;
+          throw new Error(
+            typeof raw === "string" ? raw : raw == null ? "变更失败" : JSON.stringify(raw),
+          );
         }
       }
     }
