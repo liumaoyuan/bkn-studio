@@ -157,6 +157,14 @@ export const knowledgeNetworkStandaloneRoutes: RouteObject[] = [
     workspaceSectionPage("relation-types"),
   ),
   createKnowledgeNetworkRoute(
+    "/knowledge-network/workspace/:networkId/instance-graph",
+    {
+      descriptionKey: "knowledgeNetwork.instanceGraphDescription",
+      titleKey: "knowledgeNetwork.workspaceInstanceGraph",
+    },
+    workspaceSectionPage("instance-graph"),
+  ),
+  createKnowledgeNetworkRoute(
     "/knowledge-network/workspace/:networkId/action-types",
     {
       descriptionKey: "knowledgeNetwork.actionTypesDescription",
