@@ -5,11 +5,14 @@
  * Conditions. See LICENSE for the full text.
  */
 
+import type { EvidenceView } from "@/modules/report-graph/types/report-graph";
+
 export type EntityAttributeRow = {
   key: string;
   name: string;
   value: string;
   evidence: string;
+  evidenceId: string;
   range: string;
 };
 
@@ -29,9 +32,13 @@ function formatAttributeValue(value: unknown) {
 
 export function buildEntityAttributeRows(
   attributes: Record<string, unknown> | undefined,
+  attributeEvidence: Record<string, EvidenceView[]> | undefined = undefined,
 ): EntityAttributeRow[] {
   const rows: EntityAttributeRow[] = [];
   for (const [name, value] of Object.entries(attributes ?? {})) {
+    if (name === "_attribute_evidence") {
+      continue;
+    }
     if (
       name === "extracted_attributes" &&
       value &&
@@ -50,6 +57,7 @@ export function buildEntityAttributeRows(
               name: attributeName,
               value: formatAttributeValue(item.value ?? item),
               evidence: String(item.quote ?? ""),
+              evidenceId: String(item.evidence_id ?? ""),
               range:
                 item.char_start !== undefined && item.char_end !== undefined
                   ? `${String(item.char_start)}-${String(item.char_end)}`
@@ -61,6 +69,7 @@ export function buildEntityAttributeRows(
               name: attributeName,
               value: formatAttributeValue(entry),
               evidence: "",
+              evidenceId: "",
               range: "",
             });
           }
@@ -68,12 +77,16 @@ export function buildEntityAttributeRows(
       }
       continue;
     }
+    const evidence = attributeEvidence?.[name]?.[0];
     rows.push({
       key: name,
       name,
       value: formatAttributeValue(value),
-      evidence: "",
-      range: "",
+      evidence: evidence?.quote ?? "",
+      evidenceId: evidence?.id ?? "",
+      range: evidence
+        ? `${evidence.char_start}-${evidence.char_end}`
+        : "",
     });
   }
   return rows;

@@ -1272,7 +1272,10 @@ export function ReportGraphWorkbenchScene() {
   };
 
   const selectedEntityAttributeRows = selectedEntity
-    ? buildEntityAttributeRows(selectedEntity.attributes)
+    ? buildEntityAttributeRows(
+        selectedEntity.attributes,
+        selectedEntity.attribute_evidence,
+      )
     : [];
   const selectedEntityMentionGroups = selectedEntity
     ? groupEntityMentions(selectedEntity.mentions)
@@ -4011,7 +4014,19 @@ export function ReportGraphWorkbenchScene() {
                       key: "evidence",
                       width: 260,
                       render: (_: unknown, record: EntityAttributeRow) =>
-                        record.evidence ? (
+                        record.evidenceId ? (
+                          <Space direction="vertical" size={0}>
+                            <Button
+                              size="small"
+                              onClick={() => void openEvidence(record.evidenceId)}
+                            >
+                              {t("reportGraph.actions.evidence")}
+                            </Button>
+                            <Typography.Text type="secondary">
+                              {record.range}
+                            </Typography.Text>
+                          </Space>
+                        ) : record.evidence ? (
                           <Space direction="vertical" size={0}>
                             <Typography.Text>{record.evidence}</Typography.Text>
                             {record.range ? (

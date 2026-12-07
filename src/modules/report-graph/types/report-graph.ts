@@ -294,6 +294,7 @@ export type EntityView = {
 };
 
 export type EntityDetail = EntityView & {
+  attribute_evidence?: Record<string, EvidenceView[]>;
   alias_records?: Array<{
     id: string;
     alias: string;
