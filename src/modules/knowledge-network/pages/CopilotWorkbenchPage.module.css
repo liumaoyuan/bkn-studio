@@ -12,10 +12,11 @@
   border: 1px solid var(--color-border-secondary);
   border-radius: 12px;
   display: flex;
-  height: calc(100vh - 136px);
+  height: calc(100vh - 164px);
   margin: 12px;
   min-height: 560px;
   overflow: hidden;
+  position: relative;
 }
 
 /* ---------- 左：会话历史 ---------- */
@@ -134,20 +135,21 @@
   opacity: 1;
 }
 
+/* 预览打开时隐藏对话里的草案卡片：图谱在右侧预览，对话只留聊天 */
+.previewOn section[data-collapsed] {
+  display: none;
+}
+
 /* 收起后的窄条 */
-.historyRail,
-.previewRail {
+.historyRail {
   align-items: center;
   background: var(--color-bg-layout);
+  border-right: 1px solid var(--color-border-secondary);
   display: flex;
   flex: 0 0 44px;
   flex-direction: column;
   gap: 6px;
   padding-top: 12px;
-}
-
-.historyRail {
-  border-right: 1px solid var(--color-border-secondary);
 }
 
 /* ---------- 中：对话 ---------- */
@@ -158,6 +160,34 @@
   flex: 1;
   flex-direction: column;
   min-width: 0;
+  position: relative;
+}
+
+/* 预览收起后的浮起按钮（只保留聊天主区） */
+.previewFab {
+  align-items: center;
+  background: var(--color-bg-container);
+  border: 1px solid var(--color-border-secondary);
+  border-radius: 18px;
+  box-shadow: 0 4px 12px rgb(15 23 42 / 12%);
+  color: var(--color-text-primary);
+  cursor: pointer;
+  display: flex;
+  font-size: 12px;
+  gap: 4px;
+  height: 32px;
+  justify-content: center;
+  padding: 0 12px;
+  position: absolute;
+  right: 12px;
+  top: 10px;
+  transition: all 0.2s ease;
+  z-index: 1100;
+}
+
+.previewFab:hover {
+  border-color: var(--color-primary);
+  color: var(--color-primary);
 }
 
 /* ---------- 右：预览 ---------- */
@@ -166,7 +196,7 @@
   background: var(--color-bg-container);
   border-left: 1px solid var(--color-border-secondary);
   display: flex;
-  flex: 0 0 480px;
+  flex: 0 0 420px;
   flex-direction: column;
   min-width: 0;
 }

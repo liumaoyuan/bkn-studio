@@ -50,6 +50,12 @@ type OntologyGraphProps = {
   onSelectNode?: (node: { id: string; name: string } | null) => void;
   /** 需要高亮的对象 id（模型或手动改动后短暂提示）。 */
   highlightIds?: readonly string[];
+  /** 自定义节点下方胶囊文字，未提供时按「N 个属性 · M 条证据」渲染。 */
+  nodeMeta?: (node: { id: string; name: string; properties: number; evidence: number }) => string;
+  /** 自定义点击节点后的说明文字，未提供时按默认属性/证据文案渲染。 */
+  nodeInfo?: (node: { id: string; name: string; properties: number; evidence: number }) => string;
+  /** 大图模式：节点更小、字号更紧，适合实例级图谱。 */
+  dense?: boolean;
 };
 
 /**
@@ -62,6 +68,9 @@ export function OntologyGraph({
   onFullscreen,
   onSelectNode,
   highlightIds,
+  nodeMeta,
+  nodeInfo,
+  dense = false,
 }: OntologyGraphProps) {
   const { t } = useTranslation();
   const rawId = useId();
@@ -73,7 +82,7 @@ export function OntologyGraph({
   const [group, setGroup] = useState("all");
   const svgRef = useRef<SVGSVGElement | null>(null);
   const dragRef = useRef<{ x: number; y: number; panX: number; panY: number } | null>(null);
-  const metrics = useMemo(() => nodeMetrics(width), [width]);
+  const metrics = useMemo(() => nodeMetrics(width, dense), [width, dense]);
   const groups = useMemo(() => ir.conceptGroups ?? [], [ir.conceptGroups]);
 
   const visibleIds = useMemo(() => {
@@ -105,8 +114,8 @@ export function OntologyGraph({
   );
 
   const radiusById = useMemo(
-    () => new Map(nodes.map((node) => [node.id, radiusFor(node.name, metrics)])),
-    [metrics, nodes],
+    () => new Map(nodes.map((node) => [node.id, radiusFor(node.name, metrics, dense ? 34 : 58)])),
+    [metrics, nodes, dense],
   );
   const maxRadius = useMemo(
     () => Math.max(metrics.radius, ...Array.from(radiusById.values())),
@@ -115,10 +124,10 @@ export function OntologyGraph({
 
   const positioned = useMemo(() => {
     const copies = nodes.map((node) => ({ ...node }));
-    layout(copies, edges, width, height);
+    layout(copies, edges, width, height, dense);
     fitToCanvas(copies, width, height, maxRadius * 2, maxRadius * 2 + metrics.pillHeight);
     return copies;
-  }, [nodes, edges, width, height, maxRadius, metrics.pillHeight]);
+  }, [nodes, edges, width, height, maxRadius, metrics.pillHeight, dense]);
 
   const nodeById = useMemo(() => new Map(positioned.map((node) => [node.id, node])), [positioned]);
 
@@ -224,11 +233,12 @@ export function OntologyGraph({
     ? edges.find((edge) => edge.id === selectedEdge)
     : undefined;
   const infoText = selectedNodeData
-    ? t("knowledgeNetwork.copilotGraphNodeInfo", {
+    ? (nodeInfo?.(selectedNodeData) ??
+      t("knowledgeNetwork.copilotGraphNodeInfo", {
         name: selectedNodeData.name,
         properties: selectedNodeData.properties,
         evidence: selectedNodeData.evidence,
-      })
+      }))
     : selectedEdgeData
       ? t("knowledgeNetwork.copilotGraphEdgeInfo", {
           name: selectedEdgeData.name,
@@ -367,12 +377,13 @@ export function OntologyGraph({
               const highlighted = highlightIds?.includes(node.id) ?? false;
               const radius = radiusById.get(node.id) ?? metrics.radius;
               const pillText =
-                node.evidence > 0
+                nodeMeta?.(node) ??
+                (node.evidence > 0
                   ? `${t("knowledgeNetwork.copilotGraphNodeMeta", { count: node.properties })} · ${t(
                       "knowledgeNetwork.copilotGraphNodeEvidence",
                       { count: node.evidence },
                     )}`
-                  : t("knowledgeNetwork.copilotGraphNodeMeta", { count: node.properties });
+                  : t("knowledgeNetwork.copilotGraphNodeMeta", { count: node.properties }));
               const pillWidth = pillWidthFor(pillText, metrics.metaFont);
               const classes = [styles.node];
               if (highlighted) {

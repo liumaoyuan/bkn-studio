@@ -11,6 +11,7 @@ import {
   CloudServerOutlined,
   CodeOutlined,
   DatabaseOutlined,
+  DeploymentUnitOutlined,
   FileTextOutlined,
   ForkOutlined,
   LineChartOutlined,
@@ -40,6 +41,7 @@ import { KnowledgeNetworkFormModal } from "@/modules/knowledge-network/component
 import { SkillsSparkIcon } from "@/modules/knowledge-network/components/shared/SkillsSparkIcon";
 import { useWorkspaceData } from "@/modules/knowledge-network/scenes/workspace/useWorkspaceData";
 import { ExperienceScene } from "@/modules/knowledge-network/scenes/ExperienceScene";
+import { InstanceGraphSection } from "@/modules/knowledge-network/scenes/workspace/InstanceGraphSection";
 import { WorkspaceExtensionNavItems } from "@/modules/knowledge-network/scenes/workspace/WorkspaceExtensionNavItems";
 import { WorkspaceOverviewSection } from "@/modules/knowledge-network/scenes/workspace/WorkspaceOverviewSection";
 import { WorkspaceResourceSection } from "@/modules/knowledge-network/scenes/workspace/WorkspaceResourceSection";
@@ -153,6 +155,12 @@ export function KnowledgeNetworkWorkspaceScene({
         count: detail?.statistics.relationTypesTotal ?? 0,
       },
       {
+        key: "instance-graph",
+        label: t("knowledgeNetwork.workspaceInstanceGraph"),
+        icon: <DeploymentUnitOutlined />,
+        path: `/knowledge-network/workspace/${activeNetworkId}/instance-graph`,
+      },
+      {
         key: "action-types",
         label: t("knowledgeNetwork.workspaceActionTypes"),
         icon: <ThunderboltOutlined />,
@@ -210,6 +218,7 @@ export function KnowledgeNetworkWorkspaceScene({
       item.key === "concept-groups" ||
       item.key === "object-types" ||
       item.key === "relation-types" ||
+      item.key === "instance-graph" ||
       item.key === "action-types",
   );
   // Metrics, functions and SKILLs are one group: they are what the network can compute and call,
@@ -301,6 +310,15 @@ export function KnowledgeNetworkWorkspaceScene({
           />
         </Suspense>
       ) : null;
+    }
+
+    if (section === "instance-graph") {
+      return (
+        <InstanceGraphSection
+          networkId={activeNetworkId}
+          networkName={detail?.name ?? activeNetworkId}
+        />
+      );
     }
 
     return (

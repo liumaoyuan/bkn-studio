@@ -23,6 +23,7 @@ export const copilotPart = {
   copilotChatLabel: "需求描述",
   copilotDraftLabel: "候选结果",
   copilotEmpty: "还没有对话，先输入一段描述或上传一份报告。",
+  copilotDraftReadyHint: "草案已生成，可在右侧预览中编辑、缩放或导入平台；继续对话可让我调整草案。",
   copilotError: "请求失败，请确认本地 copilot 服务已启动。",
   copilotStreaming: "正在接收模型输出…",
   copilotGenerate: "生成本体草案",
@@ -167,8 +168,12 @@ export const copilotPart = {
   copilotGraphEdgeInfo: "{{name}}：{{source}} → {{target}}",
   copilotGraphEdit: "图谱编辑",
   copilotGraphEditHint:
-    "拖拽节点调整位置，双击改名，拖节点右侧圆点连线；右键可改名、编辑属性、删除或从此连线。",
-  copilotGraphCompactHint: "拖拽移动 · 双击改名 · 右键菜单 · 拖圆点连线 · 点边编辑关系",
+    "拖拽节点调整位置，拖拽空白处平移，滚轮缩放（双击空白处复位），双击改名，拖节点右侧圆点连线；右键可改名、编辑属性、删除或从此连线。",
+  copilotGraphCompactHint:
+    "拖拽移动 · 滚轮缩放 · 拖拽空白平移 · 双击改名 · 右键菜单 · 拖圆点连线 · 点边编辑关系",
+  copilotGraphZoomIn: "放大",
+  copilotGraphZoomOut: "缩小",
+  copilotGraphZoomReset: "复位视图",
   copilotGraphRename: "重命名",
   copilotGraphEditProperties: "编辑属性",
   copilotGraphLink: "从此连线",

@@ -28,6 +28,49 @@
   z-index: 4;
 }
 
+/* 右下角缩放控制：滚轮缩放之外的可发现入口与复位。 */
+.zoomControls {
+  align-items: center;
+  background: rgba(255, 255, 255, 0.94);
+  border: 1px solid #e5eaf2;
+  border-radius: 999px;
+  bottom: 10px;
+  box-shadow: 0 2px 8px rgba(15, 23, 42, 0.08);
+  display: inline-flex;
+  gap: 2px;
+  padding: 3px 6px;
+  position: absolute;
+  right: 10px;
+  z-index: 4;
+}
+
+.zoomButton {
+  align-items: center;
+  background: transparent;
+  border: 0;
+  border-radius: 6px;
+  color: #475569;
+  cursor: pointer;
+  display: inline-flex;
+  font-size: 13px;
+  height: 24px;
+  justify-content: center;
+  padding: 0;
+  width: 24px;
+}
+
+.zoomButton:hover {
+  background: #eef2f9;
+  color: #1d4ed8;
+}
+
+.zoomValue {
+  color: #64748b;
+  font-size: 11px;
+  min-width: 34px;
+  text-align: center;
+}
+
 /* 紧凑模式：侧栏改为浮层，避免挤占窄容器的画布宽度。 */
 .side.sideOverlay {
   background: #ffffff;
@@ -58,7 +101,7 @@
 }
 
 .canvas {
-  cursor: default;
+  cursor: grab;
   display: block;
   height: 100%;
   touch-action: none;
