@@ -49,6 +49,9 @@ type DragState =
       nodeId: string;
       offsetX: number;
       offsetY: number;
+      startClientX: number;
+      startClientY: number;
+      dragging: boolean;
     }
   | {
       kind: "canvas";
@@ -56,6 +59,9 @@ type DragState =
       clientY: number;
       originX: number;
       originY: number;
+      startClientX: number;
+      startClientY: number;
+      dragging: boolean;
     };
 
 type ReportGraphGraphProps = {
@@ -308,6 +314,9 @@ export function ReportGraphGraph({
       nodeId: node.id,
       offsetX: point.x - position.x,
       offsetY: point.y - position.y,
+      startClientX: event.clientX,
+      startClientY: event.clientY,
+      dragging: false,
     };
     movedRef.current = false;
     svgRef.current?.setPointerCapture?.(event.pointerId);
@@ -323,6 +332,9 @@ export function ReportGraphGraph({
       clientY: event.clientY,
       originX: view.x,
       originY: view.y,
+      startClientX: event.clientX,
+      startClientY: event.clientY,
+      dragging: false,
     };
     movedRef.current = false;
     svgRef.current?.setPointerCapture?.(event.pointerId);
@@ -333,6 +345,16 @@ export function ReportGraphGraph({
     if (!drag) {
       return;
     }
+    if (
+      !drag.dragging &&
+      Math.hypot(
+        event.clientX - drag.startClientX,
+        event.clientY - drag.startClientY,
+      ) < 4
+    ) {
+      return;
+    }
+    drag.dragging = true;
     movedRef.current = true;
     if (drag.kind === "canvas") {
       setView((current) => ({

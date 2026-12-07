@@ -80,4 +80,45 @@ describe("ReportGraphGraph", () => {
     expect(screen.getByText("东海舰队")).toBeInTheDocument();
     expect(screen.getByText("第4支队")).toBeInTheDocument();
   });
+
+  it("treats small pointer jitter as a node click", () => {
+    const onNodeSelect = vi.fn();
+    render(
+      <ReportGraphGraph
+        edges={[]}
+        emptyText="empty"
+        nodes={[
+          {
+            id: "entity-1",
+            kind: "entity",
+            label: "东海舰队",
+            entity_type: "Organization",
+            status: "active",
+            confidence: 0.95,
+          },
+        ]}
+        onNodeSelect={onNodeSelect}
+        rootEntityId="entity-1"
+      />,
+    );
+
+    const node = screen.getByText("东海舰队");
+    const graph = screen.getByLabelText("Report graph neighborhood");
+    fireEvent.pointerDown(node, {
+      clientX: 100,
+      clientY: 100,
+      pointerId: 1,
+    });
+    fireEvent.pointerMove(graph, {
+      clientX: 101,
+      clientY: 101,
+      pointerId: 1,
+    });
+    fireEvent.pointerUp(graph, { pointerId: 1 });
+    fireEvent.click(node);
+
+    expect(onNodeSelect).toHaveBeenCalledWith(
+      expect.objectContaining({ id: "entity-1" }),
+    );
+  });
 });
