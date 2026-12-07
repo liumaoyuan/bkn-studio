@@ -11,6 +11,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { FunctionCodeField } from "@/modules/execution-factory/components/FunctionCodeField";
 
 const mocks = vi.hoisted(() => ({
+  aiGenerateModalProps: undefined as undefined | Record<string, unknown>,
   getResourceOperations: vi.fn(),
   permissions: [] as string[],
 }));
@@ -40,7 +41,10 @@ vi.mock("@/modules/execution-factory/components/CodeEditor", () => ({
 }));
 
 vi.mock("@/modules/execution-factory/components/FunctionAiGenerateModal", () => ({
-  FunctionAiGenerateModal: () => null,
+  FunctionAiGenerateModal: (props: Record<string, unknown>) => {
+    mocks.aiGenerateModalProps = props;
+    return null;
+  },
 }));
 
 vi.mock("@/modules/execution-factory/components/FunctionExecuteModal", () => ({
@@ -87,6 +91,22 @@ describe("FunctionCodeField permissions", () => {
     expect(await screen.findByText("executionFactory.runFunction")).toBeTruthy();
     expect(screen.getByText("executionFactory.functionAiGenerate")).toBeTruthy();
     expect(mocks.getResourceOperations).toHaveBeenCalledWith([{ type: "function", id: "adhoc" }]);
+  });
+
+  it("forwards the host AI generation options to the modal", () => {
+    mocks.permissions.splice(0, mocks.permissions.length, "execution-factory:function:create");
+
+    render(
+      <FunctionCodeField
+        aiGenerateContext="KN CONTEXT"
+        autoFillMetadata
+        onChange={vi.fn()}
+        value={CODE}
+      />,
+    );
+
+    expect(mocks.aiGenerateModalProps?.aiGenerateContext).toBe("KN CONTEXT");
+    expect(mocks.aiGenerateModalProps?.autoFillMetadata).toBe(true);
   });
 
   it("does not offer runs when Function execute does not cover the ad-hoc resource", async () => {

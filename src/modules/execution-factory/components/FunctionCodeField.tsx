@@ -20,6 +20,10 @@ import { useFunctionCodeAccess } from "@/modules/execution-factory/utils/use-fun
 const FALLBACK_TEMPLATE = "def handler(event):\n    return event\n";
 
 type FunctionCodeFieldProps = {
+  /** Host-owned localized context forwarded to AI generation; omitted outside the knowledge network. */
+  aiGenerateContext?: string;
+  /** Fill metadata inferred from generated code into blank sibling fields after applying the code. */
+  autoFillMetadata?: boolean;
   onChange?: (code: string) => void;
   /** Inferred names, descriptions, and parameters belong to sibling fields; this component owns only code and lets the parent update the form. */
   onMetadataApply?: (result: Extract<FunctionAiApplyResult, { type: "metadata" }>) => void;
@@ -27,6 +31,8 @@ type FunctionCodeFieldProps = {
 };
 
 export function FunctionCodeField({
+  aiGenerateContext,
+  autoFillMetadata,
   onChange,
   onMetadataApply,
   value = "",
@@ -90,6 +96,8 @@ export function FunctionCodeField({
         open={canExecuteAdhoc && executeOpen}
       />
       <FunctionAiGenerateModal
+        aiGenerateContext={aiGenerateContext}
+        autoFillMetadata={autoFillMetadata}
         initialCode={value}
         onApply={(result) => {
           if (result.type === "code") {

@@ -32,6 +32,8 @@ export const capabilityPart = {
   capabilityFunctionCreateTitle: "新建函数",
   capabilityFunctionCreateHint:
     "函数会创建在本知识网络的内部工具箱中，创建成功后自动挂载，无需再到执行工厂操作。",
+  capabilityFunctionAiKnContext:
+    '当前需求来自知识网络「{{name}}」（ID：{{id}}），生成的函数面向该知识网络。函数需要访问知识网络时，请使用 `from bkn_osdk import kn`，并增加形参 `kn_id: str = "{{id}}"` 作为默认值，调用方可以传入其他网络 ID 覆盖；不要调用 `bkn_osdk.configure()`。',
   capabilityFunctionCreateSubmit: "创建并挂载",
   capabilityFunctionCreateSuccess: "函数已创建并挂载",
   capabilityFunctionMountRetrySuccess: "函数已挂载",

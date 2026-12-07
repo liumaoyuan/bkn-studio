@@ -46,6 +46,11 @@ export type FunctionAiGenerateInput = {
   type: FunctionAiGenerateType;
   query?: string;
   code?: string;
+  /**
+   * Host-owned localized context prepended to the python generation query. It is folded into the
+   * query by buildQuery and never sent as a separate request field.
+   */
+  aiGenerateContext?: string;
 };
 
 export type FunctionAiGenerateResult = {

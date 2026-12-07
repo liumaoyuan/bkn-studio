@@ -123,6 +123,57 @@ describe("buildQuery", () => {
   it("returns empty query as-is instead of decorating it", () => {
     expect(buildQuery({ query: "", type: "python_function_generator" })).toBe("");
   });
+
+  it("prepends the host context before the query and keeps the directive order", () => {
+    const query = buildQuery({
+      aiGenerateContext: "KN CONTEXT",
+      query: "sum an array",
+      type: "python_function_generator",
+    });
+
+    expect(query?.startsWith("KN CONTEXT\n\nsum an array")).toBe(true);
+
+    const positions = [
+      "KN CONTEXT",
+      "sum an array",
+      "## Code style requirements",
+      "## Current time",
+    ].map((part) => query!.indexOf(part));
+
+    expect(positions.every((position) => position >= 0)).toBe(true);
+    expect(positions).toEqual([...positions].sort((left, right) => left - right));
+  });
+
+  it("ignores the host context for metadata generation", () => {
+    expect(
+      buildQuery({
+        aiGenerateContext: "KN CONTEXT",
+        code: "x",
+        query: "keep me",
+        type: "metadata_param_generator",
+      }),
+    ).toBe("keep me");
+  });
+
+  it("does not add separators for a blank host context", () => {
+    const query = buildQuery({
+      aiGenerateContext: "   ",
+      query: "sum an array",
+      type: "python_function_generator",
+    });
+
+    expect(query?.startsWith("sum an array\n\n## Code style requirements")).toBe(true);
+  });
+
+  it("keeps the empty-query contract even when a host context exists", () => {
+    expect(
+      buildQuery({
+        aiGenerateContext: "KN CONTEXT",
+        query: "",
+        type: "python_function_generator",
+      }),
+    ).toBe("");
+  });
 });
 
 describe("operator description mapping", () => {

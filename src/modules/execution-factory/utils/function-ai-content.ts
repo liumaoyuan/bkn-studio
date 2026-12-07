@@ -13,6 +13,11 @@ export type FunctionAiApplyResult =
   | {
       type: "metadata";
       description?: string;
+      /**
+       * Auto-fill after code generation only completes blank fields, so it never overwrites what the
+       * user already typed. Manual metadata generation leaves this unset and overwrites.
+       */
+      fillMode?: "empty-only";
       inputs?: FunctionParameterDef[];
       name?: string;
       outputs?: FunctionParameterDef[];

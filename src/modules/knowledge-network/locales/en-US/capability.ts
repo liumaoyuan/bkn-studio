@@ -34,6 +34,8 @@ export const capabilityPart = {
   capabilityFunctionCreateTitle: "Create function",
   capabilityFunctionCreateHint:
     "The function is created in this network's internal toolset and mounted automatically. No visit to the execution factory is needed.",
+  capabilityFunctionAiKnContext:
+    'This request comes from knowledge network "{{name}}" (ID: {{id}}), and the generated function targets that network. When the function needs to access the network, use `from bkn_osdk import kn` and add a `kn_id: str = "{{id}}"` parameter as the default so callers can pass another network ID to override it. Do not call `bkn_osdk.configure()`.',
   capabilityFunctionCreateSubmit: "Create and mount",
   capabilityFunctionCreateSuccess: "Function created and mounted",
   capabilityFunctionMountRetrySuccess: "Function mounted",

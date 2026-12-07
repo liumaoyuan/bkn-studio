@@ -881,6 +881,10 @@ export const executionFactoryEnUS = {
     functionAiGenerateReasoning: "Model reasoning",
     functionAiParamsApplied:
       "Name, description, and parameters were derived from the code. Review them before saving.",
+    functionAiMetadataAutofilling:
+      "Filling the name, description, use rule, and parameters from the code…",
+    functionAiMetadataAutofillFailed:
+      "The code was applied, but auto-filling the name, description, use rule, and parameters failed. Generate or fill them manually.",
     functionInsertTemplate: "Template",
     functionTemplates: {
       standard: {

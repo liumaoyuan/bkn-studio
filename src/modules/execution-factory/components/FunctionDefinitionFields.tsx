@@ -14,6 +14,10 @@ import { FunctionParameterEditor } from "@/modules/execution-factory/components/
 import type { FunctionAiApplyResult } from "@/modules/execution-factory/utils/function-ai-content";
 
 type FunctionDefinitionFieldsProps = {
+  /** Host-owned localized context forwarded to AI generation; omitted by the factory's own forms. */
+  aiGenerateContext?: string;
+  /** Fill metadata inferred from generated code into blank fields after the code is applied. */
+  autoFillMetadata?: boolean;
   codeFieldName?: string | (string | number)[];
   descriptionNamePath?: (string | number)[];
   inputsNamePath?: (string | number)[];
@@ -22,7 +26,18 @@ type FunctionDefinitionFieldsProps = {
   useRuleNamePath?: (string | number)[];
 };
 
+function isBlankFormValue(value: unknown): boolean {
+  return (
+    value === undefined ||
+    value === null ||
+    (typeof value === "string" && value.trim() === "") ||
+    (Array.isArray(value) && value.length === 0)
+  );
+}
+
 export function FunctionDefinitionFields({
+  aiGenerateContext,
+  autoFillMetadata,
   codeFieldName = "functionCode",
   descriptionNamePath = ["description"],
   inputsNamePath = ["functionInputs"],
@@ -36,21 +51,33 @@ export function FunctionDefinitionFields({
 
   const applyMetadata = (result: Extract<FunctionAiApplyResult, { type: "metadata" }>) => {
     const applied: Array<[(string | number)[], unknown]> = [];
+    const push = (path: (string | number)[], value: unknown) => {
+      if (result.fillMode === "empty-only" && !isBlankFormValue(form.getFieldValue(path))) {
+        return;
+      }
+
+      applied.push([path, value]);
+    };
 
     if (result.name) {
-      applied.push([nameNamePath, result.name]);
+      push(nameNamePath, result.name);
     }
     if (result.description) {
-      applied.push([descriptionNamePath, result.description]);
+      push(descriptionNamePath, result.description);
     }
     if (result.useRule) {
-      applied.push([useRuleNamePath, result.useRule]);
+      push(useRuleNamePath, result.useRule);
     }
     if (result.inputs) {
-      applied.push([inputsNamePath, result.inputs]);
+      push(inputsNamePath, result.inputs);
     }
     if (result.outputs) {
-      applied.push([outputsNamePath, result.outputs]);
+      push(outputsNamePath, result.outputs);
+    }
+
+    // Auto-fill silently skips fields the user already filled; do not claim anything was applied.
+    if (applied.length === 0 && result.fillMode === "empty-only") {
+      return;
     }
 
     applied.forEach(([path, value]) => form.setFieldValue(path, value));
@@ -69,7 +96,11 @@ export function FunctionDefinitionFields({
           name={codeFieldName}
           rules={[{ required: true, message: t("common.required") }]}
         >
-          <FunctionCodeField onMetadataApply={applyMetadata} />
+          <FunctionCodeField
+            aiGenerateContext={aiGenerateContext}
+            autoFillMetadata={autoFillMetadata}
+            onMetadataApply={applyMetadata}
+          />
         </Form.Item>
       </div>
       <div id="function-outputs">

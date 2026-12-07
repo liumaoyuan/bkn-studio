@@ -192,6 +192,7 @@ export function WorkspaceResourceSection({
           {section === "functions" ? (
             <FunctionCreateDrawer
               networkId={networkId}
+              networkName={networkName}
               onClose={() => setCreateFunctionOpen(false)}
               onCreated={async () => {
                 await data.reloadCapabilities("function");

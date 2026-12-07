@@ -21,6 +21,7 @@ import {
 
 type FunctionCreateDrawerProps = {
   networkId: string;
+  networkName: string;
   onClose: () => void;
   /** Called after the function is mounted, so the capability list can reload. */
   onCreated: () => void | Promise<void>;
@@ -49,11 +50,18 @@ type MountFailure = {
  */
 export function FunctionCreateDrawer({
   networkId,
+  networkName,
   onClose,
   onCreated,
   open,
 }: FunctionCreateDrawerProps) {
   const { t } = useTranslation();
+  // The AI generator is generic; tell it which network this function is created for so the
+  // generated code can default kn_id to this network while still allowing callers to override it.
+  const aiGenerateContext = t("knowledgeNetwork.capabilityFunctionAiKnContext", {
+    id: networkId,
+    name: networkName || networkId,
+  });
   const { message } = useAppServices();
   const [form] = Form.useForm<FunctionCreateValues>();
   const [busy, setBusy] = useState(false);
@@ -216,7 +224,7 @@ export function FunctionCreateDrawer({
             <Form.Item label={t("executionFactory.useRule")} name="useRule">
               <Input.TextArea rows={2} />
             </Form.Item>
-            <FunctionDefinitionFields />
+            <FunctionDefinitionFields aiGenerateContext={aiGenerateContext} autoFillMetadata />
           </Form>
         </>
       )}

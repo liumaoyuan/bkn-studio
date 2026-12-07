@@ -839,6 +839,9 @@ export const executionFactoryZhCN = {
     functionAiGenerateStreaming: "代码生成中…",
     functionAiGenerateReasoning: "模型思考过程",
     functionAiParamsApplied: "已按代码反推填入名称/描述/参数，请核对后保存。",
+    functionAiMetadataAutofilling: "正在按代码补全名称、描述、使用规则与参数…",
+    functionAiMetadataAutofillFailed:
+      "代码已应用，但名称、描述、使用规则与参数自动补全失败，可手动生成或填写。",
     functionInsertTemplate: "模版",
     functionTemplates: {
       standard: {
