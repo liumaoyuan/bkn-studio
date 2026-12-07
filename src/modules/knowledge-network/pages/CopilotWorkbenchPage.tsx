@@ -6,6 +6,7 @@
  */
 
 import {
+  CloudUploadOutlined,
   DeleteOutlined,
   DownloadOutlined,
   HistoryOutlined,
@@ -80,7 +81,8 @@ export function CopilotWorkbenchPage() {
   const [focusedObject, setFocusedObject] = useState<{ id: string; name: string } | null>(null);
   const [highlightIds, setHighlightIds] = useState<string[]>([]);
   const [historyOpen, setHistoryOpen] = useState(true);
-  const [previewOpen, setPreviewOpen] = useState(true);
+  const [previewOpen, setPreviewOpen] = useState(false);
+  const hadDraftRef = useRef(false);
   const [versionsOpen, setVersionsOpen] = useState(false);
 
   useEffect(() => {
@@ -107,6 +109,25 @@ export function CopilotWorkbenchPage() {
   );
   const versions: CopilotSessionVersion[] = activeSession?.versions ?? [];
   const draft = liveSnapshot?.draft ?? null;
+
+  // 未生成草案时只保留聊天；首次生成草案自动弹出预览，草案清空后自动收起。
+  useEffect(() => {
+    if (!draft) {
+      hadDraftRef.current = false;
+      setPreviewOpen(false);
+      return;
+    }
+    if (!hadDraftRef.current) {
+      hadDraftRef.current = true;
+      setPreviewOpen(true);
+      drawerRef.current?.collapseDraft();
+    }
+  }, [draft]);
+
+  // 预览开合时同步收起草案卡片，把主区留给对话（图谱在预览里看）。
+  useEffect(() => {
+    drawerRef.current?.collapseDraft();
+  }, [previewOpen]);
 
   const resetTransient = useCallback(() => {
     setRestoredSnapshot(null);
@@ -318,7 +339,7 @@ export function CopilotWorkbenchPage() {
   };
 
   return (
-    <div className={styles.page}>
+    <div className={`${styles.page} ${previewOpen && draft ? styles.previewOn : ""}`.trim()}>
       {historyOpen ? (
         <aside className={styles.history}>
           <div className={styles.historyHead}>
@@ -410,6 +431,7 @@ export function CopilotWorkbenchPage() {
       <section className={styles.chat}>
         {activeSession ? (
           <OntologyCopilotDrawer
+            autoCollapseDraft
             focusedObject={focusedObject}
             initialSnapshot={restoredSnapshot ?? activeSession.snapshot}
             key={`${activeSession.id}:${revision}`}
@@ -428,7 +450,20 @@ export function CopilotWorkbenchPage() {
         ) : null}
       </section>
 
-      {previewOpen ? (
+      {draft && !previewOpen ? (
+        <button
+          aria-label={t("knowledgeNetwork.copilotWorkbenchExpandPreview")}
+          className={styles.previewFab}
+          onClick={() => setPreviewOpen(true)}
+          title={t("knowledgeNetwork.copilotWorkbenchExpandPreview")}
+          type="button"
+        >
+          <LeftOutlined />
+          <span>{t("knowledgeNetwork.copilotWorkbenchCanvas")}</span>
+        </button>
+      ) : null}
+
+      {previewOpen && draft ? (
         <aside className={styles.preview}>
           <div className={styles.previewHead}>
             <span className={styles.previewTitle}>
@@ -452,6 +487,14 @@ export function CopilotWorkbenchPage() {
                 {t("knowledgeNetwork.copilotWorkbenchOpenNetwork")}
               </AppButton>
             ) : null}
+            <AppButton
+              icon={<CloudUploadOutlined />}
+              onClick={() => drawerRef.current?.importDraft()}
+              size="small"
+              type="primary"
+            >
+              {t("knowledgeNetwork.copilotImport")}
+            </AppButton>
             <Popover
               content={
                 <div className={styles.versions}>
@@ -524,40 +567,24 @@ export function CopilotWorkbenchPage() {
             />
           </div>
           <div className={styles.previewBody} ref={previewBodyRef}>
-            {draft ? (
-              <OntologyGraphEditor
-                compact
-                height={520}
-                highlightIds={highlightIds}
-                ir={draft}
-                key={activeSession?.id}
-                layout={activeSession?.snapshot?.layout ?? {}}
-                onChange={(next) => drawerRef.current?.applyIr(next)}
-                onEditProperties={(object) => drawerRef.current?.editObject(object.id)}
-                onLayoutChange={(positions) => drawerRef.current?.applyLayout(positions)}
-                onSelectNode={(object) =>
-                  handleSelectNode(object ? { id: object.id, name: object.name } : null)
-                }
-                width={440}
-              />
-            ) : (
-              <div className={styles.previewEmpty}>
-                {t("knowledgeNetwork.copilotWorkbenchEmpty")}
-              </div>
-            )}
+            <OntologyGraphEditor
+              compact
+              height={520}
+              highlightIds={highlightIds}
+              ir={draft}
+              key={activeSession?.id}
+              layout={activeSession?.snapshot?.layout ?? {}}
+              onChange={(next) => drawerRef.current?.applyIr(next)}
+              onEditProperties={(object) => drawerRef.current?.editObject(object.id)}
+              onLayoutChange={(positions) => drawerRef.current?.applyLayout(positions)}
+              onSelectNode={(object) =>
+                handleSelectNode(object ? { id: object.id, name: object.name } : null)
+              }
+              width={400}
+            />
           </div>
         </aside>
-      ) : (
-        <aside className={styles.previewRail}>
-          <AppButton
-            aria-label={t("knowledgeNetwork.copilotWorkbenchExpandPreview")}
-            icon={<LeftOutlined />}
-            onClick={() => setPreviewOpen(true)}
-            title={t("knowledgeNetwork.copilotWorkbenchExpandPreview")}
-            type="text"
-          />
-        </aside>
-      )}
+      ) : null}
     </div>
   );
 }

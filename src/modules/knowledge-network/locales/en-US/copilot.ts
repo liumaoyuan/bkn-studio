@@ -25,6 +25,8 @@ export const copilotPart = {
   copilotChatLabel: "Request",
   copilotDraftLabel: "Proposal",
   copilotEmpty: "No conversation yet. Enter a description or upload a report to start.",
+  copilotDraftReadyHint:
+    "The draft is ready. Edit, zoom or import it in the preview; keep chatting to adjust it.",
   copilotError: "Request failed. Check that the local copilot service is running.",
   copilotStreaming: "Receiving model output…",
   copilotGenerate: "Generate draft",
@@ -177,9 +179,12 @@ export const copilotPart = {
   copilotGraphEdgeInfo: "{{name}}: {{source}} → {{target}}",
   copilotGraphEdit: "Edit graph",
   copilotGraphEditHint:
-    "Drag nodes to reposition, double-click to rename, or drag the dot on a node to link. Right-click for rename, properties, delete or link.",
+    "Drag nodes to reposition, drag the background to pan, scroll to zoom (double-click empty space to reset), double-click to rename, or drag the dot on a node to link. Right-click for rename, properties, delete or link.",
   copilotGraphCompactHint:
-    "Drag to move · double-click to rename · right-click menu · drag dot to link · click edge to edit",
+    "Drag to move · scroll to zoom · drag background to pan · double-click to rename · right-click menu · drag dot to link · click edge to edit",
+  copilotGraphZoomIn: "Zoom in",
+  copilotGraphZoomOut: "Zoom out",
+  copilotGraphZoomReset: "Reset view",
   copilotGraphRename: "Rename",
   copilotGraphEditProperties: "Edit properties",
   copilotGraphLink: "Link from here",

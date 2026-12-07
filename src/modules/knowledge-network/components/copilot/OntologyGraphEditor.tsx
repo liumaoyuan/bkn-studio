@@ -5,7 +5,14 @@
  * Conditions. See LICENSE for the full text.
  */
 
-import { DeleteOutlined, EditOutlined, LinkOutlined } from "@ant-design/icons";
+import {
+  DeleteOutlined,
+  EditOutlined,
+  LinkOutlined,
+  ReloadOutlined,
+  ZoomInOutlined,
+  ZoomOutOutlined,
+} from "@ant-design/icons";
 import { Input, Select } from "antd";
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import type { MouseEvent as ReactMouseEvent, PointerEvent as ReactPointerEvent } from "react";
@@ -97,8 +104,8 @@ function relationName(source: string, target: string, fallback: string): string 
 export function OntologyGraphEditor({
   ir,
   layout: savedLayout,
-  width = CANVAS_WIDTH,
-  height = CANVAS_HEIGHT,
+  width: widthProp = CANVAS_WIDTH,
+  height: heightProp = CANVAS_HEIGHT,
   onChange,
   onLayoutChange,
   onEditProperties,
@@ -109,6 +116,10 @@ export function OntologyGraphEditor({
   const { t } = useTranslation();
   const rawId = useId();
   const gradientId = `oge-${rawId.replace(/[^a-zA-Z0-9_-]/g, "")}`;
+  /** 画布实际尺寸：跟随容器变化，保证内容铺满而不是被 viewBox 信箱化。 */
+  const [size, setSize] = useState({ width: widthProp, height: heightProp });
+  const width = size.width;
+  const height = size.height;
   const metrics = useMemo(() => nodeMetrics(width), [width]);
   const [positions, setPositions] = useState<GraphLayout>({});
   const [selectedNodeId, setSelectedNodeId] = useState<string | null>(null);
@@ -122,9 +133,14 @@ export function OntologyGraphEditor({
   const [connect, setConnect] = useState<{ sourceId: string; x: number; y: number } | null>(null);
   const [linkMode, setLinkMode] = useState<string | null>(null);
   const [relationEditor, setRelationEditor] = useState<RelationEditorState | null>(null);
+  /** 视口缩放与平移：滚轮围绕指针缩放，双击空白处复位。 */
+  const [zoom, setZoom] = useState(1);
+  const [pan, setPan] = useState<GraphPosition>({ x: 0, y: 0 });
 
   const svgRef = useRef<SVGSVGElement | null>(null);
   const wrapRef = useRef<HTMLDivElement | null>(null);
+  const zoomRef = useRef(1);
+  const panRef = useRef<GraphPosition>({ x: 0, y: 0 });
   const dragRef = useRef<{
     id: string;
     start: GraphPosition;
@@ -136,6 +152,86 @@ export function OntologyGraphEditor({
   useEffect(() => {
     positionsRef.current = positions;
   }, [positions]);
+
+  // 跟随容器尺寸：预览列收窄/拉宽时重新布局，避免 SVG 信箱化留白。
+  useEffect(() => {
+    const element = wrapRef.current;
+    if (!element || typeof ResizeObserver === "undefined") {
+      return;
+    }
+    const update = () => {
+      const rect = element.getBoundingClientRect();
+      if (rect.width < 80 || rect.height < 80) {
+        return;
+      }
+      const next = { width: Math.round(rect.width), height: Math.round(rect.height) };
+      setSize((prev) => (prev.width === next.width && prev.height === next.height ? prev : next));
+    };
+    update();
+    const observer = new ResizeObserver(update);
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, []);
+
+  const resetView = useCallback(() => {
+    zoomRef.current = 1;
+    panRef.current = { x: 0, y: 0 };
+    setZoom(1);
+    setPan({ x: 0, y: 0 });
+  }, []);
+
+  /** 以画布中心缩放，供浮层按钮使用；滚轮仍围绕指针缩放。 */
+  const zoomBy = useCallback(
+    (factor: number) => {
+      const current = zoomRef.current;
+      const next = Math.min(2.2, Math.max(0.4, current * factor));
+      if (Math.abs(next - current) < 1e-4) {
+        return;
+      }
+      const origin = panRef.current;
+      const centerX = size.width / 2;
+      const centerY = size.height / 2;
+      const nextPan = {
+        x: centerX - ((centerX - origin.x) / current) * next,
+        y: centerY - ((centerY - origin.y) / current) * next,
+      };
+      zoomRef.current = next;
+      panRef.current = nextPan;
+      setZoom(next);
+      setPan(nextPan);
+    },
+    [size.height, size.width],
+  );
+
+  useEffect(() => {
+    const wrap = wrapRef.current;
+    if (!wrap) {
+      return;
+    }
+    const handleWheel = (event: WheelEvent) => {
+      event.preventDefault();
+      const rect = wrap.getBoundingClientRect();
+      const pointerX = event.clientX - rect.left;
+      const pointerY = event.clientY - rect.top;
+      const current = zoomRef.current;
+      const next = Math.min(2.6, Math.max(0.45, current * Math.exp(-event.deltaY * 0.0015)));
+      if (Math.abs(next - current) < 1e-4) {
+        return;
+      }
+      const origin = panRef.current;
+      const nextPan = {
+        x: pointerX - ((pointerX - origin.x) / current) * next,
+        y: pointerY - ((pointerY - origin.y) / current) * next,
+      };
+      zoomRef.current = next;
+      panRef.current = nextPan;
+      setZoom(next);
+      setPan(nextPan);
+    };
+    wrap.addEventListener("wheel", handleWheel, { passive: false });
+    return () => wrap.removeEventListener("wheel", handleWheel);
+    // 空图谱时画布不渲染（wrapRef 为空），节点出现后必须重新挂载监听。
+  }, [ir.objectTypes.length]);
 
   const graphNodes = useMemo<GraphNode[]>(
     () =>
@@ -393,7 +489,14 @@ export function OntologyGraphEditor({
     [objectById, t],
   );
 
-  const handleBackgroundPointerDown = () => {
+  const panDragRef = useRef<{
+    startX: number;
+    startY: number;
+    origin: { x: number; y: number };
+    moved: boolean;
+  } | null>(null);
+
+  const handleBackgroundPointerDown = (event: ReactPointerEvent<SVGSVGElement>) => {
     setMenu(null);
     if (selectedNodeId) {
       onSelectNode?.(null);
@@ -403,6 +506,13 @@ export function OntologyGraphEditor({
     setDetailNodeId(null);
     setRenamingId(null);
     setLinkMode(null);
+    panDragRef.current = {
+      startX: event.clientX,
+      startY: event.clientY,
+      origin: { ...panRef.current },
+      moved: false,
+    };
+    svgRef.current?.setPointerCapture?.(event.pointerId);
   };
 
   const handleNodePointerDown = (event: ReactPointerEvent<SVGGElement>, objectId: string) => {
@@ -450,6 +560,20 @@ export function OntologyGraphEditor({
       }
       return;
     }
+    if (panDragRef.current) {
+      const pan = panDragRef.current;
+      const dx = event.clientX - pan.startX;
+      const dy = event.clientY - pan.startY;
+      if (!pan.moved && Math.hypot(dx, dy) > MIN_MOVE) {
+        pan.moved = true;
+      }
+      if (pan.moved) {
+        const next = { x: pan.origin.x + dx, y: pan.origin.y + dy };
+        panRef.current = next;
+        setPan(next);
+      }
+      return;
+    }
     if (connect) {
       const point = toCanvasPoint(event.clientX, event.clientY);
       setConnect({ sourceId: connect.sourceId, x: point.x, y: point.y });
@@ -457,10 +581,15 @@ export function OntologyGraphEditor({
   };
 
   const handlePointerUp = () => {
+    const pan = panDragRef.current;
+    panDragRef.current = null;
     const drag = dragRef.current;
     dragRef.current = null;
-    if (compact) {
+    if (compact && !pan?.moved) {
       setDetailNodeId(drag && !drag.moved ? drag.id : null);
+    }
+    if (pan?.moved) {
+      return;
     }
     if (!drag || !drag.moved) {
       return;
@@ -530,7 +659,36 @@ export function OntologyGraphEditor({
   return (
     <div className={styles.wrap} data-graph-editor="">
       {compact ? (
-        <div className={styles.compactHint}>{t("knowledgeNetwork.copilotGraphCompactHint")}</div>
+        <>
+          <div className={styles.compactHint}>{t("knowledgeNetwork.copilotGraphCompactHint")}</div>
+          <div className={styles.zoomControls}>
+            <button
+              aria-label={t("knowledgeNetwork.copilotGraphZoomOut")}
+              className={styles.zoomButton}
+              onClick={() => zoomBy(0.8)}
+              type="button"
+            >
+              <ZoomOutOutlined />
+            </button>
+            <span className={styles.zoomValue}>{Math.round(zoom * 100)}%</span>
+            <button
+              aria-label={t("knowledgeNetwork.copilotGraphZoomIn")}
+              className={styles.zoomButton}
+              onClick={() => zoomBy(1.25)}
+              type="button"
+            >
+              <ZoomInOutlined />
+            </button>
+            <button
+              aria-label={t("knowledgeNetwork.copilotGraphZoomReset")}
+              className={styles.zoomButton}
+              onClick={resetView}
+              type="button"
+            >
+              <ReloadOutlined />
+            </button>
+          </div>
+        </>
       ) : null}
       <div className={styles.canvasWrap} ref={wrapRef}>
         <svg
@@ -538,6 +696,11 @@ export function OntologyGraphEditor({
           data-testid="ontology-graph-editor"
           height="100%"
           onPointerDown={handleBackgroundPointerDown}
+          onDoubleClick={(event) => {
+            if (event.target === event.currentTarget) {
+              resetView();
+            }
+          }}
           onPointerMove={handlePointerMove}
           onPointerUp={(event) => {
             handleHandlePointerUp(event);
@@ -576,165 +739,169 @@ export function OntologyGraphEditor({
             </marker>
           </defs>
 
-          {graphEdges.map((edge) => {
-            const shape = edgeShapes.get(edge.id);
-            const active = selectedEdgeId === edge.id;
-            if (!shape) {
-              return null;
-            }
-            return (
-              <g
-                className={active ? `${styles.edge} ${styles.edgeActive}` : styles.edge}
-                data-graph-edge
-                key={edge.id}
-                onClick={() => {
-                  setSelectedEdgeId(edge.id);
-                  setSelectedNodeId(null);
-                  const relation = relationById.get(edge.id);
-                  if (relation) {
-                    openRelationEditor(relation);
-                  }
-                }}
-              >
-                <path
-                  d={shape.d}
-                  fill="none"
-                  markerEnd={active ? "url(#oge-arrow-active)" : "url(#oge-arrow)"}
-                />
-                <rect
-                  className={styles.edgeLabelBg}
-                  height={metrics.edgeFont + 10}
-                  rx={(metrics.edgeFont + 10) / 2}
-                  width={textWidth(edge.name, metrics.edgeFont) + 16}
-                  x={shape.labelX - (textWidth(edge.name, metrics.edgeFont) + 16) / 2}
-                  y={shape.labelY - (metrics.edgeFont + 10) / 2}
-                />
-                <text
-                  className={styles.edgeLabel}
-                  style={{ fontSize: metrics.edgeFont }}
-                  dominantBaseline="central"
-                  textAnchor="middle"
-                  x={shape.labelX}
-                  y={shape.labelY}
+          <g transform={`translate(${pan.x} ${pan.y}) scale(${zoom})`}>
+            {graphEdges.map((edge) => {
+              const shape = edgeShapes.get(edge.id);
+              const active = selectedEdgeId === edge.id;
+              if (!shape) {
+                return null;
+              }
+              return (
+                <g
+                  className={active ? `${styles.edge} ${styles.edgeActive}` : styles.edge}
+                  data-graph-edge
+                  key={edge.id}
+                  onClick={() => {
+                    setSelectedEdgeId(edge.id);
+                    setSelectedNodeId(null);
+                    const relation = relationById.get(edge.id);
+                    if (relation) {
+                      openRelationEditor(relation);
+                    }
+                  }}
                 >
-                  {edge.name}
-                </text>
-              </g>
-            );
-          })}
-
-          {graphNodes.map((node) => {
-            const position = positionOf(node.id);
-            const radius = radiusById.get(node.id) ?? metrics.radius;
-            const active = selectedNodeId === node.id || linkMode === node.id;
-            const highlighted = highlightIds?.includes(node.id) ?? false;
-            const pillText =
-              node.evidence > 0
-                ? `${t("knowledgeNetwork.copilotGraphNodeMeta", { count: node.properties })} · ${t(
-                    "knowledgeNetwork.copilotGraphNodeEvidence",
-                    { count: node.evidence },
-                  )}`
-                : t("knowledgeNetwork.copilotGraphNodeMeta", { count: node.properties });
-            const pillWidth = pillWidthFor(pillText, metrics.metaFont);
-            return (
-              <g
-                className={[
-                  styles.node,
-                  active ? styles.nodeActive : "",
-                  highlighted ? styles.nodeHighlight : "",
-                ]
-                  .filter(Boolean)
-                  .join(" ")}
-                data-graph-node
-                key={node.id}
-                onClick={(event) => {
-                  event.stopPropagation();
-                  setSelectedNodeId(node.id);
-                  setSelectedEdgeId(null);
-                }}
-                onContextMenu={(event) => {
-                  handleNodeContextMenu(event, node.id);
-                }}
-                onDoubleClick={(event) => {
-                  event.stopPropagation();
-                  event.preventDefault();
-                  window.getSelection()?.removeAllRanges();
-                  const object = objectById.get(node.id);
-                  if (object) {
-                    beginRename(object);
-                  }
-                }}
-                onPointerDown={(event) => {
-                  handleNodePointerDown(event, node.id);
-                }}
-              >
-                <circle
-                  className={styles.nodeCircle}
-                  cx={position.x}
-                  cy={position.y}
-                  fill={`url(#${gradientId})`}
-                  r={radius}
-                />
-                <circle
-                  className={styles.nodeDot}
-                  cx={position.x + radius * 0.68}
-                  cy={position.y - radius * 0.68}
-                  r={4.5}
-                />
-                <text
-                  className={styles.nodeName}
-                  dominantBaseline="central"
-                  style={{ fontSize: metrics.nameFont }}
-                  textAnchor="middle"
-                  x={position.x}
-                  y={position.y}
-                >
-                  {node.name.length > 9 ? `${node.name.slice(0, 8)}...` : node.name}
-                </text>
-                <g transform={`translate(${position.x} ${position.y + radius + metrics.pillGap})`}>
+                  <path
+                    d={shape.d}
+                    fill="none"
+                    markerEnd={active ? "url(#oge-arrow-active)" : "url(#oge-arrow)"}
+                  />
                   <rect
-                    className={styles.nodePill}
-                    height={metrics.pillHeight}
-                    rx={metrics.pillHeight / 2}
-                    width={pillWidth}
-                    x={-pillWidth / 2}
-                    y={0}
+                    className={styles.edgeLabelBg}
+                    height={metrics.edgeFont + 10}
+                    rx={(metrics.edgeFont + 10) / 2}
+                    width={textWidth(edge.name, metrics.edgeFont) + 16}
+                    x={shape.labelX - (textWidth(edge.name, metrics.edgeFont) + 16) / 2}
+                    y={shape.labelY - (metrics.edgeFont + 10) / 2}
                   />
                   <text
-                    className={styles.nodePillText}
+                    className={styles.edgeLabel}
+                    style={{ fontSize: metrics.edgeFont }}
                     dominantBaseline="central"
-                    style={{ fontSize: metrics.metaFont }}
                     textAnchor="middle"
-                    x={0}
-                    y={metrics.pillHeight / 2}
+                    x={shape.labelX}
+                    y={shape.labelY}
                   >
-                    {pillText}
+                    {edge.name}
                   </text>
                 </g>
-                <circle
-                  className={styles.handle}
-                  cx={position.x + radius}
-                  cy={position.y}
-                  data-graph-handle
-                  onPointerDown={(event) => {
-                    handleHandlePointerDown(event, node.id);
-                  }}
-                  r={5.5}
-                />
-                <title>{node.name}</title>
-              </g>
-            );
-          })}
+              );
+            })}
 
-          {connect ? (
-            <line
-              className={styles.ghostLine}
-              x1={positionOf(connect.sourceId).x}
-              x2={connect.x}
-              y1={positionOf(connect.sourceId).y}
-              y2={connect.y}
-            />
-          ) : null}
+            {graphNodes.map((node) => {
+              const position = positionOf(node.id);
+              const radius = radiusById.get(node.id) ?? metrics.radius;
+              const active = selectedNodeId === node.id || linkMode === node.id;
+              const highlighted = highlightIds?.includes(node.id) ?? false;
+              const pillText =
+                node.evidence > 0
+                  ? `${t("knowledgeNetwork.copilotGraphNodeMeta", { count: node.properties })} · ${t(
+                      "knowledgeNetwork.copilotGraphNodeEvidence",
+                      { count: node.evidence },
+                    )}`
+                  : t("knowledgeNetwork.copilotGraphNodeMeta", { count: node.properties });
+              const pillWidth = pillWidthFor(pillText, metrics.metaFont);
+              return (
+                <g
+                  className={[
+                    styles.node,
+                    active ? styles.nodeActive : "",
+                    highlighted ? styles.nodeHighlight : "",
+                  ]
+                    .filter(Boolean)
+                    .join(" ")}
+                  data-graph-node
+                  key={node.id}
+                  onClick={(event) => {
+                    event.stopPropagation();
+                    setSelectedNodeId(node.id);
+                    setSelectedEdgeId(null);
+                  }}
+                  onContextMenu={(event) => {
+                    handleNodeContextMenu(event, node.id);
+                  }}
+                  onDoubleClick={(event) => {
+                    event.stopPropagation();
+                    event.preventDefault();
+                    window.getSelection()?.removeAllRanges();
+                    const object = objectById.get(node.id);
+                    if (object) {
+                      beginRename(object);
+                    }
+                  }}
+                  onPointerDown={(event) => {
+                    handleNodePointerDown(event, node.id);
+                  }}
+                >
+                  <circle
+                    className={styles.nodeCircle}
+                    cx={position.x}
+                    cy={position.y}
+                    fill={`url(#${gradientId})`}
+                    r={radius}
+                  />
+                  <circle
+                    className={styles.nodeDot}
+                    cx={position.x + radius * 0.68}
+                    cy={position.y - radius * 0.68}
+                    r={4.5}
+                  />
+                  <text
+                    className={styles.nodeName}
+                    dominantBaseline="central"
+                    style={{ fontSize: metrics.nameFont }}
+                    textAnchor="middle"
+                    x={position.x}
+                    y={position.y}
+                  >
+                    {node.name.length > 9 ? `${node.name.slice(0, 8)}...` : node.name}
+                  </text>
+                  <g
+                    transform={`translate(${position.x} ${position.y + radius + metrics.pillGap})`}
+                  >
+                    <rect
+                      className={styles.nodePill}
+                      height={metrics.pillHeight}
+                      rx={metrics.pillHeight / 2}
+                      width={pillWidth}
+                      x={-pillWidth / 2}
+                      y={0}
+                    />
+                    <text
+                      className={styles.nodePillText}
+                      dominantBaseline="central"
+                      style={{ fontSize: metrics.metaFont }}
+                      textAnchor="middle"
+                      x={0}
+                      y={metrics.pillHeight / 2}
+                    >
+                      {pillText}
+                    </text>
+                  </g>
+                  <circle
+                    className={styles.handle}
+                    cx={position.x + radius}
+                    cy={position.y}
+                    data-graph-handle
+                    onPointerDown={(event) => {
+                      handleHandlePointerDown(event, node.id);
+                    }}
+                    r={5.5}
+                  />
+                  <title>{node.name}</title>
+                </g>
+              );
+            })}
+
+            {connect ? (
+              <line
+                className={styles.ghostLine}
+                x1={positionOf(connect.sourceId).x}
+                x2={connect.x}
+                y1={positionOf(connect.sourceId).y}
+                y2={connect.y}
+              />
+            ) : null}
+          </g>
         </svg>
 
         {renamingId && renameBox ? (

@@ -86,6 +86,19 @@ describe("OntologyGraphEditor", () => {
     expect(screen.getByText(i18n.t("knowledgeNetwork.copilotGraphEditHint"))).toBeInTheDocument();
   });
 
+  it("pans the canvas by dragging the background", () => {
+    setup();
+    const svg = screen.getByTestId("ontology-graph-editor");
+    const group = svg.querySelector("g");
+    expect(group?.getAttribute("transform")).toBe("translate(0 0) scale(1)");
+
+    fireEvent.pointerDown(svg, { clientX: 100, clientY: 100, pointerId: 1 });
+    fireEvent.pointerMove(svg, { clientX: 160, clientY: 140, pointerId: 1 });
+    fireEvent.pointerUp(svg, { pointerId: 1 });
+
+    expect(group?.getAttribute("transform")).toBe("translate(60 40) scale(1)");
+  });
+
   it("renames an object on double click", () => {
     const { onChange } = setup();
 

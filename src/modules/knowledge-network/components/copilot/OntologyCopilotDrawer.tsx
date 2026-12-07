@@ -174,6 +174,8 @@ export type OntologyCopilotDrawerProps = {
   onClearFocusedObject?: () => void;
   /** 草案被模型或手动修改后回传发生变化的对象 id，供预览高亮。 */
   onChangeApplied?: (objectIds: string[]) => void;
+  /** 工作台内嵌时首次生成草案自动折叠草案卡片，让对话保持主区。 */
+  autoCollapseDraft?: boolean;
 };
 
 /** 上传文件的两类用途：设计报告用于理解业务语义，数据表用于推导结构。 */
@@ -236,6 +238,10 @@ export type OntologyCopilotDrawerHandle = {
   applyLayout: (positions: Record<string, GraphPosition>) => void;
   /** 打开某个对象的属性编辑器。 */
   editObject: (objectId: string) => void;
+  /** 收起草案卡片（工作台预览打开时让出主区）。 */
+  collapseDraft: () => void;
+  /** 触发导入到平台（工作台预览头部复用）。 */
+  importDraft: () => void;
 };
 
 export const OntologyCopilotDrawer = forwardRef<
@@ -254,6 +260,7 @@ export const OntologyCopilotDrawer = forwardRef<
     focusedObject = null,
     onClearFocusedObject,
     onChangeApplied,
+    autoCollapseDraft = false,
   },
   ref,
 ) {
@@ -403,6 +410,15 @@ export const OntologyCopilotDrawer = forwardRef<
   const [progress, setProgress] = useState<string | null>(null);
   const [draftCollapsed, setDraftCollapsed] = useState(false);
   const [draftView, setDraftView] = useState<"list" | "graph">("list");
+  const autoCollapsedRef = useRef(false);
+  // 工作台内嵌：首次生成草案后收起草案卡片，把主区留给对话，图谱在右侧预览里看。
+  useEffect(() => {
+    if (!autoCollapseDraft || !draft || autoCollapsedRef.current) {
+      return;
+    }
+    autoCollapsedRef.current = true;
+    setDraftCollapsed(true);
+  }, [autoCollapseDraft, draft]);
   const [graphFullscreen, setGraphFullscreen] = useState(false);
   const [graphLayout, setGraphLayout] = useState<Record<string, GraphPosition>>({});
   const [importing, setImporting] = useState(false);
@@ -1997,8 +2013,14 @@ export const OntologyCopilotDrawer = forwardRef<
           openPropertyEditor(object);
         }
       },
+      collapseDraft: () => {
+        setDraftCollapsed(true);
+      },
+      importDraft: () => {
+        void handleImport();
+      },
     }),
-    [openPropertyEditor, setDraft],
+    [handleImport, openPropertyEditor, setDraft],
   );
 
   const closePropertyEditor = useCallback(() => {
@@ -2251,10 +2273,14 @@ export const OntologyCopilotDrawer = forwardRef<
               ) : null}
             </header>
             <div className={styles.messages} ref={messagesRef}>
-              {messages.length === 0 && !draft ? (
+              {messages.length === 0 ? (
                 <div className={styles.emptyState}>
                   <RobotOutlined className={styles.emptyIcon} />
-                  <span className={styles.placeholder}>{t("knowledgeNetwork.copilotEmpty")}</span>
+                  <span className={styles.placeholder}>
+                    {draft
+                      ? t("knowledgeNetwork.copilotDraftReadyHint")
+                      : t("knowledgeNetwork.copilotEmpty")}
+                  </span>
                 </div>
               ) : (
                 <>
@@ -2290,7 +2316,7 @@ export const OntologyCopilotDrawer = forwardRef<
           </section>
 
           {draft ? (
-            <section className={styles.draft}>
+            <section className={styles.draft} data-collapsed={draftCollapsed ? "true" : "false"}>
               <header className={styles.draftHeader}>
                 <span className={styles.draftTitle}>{t("knowledgeNetwork.copilotDraftTitle")}</span>
                 <span className={styles.draftHeaderActions}>
@@ -2921,7 +2947,7 @@ export const OntologyCopilotDrawer = forwardRef<
                   )}
                 </>
               )}
-              {draft.actionTypes && draft.actionTypes.length > 0 ? (
+              {!draftCollapsed && draft.actionTypes && draft.actionTypes.length > 0 ? (
                 <div className={styles.draftList}>
                   <div className={styles.draftListHeader}>
                     <span>
@@ -3016,7 +3042,7 @@ export const OntologyCopilotDrawer = forwardRef<
                   ))}
                 </div>
               ) : null}
-              {draft.riskTypes && draft.riskTypes.length > 0 ? (
+              {!draftCollapsed && draft.riskTypes && draft.riskTypes.length > 0 ? (
                 <div className={styles.draftList}>
                   <div className={styles.draftListHeader}>
                     <span>

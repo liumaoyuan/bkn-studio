@@ -41,8 +41,20 @@ export function textWidth(text: string, font: number): number {
   return width;
 }
 
-/** 按画布尺寸取节点尺寸与字号，抽屉里紧凑、全屏时放大。 */
-export function nodeMetrics(width: number) {
+/** 按画布尺寸取节点尺寸与字号，抽屉里紧凑、全屏时放大；dense 用于实例图谱这类大图。 */
+export function nodeMetrics(width: number, dense = false) {
+  if (dense) {
+    return {
+      radius: 22,
+      nameFont: 11,
+      metaFont: 9,
+      edgeFont: 9,
+      pillHeight: 17,
+      pillGap: 7,
+      nodeWidth: 48,
+      nodeHeight: 22,
+    };
+  }
   if (width < 700) {
     return {
       radius: 34,
@@ -80,9 +92,9 @@ export function nodeMetrics(width: number) {
 }
 
 /** 对象名越长，圆形半径适当放大，保证名字压在圆内。 */
-export function radiusFor(name: string, metrics: GraphMetrics): number {
+export function radiusFor(name: string, metrics: GraphMetrics, maxRadius = 58): number {
   const needed = textWidth(name, metrics.nameFont) / 2 + 10;
-  return Math.min(58, Math.max(metrics.radius, needed));
+  return Math.min(maxRadius, Math.max(metrics.radius, needed));
 }
 
 /** 属性胶囊宽度（含左右内边距）。 */
@@ -100,15 +112,17 @@ export function layout(
   _edges: GraphEdge[],
   width: number,
   height: number,
+  dense = false,
 ): void {
   const count = nodes.length;
   if (count === 0) {
     return;
   }
-  const metrics = nodeMetrics(width);
+  const metrics = nodeMetrics(width, dense);
   const centerX = width / 2;
   const centerY = height / 2;
-  const radii = nodes.map((node) => radiusFor(node.name, metrics));
+  const radiiCap = dense ? 34 : 58;
+  const radii = nodes.map((node) => radiusFor(node.name, metrics, radiiCap));
   const maxRadius = Math.max(...radii);
   const gap = 28;
   const pillHeight = metrics.pillHeight;
@@ -156,22 +170,34 @@ export function layout(
     return;
   }
 
-  // 双环：外环放约 62%，内环半径缩小到与外环保持「两圆半径之和 + 间距」的径向距离。
-  const outerCount = Math.ceil(count * 0.62);
-  const innerCount = count - outerCount;
-  const outerRadius = Math.max(ringRadiusFor(outerCount, maxRadius), maxRadius + 44);
-  const innerRadius = Math.max(
-    60,
-    Math.min(ringRadiusFor(innerCount, maxRadius), outerRadius - (maxRadius * 2 + gap + 16)),
-  );
-  placeRing(0, outerCount, outerRadius, outerRadius * 0.92, 0);
-  placeRing(
-    outerCount,
-    innerCount,
-    innerRadius,
-    innerRadius * 0.92,
-    Math.PI / Math.max(3, innerCount),
-  );
+  // 多环：对象多时按环分层（每环最多 16 个），保证相邻圆仍不相交。
+  const MAX_PER_RING = 16;
+  const ringCount = Math.max(2, Math.ceil(count / MAX_PER_RING));
+  const ringSizes: number[] = [];
+  {
+    const base = Math.floor(count / ringCount);
+    const extra = count % ringCount;
+    for (let ring = 0; ring < ringCount; ring += 1) {
+      ringSizes.push(base + (ring < extra ? 1 : 0));
+    }
+  }
+  let radius = 0;
+  let placed = 0;
+  ringSizes.forEach((ringCount2, ringIndex) => {
+    const ringRadius =
+      ringIndex === 0
+        ? Math.max(ringRadiusFor(ringCount2, maxRadius), maxRadius + 44)
+        : radius + maxRadius * 2 + gap + 16;
+    radius = ringRadius;
+    placeRing(
+      placed,
+      ringCount2,
+      ringRadius,
+      ringRadius * 0.92,
+      ringIndex === 0 ? 0 : Math.PI / Math.max(3, ringCount2),
+    );
+    placed += ringCount2;
+  });
 }
 
 /**
@@ -240,7 +266,7 @@ export function fitToCanvas(
   const padY = 26 + nodeHeight / 2;
   const availableX = Math.max(80, width - padX * 2);
   const availableY = Math.max(60, height - padY * 2);
-  const scale = Math.min(1.7, Math.min(availableX / spanX, availableY / spanY));
+  const scale = Math.min(1.3, Math.min(availableX / spanX, availableY / spanY));
   if (!Number.isFinite(scale) || scale <= 0) {
     return;
   }
@@ -266,14 +292,52 @@ export function edgeShapes(
   bowUnit = 62,
 ): Map<string, GraphEdgeShape> {
   const groups = new Map<string, string[]>();
+  const selfIds = new Map<string, string[]>();
   for (const edge of edges) {
+    if (edge.source === edge.target) {
+      const ids = selfIds.get(edge.source) ?? [];
+      ids.push(edge.id);
+      selfIds.set(edge.source, ids);
+      continue;
+    }
     const key = [edge.source, edge.target].sort().join("::");
     const ids = groups.get(key) ?? [];
     ids.push(edge.id);
     groups.set(key, ids);
   }
   const shapes = new Map<string, GraphEdgeShape>();
+
+  // 自环：在同一节点上方画一小段外部弧，多个自环按角度错开。
+  for (const [nodeId, ids] of selfIds) {
+    const node = positionOf(nodeId);
+    const radius = radiusOf(nodeId);
+    ids.forEach((edgeId, index) => {
+      const center = -Math.PI / 2 + (index - (ids.length - 1) / 2) * 0.72;
+      const span = 0.5;
+      const start = center - span;
+      const end = center + span;
+      const r = radius + 4;
+      const loop = radius + 78;
+      const sx = node.x + Math.cos(start) * r;
+      const sy = node.y + Math.sin(start) * r;
+      const ex = node.x + Math.cos(end) * r;
+      const ey = node.y + Math.sin(end) * r;
+      const c1x = node.x + Math.cos(start - 0.25) * loop;
+      const c1y = node.y + Math.sin(start - 0.25) * loop;
+      const c2x = node.x + Math.cos(end + 0.25) * loop;
+      const c2y = node.y + Math.sin(end + 0.25) * loop;
+      shapes.set(edgeId, {
+        d: `M ${sx} ${sy} C ${c1x} ${c1y} ${c2x} ${c2y} ${ex} ${ey}`,
+        labelX: node.x + Math.cos(center) * (radius + 52),
+        labelY: node.y + Math.sin(center) * (radius + 52),
+      });
+    });
+  }
+
   for (const edge of edges) {
+    if (edge.source === edge.target) {
+      continue;
+    }
     const from = positionOf(edge.source);
     const to = positionOf(edge.target);
     const dx = to.x - from.x;
@@ -289,11 +353,15 @@ export function edgeShapes(
     const y2 = to.y - uy * r2;
     const ids = groups.get([edge.source, edge.target].sort().join("::")) ?? [];
     const index = ids.indexOf(edge.id);
-    const bow = ids.length > 1 ? (index - (ids.length - 1) / 2) * bowUnit : 0;
+    // 平行关系按节点间距收敛错开，避免两条节点的图被弧线撑满画布。
+    const gap = Math.max(24, length - r1 - r2);
+    const step = Math.min(bowUnit, Math.max(14, gap * 0.16));
+    const rawBow = ids.length > 1 ? (index - (ids.length - 1) / 2) * step : 0;
+    const bow = Math.max(-72, Math.min(72, rawBow));
     const mx = (x1 + x2) / 2;
     const my = (y1 + y2) / 2;
-    const cx = mx - uy * bow * 2;
-    const cy = my + ux * bow * 2;
+    const cx = mx - uy * bow * 1.6;
+    const cy = my + ux * bow * 1.6;
     const labelBaseX = 0.25 * x1 + 0.5 * cx + 0.25 * x2;
     const labelBaseY = 0.25 * y1 + 0.5 * cy + 0.25 * y2;
     // 标签沿法线方向偏 12px，避免正压在曲线上。
