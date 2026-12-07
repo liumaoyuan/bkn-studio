@@ -2492,6 +2492,7 @@ export function DataIngestionWorkbenchScene({
   async function deleteDataset(datasetId: string) {
     try {
       await dataIngestionService.deleteDataset(datasetId);
+      setDatasets((current) => current.filter((dataset) => dataset.id !== datasetId));
       if (selectedDatasetId === datasetId) {
         setSelectedDatasetId("");
       }

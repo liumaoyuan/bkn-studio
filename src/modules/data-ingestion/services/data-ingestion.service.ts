@@ -60,8 +60,27 @@ import type {
 } from "@/modules/data-ingestion/types/data-ingestion";
 
 const PREFIX = "/data-ingestion";
+const DATASET_PAGE_SIZE = 200;
 let activeDataSpaceId = "";
 let activeDataGraphId = "";
+
+async function loadAllDatasetPages<T>(
+  loadPage: (
+    page: number,
+    pageSize: number,
+  ) => Promise<{ items: T[]; total: number }>,
+): Promise<T[]> {
+  const items: T[] = [];
+  let page = 1;
+  while (true) {
+    const result = await loadPage(page, DATASET_PAGE_SIZE);
+    items.push(...result.items);
+    if (!result.items.length || items.length >= result.total) {
+      return items;
+    }
+    page += 1;
+  }
+}
 
 function readableMessage(value: unknown): string {
   if (typeof value === "string") {
@@ -378,20 +397,23 @@ export const dataIngestionService = {
         params: {
           q: q || undefined,
           page: options.page ?? 1,
-          page_size: options.pageSize ?? 100,
+          page_size: Math.min(
+            Math.max(1, options.pageSize ?? 100),
+            DATASET_PAGE_SIZE,
+          ),
           ...(options.targetableOnly ? { targetable: true } : {}),
         },
       })
       .then((r) => r.data),
 
-  listDatasets: async (q = "", options: { targetableOnly?: boolean } = {}) => {
-    const first = await dataIngestionService.listDatasetsPage(q, {
-      ...options,
-      page: 1,
-      pageSize: 500,
-    });
-    return first.items;
-  },
+  listDatasets: (q = "", options: { targetableOnly?: boolean } = {}) =>
+    loadAllDatasetPages((page, pageSize) =>
+      dataIngestionService.listDatasetsPage(q, {
+        ...options,
+        page,
+        pageSize,
+      }),
+    ),
 
   findDatasetByName: (datasetRef: string, options: { targetableOnly?: boolean } = {}) =>
     scopedHttp
@@ -757,18 +779,19 @@ export const dataIngestionService = {
     return items;
   },
 
-  listDatasetsForSpace: async (spaceId: string) => {
-    const result = await http.get<{
-      items: DataIngestionDataset[];
-      total: number;
-      page: number;
-      page_size: number;
-    }>(`${PREFIX}/datasets/page`, {
-      headers: { "x-data-ingestion-space": spaceId },
-      params: { page: 1, page_size: 500 },
-    });
-    return result.data.items;
-  },
+  listDatasetsForSpace: (spaceId: string) =>
+    loadAllDatasetPages(async (page, pageSize) => {
+      const result = await http.get<{
+        items: DataIngestionDataset[];
+        total: number;
+        page: number;
+        page_size: number;
+      }>(`${PREFIX}/datasets/page`, {
+        headers: { "x-data-ingestion-space": spaceId },
+        params: { page, page_size: pageSize },
+      });
+      return result.data;
+    }),
 
   getRunForSpace: (spaceId: string, runId: string) =>
     http

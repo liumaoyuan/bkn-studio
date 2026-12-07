@@ -40,7 +40,7 @@ describe("data-ingestion service", () => {
 
     expect(http.get).toHaveBeenCalledWith("/data-ingestion/datasets/page", {
       headers: { "x-data-ingestion-space": "default" },
-      params: { q: "marine", page: 1, page_size: 500 },
+      params: { q: "marine", page: 1, page_size: 200 },
     });
   });
 
@@ -52,7 +52,7 @@ describe("data-ingestion service", () => {
 
     expect(http.get).toHaveBeenCalledWith("/data-ingestion/datasets/page", {
       headers: { "x-data-ingestion-space": "default" },
-      params: { targetable: true, page: 1, page_size: 500 },
+      params: { targetable: true, page: 1, page_size: 200 },
     });
   });
 
@@ -68,7 +68,40 @@ describe("data-ingestion service", () => {
         "x-data-ingestion-space": "default",
         "x-data-ingestion-graph": "graph-a",
       },
-      params: { q: "marine", page: 1, page_size: 500 },
+      params: { q: "marine", page: 1, page_size: 200 },
+    });
+  });
+
+  it("collects every dataset page using the backend's 200 item limit", async () => {
+    http.get
+      .mockResolvedValueOnce({
+        data: {
+          items: [{ id: "dataset-1" }],
+          total: 2,
+          page: 1,
+          page_size: 200,
+        },
+      })
+      .mockResolvedValueOnce({
+        data: {
+          items: [{ id: "dataset-2" }],
+          total: 2,
+          page: 2,
+          page_size: 200,
+        },
+      });
+
+    await expect(dataIngestionService.listDatasets()).resolves.toEqual([
+      { id: "dataset-1" },
+      { id: "dataset-2" },
+    ]);
+    expect(http.get).toHaveBeenNthCalledWith(1, "/data-ingestion/datasets/page", {
+      headers: { "x-data-ingestion-space": "default" },
+      params: { page: 1, page_size: 200 },
+    });
+    expect(http.get).toHaveBeenNthCalledWith(2, "/data-ingestion/datasets/page", {
+      headers: { "x-data-ingestion-space": "default" },
+      params: { page: 2, page_size: 200 },
     });
   });
 
@@ -86,6 +119,19 @@ describe("data-ingestion service", () => {
     expect(http.get).toHaveBeenCalledWith("/data-ingestion/datasets/page", {
       headers: { "x-data-ingestion-space": "default" },
       params: { q: "fleet", page: 3, page_size: 20, targetable: true },
+    });
+  });
+
+  it("clamps oversized dataset page requests to the backend limit", async () => {
+    http.get.mockResolvedValue({
+      data: { items: [], total: 0, page: 1, page_size: 200 },
+    });
+
+    await dataIngestionService.listDatasetsPage("", { pageSize: 500 });
+
+    expect(http.get).toHaveBeenCalledWith("/data-ingestion/datasets/page", {
+      headers: { "x-data-ingestion-space": "default" },
+      params: { page: 1, page_size: 200 },
     });
   });
 
