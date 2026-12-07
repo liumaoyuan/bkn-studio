@@ -290,6 +290,16 @@ export type EntityView = {
 };
 
 export type EntityDetail = EntityView & {
+  alias_records?: Array<{
+    id: string;
+    alias: string;
+    alias_type: string;
+    scope: string;
+    valid_from: string | null;
+    valid_to: string | null;
+    confidence: number;
+    review_status: string;
+  }>;
   mentions: EntityMentionView[];
   assertions: AssertionView[];
   resolution_candidates: EntityResolutionCandidateView[];
