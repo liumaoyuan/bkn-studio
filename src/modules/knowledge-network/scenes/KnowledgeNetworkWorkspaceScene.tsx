@@ -1,4 +1,4 @@
-/**
+﻿/**
  * Copyright (c) 2026 OpenBKN
  * SPDX-License-Identifier: LicenseRef-OpenBKN
  * Licensed under the OpenBKN License, a modified Apache 2.0 with Additional
@@ -19,6 +19,7 @@ import {
   MenuUnfoldOutlined,
   MessageOutlined,
   NodeIndexOutlined,
+  PartitionOutlined,
   ThunderboltOutlined,
 } from "@ant-design/icons";
 import { Alert } from "antd";
@@ -42,6 +43,7 @@ import { SkillsSparkIcon } from "@/modules/knowledge-network/components/shared/S
 import { useWorkspaceData } from "@/modules/knowledge-network/scenes/workspace/useWorkspaceData";
 import { ExperienceScene } from "@/modules/knowledge-network/scenes/ExperienceScene";
 import { InstanceGraphSection } from "@/modules/knowledge-network/scenes/workspace/InstanceGraphSection";
+import { MappingsSection } from "@/modules/knowledge-network/scenes/workspace/MappingsSection";
 import { WorkspaceExtensionNavItems } from "@/modules/knowledge-network/scenes/workspace/WorkspaceExtensionNavItems";
 import { WorkspaceOverviewSection } from "@/modules/knowledge-network/scenes/workspace/WorkspaceOverviewSection";
 import { WorkspaceResourceSection } from "@/modules/knowledge-network/scenes/workspace/WorkspaceResourceSection";
@@ -155,16 +157,22 @@ export function KnowledgeNetworkWorkspaceScene({
         count: detail?.statistics.relationTypesTotal ?? 0,
       },
       {
+        key: "action-types",
+        label: t("knowledgeNetwork.workspaceActionTypes"),
+        icon: <ThunderboltOutlined />,
+        count: detail?.statistics.actionTypesTotal ?? 0,
+      },
+      {
         key: "instance-graph",
         label: t("knowledgeNetwork.workspaceInstanceGraph"),
         icon: <DeploymentUnitOutlined />,
         path: `/knowledge-network/workspace/${activeNetworkId}/instance-graph`,
       },
       {
-        key: "action-types",
-        label: t("knowledgeNetwork.workspaceActionTypes"),
-        icon: <ThunderboltOutlined />,
-        count: detail?.statistics.actionTypesTotal ?? 0,
+        key: "mappings",
+        label: t("knowledgeNetwork.workspaceMappings"),
+        icon: <PartitionOutlined />,
+        path: `/knowledge-network/workspace/${activeNetworkId}/mappings`,
       },
       {
         key: "metrics",
@@ -310,6 +318,10 @@ export function KnowledgeNetworkWorkspaceScene({
           />
         </Suspense>
       ) : null;
+    }
+
+    if (section === "mappings") {
+      return <MappingsSection networkId={activeNetworkId} />;
     }
 
     if (section === "instance-graph") {

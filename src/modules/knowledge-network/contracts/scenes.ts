@@ -18,6 +18,7 @@ export type KnowledgeNetworkWorkspaceSection =
   | "object-types"
   | "relation-types"
   | "instance-graph"
+  | "mappings"
   | "action-types"
   | "metrics"
   | "functions"
