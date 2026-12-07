@@ -204,6 +204,13 @@ describe("report graph service", () => {
       includeUnreviewed: true,
       relationTypes: ["located_at"],
     });
+    await reportGraphService.getSubgraph("entity-1", {
+      hops: 3,
+      maxNodes: 75,
+      mode: "evidence",
+      includeUnreviewed: true,
+      relationTypes: ["located_at"],
+    });
     await reportGraphService.listGraphCollections();
     await reportGraphService.createGraphCollection({
       name: "Maritime",
@@ -238,6 +245,21 @@ describe("report graph service", () => {
         end_at: undefined,
       },
     });
+    expect(mocks.get).toHaveBeenCalledWith(
+      "/data-ingestion/report-graph/entities/entity-1/subgraph",
+      {
+        ...graphHeaders,
+        params: {
+          hops: 3,
+          max_nodes: 75,
+          mode: "evidence",
+          include_unreviewed: true,
+          relation_types: "located_at",
+          start_at: undefined,
+          end_at: undefined,
+        },
+      },
+    );
     expect(mocks.get).toHaveBeenCalledWith(
       "/data-ingestion/report-graph/graph-collections",
       graphHeaders,
