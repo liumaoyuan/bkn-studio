@@ -81,10 +81,11 @@ function renderPanel(
   canModify = false,
   data: CapabilityBindingListResult = emptyData,
   onCreateFunction = vi.fn(),
+  canDelete = false,
 ) {
   return render(
     <CapabilityListPanel
-      canDelete={false}
+      canDelete={canDelete}
       canModify={canModify}
       data={data}
       kind={kind}
@@ -133,11 +134,42 @@ describe("CapabilityListPanel restricted empty state", () => {
     expect(screen.queryByText("knowledgeNetwork.capabilityMountFunctions")).toBeNull();
   });
 
-  it("keeps mount guidance for a network editor", () => {
+  it("hides the mount action for the function section", () => {
     renderPanel("function", true);
 
     expect(screen.getByText("knowledgeNetwork.capabilityEmptyFunctions")).not.toBeNull();
-    expect(screen.getByText("knowledgeNetwork.capabilityMountFunctions")).not.toBeNull();
+    expect(screen.queryByText("knowledgeNetwork.capabilityMountFunctions")).toBeNull();
+  });
+
+  it("keeps the mount action for the other capability sections", () => {
+    renderPanel("api", true);
+
+    expect(screen.getByText("knowledgeNetwork.capabilityMountApis")).not.toBeNull();
+  });
+
+  it("hides detach-selected for the function section", () => {
+    renderPanel("function", true, emptyData, vi.fn(), true);
+
+    expect(screen.queryByText("knowledgeNetwork.capabilityDetachSelected")).toBeNull();
+  });
+
+  it("keeps detach-selected for the other capability sections", () => {
+    renderPanel("api", true, emptyData, vi.fn(), true);
+
+    expect(screen.getByText("knowledgeNetwork.capabilityDetachSelected")).not.toBeNull();
+  });
+
+  it("labels the function row action as delete", () => {
+    renderPanel("function", false, dataFor("function"), vi.fn(), true);
+
+    expect(screen.getByText("knowledgeNetwork.capabilityDeleteFunction")).not.toBeNull();
+    expect(screen.queryByText("knowledgeNetwork.capabilityDetach")).toBeNull();
+  });
+
+  it("keeps the detach label on other capability rows", () => {
+    renderPanel("api", false, dataFor("api"), vi.fn(), true);
+
+    expect(screen.getByText("knowledgeNetwork.capabilityDetach")).not.toBeNull();
   });
 
   it("uses a search-specific empty state when existing rows do not match", () => {
@@ -151,8 +183,14 @@ describe("CapabilityListPanel restricted empty state", () => {
     expect(screen.queryByText("knowledgeNetwork.capabilityNoVisibleFunctions")).toBeNull();
   });
 
+  it("never shows the factory management link for the function section", () => {
+    mocks.permissions.current = ["execution-factory:function:view"];
+    renderPanel("function");
+
+    expect(screen.queryByText("knowledgeNetwork.capabilityManageInFactory")).toBeNull();
+  });
+
   it.each([
-    ["function", "execution-factory:function:view"],
     ["api", "execution-factory:toolbox:view"],
     ["mcp", "execution-factory:mcp:view"],
     ["skill", "execution-factory:skill:view"],
@@ -233,15 +271,5 @@ describe("CapabilityListPanel restricted empty state", () => {
     renderPanel("api", true);
 
     expect(screen.queryByText("knowledgeNetwork.capabilityCreateFunction")).toBeNull();
-  });
-
-  it("opens the Function management view for a Function-only user", () => {
-    mocks.permissions.current = ["execution-factory:function:view"];
-    renderPanel("function");
-
-    fireEvent.click(screen.getByText("knowledgeNetwork.capabilityManageInFactory"));
-    expect(mocks.navigate).toHaveBeenCalledWith(
-      "/execution-factory/units?activeTab=toolbox&toolboxView=function",
-    );
   });
 });

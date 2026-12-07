@@ -66,6 +66,15 @@ export const capabilityPart = {
   capabilityDetachBlockedHint:
     "该能力是被对象类或行动类引用才进来的，没有手动挂载可解绑。要移除请去改引用它的对象类或行动类。",
   capabilityDetachKeptByReference: "已取消手动挂载；该能力仍被对象类或行动类引用，继续留在列表中。",
+  capabilityDeleteFunction: "删除",
+  capabilityDeleteFunctionConfirmTitle: "确认删除该函数？",
+  capabilityDeleteFunctionConfirmContent:
+    "删除后本知识网络不再能调用该函数，函数资产本身不受影响。",
+  capabilityDeleteFunctionSuccess: "已删除",
+  capabilityDeleteFunctionBlockedHint:
+    "该函数是被对象类或行动类引用才进来的，没有手动挂载可删除。要移除请去改引用它的对象类或行动类。",
+  capabilityDeleteFunctionKeptByReference:
+    "已取消手动挂载；该函数仍被对象类或行动类引用，继续留在列表中。",
   capabilityColumnComment: "备注",
   capabilityColumnMountTime: "挂载时间",
   capabilityStatusMissing: "已失效",
@@ -83,7 +92,7 @@ export const capabilityPart = {
   capabilityBoxTopUpAction_other: "补挂 {{count}} 个新增工具",
   capabilityBoxMissing: "工具集已从执行工厂删除",
   capabilityEmptyFunctions:
-    "还没有函数。可以点「新建函数」直接创建，或点「挂载函数」从执行工厂的函数工具集中选。",
+    "还没有函数。点「新建函数」直接创建，创建成功后会自动挂载到本知识网络。",
   capabilityEmptyMcpTools: "还没有挂载 MCP 工具。点「挂载 MCP 工具」从执行工厂的 MCP 服务中选。",
   capabilityEmptyApis: "还没有挂载 API。点「挂载 API」从执行工厂的 OpenAPI 工具集中选。",
   capabilityEmptySkills: "还没有挂载 SKILL。点「挂载 SKILL」从平台技能中选。",

@@ -197,6 +197,29 @@ export function CapabilityListPanel({
     currentPermissions: runtimeConfig.currentUser.permissions,
     requiredPermissions: "execution-factory:function:create",
   });
+  // The function section is self-contained: the execution-factory menu is hidden, so it offers
+  // neither the "manage in factory" link nor the "mount function" action.
+  const showFactoryEntry = kind !== "function";
+  // The function section speaks in delete terms because "detach" would name a factory concept
+  // users can no longer see. The operation still releases the binding and keeps the asset.
+  const releaseCopy =
+    kind === "function"
+      ? {
+          action: "knowledgeNetwork.capabilityDeleteFunction",
+          blockedHint: "knowledgeNetwork.capabilityDeleteFunctionBlockedHint",
+          confirmContent: "knowledgeNetwork.capabilityDeleteFunctionConfirmContent",
+          confirmTitle: "knowledgeNetwork.capabilityDeleteFunctionConfirmTitle",
+          keptByReference: "knowledgeNetwork.capabilityDeleteFunctionKeptByReference",
+          success: "knowledgeNetwork.capabilityDeleteFunctionSuccess",
+        }
+      : {
+          action: "knowledgeNetwork.capabilityDetach",
+          blockedHint: "knowledgeNetwork.capabilityDetachBlockedHint",
+          confirmContent: "knowledgeNetwork.capabilityDetachConfirmContent",
+          confirmTitle: "knowledgeNetwork.capabilityDetachConfirmTitle",
+          keptByReference: "knowledgeNetwork.capabilityDetachKeptByReference",
+          success: "knowledgeNetwork.capabilityDetachSuccess",
+        };
 
   const filtered = useMemo(() => {
     const trimmed = keyword.trim().toLowerCase();
@@ -284,13 +307,7 @@ export function CapabilityListPanel({
     try {
       await onDetach(bindingIds);
       setSelectedRowKeys((keys) => keys.filter((key) => !bindingIds.includes(key)));
-      void message.success(
-        t(
-          staysReferenced
-            ? "knowledgeNetwork.capabilityDetachKeptByReference"
-            : "knowledgeNetwork.capabilityDetachSuccess",
-        ),
-      );
+      void message.success(t(staysReferenced ? releaseCopy.keptByReference : releaseCopy.success));
     } finally {
       setBusy(false);
     }
@@ -298,11 +315,11 @@ export function CapabilityListPanel({
 
   const confirmDetach = (bindingIds: string[]) => {
     modal.confirm({
-      content: t("knowledgeNetwork.capabilityDetachConfirmContent"),
+      content: t(releaseCopy.confirmContent),
       okButtonProps: { danger: true },
-      okText: t("knowledgeNetwork.capabilityDetach"),
+      okText: t(releaseCopy.action),
       onOk: () => runDetach(bindingIds),
-      title: t("knowledgeNetwork.capabilityDetachConfirmTitle"),
+      title: t(releaseCopy.confirmTitle),
     });
   };
 
@@ -424,15 +441,15 @@ export function CapabilityListPanel({
         if (isReleasable(record)) {
           return (
             <AppButton danger onClick={() => confirmDetach([record.id])} type="link">
-              {t("knowledgeNetwork.capabilityDetach")}
+              {t(releaseCopy.action)}
             </AppButton>
           );
         }
 
         return (
-          <Tooltip title={t("knowledgeNetwork.capabilityDetachBlockedHint")}>
+          <Tooltip title={t(releaseCopy.blockedHint)}>
             <AppButton danger disabled type="link">
-              {t("knowledgeNetwork.capabilityDetach")}
+              {t(releaseCopy.action)}
             </AppButton>
           </Tooltip>
         );
@@ -457,7 +474,7 @@ export function CapabilityListPanel({
               />
             </Tooltip>
           </h2>
-          {canViewExecutionFactory ? (
+          {canViewExecutionFactory && showFactoryEntry ? (
             <AppButton
               className={panelStyles.manageLink}
               icon={<ExportOutlined />}
@@ -467,9 +484,7 @@ export function CapabilityListPanel({
                     ? "/execution-factory/units?activeTab=skill"
                     : isMcp
                       ? "/execution-factory/units?activeTab=mcp"
-                      : kind === "function"
-                        ? "/execution-factory/units?activeTab=toolbox&toolboxView=function"
-                        : "/execution-factory/units?activeTab=toolbox",
+                      : "/execution-factory/units?activeTab=toolbox",
                 );
               }}
               type="link"
@@ -556,17 +571,17 @@ export function CapabilityListPanel({
                 </Tooltip>
               )
             ) : null}
-            {canModify ? (
+            {canModify && showFactoryEntry ? (
               <AppButton
                 className={styles.toolbarButton}
                 icon={<PlusOutlined />}
                 onClick={() => setMountOpen(true)}
-                type={kind === "function" && canCreateFunction ? "default" : "primary"}
+                type="primary"
               >
                 {t(`knowledgeNetwork.capabilityMount${TITLE_KEY[kind]}`)}
               </AppButton>
             ) : null}
-            {canDelete ? (
+            {canDelete && kind !== "function" ? (
               <AppButton
                 className={styles.toolbarButton}
                 danger

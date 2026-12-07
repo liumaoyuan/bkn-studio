@@ -9,6 +9,7 @@ import { describe, expect, it } from "vitest";
 
 import {
   consoleNavigation,
+  filterConsoleNavigation,
   findConsoleNavItemByPath,
   getConsoleNavTrail,
 } from "@/app/shell/console-navigation";
@@ -21,6 +22,16 @@ describe("capability factory navigation", () => {
   it("keeps the official factory entry visible and hides the lab entry", () => {
     expect(keys(consoleNavigation)).toContain("execution-factory");
     expect(keys(consoleNavigation)).not.toContain("execution-factory-lab");
+  });
+
+  it("hides the official factory entry from the sidebar while keeping its routes registered", () => {
+    const filtered = filterConsoleNavigation(consoleNavigation, {
+      hideLegacyExecutionFactory: true,
+    });
+    expect(keys(filtered)).not.toContain("execution-factory");
+    expect(findConsoleNavItemByPath("/execution-factory/units")?.key).toBe(
+      "execution-unit-management",
+    );
   });
 
   it("groups management, market, and sandbox runtime under the official factory", () => {

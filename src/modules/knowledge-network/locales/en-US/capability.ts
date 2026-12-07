@@ -70,6 +70,15 @@ export const capabilityPart = {
     "This capability is here because an object type or an action type points at it, so there is no mount to release. Change the referencing type instead.",
   capabilityDetachKeptByReference:
     "The manual mount is gone; the capability stays listed because an object type or an action type still references it.",
+  capabilityDeleteFunction: "Delete",
+  capabilityDeleteFunctionConfirmTitle: "Delete this function?",
+  capabilityDeleteFunctionConfirmContent:
+    "The network can no longer call the function. The function asset itself stays untouched.",
+  capabilityDeleteFunctionSuccess: "Deleted",
+  capabilityDeleteFunctionBlockedHint:
+    "This function is here because an object type or an action type points at it, so there is no mount to delete. Change the referencing type instead.",
+  capabilityDeleteFunctionKeptByReference:
+    "The manual mount is gone; the function stays listed because an object type or an action type still references it.",
   capabilityColumnComment: "Comment",
   capabilityColumnMountTime: "Mounted at",
   capabilityStatusMissing: "Missing",
@@ -88,7 +97,7 @@ export const capabilityPart = {
   capabilityBoxTopUpAction_other: "Mount {{count}} new tools",
   capabilityBoxMissing: "Toolset deleted from the execution factory",
   capabilityEmptyFunctions:
-    "No function yet. Use Create function to add one here, or Mount function to pick from a code toolset.",
+    "No function yet. Use Create function to add one here; it is mounted to this knowledge network automatically.",
   capabilityEmptyMcpTools:
     "No MCP tool mounted yet. Use Mount MCP tool to pick from an MCP Server.",
   capabilityEmptyApis: "No API mounted yet. Use Mount API to pick from an OpenAPI toolset.",
