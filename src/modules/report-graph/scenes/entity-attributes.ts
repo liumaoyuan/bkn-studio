@@ -26,6 +26,16 @@ function formatAttributeValue(value: unknown) {
   return JSON.stringify(value, null, 2);
 }
 
+function textOf(value: unknown): string {
+  if (typeof value === "string") {
+    return value;
+  }
+  if (typeof value === "number" || typeof value === "boolean") {
+    return String(value);
+  }
+  return "";
+}
+
 export function buildEntityAttributeRows(
   attributes: Record<string, unknown> | undefined,
   attributeEvidence: Record<string, EvidenceView[]> | undefined = undefined,
@@ -50,11 +60,11 @@ export function buildEntityAttributeRows(
               key: `${attributeName}:${index}`,
               name: attributeName,
               value: formatAttributeValue(item.value ?? item),
-              evidence: String(item.quote ?? ""),
-              evidenceId: String(item.evidence_id ?? ""),
+              evidence: textOf(item.quote),
+              evidenceId: textOf(item.evidence_id),
               range:
                 item.char_start !== undefined && item.char_end !== undefined
-                  ? `${String(item.char_start)}-${String(item.char_end)}`
+                  ? `${textOf(item.char_start)}-${textOf(item.char_end)}`
                   : "",
             });
           } else {
