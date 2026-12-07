@@ -19,6 +19,7 @@ import {
   ConceptGroupCreatePage,
   ConceptGroupDetailPage,
   ConceptGroupEditPage,
+  FunctionWorkbenchPage,
   MetricCreatePage,
   MetricDetailPage,
   MetricEditPage,
@@ -181,6 +182,14 @@ export const knowledgeNetworkStandaloneRoutes: RouteObject[] = [
       titleKey: "knowledgeNetwork.workspaceFunctions",
     },
     workspaceSectionPage("functions"),
+  ),
+  createKnowledgeNetworkRoute(
+    "/knowledge-network/workspace/:networkId/functions/:boxId/:toolId",
+    {
+      descriptionKey: "knowledgeNetwork.capabilityFunctionsDescription",
+      titleKey: "knowledgeNetwork.workspaceFunctions",
+    },
+    <FunctionWorkbenchPage />,
   ),
   createKnowledgeNetworkRoute(
     "/knowledge-network/workspace/:networkId/apis",

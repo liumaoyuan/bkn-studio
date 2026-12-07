@@ -89,6 +89,7 @@ function renderPanel(
       canModify={canModify}
       data={data}
       kind={kind}
+      networkId="kn-1"
       onCreateFunction={onCreateFunction}
       onDetach={vi.fn()}
       onMount={vi.fn()}
@@ -208,7 +209,7 @@ describe("CapabilityListPanel restricted empty state", () => {
     [
       "function",
       "execution-factory:function:view",
-      "/execution-factory/toolboxes/box-1/tools?toolId=capability-1",
+      "/knowledge-network/workspace/kn-1/functions/box-1/capability-1",
     ],
     [
       "api",

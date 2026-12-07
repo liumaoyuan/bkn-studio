@@ -32,11 +32,9 @@ export const capabilityPart = {
   capabilityCreateFunctionNoPermission:
     "You do not have permission to create functions. Ask an administrator to grant it.",
   capabilityFunctionCreateTitle: "Create function",
-  capabilityFunctionCreateHint:
-    "The function is created in this network's internal toolset and mounted automatically. No visit to the execution factory is needed.",
   capabilityFunctionAiKnContext:
     'This request comes from knowledge network "{{name}}" (ID: {{id}}), and the generated function targets that network. When the function needs to access the network, use `from bkn_osdk import kn` and add a `kn_id: str = "{{id}}"` parameter as the default so callers can pass another network ID to override it. Do not call `bkn_osdk.configure()`.',
-  capabilityFunctionCreateSubmit: "Create and mount",
+  capabilityFunctionCreateSubmit: "Create",
   capabilityFunctionCreateSuccess: "Function created and mounted",
   capabilityFunctionMountRetrySuccess: "Function mounted",
   capabilityFunctionMountFailedTitle: "Function created, but mounting failed",
@@ -60,12 +58,8 @@ export const capabilityPart = {
   capabilityMountSuccess_other: "Mounted {{count}} capabilities",
   capabilityMountNothingNew: "Everything selected is already mounted",
   capabilityColumnName: "Name",
-  capabilityColumnBox: "Toolset / MCP Server",
   capabilityColumnStatus: "Status",
-  capabilityColumnMountKind: "Mounted",
   capabilityColumnReferences: "Referenced by",
-  capabilitySourceNotMounted: "Not mounted",
-  capabilitySourceManual: "Mounted by hand",
   capabilitySourceActionType: "Action type [{{names}}]",
   capabilitySourceObjectType: "Object type [{{names}}]",
   capabilityDetachBlockedHint:

@@ -12,8 +12,12 @@ import { useTranslation } from "react-i18next";
 import { useAppServices } from "@/framework/context/use-app-services";
 import { extractRequestErrorMessage } from "@/framework/request/error-message";
 import { AppButton } from "@/framework/ui/common/AppButton";
+import { FunctionAiGenerateModal } from "@/modules/execution-factory/components/FunctionAiGenerateModal";
 import { FunctionDefinitionFields } from "@/modules/execution-factory/components/FunctionDefinitionFields";
 import type { FunctionParameterDef } from "@/modules/execution-factory/types/function-input";
+import type { FunctionAiApplyResult } from "@/modules/execution-factory/utils/function-ai-content";
+import { applyFunctionAiMetadata } from "@/modules/execution-factory/utils/function-ai-metadata";
+import { useFunctionCodeAccess } from "@/modules/execution-factory/utils/use-function-code-access";
 import {
   createKnowledgeNetworkFunction,
   mountKnowledgeNetworkFunction,
@@ -64,6 +68,9 @@ export function FunctionCreateDrawer({
   });
   const { message } = useAppServices();
   const [form] = Form.useForm<FunctionCreateValues>();
+  const { canGenerate } = useFunctionCodeAccess();
+  const code = Form.useWatch("functionCode", form);
+  const [aiGenerateOpen, setAiGenerateOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [mountFailure, setMountFailure] = useState<MountFailure | null>(null);
 
@@ -74,9 +81,29 @@ export function FunctionCreateDrawer({
 
     form.resetFields();
     form.setFieldsValue({ functionInputs: [], functionOutputs: [] });
+    setAiGenerateOpen(false);
     setMountFailure(null);
     setBusy(false);
   }, [form, open]);
+
+  const handleAiApply = (result: FunctionAiApplyResult) => {
+    if (result.type === "code") {
+      form.setFieldValue("functionCode", result.code);
+      return;
+    }
+
+    if (
+      applyFunctionAiMetadata(form, result, {
+        description: ["description"],
+        inputs: ["functionInputs"],
+        name: ["name"],
+        outputs: ["functionOutputs"],
+        useRule: ["useRule"],
+      }) > 0
+    ) {
+      void message.success(t("executionFactory.functionAiParamsApplied"));
+    }
+  };
 
   const finish = async () => {
     await onCreated();
@@ -177,6 +204,11 @@ export function FunctionCreateDrawer({
             >
               {t("knowledgeNetwork.capabilityFunctionCreateSubmit")}
             </AppButton>
+            {canGenerate ? (
+              <AppButton onClick={() => setAiGenerateOpen(true)}>
+                {t("executionFactory.functionAiGenerate")}
+              </AppButton>
+            ) : null}
           </div>
         )
       }
@@ -203,13 +235,6 @@ export function FunctionCreateDrawer({
         </>
       ) : (
         <>
-          <Alert
-            description={t("knowledgeNetwork.capabilityFunctionCreateHint")}
-            message={t("knowledgeNetwork.capabilityFunctionCreateTitle")}
-            showIcon
-            style={{ marginBottom: 16 }}
-            type="info"
-          />
           <Form form={form} layout="vertical">
             <Form.Item
               label={t("executionFactory.toolName")}
@@ -224,8 +249,20 @@ export function FunctionCreateDrawer({
             <Form.Item label={t("executionFactory.useRule")} name="useRule">
               <Input.TextArea rows={2} />
             </Form.Item>
-            <FunctionDefinitionFields aiGenerateContext={aiGenerateContext} autoFillMetadata />
+            <FunctionDefinitionFields
+              aiGenerateContext={aiGenerateContext}
+              autoFillMetadata
+              showAiGenerate={false}
+            />
           </Form>
+          <FunctionAiGenerateModal
+            aiGenerateContext={aiGenerateContext}
+            autoFillMetadata
+            initialCode={code}
+            onApply={handleAiApply}
+            onClose={() => setAiGenerateOpen(false)}
+            open={canGenerate && aiGenerateOpen}
+          />
         </>
       )}
     </Drawer>

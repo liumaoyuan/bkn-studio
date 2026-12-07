@@ -12,6 +12,7 @@ import { useAppServices } from "@/framework/context/use-app-services";
 import { FunctionCodeField } from "@/modules/execution-factory/components/FunctionCodeField";
 import { FunctionParameterEditor } from "@/modules/execution-factory/components/FunctionParameterEditor";
 import type { FunctionAiApplyResult } from "@/modules/execution-factory/utils/function-ai-content";
+import { applyFunctionAiMetadata } from "@/modules/execution-factory/utils/function-ai-metadata";
 
 type FunctionDefinitionFieldsProps = {
   /** Host-owned localized context forwarded to AI generation; omitted by the factory's own forms. */
@@ -23,17 +24,10 @@ type FunctionDefinitionFieldsProps = {
   inputsNamePath?: (string | number)[];
   nameNamePath?: (string | number)[];
   outputsNamePath?: (string | number)[];
+  /** Hosts that own the AI entry point themselves hide the code field's own button. */
+  showAiGenerate?: boolean;
   useRuleNamePath?: (string | number)[];
 };
-
-function isBlankFormValue(value: unknown): boolean {
-  return (
-    value === undefined ||
-    value === null ||
-    (typeof value === "string" && value.trim() === "") ||
-    (Array.isArray(value) && value.length === 0)
-  );
-}
 
 export function FunctionDefinitionFields({
   aiGenerateContext,
@@ -43,6 +37,7 @@ export function FunctionDefinitionFields({
   inputsNamePath = ["functionInputs"],
   nameNamePath = ["name"],
   outputsNamePath = ["functionOutputs"],
+  showAiGenerate = true,
   useRuleNamePath = ["useRule"],
 }: FunctionDefinitionFieldsProps) {
   const { t } = useTranslation();
@@ -50,37 +45,19 @@ export function FunctionDefinitionFields({
   const form = Form.useFormInstance();
 
   const applyMetadata = (result: Extract<FunctionAiApplyResult, { type: "metadata" }>) => {
-    const applied: Array<[(string | number)[], unknown]> = [];
-    const push = (path: (string | number)[], value: unknown) => {
-      if (result.fillMode === "empty-only" && !isBlankFormValue(form.getFieldValue(path))) {
-        return;
-      }
-
-      applied.push([path, value]);
-    };
-
-    if (result.name) {
-      push(nameNamePath, result.name);
-    }
-    if (result.description) {
-      push(descriptionNamePath, result.description);
-    }
-    if (result.useRule) {
-      push(useRuleNamePath, result.useRule);
-    }
-    if (result.inputs) {
-      push(inputsNamePath, result.inputs);
-    }
-    if (result.outputs) {
-      push(outputsNamePath, result.outputs);
-    }
+    const applied = applyFunctionAiMetadata(form, result, {
+      description: descriptionNamePath,
+      inputs: inputsNamePath,
+      name: nameNamePath,
+      outputs: outputsNamePath,
+      useRule: useRuleNamePath,
+    });
 
     // Auto-fill silently skips fields the user already filled; do not claim anything was applied.
-    if (applied.length === 0 && result.fillMode === "empty-only") {
+    if (applied === 0) {
       return;
     }
 
-    applied.forEach(([path, value]) => form.setFieldValue(path, value));
     void message.success(t("executionFactory.functionAiParamsApplied"));
   };
 
@@ -100,6 +77,7 @@ export function FunctionDefinitionFields({
             aiGenerateContext={aiGenerateContext}
             autoFillMetadata={autoFillMetadata}
             onMetadataApply={applyMetadata}
+            showAiGenerate={showAiGenerate}
           />
         </Form.Item>
       </div>

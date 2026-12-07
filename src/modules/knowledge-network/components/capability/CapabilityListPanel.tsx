@@ -52,6 +52,7 @@ type CapabilityListPanelProps = {
   data: CapabilityBindingListResult;
   kind: CapabilitySectionKind;
   loading?: boolean;
+  networkId: string;
   /** Only the function section owns function creation; other sections pass nothing. */
   onCreateFunction?: () => void;
   onDetach: (bindingIds: string[]) => Promise<void>;
@@ -138,9 +139,15 @@ function referencingSources(record: CapabilityBindingRecord): CapabilitySource[]
  * Where the asset itself lives; a binding is only a reference to it. An MCP tool has no page of its
  * own — it is addressed by name inside its Server — so it points at the Server.
  */
-function executionFactoryPath(record: CapabilityBindingRecord, kind: CapabilitySectionKind) {
+function capabilityDetailPath(
+  record: CapabilityBindingRecord,
+  kind: CapabilitySectionKind,
+  networkId: string,
+) {
   if (kind === "function") {
-    return `/execution-factory/toolboxes/${record.boxId}/tools?toolId=${encodeURIComponent(record.capabilityId)}`;
+    // Functions live in this network's internal toolbox; their workbench is hosted inside the
+    // knowledge network so the user never lands in the execution factory.
+    return `/knowledge-network/workspace/${networkId}/functions/${record.boxId}/${record.capabilityId}`;
   }
 
   switch (record.capabilityType) {
@@ -159,6 +166,7 @@ export function CapabilityListPanel({
   data,
   kind,
   loading,
+  networkId,
   onCreateFunction,
   onDetach,
   onMount,
@@ -227,11 +235,12 @@ export function CapabilityListPanel({
       return data.entries;
     }
 
+    // The owning toolset is no longer shown, so matching on it would surface rows whose visible
+    // text does not contain the keyword.
     return data.entries.filter(
       (item) =>
         item.name.toLowerCase().includes(trimmed) ||
-        item.capabilityId.toLowerCase().includes(trimmed) ||
-        item.boxName.toLowerCase().includes(trimmed),
+        item.capabilityId.toLowerCase().includes(trimmed),
     );
   }, [data.entries, keyword]);
 
@@ -253,20 +262,6 @@ export function CapabilityListPanel({
       ),
     [data.entries],
   );
-
-  /**
-   * How the capability got here — a mount someone made, or nothing of the sort. Kept apart from who
-   * uses it: read together they contradict each other, since a tool can be mounted and referenced
-   * at once, and only the mount can be released.
-   */
-  const renderMountKind = (record: CapabilityBindingRecord) =>
-    isMountedByHand(record) ? (
-      <Tag>{t("knowledgeNetwork.capabilitySourceManual")}</Tag>
-    ) : (
-      <span className={panelStyles.mutedCell}>
-        {t("knowledgeNetwork.capabilitySourceNotMounted")}
-      </span>
-    );
 
   /** Who reaches for the capability: the object types and action types that point at it. */
   const renderReferences = (record: CapabilityBindingRecord) => {
@@ -339,7 +334,7 @@ export function CapabilityListPanel({
             className={panelStyles.nameLink}
             onClick={() => {
               // The detail scene's back button returns here rather than to its own list page.
-              void navigate(executionFactoryPath(record, kind), {
+              void navigate(capabilityDetailPath(record, kind, networkId), {
                 state: buildReturnToState(location),
               });
             }}
@@ -353,18 +348,6 @@ export function CapabilityListPanel({
         );
       },
     },
-    ...(isSkill
-      ? []
-      : [
-          {
-            dataIndex: "boxName",
-            key: "boxName",
-            title: t("knowledgeNetwork.capabilityColumnBox"),
-            render: (_: string, record: CapabilityBindingRecord) => (
-              <span>{record.boxName || record.boxId}</span>
-            ),
-          },
-        ]),
     {
       dataIndex: "status",
       key: "status",
@@ -403,12 +386,6 @@ export function CapabilityListPanel({
           </span>
         );
       },
-    },
-    {
-      key: "mountKind",
-      title: t("knowledgeNetwork.capabilityColumnMountKind"),
-      width: 120,
-      render: (_: unknown, record) => renderMountKind(record),
     },
     {
       key: "references",

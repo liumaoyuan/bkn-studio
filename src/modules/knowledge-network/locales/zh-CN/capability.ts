@@ -30,11 +30,9 @@ export const capabilityPart = {
   capabilityCreateFunction: "新建函数",
   capabilityCreateFunctionNoPermission: "没有新建函数的权限，请联系管理员开通。",
   capabilityFunctionCreateTitle: "新建函数",
-  capabilityFunctionCreateHint:
-    "函数会创建在本知识网络的内部工具箱中，创建成功后自动挂载，无需再到执行工厂操作。",
   capabilityFunctionAiKnContext:
     '当前需求来自知识网络「{{name}}」（ID：{{id}}），生成的函数面向该知识网络。函数需要访问知识网络时，请使用 `from bkn_osdk import kn`，并增加形参 `kn_id: str = "{{id}}"` 作为默认值，调用方可以传入其他网络 ID 覆盖；不要调用 `bkn_osdk.configure()`。',
-  capabilityFunctionCreateSubmit: "创建并挂载",
+  capabilityFunctionCreateSubmit: "创建",
   capabilityFunctionCreateSuccess: "函数已创建并挂载",
   capabilityFunctionMountRetrySuccess: "函数已挂载",
   capabilityFunctionMountFailedTitle: "函数已创建，但挂载失败",
@@ -57,12 +55,8 @@ export const capabilityPart = {
   capabilityMountSuccess_other: "已挂载 {{count}} 项",
   capabilityMountNothingNew: "所选能力已全部挂载",
   capabilityColumnName: "名称",
-  capabilityColumnBox: "工具集 / MCP 服务",
   capabilityColumnStatus: "状态",
-  capabilityColumnMountKind: "挂载方式",
   capabilityColumnReferences: "被引用",
-  capabilitySourceNotMounted: "未挂载",
-  capabilitySourceManual: "手动挂载",
   capabilitySourceActionType: "行动类【{{names}}】",
   capabilitySourceObjectType: "对象类【{{names}}】",
   capabilityDetachBlockedHint:

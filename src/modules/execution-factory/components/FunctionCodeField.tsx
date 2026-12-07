@@ -27,6 +27,8 @@ type FunctionCodeFieldProps = {
   onChange?: (code: string) => void;
   /** Inferred names, descriptions, and parameters belong to sibling fields; this component owns only code and lets the parent update the form. */
   onMetadataApply?: (result: Extract<FunctionAiApplyResult, { type: "metadata" }>) => void;
+  /** Hosts that render their own AI entry point hide this button. */
+  showAiGenerate?: boolean;
   value?: string;
 };
 
@@ -35,6 +37,7 @@ export function FunctionCodeField({
   autoFillMetadata,
   onChange,
   onMetadataApply,
+  showAiGenerate = true,
   value = "",
 }: FunctionCodeFieldProps) {
   const { t } = useTranslation();
@@ -77,7 +80,7 @@ export function FunctionCodeField({
         <AppButton onClick={() => void handleInsertTemplate()}>
           {t("executionFactory.functionInsertTemplate")}
         </AppButton>
-        {canGenerate ? (
+        {canGenerate && showAiGenerate ? (
           <AppButton onClick={() => setAiGenerateOpen(true)}>
             {t("executionFactory.functionAiGenerate")}
           </AppButton>

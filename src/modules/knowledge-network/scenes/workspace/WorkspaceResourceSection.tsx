@@ -173,6 +173,7 @@ export function WorkspaceResourceSection({
             data={sectionData}
             kind={kind}
             loading={data.sectionLoading}
+            networkId={networkId}
             onCreateFunction={
               section === "functions" ? () => setCreateFunctionOpen(true) : undefined
             }
