@@ -33,33 +33,59 @@ describe("data-ingestion service", () => {
   });
 
   it("uses the dedicated gateway prefix", async () => {
+    http.get.mockResolvedValue({
+      data: { items: [], total: 0, page: 1, page_size: 500 },
+    });
     await dataIngestionService.listDatasets("marine");
 
-    expect(http.get).toHaveBeenCalledWith("/data-ingestion/datasets", {
+    expect(http.get).toHaveBeenCalledWith("/data-ingestion/datasets/page", {
       headers: { "x-data-ingestion-space": "default" },
-      params: { q: "marine" },
+      params: { q: "marine", page: 1, page_size: 500 },
     });
   });
 
   it("requests only targetable datasets for Agent batch planning", async () => {
+    http.get.mockResolvedValue({
+      data: { items: [], total: 0, page: 1, page_size: 500 },
+    });
     await dataIngestionService.listDatasets("", { targetableOnly: true });
 
-    expect(http.get).toHaveBeenCalledWith("/data-ingestion/datasets", {
+    expect(http.get).toHaveBeenCalledWith("/data-ingestion/datasets/page", {
       headers: { "x-data-ingestion-space": "default" },
-      params: { targetable: true },
+      params: { targetable: true, page: 1, page_size: 500 },
     });
   });
 
   it("forwards the selected graph library to report-aware agent calls", async () => {
+    http.get.mockResolvedValue({
+      data: { items: [], total: 0, page: 1, page_size: 500 },
+    });
     setDataIngestionGraph("graph-a");
     await dataIngestionService.listDatasets("marine");
 
-    expect(http.get).toHaveBeenCalledWith("/data-ingestion/datasets", {
+    expect(http.get).toHaveBeenCalledWith("/data-ingestion/datasets/page", {
       headers: {
         "x-data-ingestion-space": "default",
         "x-data-ingestion-graph": "graph-a",
       },
-      params: { q: "marine" },
+      params: { q: "marine", page: 1, page_size: 500 },
+    });
+  });
+
+  it("requests a bounded dataset page for large dataset collections", async () => {
+    http.get.mockResolvedValue({
+      data: { items: [], total: 5000, page: 3, page_size: 20 },
+    });
+
+    await dataIngestionService.listDatasetsPage("fleet", {
+      targetableOnly: true,
+      page: 3,
+      pageSize: 20,
+    });
+
+    expect(http.get).toHaveBeenCalledWith("/data-ingestion/datasets/page", {
+      headers: { "x-data-ingestion-space": "default" },
+      params: { q: "fleet", page: 3, page_size: 20, targetable: true },
     });
   });
 

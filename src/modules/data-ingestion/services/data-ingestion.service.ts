@@ -360,15 +360,38 @@ export const dataIngestionService = {
   deleteSource: (sourceId: string) =>
     scopedHttp.delete(`${PREFIX}/sources/${encodeURIComponent(sourceId)}`),
 
-  listDatasets: (q = "", options: { targetableOnly?: boolean } = {}) =>
+  listDatasetsPage: (
+    q = "",
+    options: {
+      targetableOnly?: boolean;
+      page?: number;
+      pageSize?: number;
+    } = {},
+  ) =>
     scopedHttp
-      .get<DataIngestionDataset[]>(`${PREFIX}/datasets`, {
+      .get<{
+        items: DataIngestionDataset[];
+        total: number;
+        page: number;
+        page_size: number;
+      }>(`${PREFIX}/datasets/page`, {
         params: {
           q: q || undefined,
+          page: options.page ?? 1,
+          page_size: options.pageSize ?? 100,
           ...(options.targetableOnly ? { targetable: true } : {}),
         },
       })
       .then((r) => r.data),
+
+  listDatasets: async (q = "", options: { targetableOnly?: boolean } = {}) => {
+    const first = await dataIngestionService.listDatasetsPage(q, {
+      ...options,
+      page: 1,
+      pageSize: 500,
+    });
+    return first.items;
+  },
 
   findDatasetByName: (datasetRef: string, options: { targetableOnly?: boolean } = {}) =>
     scopedHttp
@@ -734,12 +757,18 @@ export const dataIngestionService = {
     return items;
   },
 
-  listDatasetsForSpace: (spaceId: string) =>
-    http
-      .get<DataIngestionDataset[]>(`${PREFIX}/datasets`, {
-        headers: { "x-data-ingestion-space": spaceId },
-      })
-      .then((r) => r.data),
+  listDatasetsForSpace: async (spaceId: string) => {
+    const result = await http.get<{
+      items: DataIngestionDataset[];
+      total: number;
+      page: number;
+      page_size: number;
+    }>(`${PREFIX}/datasets/page`, {
+      headers: { "x-data-ingestion-space": spaceId },
+      params: { page: 1, page_size: 500 },
+    });
+    return result.data.items;
+  },
 
   getRunForSpace: (spaceId: string, runId: string) =>
     http
