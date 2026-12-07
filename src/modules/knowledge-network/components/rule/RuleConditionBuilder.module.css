@@ -47,6 +47,10 @@
   flex: 1;
 }
 
+.scopeSelect {
+  min-width: 220px;
+}
+
 .fieldSelect {
   min-width: 180px;
 }

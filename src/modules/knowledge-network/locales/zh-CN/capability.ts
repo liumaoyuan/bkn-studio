@@ -8,7 +8,7 @@
 export const capabilityPart = {
   capabilityFunctionsTitle: "函数",
   capabilityFunctionsDescription:
-    "挂载执行工厂的工具，供本知识网络的 Agent 与 SKILL 受管调用。绑定的是工具，工具集只是选择时的分组。",
+    "挂载或直接新建执行工厂的函数，供本知识网络的 Agent 与 SKILL 受管调用。绑定的是函数，工具集只是选择时的分组。",
   capabilitySkillsTitle: "SKILLs",
   capabilityMcpToolsTitle: "MCP",
   capabilityMcpToolsDescription:
@@ -20,13 +20,27 @@ export const capabilityPart = {
   capabilityManageInFactory: "去执行工厂管理",
   capabilityUsageTipLabel: "使用说明",
   capabilityUsageTipFunctions:
-    "挂载后，本网络的 Agent 与 SKILL 可按能力名受管调用这些函数，不需要在代码里配 URL 或 Token。函数本身的新建、改代码与发布仍在执行工厂。",
+    "挂载后，本网络的 Agent 与 SKILL 可按能力名受管调用这些函数，不需要在代码里配 URL 或 Token。也可以在这里直接新建函数：函数会存入本网络的内部工具箱并自动挂载。",
   capabilityUsageTipMcpTools:
     "挂载后，本网络的 Agent 与 SKILL 可调用这些 MCP 工具，调用经 MCP 代理下发。MCP 服务的注册与发布仍在执行工厂。",
   capabilityUsageTipApis:
     "挂载后，本网络的 Agent 与 SKILL 可按能力名受管调用这些 API，调用时自动带上身份与 Trace。API 的注册与发布仍在执行工厂。",
   capabilityUsageTipSkills:
     "挂载后，本网络检索技能时只会召回这里挂过的 SKILL；没挂的不可见也不可调用。SKILL 的导入、更新与发布仍在执行工厂。",
+  capabilityCreateFunction: "新建函数",
+  capabilityCreateFunctionNoPermission: "没有新建函数的权限，请联系管理员开通。",
+  capabilityFunctionCreateTitle: "新建函数",
+  capabilityFunctionCreateHint:
+    "函数会创建在本知识网络的内部工具箱中，创建成功后自动挂载，无需再到执行工厂操作。",
+  capabilityFunctionCreateSubmit: "创建并挂载",
+  capabilityFunctionCreateSuccess: "函数已创建并挂载",
+  capabilityFunctionMountRetrySuccess: "函数已挂载",
+  capabilityFunctionMountFailedTitle: "函数已创建，但挂载失败",
+  capabilityFunctionMountFailedContent:
+    "函数「{{name}}」已保存在执行工厂的内部工具箱中，但尚未挂载到本知识网络：{{message}}。可直接重试挂载。",
+  capabilityFunctionMountFailedCloseHint:
+    "如果关闭窗口，函数会留在执行工厂，但不会出现在本知识网络的函数列表中；之后可在执行工厂手动挂载。",
+  capabilityFunctionRetryMount: "重试挂载",
   capabilityMountFunctions: "挂载函数",
   capabilityMountApis: "挂载 API",
   capabilityMountMcpTools: "挂载 MCP 工具",
@@ -68,7 +82,8 @@ export const capabilityPart = {
   capabilityBoxTopUpAction_one: "补挂 {{count}} 个新增工具",
   capabilityBoxTopUpAction_other: "补挂 {{count}} 个新增工具",
   capabilityBoxMissing: "工具集已从执行工厂删除",
-  capabilityEmptyFunctions: "还没有挂载函数。点「挂载函数」从执行工厂的函数工具集中选。",
+  capabilityEmptyFunctions:
+    "还没有函数。可以点「新建函数」直接创建，或点「挂载函数」从执行工厂的函数工具集中选。",
   capabilityEmptyMcpTools: "还没有挂载 MCP 工具。点「挂载 MCP 工具」从执行工厂的 MCP 服务中选。",
   capabilityEmptyApis: "还没有挂载 API。点「挂载 API」从执行工厂的 OpenAPI 工具集中选。",
   capabilityEmptySkills: "还没有挂载 SKILL。点「挂载 SKILL」从平台技能中选。",

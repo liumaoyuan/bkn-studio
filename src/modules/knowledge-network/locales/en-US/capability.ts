@@ -8,7 +8,7 @@
 export const capabilityPart = {
   capabilityFunctionsTitle: "Functions",
   capabilityFunctionsDescription:
-    "Mount execution factory tools so agents and SKILLs of this network can call them under governance. A binding points at a tool; the toolset only groups the picker.",
+    "Mount functions from the execution factory, or create one here, so agents and SKILLs of this network can call them under governance. A binding points at a function; the toolset only groups the picker.",
   capabilitySkillsTitle: "SKILLs",
   capabilityMcpToolsTitle: "MCP",
   capabilityMcpToolsDescription:
@@ -21,13 +21,28 @@ export const capabilityPart = {
   capabilityManageInFactory: "Manage in execution factory",
   capabilityUsageTipLabel: "How this is used",
   capabilityUsageTipFunctions:
-    "Once mounted, agents and SKILLs of this network call these functions by capability name — no URL or token in the calling code. Creating, editing and publishing a function stays in the execution factory.",
+    "Once mounted, agents and SKILLs of this network call these functions by capability name — no URL or token in the calling code. You can also create a function here: it is stored in the network's internal toolset and mounted automatically.",
   capabilityUsageTipMcpTools:
     "Once mounted, agents and SKILLs of this network can call these MCP tools, dispatched through the MCP proxy. Registering and publishing the Server stays in the execution factory.",
   capabilityUsageTipApis:
     "Once mounted, agents and SKILLs of this network call these APIs by capability name, with identity and trace attached automatically. Registering and publishing them stays in the execution factory.",
   capabilityUsageTipSkills:
     "Only mounted SKILLs are recalled for this network; an unmounted one is neither discoverable nor callable. Importing, updating and publishing a SKILL stays in the execution factory.",
+  capabilityCreateFunction: "Create function",
+  capabilityCreateFunctionNoPermission:
+    "You do not have permission to create functions. Ask an administrator to grant it.",
+  capabilityFunctionCreateTitle: "Create function",
+  capabilityFunctionCreateHint:
+    "The function is created in this network's internal toolset and mounted automatically. No visit to the execution factory is needed.",
+  capabilityFunctionCreateSubmit: "Create and mount",
+  capabilityFunctionCreateSuccess: "Function created and mounted",
+  capabilityFunctionMountRetrySuccess: "Function mounted",
+  capabilityFunctionMountFailedTitle: "Function created, but mounting failed",
+  capabilityFunctionMountFailedContent:
+    'Function "{{name}}" was saved in the internal toolset but is not mounted to this network: {{message}}. You can retry mounting it.',
+  capabilityFunctionMountFailedCloseHint:
+    "If you close this window, the function stays in the execution factory but does not appear in this network's function list; you can mount it manually from the execution factory later.",
+  capabilityFunctionRetryMount: "Retry mounting",
   capabilityMountFunctions: "Mount function",
   capabilityMountApis: "Mount API",
   capabilityMountMcpTools: "Mount MCP tool",
@@ -73,7 +88,7 @@ export const capabilityPart = {
   capabilityBoxTopUpAction_other: "Mount {{count}} new tools",
   capabilityBoxMissing: "Toolset deleted from the execution factory",
   capabilityEmptyFunctions:
-    "No function mounted yet. Use Mount function to pick from a code toolset.",
+    "No function yet. Use Create function to add one here, or Mount function to pick from a code toolset.",
   capabilityEmptyMcpTools:
     "No MCP tool mounted yet. Use Mount MCP tool to pick from an MCP Server.",
   capabilityEmptyApis: "No API mounted yet. Use Mount API to pick from an OpenAPI toolset.",

@@ -55,9 +55,25 @@
 }
 
 .branchItem {
-  align-items: center;
+  align-items: flex-start;
   display: flex;
   gap: 8px;
+}
+
+.branchContent {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.branchObjectType {
+  color: var(--color-text-secondary, #595959);
+  font-size: 12px;
+}
+
+.branchAction {
+  color: var(--color-text, #1f1f1f);
+  font-size: 13px;
 }
 
 .branchIndex {

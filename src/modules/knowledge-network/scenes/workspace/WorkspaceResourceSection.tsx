@@ -5,12 +5,14 @@
  * Conditions. See LICENSE for the full text.
  */
 
+import { useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { useAppServices } from "@/framework/context/use-app-services";
 import type { KnowledgeNetworkWorkspaceSection } from "@/modules/knowledge-network/contracts/scenes";
 import { ActionTypeListPanel } from "@/modules/knowledge-network/components/action-type/ActionTypeListPanel";
 import { CapabilityListPanel } from "@/modules/knowledge-network/components/capability/CapabilityListPanel";
+import { FunctionCreateDrawer } from "@/modules/knowledge-network/components/capability/FunctionCreateDrawer";
 import { ConceptGroupListPanel } from "@/modules/knowledge-network/components/concept-group/ConceptGroupListPanel";
 import { ObjectMetricListPanel } from "@/modules/knowledge-network/components/object-metric/ObjectMetricListPanel";
 import { ObjectTypeListPanel } from "@/modules/knowledge-network/components/object-type/ObjectTypeListPanel";
@@ -65,6 +67,7 @@ export function WorkspaceResourceSection({
 }: WorkspaceResourceSectionProps) {
   const { t } = useTranslation();
   const { message } = useAppServices();
+  const [createFunctionOpen, setCreateFunctionOpen] = useState(false);
 
   switch (section) {
     case "concept-groups":
@@ -163,25 +166,40 @@ export function WorkspaceResourceSection({
               ? data.apis
               : data.functions;
       return (
-        <CapabilityListPanel
-          canDelete={canModify}
-          canModify={canModify}
-          data={sectionData}
-          kind={kind}
-          loading={data.sectionLoading}
-          onDetach={async (bindingIds) => {
-            await detachKnowledgeNetworkCapabilities(networkId, bindingIds);
-            await data.reloadCapabilities(capabilityType);
-          }}
-          onMount={async (inputs) => {
-            const created = await attachKnowledgeNetworkCapabilities(networkId, inputs);
-            await data.reloadCapabilities(capabilityType);
-            return created.length;
-          }}
-          onRefresh={async () => {
-            await data.reloadCapabilities(capabilityType);
-          }}
-        />
+        <>
+          <CapabilityListPanel
+            canDelete={canModify}
+            canModify={canModify}
+            data={sectionData}
+            kind={kind}
+            loading={data.sectionLoading}
+            onCreateFunction={
+              section === "functions" ? () => setCreateFunctionOpen(true) : undefined
+            }
+            onDetach={async (bindingIds) => {
+              await detachKnowledgeNetworkCapabilities(networkId, bindingIds);
+              await data.reloadCapabilities(capabilityType);
+            }}
+            onMount={async (inputs) => {
+              const created = await attachKnowledgeNetworkCapabilities(networkId, inputs);
+              await data.reloadCapabilities(capabilityType);
+              return created.length;
+            }}
+            onRefresh={async () => {
+              await data.reloadCapabilities(capabilityType);
+            }}
+          />
+          {section === "functions" ? (
+            <FunctionCreateDrawer
+              networkId={networkId}
+              onClose={() => setCreateFunctionOpen(false)}
+              onCreated={async () => {
+                await data.reloadCapabilities("function");
+              }}
+              open={createFunctionOpen}
+            />
+          ) : null}
+        </>
       );
     }
     default:

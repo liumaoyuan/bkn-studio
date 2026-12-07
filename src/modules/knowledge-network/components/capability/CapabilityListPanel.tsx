@@ -6,6 +6,7 @@
  */
 
 import {
+  CodeOutlined,
   DeleteOutlined,
   ExportOutlined,
   PlusOutlined,
@@ -51,6 +52,8 @@ type CapabilityListPanelProps = {
   data: CapabilityBindingListResult;
   kind: CapabilitySectionKind;
   loading?: boolean;
+  /** Only the function section owns function creation; other sections pass nothing. */
+  onCreateFunction?: () => void;
   onDetach: (bindingIds: string[]) => Promise<void>;
   onMount: (inputs: AttachCapabilityInput[]) => Promise<number>;
   onRefresh: () => Promise<void>;
@@ -156,6 +159,7 @@ export function CapabilityListPanel({
   data,
   kind,
   loading,
+  onCreateFunction,
   onDetach,
   onMount,
   onRefresh,
@@ -188,6 +192,10 @@ export function CapabilityListPanel({
   const canViewCapabilityDetail = hasPermissions({
     currentPermissions: runtimeConfig.currentUser.permissions,
     requiredPermissions: DETAIL_LINK_PERMISSION[kind],
+  });
+  const canCreateFunction = hasPermissions({
+    currentPermissions: runtimeConfig.currentUser.permissions,
+    requiredPermissions: "execution-factory:function:create",
   });
 
   const filtered = useMemo(() => {
@@ -528,12 +536,32 @@ export function CapabilityListPanel({
 
         <div className={styles.toolbar}>
           <div className={styles.toolbarLeft}>
+            {canModify && kind === "function" ? (
+              canCreateFunction ? (
+                <AppButton
+                  className={styles.toolbarButton}
+                  icon={<CodeOutlined />}
+                  onClick={onCreateFunction}
+                  type="primary"
+                >
+                  {t("knowledgeNetwork.capabilityCreateFunction")}
+                </AppButton>
+              ) : (
+                <Tooltip title={t("knowledgeNetwork.capabilityCreateFunctionNoPermission")}>
+                  <span>
+                    <AppButton className={styles.toolbarButton} disabled icon={<CodeOutlined />}>
+                      {t("knowledgeNetwork.capabilityCreateFunction")}
+                    </AppButton>
+                  </span>
+                </Tooltip>
+              )
+            ) : null}
             {canModify ? (
               <AppButton
                 className={styles.toolbarButton}
                 icon={<PlusOutlined />}
                 onClick={() => setMountOpen(true)}
-                type="primary"
+                type={kind === "function" && canCreateFunction ? "default" : "primary"}
               >
                 {t(`knowledgeNetwork.capabilityMount${TITLE_KEY[kind]}`)}
               </AppButton>

@@ -1,0 +1,239 @@
+/**
+ * Copyright (c) 2026 OpenBKN
+ * SPDX-License-Identifier: LicenseRef-OpenBKN
+ * Licensed under the OpenBKN License, a modified Apache 2.0 with Additional
+ * Conditions. See LICENSE for the full text.
+ */
+
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+const listToolboxesMock = vi.hoisted(() => vi.fn());
+const createToolboxMock = vi.hoisted(() => vi.fn());
+const updateToolboxStatusMock = vi.hoisted(() => vi.fn());
+const createToolMock = vi.hoisted(() => vi.fn());
+const updateToolStatusMock = vi.hoisted(() => vi.fn());
+const attachMock = vi.hoisted(() => vi.fn());
+
+vi.mock("@/modules/execution-factory/services/toolbox.service", () => ({
+  createToolbox: createToolboxMock,
+  listToolboxes: listToolboxesMock,
+  updateToolboxStatus: updateToolboxStatusMock,
+}));
+
+vi.mock("@/modules/execution-factory/services/tool.service", () => ({
+  createTool: createToolMock,
+  updateToolStatus: updateToolStatusMock,
+}));
+
+vi.mock("@/modules/knowledge-network/services/capability-binding.service", () => ({
+  attachKnowledgeNetworkCapabilities: attachMock,
+}));
+
+import {
+  createKnowledgeNetworkFunction,
+  ensureKnowledgeNetworkFunctionToolbox,
+  knowledgeNetworkFunctionToolboxName,
+  mountKnowledgeNetworkFunction,
+} from "@/modules/knowledge-network/services/function-creation.service";
+import type { ToolboxRecord } from "@/modules/execution-factory/types/toolbox";
+
+const NETWORK_ID = "kn-1";
+
+function toolbox(overrides: Partial<ToolboxRecord> = {}): ToolboxRecord {
+  return {
+    boxId: "box-1",
+    createTime: 1,
+    metadataType: "function",
+    name: knowledgeNetworkFunctionToolboxName(NETWORK_ID),
+    status: "unpublish",
+    ...overrides,
+  };
+}
+
+function toolboxList(items: ToolboxRecord[]) {
+  return { items, page: 1, pageSize: 100, total: items.length };
+}
+
+beforeEach(() => {
+  listToolboxesMock.mockReset();
+  createToolboxMock.mockReset();
+  updateToolboxStatusMock.mockReset();
+  createToolMock.mockReset();
+  updateToolStatusMock.mockReset();
+  attachMock.mockReset();
+});
+
+describe("knowledgeNetworkFunctionToolboxName", () => {
+  it("uses the network id when it fits the 50-character limit", () => {
+    expect(knowledgeNetworkFunctionToolboxName("short")).toBe("kn-fn-short");
+  });
+
+  it("truncates long ids with a stable suffix instead of growing the name", () => {
+    const networkId = "knowledge-network-".repeat(6);
+    const name = knowledgeNetworkFunctionToolboxName(networkId);
+
+    expect(name.length).toBeLessThanOrEqual(50);
+    expect(name).toBe(knowledgeNetworkFunctionToolboxName(networkId));
+    expect(name.startsWith("kn-fn-")).toBe(true);
+  });
+});
+
+describe("ensureKnowledgeNetworkFunctionToolbox", () => {
+  it("reuses the exact-name toolbox instead of a keyword match", async () => {
+    const exact = toolbox({ boxId: "box-exact" });
+    listToolboxesMock.mockResolvedValue(
+      toolboxList([toolbox({ boxId: "box-prefix", name: `${exact.name}-copy` }), exact]),
+    );
+
+    await expect(ensureKnowledgeNetworkFunctionToolbox(NETWORK_ID)).resolves.toMatchObject({
+      boxId: "box-exact",
+    });
+    expect(createToolboxMock).not.toHaveBeenCalled();
+  });
+
+  it("creates an internal function toolbox when the network has none", async () => {
+    listToolboxesMock.mockResolvedValue(toolboxList([]));
+    createToolboxMock.mockResolvedValue(toolbox());
+
+    await expect(ensureKnowledgeNetworkFunctionToolbox(NETWORK_ID)).resolves.toMatchObject({
+      boxId: "box-1",
+    });
+    expect(createToolboxMock).toHaveBeenCalledWith({
+      description: `managed-by=openbkn-kn;kn=${NETWORK_ID}`,
+      metadataType: "function",
+      name: knowledgeNetworkFunctionToolboxName(NETWORK_ID),
+      source: "internal",
+    });
+  });
+
+  it("returns the toolbox another editor created when the create call fails", async () => {
+    listToolboxesMock
+      .mockResolvedValueOnce(toolboxList([]))
+      .mockResolvedValueOnce(toolboxList([toolbox({ boxId: "box-concurrent" })]));
+    createToolboxMock.mockRejectedValue(new Error("duplicate name"));
+
+    await expect(ensureKnowledgeNetworkFunctionToolbox(NETWORK_ID)).resolves.toMatchObject({
+      boxId: "box-concurrent",
+    });
+  });
+
+  it("shares one in-flight lookup and create between concurrent callers", async () => {
+    listToolboxesMock.mockResolvedValue(toolboxList([]));
+    createToolboxMock.mockResolvedValue(toolbox());
+
+    const [first, second] = await Promise.all([
+      ensureKnowledgeNetworkFunctionToolbox(NETWORK_ID),
+      ensureKnowledgeNetworkFunctionToolbox(NETWORK_ID),
+    ]);
+
+    expect(first.boxId).toBe(second.boxId);
+    expect(listToolboxesMock).toHaveBeenCalledTimes(1);
+    expect(createToolboxMock).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("createKnowledgeNetworkFunction", () => {
+  it("creates the tool with its definition and mounts it into the network", async () => {
+    listToolboxesMock.mockResolvedValue(toolboxList([toolbox()]));
+    createToolMock.mockResolvedValue({ successIds: ["tool-1"] });
+    updateToolboxStatusMock.mockResolvedValue(undefined);
+    updateToolStatusMock.mockResolvedValue(undefined);
+    attachMock.mockResolvedValue([]);
+
+    const result = await createKnowledgeNetworkFunction(NETWORK_ID, {
+      code: "def handler(event):\n    return event\n",
+      description: "Echo",
+      inputs: [{ name: "event", type: "object" }],
+      name: "Echo",
+    });
+
+    expect(result).toEqual({ boxId: "box-1", status: "mounted", toolId: "tool-1" });
+    expect(createToolMock).toHaveBeenCalledWith("box-1", {
+      description: "Echo",
+      functionInput: {
+        code: "def handler(event):\n    return event\n",
+        description: "Echo",
+        inputs: [{ name: "event", type: "object" }],
+        name: "Echo",
+        outputs: undefined,
+        script_type: "python",
+      },
+      metadataType: "function",
+      name: "Echo",
+      useRule: undefined,
+    });
+    expect(updateToolboxStatusMock).toHaveBeenCalledWith("box-1", "published");
+    expect(updateToolStatusMock).toHaveBeenCalledWith("box-1", ["tool-1"], "enabled");
+    expect(attachMock).toHaveBeenCalledWith(NETWORK_ID, [
+      { boxId: "box-1", capabilityId: "tool-1", capabilityType: "function" },
+    ]);
+  });
+
+  it("keeps the created tool and reports a mount failure without throwing", async () => {
+    listToolboxesMock.mockResolvedValue(toolboxList([toolbox()]));
+    createToolMock.mockResolvedValue({ successIds: ["tool-1"] });
+    updateToolboxStatusMock.mockResolvedValue(undefined);
+    updateToolStatusMock.mockResolvedValue(undefined);
+    attachMock.mockRejectedValue(new Error("binding rejected"));
+
+    const result = await createKnowledgeNetworkFunction(NETWORK_ID, { name: "Echo" });
+
+    expect(result).toEqual({
+      boxId: "box-1",
+      message: "binding rejected",
+      status: "mount_failed",
+      toolId: "tool-1",
+    });
+    expect(createToolMock).toHaveBeenCalledTimes(1);
+  });
+
+  it("throws when the execution factory creates no tool", async () => {
+    listToolboxesMock.mockResolvedValue(toolboxList([toolbox()]));
+    createToolMock.mockResolvedValue({
+      failures: [{ error: "invalid code", toolName: "Echo" }],
+      successIds: [],
+    });
+
+    await expect(createKnowledgeNetworkFunction(NETWORK_ID, { name: "Echo" })).rejects.toThrow(
+      "invalid code",
+    );
+    expect(attachMock).not.toHaveBeenCalled();
+  });
+});
+
+describe("mountKnowledgeNetworkFunction", () => {
+  it("retries mounting an existing tool without creating another one", async () => {
+    updateToolboxStatusMock.mockResolvedValue(undefined);
+    updateToolStatusMock.mockResolvedValue(undefined);
+    attachMock.mockResolvedValue([]);
+
+    await expect(mountKnowledgeNetworkFunction(NETWORK_ID, "box-1", "tool-1")).resolves.toEqual({
+      boxId: "box-1",
+      status: "mounted",
+      toolId: "tool-1",
+    });
+    expect(updateToolboxStatusMock).toHaveBeenCalledWith("box-1", "published");
+    expect(updateToolStatusMock).toHaveBeenCalledWith("box-1", ["tool-1"], "enabled");
+    expect(updateToolboxStatusMock.mock.invocationCallOrder[0]).toBeLessThan(
+      updateToolStatusMock.mock.invocationCallOrder[0],
+    );
+    expect(updateToolStatusMock.mock.invocationCallOrder[0]).toBeLessThan(
+      attachMock.mock.invocationCallOrder[0],
+    );
+    expect(attachMock).toHaveBeenCalledTimes(1);
+    expect(createToolMock).not.toHaveBeenCalled();
+  });
+
+  it("reports a mount failure and skips binding when the tool cannot be enabled", async () => {
+    updateToolboxStatusMock.mockResolvedValue(undefined);
+    updateToolStatusMock.mockRejectedValue(new Error("tool is locked"));
+
+    await expect(mountKnowledgeNetworkFunction(NETWORK_ID, "box-1", "tool-1")).resolves.toEqual({
+      boxId: "box-1",
+      message: "tool is locked",
+      status: "mount_failed",
+      toolId: "tool-1",
+    });
+    expect(attachMock).not.toHaveBeenCalled();
+  });
+});

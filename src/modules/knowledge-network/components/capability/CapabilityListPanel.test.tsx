@@ -80,6 +80,7 @@ function renderPanel(
   kind: CapabilitySectionKind,
   canModify = false,
   data: CapabilityBindingListResult = emptyData,
+  onCreateFunction = vi.fn(),
 ) {
   return render(
     <CapabilityListPanel
@@ -87,6 +88,7 @@ function renderPanel(
       canModify={canModify}
       data={data}
       kind={kind}
+      onCreateFunction={onCreateFunction}
       onDetach={vi.fn()}
       onMount={vi.fn()}
       onRefresh={vi.fn()}
@@ -201,6 +203,36 @@ describe("CapabilityListPanel restricted empty state", () => {
 
     expect(screen.queryByRole("button", { name: "Visible capability" })).toBeNull();
     expect(screen.getByText("Visible capability").tagName).toBe("SPAN");
+  });
+
+  it("offers Create function only to a modifiable function section with the create grant", () => {
+    const onCreateFunction = vi.fn();
+    mocks.permissions.current = ["execution-factory:function:create"];
+
+    renderPanel("function", true, emptyData, onCreateFunction);
+    fireEvent.click(
+      screen.getByRole("button", { name: /knowledgeNetwork\.capabilityCreateFunction/ }),
+    );
+
+    expect(onCreateFunction).toHaveBeenCalledTimes(1);
+  });
+
+  it("disables Create function when the create grant is missing", () => {
+    renderPanel("function", true);
+
+    const button = screen.getByRole<HTMLButtonElement>("button", {
+      name: /knowledgeNetwork\.capabilityCreateFunction/,
+    });
+
+    expect(button.disabled).toBe(true);
+  });
+
+  it("never offers Create function on a non-function section", () => {
+    mocks.permissions.current = ["execution-factory:function:create"];
+
+    renderPanel("api", true);
+
+    expect(screen.queryByText("knowledgeNetwork.capabilityCreateFunction")).toBeNull();
   });
 
   it("opens the Function management view for a Function-only user", () => {

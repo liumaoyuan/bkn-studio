@@ -38,4 +38,25 @@ describe("relation type mapper", () => {
       mapRelationType({ id: "indirect-1", name: "Indirect", type: "indirect" }).mappingMode,
     ).toBe("resource");
   });
+
+  it("keeps the raw relation type and never reports filtered_cross_join as direct", () => {
+    const direct = mapRelationType({ id: "direct-1", name: "Direct", type: "direct" });
+    expect(direct.type).toBe("direct");
+    expect(direct.mappingMode).toBe("direct");
+
+    const crossJoin = mapRelationType({
+      id: "cross-1",
+      mapping_mode: "direct",
+      name: "Cross join",
+      type: "filtered_cross_join",
+    });
+    expect(crossJoin.type).toBe("filtered_cross_join");
+    expect(crossJoin.mappingMode).toBe("resource");
+  });
+
+  it("falls back to mapping_mode when the raw type is absent", () => {
+    expect(mapRelationType({ id: "legacy-1", mapping_mode: "indirect", name: "Legacy" }).type).toBe(
+      "indirect",
+    );
+  });
 });

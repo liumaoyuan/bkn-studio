@@ -5,27 +5,36 @@
  * Conditions. See LICENSE for the full text.
  */
 
-import { Alert, Button, Drawer, Form, Input, Select } from "antd";
+import { Alert, Button, Drawer, Form, Input } from "antd";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { useAppServices } from "@/framework/context/use-app-services";
 import { extractRequestErrorMessage } from "@/framework/request/error-message";
-import { RuleEnumConclusionEditor } from "@/modules/knowledge-network/components/rule/RuleEnumConclusionEditor";
+import { RuleBranchActionEditor } from "@/modules/knowledge-network/components/rule/RuleBranchActionEditor";
+import type {
+  RuleActionFunctionOption,
+  RuleActionOption,
+} from "@/modules/knowledge-network/components/rule/RuleActionEditor";
+import { emptyRuleAction, validateRuleBranches } from "@/modules/knowledge-network/lib/rule-action";
 import {
-  emptyRuleEnumConclusion,
-  type RuleEnumConclusionValue,
-} from "@/modules/knowledge-network/lib/rule-enum";
+  collectRuleConditionObjectTypeIds,
+  type RuleRelationScopeSource,
+} from "@/modules/knowledge-network/lib/rule-condition";
+import { listKnowledgeNetworkActionTypes } from "@/modules/knowledge-network/services/action-type.service";
+import { listKnowledgeNetworkCapabilities } from "@/modules/knowledge-network/services/capability-binding.service";
 import {
   getKnowledgeNetworkObjectTypeDetail,
   listKnowledgeNetworkObjectTypes,
 } from "@/modules/knowledge-network/services/object-type.service";
+import { listKnowledgeNetworkRelationTypes } from "@/modules/knowledge-network/services/relation-type.service";
 import {
   createKnowledgeNetworkRules,
   updateKnowledgeNetworkRule,
 } from "@/modules/knowledge-network/services/rule.service";
 import type {
   KnowledgeNetworkRule,
+  RuleBranch,
   RuleMutationPayload,
   RulePropertyOption,
 } from "@/modules/knowledge-network/types/rule";
@@ -35,8 +44,7 @@ import styles from "./RuleFormDrawer.module.css";
 type RuleFormValues = {
   name: string;
   comment: string;
-  triggerCondition: string;
-  enumConclusion?: RuleEnumConclusionValue;
+  branches: RuleBranch[];
 };
 
 type RuleFormDrawerProps = {
@@ -47,119 +55,152 @@ type RuleFormDrawerProps = {
   onSaved: () => void;
 };
 
+const EMPTY_BRANCH: RuleBranch = {
+  action: emptyRuleAction("text"),
+  condition: { operation: "and", sub_conditions: [] },
+  objectTypeId: "",
+};
+
+function toPropertyOptions(
+  dataProperties: Array<{ displayName?: string; name: string; type: string }> | undefined,
+): RulePropertyOption[] {
+  return (dataProperties ?? []).map((property) => ({
+    displayName: property.displayName || property.name,
+    name: property.name,
+    type: property.type,
+  }));
+}
+
 export function RuleFormDrawer({ networkId, rule, open, onClose, onSaved }: RuleFormDrawerProps) {
   const { t } = useTranslation();
   const { message } = useAppServices();
   const [form] = Form.useForm<RuleFormValues>();
+  const watchedBranches = Form.useWatch("branches", form);
   const [submitting, setSubmitting] = useState(false);
-  const [enumError, setEnumError] = useState<string | null>(null);
-  const [objectTypeId, setObjectTypeId] = useState("");
-  const [objectTypeName, setObjectTypeName] = useState("");
-  const [objectTypes, setObjectTypes] = useState<Array<{ label: string; value: string }>>([]);
-  const [objectTypesLoading, setObjectTypesLoading] = useState(false);
-  const [properties, setProperties] = useState<RulePropertyOption[]>([]);
-  const [propertiesLoading, setPropertiesLoading] = useState(false);
+  const [formError, setFormError] = useState<string | null>(null);
+  const [objectTypes, setObjectTypes] = useState<RuleActionOption[]>([]);
+  const [actionTypes, setActionTypes] = useState<RuleActionOption[]>([]);
+  const [functions, setFunctions] = useState<RuleActionFunctionOption[]>([]);
+  const [relations, setRelations] = useState<RuleRelationScopeSource[]>([]);
+  const [propertiesByObjectType, setPropertiesByObjectType] = useState<
+    Record<string, RulePropertyOption[]>
+  >({});
 
   useEffect(() => {
     if (!open) {
       return;
     }
-    setEnumError(null);
-    setObjectTypeId(rule?.objectTypeId ?? "");
-    setObjectTypeName("");
-    setProperties([]);
+    setFormError(null);
+    setPropertiesByObjectType({});
     form.setFieldsValue(
       rule
         ? {
+            branches: rule.branches,
             comment: rule.comment,
-            enumConclusion: {
-              branches: rule.branches,
-              defaultResult: rule.defaultResult,
-              options: rule.enumOptions,
-            },
             name: rule.name,
-            triggerCondition: rule.triggerCondition,
           }
         : {
+            branches: [{ ...EMPTY_BRANCH }],
             comment: "",
-            enumConclusion: emptyRuleEnumConclusion(),
             name: "",
-            triggerCondition: "",
           },
     );
   }, [form, open, rule]);
 
   useEffect(() => {
-    if (!open || rule || !networkId) {
+    if (!open || !networkId) {
       return;
     }
     let cancelled = false;
-    setObjectTypesLoading(true);
-    void listKnowledgeNetworkObjectTypes(networkId, { skipErrorToast: true })
-      .then((entries) => {
-        if (!cancelled) {
-          setObjectTypes(entries.map((entry) => ({ label: entry.name, value: entry.id })));
-        }
+    void Promise.all([
+      listKnowledgeNetworkObjectTypes(networkId, { skipErrorToast: true }),
+      listKnowledgeNetworkActionTypes(networkId),
+      listKnowledgeNetworkCapabilities(networkId, {
+        limit: 1000,
+        metadataType: "function",
+        type: "function",
+      }),
+      listKnowledgeNetworkRelationTypes(networkId),
+    ])
+      .then(([objectTypeRecords, actionTypeRecords, capabilityResult, relationRecords]) => {
+        if (cancelled) return;
+        setObjectTypes(objectTypeRecords.map((entry) => ({ label: entry.name, value: entry.id })));
+        setActionTypes(actionTypeRecords.map((entry) => ({ label: entry.name, value: entry.id })));
+        setFunctions(
+          capabilityResult.entries
+            .filter(
+              (entry) => entry.metadataType === "function" && entry.capabilityType === "function",
+            )
+            .map((entry) => ({
+              boxId: entry.boxId,
+              label: entry.boxName ? `${entry.boxName} / ${entry.name}` : entry.name,
+              toolId: entry.capabilityId,
+              toolName: entry.name,
+            })),
+        );
+        setRelations(
+          relationRecords.map((entry) => ({
+            id: entry.id,
+            mappingMode: entry.mappingMode,
+            name: entry.name,
+            sourceObjectTypeId: entry.sourceObjectTypeId,
+            targetObjectTypeId: entry.targetObjectTypeId,
+            type: entry.type,
+          })),
+        );
       })
       .catch(() => {
         if (!cancelled) {
           setObjectTypes([]);
-        }
-      })
-      .finally(() => {
-        if (!cancelled) {
-          setObjectTypesLoading(false);
+          setActionTypes([]);
+          setFunctions([]);
+          setRelations([]);
         }
       });
     return () => {
       cancelled = true;
     };
-  }, [networkId, open, rule]);
+  }, [networkId, open]);
 
   useEffect(() => {
-    if (!open || !objectTypeId) {
-      setProperties([]);
-      setObjectTypeName("");
-      setPropertiesLoading(false);
+    if (!open) {
+      return;
+    }
+    // Conditions may reference related object types too, so collect every leaf's object type
+    // rather than only the branch subject.
+    const referenced = (watchedBranches ?? [])
+      .flatMap((branch) => [
+        branch.objectTypeId,
+        ...collectRuleConditionObjectTypeIds(branch.condition),
+      ])
+      .filter(Boolean);
+    const missing = [...new Set(referenced)].filter(
+      (objectTypeId) => propertiesByObjectType[objectTypeId] === undefined,
+    );
+    if (missing.length === 0) {
       return;
     }
     let cancelled = false;
-    setPropertiesLoading(true);
-    void getKnowledgeNetworkObjectTypeDetail(networkId, objectTypeId)
-      .then((detail) => {
-        if (cancelled || !detail) {
-          return;
-        }
-        setObjectTypeName(detail.name);
-        setProperties(
-          detail.dataProperties.map((property) => ({
-            displayName: property.displayName || property.name,
-            name: property.name,
-            type: property.type,
-          })),
-        );
-      })
-      .catch((error) => {
-        if (!cancelled) {
-          setProperties([]);
-          void message.error(extractRequestErrorMessage(error));
-        }
-      })
-      .finally(() => {
-        if (!cancelled) {
-          setPropertiesLoading(false);
-        }
-      });
+    for (const objectTypeId of missing) {
+      void getKnowledgeNetworkObjectTypeDetail(networkId, objectTypeId)
+        .then((detail) => {
+          if (!cancelled) {
+            setPropertiesByObjectType((current) => ({
+              ...current,
+              [objectTypeId]: toPropertyOptions(detail?.dataProperties),
+            }));
+          }
+        })
+        .catch(() => {
+          if (!cancelled) {
+            setPropertiesByObjectType((current) => ({ ...current, [objectTypeId]: [] }));
+          }
+        });
+    }
     return () => {
       cancelled = true;
     };
-  }, [message, networkId, objectTypeId, open]);
-
-  const handleObjectTypeChange = (nextObjectTypeId: string) => {
-    setObjectTypeId(nextObjectTypeId);
-    form.setFieldValue("enumConclusion", emptyRuleEnumConclusion());
-    setEnumError(null);
-  };
+  }, [networkId, open, propertiesByObjectType, watchedBranches]);
 
   const handleSave = async () => {
     let values: RuleFormValues;
@@ -169,45 +210,25 @@ export function RuleFormDrawer({ networkId, rule, open, onClose, onSaved }: Rule
       return;
     }
 
-    if (!objectTypeId) {
-      setEnumError(t("knowledgeNetwork.ruleObjectTypeRequired"));
-      return;
-    }
-
-    const enumConclusion = values.enumConclusion;
-    const enumValidationError = !enumConclusion
-      ? t("knowledgeNetwork.ruleEnumOptionRequired")
-      : enumConclusion.options.length === 0
-        ? t("knowledgeNetwork.ruleEnumOptionRequired")
-        : enumConclusion.branches.length === 0
-          ? t("knowledgeNetwork.ruleEnumBranchRequired")
-          : !enumConclusion.defaultResult
-            ? t("knowledgeNetwork.ruleEnumDefaultRequired")
-            : null;
-    if (enumValidationError || !enumConclusion) {
-      setEnumError(enumValidationError);
+    const branchList = values.branches ?? [];
+    const translate = (key: string, options?: Record<string, unknown>) => t(key, options);
+    const validationError = validateRuleBranches(branchList, {
+      propertiesOf: (objectTypeId) => propertiesByObjectType[objectTypeId] ?? [],
+      t: translate,
+    });
+    if (validationError) {
+      setFormError(validationError);
       return;
     }
 
     const payload: RuleMutationPayload = {
-      branches: enumConclusion.branches,
+      branches: branchList,
       comment: values.comment ?? "",
-      condition: undefined,
-      conclusionType: "enum",
-      defaultResult: enumConclusion.defaultResult,
-      enumOptions: enumConclusion.options.map((option) => ({
-        ...option,
-        label: option.label || option.value,
-      })),
-      level: "medium",
-      messageTemplate: "",
+      level: rule?.level ?? "medium",
       name: values.name,
-      objectTypeId,
-      riskTypeId: "",
-      status: "enabled",
-      tags: [],
-      titleTemplate: "",
-      triggerCondition: values.triggerCondition ?? "",
+      riskTypeId: rule?.riskTypeId ?? "",
+      status: rule?.status ?? "enabled",
+      tags: rule?.tags ?? [],
     };
 
     setSubmitting(true);
@@ -242,37 +263,12 @@ export function RuleFormDrawer({ networkId, rule, open, onClose, onSaved }: Rule
       open={open}
       placement="right"
       title={rule ? t("knowledgeNetwork.ruleEditTitle") : t("knowledgeNetwork.ruleCreateTitle")}
-      width={1000}
+      width={1100}
     >
-      {properties.length === 0 && !propertiesLoading && objectTypeName ? (
-        <Alert
-          className={styles.alert}
-          message={t("knowledgeNetwork.rulePropertyMissing")}
-          showIcon
-          type="warning"
-        />
+      {formError ? (
+        <Alert className={styles.alert} message={formError} showIcon type="error" />
       ) : null}
-      {enumError ? (
-        <Alert className={styles.alert} message={enumError} showIcon type="error" />
-      ) : null}
-      <Form form={form} layout="vertical" onValuesChange={() => setEnumError(null)}>
-        <Form.Item label={t("knowledgeNetwork.ruleObjectTypeLabel")} required>
-          {rule ? (
-            <Input disabled value={objectTypeName || objectTypeId} />
-          ) : (
-            <Select
-              filterOption={(input, option) =>
-                (option?.label ?? "").toLowerCase().includes(input.toLowerCase())
-              }
-              loading={objectTypesLoading}
-              onChange={handleObjectTypeChange}
-              options={objectTypes}
-              placeholder={t("knowledgeNetwork.ruleObjectTypePlaceholder")}
-              showSearch
-              value={objectTypeId || undefined}
-            />
-          )}
-        </Form.Item>
+      <Form form={form} layout="vertical" onValuesChange={() => setFormError(null)}>
         <Form.Item
           label={t("knowledgeNetwork.ruleNameLabel")}
           name="name"
@@ -286,16 +282,15 @@ export function RuleFormDrawer({ networkId, rule, open, onClose, onSaved }: Rule
         <Form.Item label={t("knowledgeNetwork.ruleDescriptionLabel")} name="comment">
           <Input.TextArea autoSize={{ maxRows: 4, minRows: 2 }} maxLength={1000} showCount />
         </Form.Item>
-        <Form.Item label={t("knowledgeNetwork.ruleTriggerConditionLabel")} name="triggerCondition">
-          <Input.TextArea
-            autoSize={{ maxRows: 4, minRows: 2 }}
-            maxLength={1000}
-            placeholder={t("knowledgeNetwork.ruleTriggerConditionPlaceholder")}
-            showCount
+        <Form.Item name="branches">
+          <RuleBranchActionEditor
+            actionTypes={actionTypes}
+            functions={functions}
+            networkId={networkId}
+            objectTypes={objectTypes}
+            propertiesByObjectType={propertiesByObjectType}
+            relations={relations}
           />
-        </Form.Item>
-        <Form.Item label={t("knowledgeNetwork.ruleEnumConclusionLabel")} name="enumConclusion">
-          <RuleEnumConclusionEditor properties={properties} />
         </Form.Item>
       </Form>
     </Drawer>

@@ -5,16 +5,29 @@
  * Conditions. See LICENSE for the full text.
  */
 
-export type RuleConclusionType = "enum";
+export type RuleConclusionType = "action";
 export type RuleLevel = "low" | "medium" | "high" | "critical";
 export type RuleStatus = "draft" | "enabled" | "disabled";
 export type RuleRunMode = "single" | "list";
 
+/**
+ * Direction of a direct relation used by an associated condition. `forward` means the branch
+ * subject is the relation source; `backward` means it is the relation target.
+ */
+export type RuleRelationDirection = "forward" | "backward";
+
 export type RuleConditionValue =
   string | number | boolean | Array<string | number | boolean> | null;
 
-/** Structured condition tree; the shape mirrors the backend CondCfg JSON. */
+/**
+ * One node of a rule condition tree; the shape mirrors the backend JSON. A group node carries only
+ * `operation` (`and`/`or`) and `sub_conditions`; a leaf carries the object type that owns the field
+ * and, for an associated leaf, the direct relation and direction that lead to it from the subject.
+ */
 export type RuleCondition = {
+  object_type_id?: string;
+  relation_type_id?: string;
+  relation_direction?: RuleRelationDirection;
   field?: string;
   operation?: string;
   value?: RuleConditionValue;
@@ -26,17 +39,66 @@ export type RulePropertyOption = {
   name: string;
   displayName: string;
   type: string;
+  primaryKey?: boolean;
 };
 
-export type RuleEnumOption = {
-  value: string;
-  label: string;
-  color?: string;
+/** The built-in action kinds a branch can produce. */
+export type RuleActionKind = "text" | "create_object" | "execute_operation" | "update_property";
+
+/**
+ * A value used by an action: a constant, a property of the branch-subject instance that matched
+ * (`instance_property`), or a property of the instance being updated (`target_property`, only for
+ * `update_property`). `instance_property` always refers to the branch subject.
+ */
+export type RuleActionValueSource =
+  | { kind: "const"; value: string | number | boolean | null }
+  | { kind: "instance_property"; property: string }
+  | { kind: "target_property"; property: string };
+
+export type RuleActionPropertyValue = {
+  property: string;
+  value: RuleActionValueSource;
 };
 
+export type RuleActionParameterValue = {
+  name: string;
+  value: RuleActionValueSource;
+};
+
+export type RuleActionFunctionRef = {
+  boxId: string;
+  toolId: string;
+  toolName?: string;
+};
+
+export type RuleAction =
+  | { kind: "text"; template: string }
+  | { kind: "create_object"; objectTypeId: string; properties: RuleActionPropertyValue[] }
+  | {
+      kind: "execute_operation";
+      targetType: "action_type" | "function";
+      actionTypeId?: string;
+      function?: RuleActionFunctionRef;
+      parameters: RuleActionParameterValue[];
+    }
+  | {
+      kind: "update_property";
+      /**
+       * The object type whose instances are updated. It is either the branch subject (relation
+       * fields empty) or an object type reached through a relation scope already used by the
+       * branch condition.
+       */
+      updateTargetTypeId: string;
+      updateTargetRelationTypeId?: string;
+      updateTargetRelationDirection?: RuleRelationDirection;
+      properties: RuleActionPropertyValue[];
+    };
+
+/** One ordered branch: which object type's instances it applies to, its condition, its action. */
 export type RuleBranch = {
+  objectTypeId: string;
   condition: RuleCondition;
-  result: string;
+  action: RuleAction;
 };
 
 export type KnowledgeNetworkRule = {
@@ -48,16 +110,9 @@ export type KnowledgeNetworkRule = {
   color: string;
   knId: string;
   branch: string;
-  objectTypeId: string;
   riskTypeId: string;
-  triggerCondition: string;
-  condition?: RuleCondition;
   conclusionType: RuleConclusionType;
-  enumOptions: RuleEnumOption[];
   branches: RuleBranch[];
-  defaultResult: string;
-  titleTemplate: string;
-  messageTemplate: string;
   level: RuleLevel;
   status: RuleStatus;
   ruleVersion: number;
@@ -70,23 +125,14 @@ export type RuleMutationPayload = {
   name: string;
   tags: string[];
   comment: string;
-  objectTypeId: string;
   riskTypeId: string;
-  triggerCondition: string;
-  condition?: RuleCondition;
-  conclusionType: RuleConclusionType;
-  enumOptions: RuleEnumOption[];
   branches: RuleBranch[];
-  defaultResult: string;
-  titleTemplate: string;
-  messageTemplate: string;
   level: RuleLevel;
   status: RuleStatus;
 };
 
 export type RuleListQuery = {
   keyword?: string;
-  objectTypeId?: string;
   status?: RuleStatus;
   page?: number;
   pageSize?: number;
@@ -95,31 +141,69 @@ export type RuleListQuery = {
 /** Primary key property name → value for one instance. */
 export type RuleInstanceIdentity = Record<string, string | number | boolean>;
 
+/** A trial execution request. It is read-only: nothing is written or called. */
 export type RuleRunRequest = {
   branch?: string;
+  /** The object type whose instances are evaluated; must be used by at least one branch. */
+  objectTypeId?: string;
   /** Instances to run the rule against; repeated identities are run once. */
   instanceIdentities: RuleInstanceIdentity[];
   traceLimit?: number;
   includeSource?: boolean;
 };
 
+/** One resolved property change of a previewed update target. */
+export type RuleActionPreviewUpdateValue = {
+  property: string;
+  previous?: unknown;
+  value?: unknown;
+  sourceKind?: string;
+  warning?: string;
+};
+
+/** One instance an `update_property` action would modify. Building it never writes the instance. */
+export type RuleActionPreviewUpdate = {
+  targetKind: string;
+  objectTypeId: string;
+  relationTypeId?: string;
+  relationDirection?: string;
+  instanceId: string;
+  instanceDisplay: string;
+  primaryKeyValues?: Record<string, unknown>;
+  properties: RuleActionPreviewUpdateValue[];
+};
+
+/**
+ * The preview of the action a matched branch produces. A trial execution never executes anything:
+ * values are resolved (template rendered, constants/instance properties substituted) but nothing
+ * is written or called.
+ */
+export type RuleActionPreview = {
+  kind: RuleActionKind;
+  text?: string;
+  objectTypeId?: string;
+  properties?: Array<{ property: string; value: unknown }>;
+  targetType?: "action_type" | "function";
+  actionTypeId?: string;
+  function?: RuleActionFunctionRef;
+  parameters?: Array<{ name: string; value: unknown }>;
+  updates?: RuleActionPreviewUpdate[];
+  updateTotal?: number;
+  updatesTruncated?: boolean;
+  warnings?: string[];
+};
+
 export type RuleRunTraceEntry = {
   instanceId: string;
   instanceDisplay: string;
   matched: boolean;
-  result: string;
-  resultLabel: string;
+  objectTypeId: string;
   branchIndex: number;
+  action?: RuleActionPreview;
 };
 
-export type RuleRunInstance = {
-  instanceId: string;
+export type RuleRunInstance = RuleRunTraceEntry & {
   primaryKeyValues?: Record<string, unknown>;
-  instanceDisplay: string;
-  matched: boolean;
-  result: string;
-  resultLabel: string;
-  branchIndex: number;
   source?: Record<string, unknown>;
 };
 
@@ -129,15 +213,83 @@ export type RuleRunResult = {
   ruleVersion: number;
   objectTypeId: string;
   indexName: string;
-  defaultResult: string;
+  /** Counters satisfy `scanned = matched + unmatched`. */
   scanned: number;
   matched: number;
-  resultCounts: Record<string, number>;
+  unmatched: number;
   branchCounts: Record<string, number>;
   traceTotal: number;
   traceTruncated: boolean;
   trace: RuleRunTraceEntry[];
   instance?: RuleRunInstance;
+};
+
+/** Outcome of one action applied by a real execution. */
+export type RuleExecuteStatus = "succeeded" | "partial" | "failed" | "skipped" | "accepted";
+
+/** The real execution request: every matched instance runs its branch action. */
+export type RuleExecuteRequest = {
+  branch?: string;
+  /** The object type whose instances are evaluated; must be used by at least one branch. */
+  objectTypeId?: string;
+  instanceIdentities: RuleInstanceIdentity[];
+};
+
+/** The outcome of one update_property target change. */
+export type RuleActionExecutionUpdate = RuleActionPreviewUpdate & {
+  status: RuleExecuteStatus;
+  error?: string;
+};
+
+/** The object instance created by a create_object action. */
+export type RuleCreatedInstance = {
+  objectTypeId: string;
+  instanceId: string;
+  primaryKeyValues?: Record<string, unknown>;
+};
+
+/** The real outcome of one action applied to one matched instance. */
+export type RuleActionExecution = {
+  kind: RuleActionKind;
+  status: RuleExecuteStatus;
+  updates?: RuleActionExecutionUpdate[];
+  updateTotal?: number;
+  created?: RuleCreatedInstance;
+  /** ontology-query execution ID for an accepted asynchronous action type. */
+  executionId?: string;
+  warnings?: string[];
+  error?: string;
+};
+
+export type RuleExecuteInstanceResult = {
+  instanceId: string;
+  instanceDisplay: string;
+  matched: boolean;
+  objectTypeId: string;
+  branchIndex: number;
+  action?: RuleActionExecution;
+};
+
+/**
+ * The result of a real execution. Execution is not atomic: every instance and every write target
+ * reports its own status, and a failure does not roll back writes that already succeeded.
+ */
+export type RuleExecuteResult = {
+  mode: RuleRunMode;
+  ruleId: string;
+  ruleVersion: number;
+  objectTypeId: string;
+  indexName: string;
+  /** Counters satisfy `scanned = matched + unmatched`. */
+  scanned: number;
+  matched: number;
+  unmatched: number;
+  succeeded: number;
+  partial: number;
+  failed: number;
+  skipped: number;
+  accepted: number;
+  results: RuleExecuteInstanceResult[];
 };
 
 export type RuleListResult = {

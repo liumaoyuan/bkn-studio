@@ -5,7 +5,7 @@
  * Conditions. See LICENSE for the full text.
  */
 
-import type { RuleCondition } from "@/modules/knowledge-network/types/rule";
+import type { RuleCondition, RuleRelationDirection } from "@/modules/knowledge-network/types/rule";
 
 export type RuleOperatorKind = "single" | "list" | "pair" | "none";
 
@@ -64,12 +64,236 @@ export function isNumericRuleType(type?: string) {
   return type !== undefined && NUMERIC_TYPES.has(type.toLowerCase());
 }
 
-export function createRuleLeaf(): RuleCondition {
-  return { field: undefined, operation: undefined, value: undefined, value_from: "const" };
+/** The evaluation scope of one condition leaf: the branch subject or one directly related type. */
+export type RuleConditionScope = {
+  /** Stable identity inside one branch: `subject` or `<relationTypeId>:<direction>`. */
+  key: string;
+  objectTypeId: string;
+  relationTypeId?: string;
+  relationDirection?: RuleRelationDirection;
+  isSubject: boolean;
+};
+
+/** Stable identity of a relation scope; matches the backend `RuleScope.Key()` format. */
+export function ruleScopeKey(
+  relationTypeId?: string,
+  relationDirection?: RuleRelationDirection,
+): string {
+  const relation = relationTypeId?.trim();
+  return relation ? `${relation}:${relationDirection ?? ""}` : "subject";
 }
 
-export function createRuleGroup(operation: "and" | "or" = "and"): RuleCondition {
-  return { operation, sub_conditions: [createRuleLeaf()] };
+/**
+ * The scope addressed by one leaf. Groups and incomplete leaves have no scope; an associated leaf
+ * without a concrete direction is treated as incomplete rather than guessed.
+ */
+export function ruleConditionScope(
+  condition?: RuleCondition | null,
+): RuleConditionScope | undefined {
+  if (!condition || isRuleLogicalOperation(condition.operation)) {
+    return undefined;
+  }
+  const objectTypeId = condition.object_type_id?.trim();
+  if (!objectTypeId) {
+    return undefined;
+  }
+  const relationTypeId = condition.relation_type_id?.trim();
+  if (!relationTypeId) {
+    return { key: "subject", objectTypeId, isSubject: true };
+  }
+  if (condition.relation_direction !== "forward" && condition.relation_direction !== "backward") {
+    return undefined;
+  }
+  return {
+    key: ruleScopeKey(relationTypeId, condition.relation_direction),
+    objectTypeId,
+    relationTypeId,
+    relationDirection: condition.relation_direction,
+    isSubject: false,
+  };
+}
+
+/** Flattens a condition tree into its leaf nodes, in depth-first order. */
+export function collectRuleConditionLeaves(condition?: RuleCondition | null): RuleCondition[] {
+  if (!condition) {
+    return [];
+  }
+  if (isRuleLogicalOperation(condition.operation)) {
+    return (condition.sub_conditions ?? []).flatMap((sub) => collectRuleConditionLeaves(sub));
+  }
+  return [condition];
+}
+
+/**
+ * The branch subject is defined by the first condition leaf and must be a subject leaf. Returns
+ * undefined when the first leaf is missing or associated, so callers can block save instead of
+ * silently picking another object type.
+ */
+export function deriveRuleSubjectObjectTypeId(
+  condition?: RuleCondition | null,
+): string | undefined {
+  const first = collectRuleConditionLeaves(condition)[0];
+  const objectTypeId = first?.object_type_id?.trim();
+  if (!objectTypeId || first?.relation_type_id?.trim()) {
+    return undefined;
+  }
+  return objectTypeId;
+}
+
+/**
+ * Object type IDs of the subject-scoped leaves. Every one of them must equal the branch subject
+ * anchor; an associated leaf may point at another type but a subject leaf may not.
+ */
+export function collectRuleSubjectLeafObjectTypeIds(condition?: RuleCondition | null): string[] {
+  const ids: string[] = [];
+  for (const leaf of collectRuleConditionLeaves(condition)) {
+    if (leaf.relation_type_id?.trim()) {
+      continue;
+    }
+    const objectTypeId = leaf.object_type_id?.trim();
+    if (objectTypeId) {
+      ids.push(objectTypeId);
+    }
+  }
+  return ids;
+}
+
+/** Distinct non-empty scopes used by the tree, in first-appearance order. */
+export function collectRuleConditionScopes(condition?: RuleCondition | null): RuleConditionScope[] {
+  const scopes: RuleConditionScope[] = [];
+  const seen = new Set<string>();
+  for (const leaf of collectRuleConditionLeaves(condition)) {
+    const scope = ruleConditionScope(leaf);
+    if (scope && !seen.has(scope.key)) {
+      seen.add(scope.key);
+      scopes.push(scope);
+    }
+  }
+  return scopes;
+}
+
+/** Distinct object type IDs referenced by the tree, in first-appearance order. */
+export function collectRuleConditionObjectTypeIds(condition?: RuleCondition | null): string[] {
+  const ids: string[] = [];
+  for (const scope of collectRuleConditionScopes(condition)) {
+    if (!ids.includes(scope.objectTypeId)) {
+      ids.push(scope.objectTypeId);
+    }
+  }
+  return ids;
+}
+
+/**
+ * A relation type as much as the rule editor needs it. `type` is the backend relation type; when a
+ * record predates that field, `mappingMode` is used as a fallback so a resource-mapped
+ * `filtered_cross_join` is never offered as a rule scope.
+ */
+export type RuleRelationScopeSource = {
+  id: string;
+  name?: string;
+  sourceObjectTypeId: string;
+  targetObjectTypeId: string;
+  type?: string;
+  mappingMode?: string;
+};
+
+export type RuleScopeOption = {
+  key: string;
+  objectTypeId: string;
+  relationTypeId?: string;
+  relationDirection?: RuleRelationDirection;
+  relationName?: string;
+};
+
+/** Only direct relations may join a rule condition to a related object type. */
+export function isDirectRuleRelation(
+  relation: Pick<RuleRelationScopeSource, "type" | "mappingMode">,
+): boolean {
+  if (relation.type) {
+    return relation.type === "direct";
+  }
+  return relation.mappingMode === "direct";
+}
+
+/**
+ * Scope options for a branch whose subject is `subjectObjectTypeId`: the subject itself plus one
+ * entry per direct relation endpoint. A self-relation yields both the forward and the backward
+ * scope because they join different instances.
+ */
+export function buildRuleScopeOptions(
+  subjectObjectTypeId: string,
+  relations: RuleRelationScopeSource[],
+): RuleScopeOption[] {
+  const options: RuleScopeOption[] = [
+    { key: "subject", objectTypeId: subjectObjectTypeId, relationName: undefined },
+  ];
+  if (!subjectObjectTypeId) {
+    return options;
+  }
+  const seen = new Set<string>(["subject"]);
+  const add = (
+    relation: RuleRelationScopeSource,
+    direction: RuleRelationDirection,
+    objectTypeId: string,
+  ) => {
+    const key = ruleScopeKey(relation.id, direction);
+    if (seen.has(key)) {
+      return;
+    }
+    seen.add(key);
+    options.push({
+      key,
+      objectTypeId,
+      relationDirection: direction,
+      relationName: relation.name,
+      relationTypeId: relation.id,
+    });
+  };
+  for (const relation of relations) {
+    if (!isDirectRuleRelation(relation)) {
+      continue;
+    }
+    if (relation.sourceObjectTypeId === subjectObjectTypeId) {
+      add(relation, "forward", relation.targetObjectTypeId);
+    }
+    if (relation.targetObjectTypeId === subjectObjectTypeId) {
+      add(relation, "backward", relation.sourceObjectTypeId);
+    }
+  }
+  return options;
+}
+
+/**
+ * Renders a scope label from already-localized labels with the class first: `←` marks a forward
+ * relation (the subject is the source) and `→` a backward relation (the subject is the target).
+ * The subject scope is shown as the class name alone.
+ */
+export function ruleScopeOptionText(
+  option: Pick<RuleScopeOption, "relationTypeId" | "relationDirection" | "relationName">,
+  labels: { objectType: string },
+): string {
+  if (!option.relationTypeId) {
+    return labels.objectType;
+  }
+  const arrow = option.relationDirection === "backward" ? "→" : "←";
+  return `${labels.objectType} ${arrow} ${option.relationName ?? option.relationTypeId}`;
+}
+
+export function createRuleLeaf(objectTypeId?: string): RuleCondition {
+  return {
+    object_type_id: objectTypeId,
+    field: undefined,
+    operation: undefined,
+    value: undefined,
+    value_from: "const",
+  };
+}
+
+export function createRuleGroup(
+  operation: "and" | "or" = "and",
+  objectTypeId?: string,
+): RuleCondition {
+  return { operation, sub_conditions: [createRuleLeaf(objectTypeId)] };
 }
 
 /** Normalizes an arbitrary condition into a root group for editing. */
@@ -106,16 +330,29 @@ export function isEmptyRuleCondition(condition?: RuleCondition | null): boolean 
   if (isRuleLogicalOperation(condition.operation)) {
     return (condition.sub_conditions ?? []).every(isEmptyRuleCondition);
   }
-  return !condition.field || !condition.operation;
+  return !condition.object_type_id?.trim() || !condition.field || !condition.operation;
 }
 
-/** Renders a condition tree as a compact technical expression. */
-export function ruleConditionToText(condition?: RuleCondition | null): string {
+export type RuleConditionTextOptions = {
+  /** Resolves a relation type ID to a display label; the ID is used when it is unknown. */
+  relationName?: (relationTypeId: string) => string | undefined;
+};
+
+/**
+ * Renders a condition tree as a compact technical expression. Associated leaves are prefixed with
+ * their relation; subject leaves need no prefix because the branch subject is shown separately.
+ */
+export function ruleConditionToText(
+  condition?: RuleCondition | null,
+  options: RuleConditionTextOptions = {},
+): string {
   if (!condition) {
     return "";
   }
   if (isRuleLogicalOperation(condition.operation)) {
-    const parts = (condition.sub_conditions ?? []).map(ruleConditionToText).filter(Boolean);
+    const parts = (condition.sub_conditions ?? [])
+      .map((sub) => ruleConditionToText(sub, options))
+      .filter(Boolean);
     if (parts.length === 0) {
       return "";
     }
@@ -131,7 +368,13 @@ export function ruleConditionToText(condition?: RuleCondition | null): string {
       : Array.isArray(condition.value)
         ? `[${condition.value.map((item) => String(item)).join(", ")}]`
         : String(condition.value ?? "");
-  return [condition.field, condition.operation, value].filter(Boolean).join(" ");
+  const relationTypeId = condition.relation_type_id?.trim();
+  const fieldName = condition.field ?? "";
+  const field =
+    relationTypeId && fieldName
+      ? `${options.relationName?.(relationTypeId) ?? relationTypeId}.${fieldName}`
+      : fieldName;
+  return [field, condition.operation, value].filter(Boolean).join(" ");
 }
 
 /** Removes incomplete leaves/groups; returns undefined when nothing remains. */
@@ -151,7 +394,8 @@ export function pruneRuleCondition(condition?: RuleCondition | null): RuleCondit
       sub_conditions: subConditions,
     };
   }
-  if (!condition.field || !condition.operation) {
+  const objectTypeId = condition.object_type_id?.trim();
+  if (!objectTypeId || !condition.field || !condition.operation) {
     return undefined;
   }
   const kind = ruleOperatorKind(condition.operation);
@@ -166,7 +410,15 @@ export function pruneRuleCondition(condition?: RuleCondition | null): RuleCondit
       }
     }
   }
+  const relationTypeId = condition.relation_type_id?.trim();
   return {
+    object_type_id: objectTypeId,
+    ...(relationTypeId
+      ? {
+          relation_type_id: relationTypeId,
+          relation_direction: condition.relation_direction,
+        }
+      : {}),
     field: condition.field,
     operation: condition.operation,
     value_from: "const",

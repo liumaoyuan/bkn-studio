@@ -1,0 +1,108 @@
+/**
+ * Copyright (c) 2026 OpenBKN
+ * SPDX-License-Identifier: LicenseRef-OpenBKN
+ * Licensed under the OpenBKN License, a modified Apache 2.0 with Additional
+ * Conditions. See LICENSE for the full text.
+ */
+
+.resultSection {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 16px;
+  padding-top: 16px;
+  border-top: 1px solid var(--color-border-secondary);
+}
+
+.sectionTitle {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.summary {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16px;
+}
+
+.summaryItem {
+  display: flex;
+  min-width: 96px;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.modeLabel {
+  color: var(--color-text-muted);
+  font-size: 12px;
+}
+
+.summaryValue {
+  font-size: 18px;
+  font-weight: 600;
+}
+
+.hint {
+  color: var(--color-text-muted);
+  font-size: 12px;
+}
+
+.detail {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.updates {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.updateCard {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 8px;
+  border: 1px solid var(--color-border-secondary);
+  border-radius: 6px;
+}
+
+.updateHeader {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+}
+
+.updateInstance {
+  font-weight: 600;
+}
+
+.row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+}
+
+.label {
+  flex: none;
+  min-width: 88px;
+  color: var(--color-text-muted);
+}
+
+.previous {
+  color: var(--color-text-muted);
+  text-decoration: line-through;
+}
+
+.arrow {
+  color: var(--color-text-muted);
+}
+
+.muted {
+  color: var(--color-text-muted);
+  font-size: 12px;
+}

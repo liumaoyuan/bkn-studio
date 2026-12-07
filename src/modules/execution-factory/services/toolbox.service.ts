@@ -279,6 +279,7 @@ export async function createToolbox(input: ToolboxMutationInput): Promise<Toolbo
       box_svc_url: input.serviceUrl,
       data: parseOpenApiDataPayload(input.openapiSpec, "edit"),
       metadata_type: input.metadataType,
+      source: input.source,
     },
     {},
   );

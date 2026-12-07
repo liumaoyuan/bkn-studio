@@ -9,15 +9,21 @@ import { DeleteOutlined, PlusOutlined } from "@ant-design/icons";
 import { Button, Input, Segmented, Select, Space } from "antd";
 import { useTranslation } from "react-i18next";
 
+import { RuleScopeOptionLabel } from "@/modules/knowledge-network/components/rule/RuleScopeOptionLabel";
 import {
   RULE_OPERATORS,
   coerceRuleConditionValue,
+  collectRuleConditionLeaves,
   createRuleGroup,
   createRuleLeaf,
+  deriveRuleSubjectObjectTypeId,
   isRuleLogicalOperation,
   normalizeRuleCondition,
   ruleOperatorKind,
+  ruleScopeKey,
+  ruleScopeOptionText,
 } from "@/modules/knowledge-network/lib/rule-condition";
+import type { RuleScopeOption } from "@/modules/knowledge-network/lib/rule-condition";
 import type {
   RuleCondition,
   RuleConditionValue,
@@ -26,9 +32,17 @@ import type {
 
 import styles from "./RuleConditionBuilder.module.css";
 
+export type RuleConditionObjectTypeOption = { label: string; value: string };
+
 type RuleConditionBuilderProps = {
+  /** Subject used when the branch already knows it but has no condition leaf yet. */
+  defaultSubjectObjectTypeId?: string;
   disabled?: boolean;
-  properties: RulePropertyOption[];
+  /** Every object type of the knowledge network; used to pick the branch subject. */
+  objectTypes: RuleConditionObjectTypeOption[];
+  propertiesByObjectType: Record<string, RulePropertyOption[]>;
+  /** Subject scope plus one entry per direct relation; empty until the subject is known. */
+  scopeOptions?: RuleScopeOption[];
   value?: RuleCondition;
   onChange?: (condition: RuleCondition) => void;
 };
@@ -36,8 +50,23 @@ type RuleConditionBuilderProps = {
 type GroupEditorProps = {
   disabled?: boolean;
   depth: number;
+  /** The depth-first first leaf: it is the only row allowed to (re)select the subject. */
+  firstLeaf?: RuleCondition;
   node: RuleCondition;
-  properties: RulePropertyOption[];
+  objectTypes: RuleConditionObjectTypeOption[];
+  propertiesByObjectType: Record<string, RulePropertyOption[]>;
+  scopeOptions: RuleScopeOption[];
+  subjectObjectTypeId?: string;
+  onChange: (condition: RuleCondition) => void;
+};
+
+type LeafEditorProps = {
+  disabled?: boolean;
+  firstLeaf?: RuleCondition;
+  node: RuleCondition;
+  objectTypes: RuleConditionObjectTypeOption[];
+  propertiesByObjectType: Record<string, RulePropertyOption[]>;
+  scopeOptions: RuleScopeOption[];
   onChange: (condition: RuleCondition) => void;
 };
 
@@ -49,21 +78,60 @@ function pairValueAt(value: RuleConditionValue[], index: number): string | numbe
   return item;
 }
 
+function objectTypeLabel(objectTypes: RuleConditionObjectTypeOption[], id?: string): string {
+  if (!id) {
+    return "";
+  }
+  return objectTypes.find((item) => item.value === id)?.label ?? id;
+}
+
+/** Clears the field/operator/value of a leaf while keeping its scope; used when the scope changes. */
+function withScope(
+  node: RuleCondition,
+  scope: Pick<RuleCondition, "object_type_id" | "relation_type_id" | "relation_direction">,
+): RuleCondition {
+  return {
+    ...node,
+    ...scope,
+    field: undefined,
+    operation: undefined,
+    value: undefined,
+  };
+}
+
 function RuleLeafEditor({
   disabled,
+  firstLeaf,
   node,
-  properties,
+  objectTypes,
+  propertiesByObjectType,
+  scopeOptions,
   onChange,
-}: {
-  disabled?: boolean;
-  node: RuleCondition;
-  properties: RulePropertyOption[];
-  onChange: (condition: RuleCondition) => void;
-}) {
+}: LeafEditorProps) {
   const { t } = useTranslation();
+  const properties = propertiesByObjectType[node.object_type_id ?? ""] ?? [];
   const property = properties.find((item) => item.name === node.field);
   const kind = ruleOperatorKind(node.operation);
   const value: RuleConditionValue[] = Array.isArray(node.value) ? node.value : [];
+
+  // The first row defines the branch subject, so it always offers every object type. Other rows
+  // choose a scope: the subject itself or one directly related object type.
+  const useObjectTypePicker = node === firstLeaf || scopeOptions.length === 0;
+  const currentScopeKey =
+    node.relation_type_id || node.object_type_id
+      ? ruleScopeKey(node.relation_type_id, node.relation_direction)
+      : undefined;
+
+  const selectableScopes = scopeOptions;
+  const scopeOptionsForSelect = selectableScopes.map((option) => {
+    const labels = { objectType: objectTypeLabel(objectTypes, option.objectTypeId) };
+    return {
+      label: <RuleScopeOptionLabel objectType={labels.objectType} option={option} />,
+      // Search still matches plain text because the label is a node.
+      searchText: ruleScopeOptionText(option, labels),
+      value: option.key,
+    };
+  });
 
   const changeField = (field: string) => {
     onChange({ ...node, field, value: undefined });
@@ -77,6 +145,53 @@ function RuleLeafEditor({
 
   return (
     <Space align="start" className={styles.leafRow} size={8} wrap>
+      {useObjectTypePicker ? (
+        <Select
+          className={styles.scopeSelect}
+          disabled={disabled}
+          onChange={(objectTypeId) =>
+            onChange(
+              withScope(node, {
+                object_type_id: objectTypeId,
+                relation_direction: undefined,
+                relation_type_id: undefined,
+              }),
+            )
+          }
+          optionFilterProp="label"
+          options={objectTypes}
+          placeholder={t("knowledgeNetwork.ruleConditionScopePlaceholder")}
+          showSearch
+          value={node.object_type_id || undefined}
+        />
+      ) : (
+        <Select
+          className={styles.scopeSelect}
+          disabled={disabled}
+          onChange={(key: string) => {
+            const option = selectableScopes.find((item) => item.key === key);
+            if (!option) {
+              return;
+            }
+            onChange(
+              withScope(node, {
+                object_type_id: option.objectTypeId,
+                relation_direction: option.relationDirection,
+                relation_type_id: option.relationTypeId,
+              }),
+            );
+          }}
+          filterOption={(input, option) =>
+            String(option?.searchText ?? "")
+              .toLowerCase()
+              .includes(input.toLowerCase())
+          }
+          options={scopeOptionsForSelect}
+          placeholder={t("knowledgeNetwork.ruleConditionScopePlaceholder")}
+          showSearch
+          value={currentScopeKey}
+        />
+      )}
       <Select
         className={styles.fieldSelect}
         disabled={disabled}
@@ -160,7 +275,17 @@ function RuleLeafEditor({
   );
 }
 
-function RuleGroupEditor({ disabled, depth, node, properties, onChange }: GroupEditorProps) {
+function RuleGroupEditor({
+  disabled,
+  depth,
+  firstLeaf,
+  node,
+  objectTypes,
+  propertiesByObjectType,
+  scopeOptions,
+  subjectObjectTypeId,
+  onChange,
+}: GroupEditorProps) {
   const { t } = useTranslation();
   const children = node.sub_conditions ?? [];
 
@@ -182,7 +307,10 @@ function RuleGroupEditor({ disabled, depth, node, properties, onChange }: GroupE
     onChange({
       ...node,
       operation: node.operation === "or" ? "or" : "and",
-      sub_conditions: [...children, logical ? createRuleGroup() : createRuleLeaf()],
+      sub_conditions: [
+        ...children,
+        logical ? createRuleGroup("and", subjectObjectTypeId) : createRuleLeaf(subjectObjectTypeId),
+      ],
     });
   };
 
@@ -191,9 +319,7 @@ function RuleGroupEditor({ disabled, depth, node, properties, onChange }: GroupE
       <div className={styles.groupHeader}>
         <Segmented
           disabled={disabled}
-          onChange={(nextOperation) =>
-            onChange({ ...node, operation: nextOperation as "and" | "or" })
-          }
+          onChange={(nextOperation) => onChange({ ...node, operation: nextOperation })}
           options={[
             { label: t("knowledgeNetwork.ruleConditionAnd"), value: "and" },
             { label: t("knowledgeNetwork.ruleConditionOr"), value: "or" },
@@ -232,9 +358,13 @@ function RuleGroupEditor({ disabled, depth, node, properties, onChange }: GroupE
               <RuleGroupEditor
                 depth={depth + 1}
                 disabled={disabled}
+                firstLeaf={firstLeaf}
                 node={child}
+                objectTypes={objectTypes}
                 onChange={(next) => updateChild(index, next)}
-                properties={properties}
+                propertiesByObjectType={propertiesByObjectType}
+                scopeOptions={scopeOptions}
+                subjectObjectTypeId={subjectObjectTypeId}
               />
               <Button
                 className={styles.removeGroupButton}
@@ -250,9 +380,12 @@ function RuleGroupEditor({ disabled, depth, node, properties, onChange }: GroupE
             <div className={styles.leafContainer} key={index}>
               <RuleLeafEditor
                 disabled={disabled}
+                firstLeaf={firstLeaf}
                 node={child}
+                objectTypes={objectTypes}
                 onChange={(next) => updateChild(index, next)}
-                properties={properties}
+                propertiesByObjectType={propertiesByObjectType}
+                scopeOptions={scopeOptions}
               />
               <Button
                 aria-label={t("knowledgeNetwork.ruleConditionRemove")}
@@ -273,18 +406,28 @@ function RuleGroupEditor({ disabled, depth, node, properties, onChange }: GroupE
 }
 
 export function RuleConditionBuilder({
+  defaultSubjectObjectTypeId,
   disabled,
-  properties,
+  objectTypes,
+  propertiesByObjectType,
+  scopeOptions = [],
   value,
   onChange,
 }: RuleConditionBuilderProps) {
+  const root = normalizeRuleCondition(value);
+  const firstLeaf = collectRuleConditionLeaves(root)[0];
+  const subjectObjectTypeId = deriveRuleSubjectObjectTypeId(root) ?? defaultSubjectObjectTypeId;
   return (
     <RuleGroupEditor
       depth={0}
       disabled={disabled}
-      node={normalizeRuleCondition(value)}
+      firstLeaf={firstLeaf}
+      node={root}
+      objectTypes={objectTypes}
       onChange={onChange ?? (() => undefined)}
-      properties={properties}
+      propertiesByObjectType={propertiesByObjectType}
+      scopeOptions={scopeOptions}
+      subjectObjectTypeId={subjectObjectTypeId}
     />
   );
 }

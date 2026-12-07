@@ -58,6 +58,8 @@ export type ToolboxListResult = {
   pageSize: number;
 };
 
+export type ToolboxSource = "custom" | "internal";
+
 export type ToolboxMutationInput = {
   name: string;
   description?: string;
@@ -65,6 +67,8 @@ export type ToolboxMutationInput = {
   category?: string;
   metadataType: ToolboxMetadataType;
   openapiSpec?: string;
+  /** Defaults to custom server-side; internal marks toolboxes owned by the platform. */
+  source?: ToolboxSource;
 };
 
 export type ToolboxEditInput = ToolboxMutationInput & {

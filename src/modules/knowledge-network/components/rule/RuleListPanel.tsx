@@ -11,7 +11,7 @@ import {
   ReloadOutlined,
   SearchOutlined,
 } from "@ant-design/icons";
-import { Button, Empty, Input, Space, Table, Tooltip } from "antd";
+import { Button, Empty, Input, Space, Table, Tag, Tooltip } from "antd";
 import type { TableProps } from "antd";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -22,8 +22,8 @@ import { useDebouncedValue } from "@/framework/hooks/use-debounced-value";
 import { extractRequestErrorMessage } from "@/framework/request/error-message";
 import { AppButton } from "@/framework/ui/common/AppButton";
 import { TablePaginationBar } from "@/framework/ui/common/TablePaginationBar";
-import { ObjectTypeRemoteFilter } from "@/modules/knowledge-network/components/shared/ObjectTypeRemoteFilter";
 import listStyles from "@/modules/knowledge-network/components/shared/ResourceListPanel.module.css";
+import { ruleInvolvedObjectTypeIds } from "@/modules/knowledge-network/lib/rule-action";
 import { getKnowledgeNetworkObjectType } from "@/modules/knowledge-network/services/object-type.service";
 import {
   deleteKnowledgeNetworkRules,
@@ -34,6 +34,7 @@ import type { KnowledgeNetworkRule } from "@/modules/knowledge-network/types/rul
 
 import styles from "./RuleListPanel.module.css";
 import { RuleFormDrawer } from "./RuleFormDrawer";
+import type { RuleRunMode } from "./RuleRunModal";
 import { RuleRunModal } from "./RuleRunModal";
 
 type RuleListPanelProps = {
@@ -47,7 +48,6 @@ export function RuleListPanel({ networkId, onRulesChanged }: RuleListPanelProps)
   const { message, modal } = useAppServices();
   const [keyword, setKeyword] = useState("");
   const debouncedKeyword = useDebouncedValue(keyword.trim(), 250);
-  const [objectTypeFilter, setObjectTypeFilter] = useState("all");
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(10);
   const [rules, setRules] = useState<KnowledgeNetworkRule[]>([]);
@@ -55,7 +55,7 @@ export function RuleListPanel({ networkId, onRulesChanged }: RuleListPanelProps)
   const [rulesLoading, setRulesLoading] = useState(false);
   const [refreshVersion, setRefreshVersion] = useState(0);
   const [objectTypeNames, setObjectTypeNames] = useState<Record<string, string>>({});
-  const [testTarget, setTestTarget] = useState<KnowledgeNetworkRule>();
+  const [runTarget, setRunTarget] = useState<{ mode: RuleRunMode; rule: KnowledgeNetworkRule }>();
   const [formOpen, setFormOpen] = useState(false);
   const [editingRule, setEditingRule] = useState<KnowledgeNetworkRule | null>(null);
   const objectTypeNameRequests = useRef(new Set<string>());
@@ -70,7 +70,6 @@ export function RuleListPanel({ networkId, onRulesChanged }: RuleListPanelProps)
       networkId,
       {
         keyword: debouncedKeyword,
-        objectTypeId: objectTypeFilter === "all" ? undefined : objectTypeFilter,
         page,
         pageSize,
       },
@@ -93,10 +92,10 @@ export function RuleListPanel({ networkId, onRulesChanged }: RuleListPanelProps)
     return () => {
       cancelled = true;
     };
-  }, [debouncedKeyword, message, networkId, objectTypeFilter, page, pageSize, refreshVersion]);
+  }, [debouncedKeyword, message, networkId, page, pageSize, refreshVersion]);
 
   useEffect(() => {
-    const missing = [...new Set(rules.map((rule) => rule.objectTypeId))].filter(
+    const missing = [...new Set(rules.flatMap((rule) => ruleInvolvedObjectTypeIds(rule)))].filter(
       (id) => id && !objectTypeNames[id] && !objectTypeNameRequests.current.has(id),
     );
     if (missing.length === 0) {
@@ -158,18 +157,22 @@ export function RuleListPanel({ networkId, onRulesChanged }: RuleListPanelProps)
         ),
       },
       {
-        dataIndex: "objectTypeId",
-        key: "objectTypeId",
-        title: t("knowledgeNetwork.ruleObjectTypeLabel"),
-        width: 180,
-        render: (value: string) => objectTypeNames[value] ?? value ?? "--",
-      },
-      {
-        dataIndex: "ruleVersion",
-        key: "ruleVersion",
-        title: t("knowledgeNetwork.ruleVersionLabel"),
-        width: 90,
-        render: (value: number) => `v${value}`,
+        key: "objectTypes",
+        title: t("knowledgeNetwork.ruleInvolvedObjectTypes"),
+        width: 220,
+        render: (_value, record) => {
+          const objectTypeIds = ruleInvolvedObjectTypeIds(record);
+          if (objectTypeIds.length === 0) {
+            return "--";
+          }
+          return (
+            <Space size={[0, 4]} wrap>
+              {objectTypeIds.map((objectTypeId) => (
+                <Tag key={objectTypeId}>{objectTypeNames[objectTypeId] ?? objectTypeId}</Tag>
+              ))}
+            </Space>
+          );
+        },
       },
       {
         dataIndex: "updateTime",
@@ -181,7 +184,7 @@ export function RuleListPanel({ networkId, onRulesChanged }: RuleListPanelProps)
       {
         key: "actions",
         title: t("common.actions"),
-        width: 260,
+        width: 340,
         fixed: "right",
         render: (_value, record) => (
           <Space size={4}>
@@ -202,11 +205,26 @@ export function RuleListPanel({ networkId, onRulesChanged }: RuleListPanelProps)
             >
               <Button
                 disabled={record.status !== "enabled"}
-                onClick={() => setTestTarget(record)}
+                onClick={() => setRunTarget({ mode: "trial", rule: record })}
                 size="small"
                 type="link"
               >
-                {t("knowledgeNetwork.ruleRunAction")}
+                {t("knowledgeNetwork.ruleRunTrialAction")}
+              </Button>
+            </Tooltip>
+            <Tooltip
+              title={
+                record.status === "enabled" ? undefined : t("knowledgeNetwork.ruleRunNotEnabled")
+              }
+            >
+              <Button
+                danger
+                disabled={record.status !== "enabled"}
+                onClick={() => setRunTarget({ mode: "execute", rule: record })}
+                size="small"
+                type="link"
+              >
+                {t("knowledgeNetwork.ruleRunExecuteAction")}
               </Button>
             </Tooltip>
             <Button danger onClick={() => confirmDelete(record)} size="small" type="link">
@@ -259,15 +277,6 @@ export function RuleListPanel({ networkId, onRulesChanged }: RuleListPanelProps)
             prefix={<SearchOutlined className={listStyles.searchIcon} />}
             value={keyword}
           />
-          <ObjectTypeRemoteFilter
-            label={t("knowledgeNetwork.ruleObjectTypeLabel")}
-            networkId={networkId}
-            onChange={(value) => {
-              setObjectTypeFilter(value);
-              setPage(1);
-            }}
-            value={objectTypeFilter}
-          />
           <AppButton
             className={listStyles.iconButton}
             icon={<ReloadOutlined />}
@@ -303,12 +312,13 @@ export function RuleListPanel({ networkId, onRulesChanged }: RuleListPanelProps)
         ) : null}
       </div>
 
-      {testTarget ? (
+      {runTarget ? (
         <RuleRunModal
+          mode={runTarget.mode}
           networkId={networkId}
-          onClose={() => setTestTarget(undefined)}
+          onClose={() => setRunTarget(undefined)}
           open
-          rule={testTarget}
+          rule={runTarget.rule}
         />
       ) : null}
 
