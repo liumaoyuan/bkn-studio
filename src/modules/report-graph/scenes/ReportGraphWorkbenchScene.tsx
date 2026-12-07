@@ -533,18 +533,23 @@ export function ReportGraphWorkbenchScene() {
   const loadAll = useCallback(async () => {
     setLoading(true);
     try {
-      const [capabilityResult] = await Promise.all([
+      const results = await Promise.allSettled([
         reportGraphService.capabilities(),
         loadReports(),
         loadEntities(),
         loadAssertions(),
         loadTimeline(),
         loadSync(true),
+        loadTerms(),
       ]);
-      setCapabilities(capabilityResult);
-      await loadTerms();
-    } catch (error) {
-      showError("reportGraph.errors.load", error);
+      const [capabilityResult] = results;
+      if (capabilityResult.status === "fulfilled") {
+        setCapabilities(capabilityResult.value);
+      }
+      const failed = results.find((result) => result.status === "rejected");
+      if (failed && results.every((result) => result.status === "rejected")) {
+        showError("reportGraph.errors.load", failed.reason);
+      }
     } finally {
       setLoading(false);
     }

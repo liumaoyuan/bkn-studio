@@ -949,40 +949,69 @@ export function DataIngestionWorkbenchScene({
         setRefreshing(true);
       }
       try {
-        const [nextOverview, nextStorage, nextSources, nextDatasets, nextTemplates, nextManifest] =
-          await Promise.all([
-            dataIngestionService.overview(),
-            dataIngestionService.getStorageInfo(),
-            dataIngestionService.listSources(),
-            dataIngestionService.listDatasets(),
-            dataIngestionService.listTemplates(),
-            dataIngestionService.getAgentManifest(),
-          ]);
-        setOverview(nextOverview);
-        setStorageInfo(nextStorage);
-        setSources(nextSources);
-        setDatasets(nextDatasets);
-        void publishPendingDatasets(nextDatasets);
-        setTemplates(nextTemplates);
-        setAgentManifest(nextManifest);
-        setSelectedDatasetId((current) => resolveDatasetSelection(current, nextDatasets));
-        setSelectedCatalogDatasetId((current) => resolveDatasetSelection(current, nextDatasets));
-        setSelectedSourceId(
-          (current) =>
-            (nextSources.some((source) => source.id === current && source.source_type === "upload")
-              ? current
-              : "") ||
-            nextSources.find((source) => source.source_type === "upload")?.id ||
-            "",
-        );
-        setSourceIngestionSourceId(
-          (current) =>
-            (nextSources.some((source) => source.id === current && source.source_type !== "upload")
-              ? current
-              : "") ||
-            nextSources.find((source) => source.source_type !== "upload")?.id ||
-            "",
-        );
+        const results = await Promise.allSettled([
+          dataIngestionService.overview(),
+          dataIngestionService.getStorageInfo(),
+          dataIngestionService.listSources(),
+          dataIngestionService.listDatasets(),
+          dataIngestionService.listTemplates(),
+          dataIngestionService.getAgentManifest(),
+        ]);
+        const [
+          overviewResult,
+          storageResult,
+          sourcesResult,
+          datasetsResult,
+          templatesResult,
+          manifestResult,
+        ] = results;
+        if (overviewResult.status === "fulfilled") {
+          setOverview(overviewResult.value);
+        }
+        if (storageResult.status === "fulfilled") {
+          setStorageInfo(storageResult.value);
+        }
+        if (sourcesResult.status === "fulfilled") {
+          const nextSources = sourcesResult.value;
+          setSources(nextSources);
+          setSelectedSourceId(
+            (current) =>
+              (nextSources.some(
+                (source) => source.id === current && source.source_type === "upload",
+              )
+                ? current
+                : "") ||
+              nextSources.find((source) => source.source_type === "upload")?.id ||
+              "",
+          );
+          setSourceIngestionSourceId(
+            (current) =>
+              (nextSources.some(
+                (source) => source.id === current && source.source_type !== "upload",
+              )
+                ? current
+                : "") ||
+              nextSources.find((source) => source.source_type !== "upload")?.id ||
+              "",
+          );
+        }
+        if (datasetsResult.status === "fulfilled") {
+          const nextDatasets = datasetsResult.value;
+          setDatasets(nextDatasets);
+          void publishPendingDatasets(nextDatasets);
+          setSelectedDatasetId((current) => resolveDatasetSelection(current, nextDatasets));
+          setSelectedCatalogDatasetId((current) => resolveDatasetSelection(current, nextDatasets));
+        }
+        if (templatesResult.status === "fulfilled") {
+          setTemplates(templatesResult.value);
+        }
+        if (manifestResult.status === "fulfilled") {
+          setAgentManifest(manifestResult.value);
+        }
+        const failed = results.find((result) => result.status === "rejected");
+        if (failed && results.every((result) => result.status === "rejected")) {
+          throw failed.reason;
+        }
       } catch (error) {
         message.error(
           t("dataIngestion.errors.load", {
