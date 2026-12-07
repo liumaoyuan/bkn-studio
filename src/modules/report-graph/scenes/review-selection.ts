@@ -5,7 +5,7 @@
  * Conditions. See LICENSE for the full text.
  */
 
-import type { PageResult } from "@/modules/report-graph/types/report-graph";
+import type { EntityAlignmentView, PageResult } from "@/modules/report-graph/types/report-graph";
 
 export type ReviewTargetType =
   "entity" | "assertion" | "event" | "entity_alignment" | "event_alignment";
@@ -30,6 +30,30 @@ export type FailedReviewSelection = {
 
 export function reviewSelectionKey(targetType: ReviewTargetType, targetId: string) {
   return `${targetType}:${targetId}`;
+}
+
+export function entityAlignmentReviewSelection(item: EntityAlignmentView): ReviewSelectionItem {
+  const sourceId = item.source_entity.id;
+  const selectedId = item.decision?.selected_entity_id;
+  const selectedCandidate = item.candidates.find(
+    (candidate) =>
+      candidate.candidate_entity_id === selectedId && candidate.candidate_entity_id !== sourceId,
+  );
+  if (
+    item.source_entity.status === "review" &&
+    item.decision?.decision === "review" &&
+    selectedCandidate
+  ) {
+    return {
+      targetType: "entity_alignment",
+      targetId: sourceId,
+      candidateId: selectedCandidate.candidate_entity_id,
+    };
+  }
+  return {
+    targetType: "entity",
+    targetId: sourceId,
+  };
 }
 
 export function pairBatchReviewFailures(

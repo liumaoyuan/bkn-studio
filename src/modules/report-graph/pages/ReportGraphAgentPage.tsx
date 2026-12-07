@@ -15,6 +15,7 @@ import {
   Modal,
   Select,
   Space,
+  Spin,
   Tag,
   Typography,
   message,
@@ -38,6 +39,17 @@ import type {
 const { Paragraph, Title } = Typography;
 const STORAGE_CONFIRMATION_PREFIX = "report-graph.storage-confirmation";
 
+function rememberedSpaceId() {
+  if (typeof window === "undefined") {
+    return "";
+  }
+  return (
+    window.localStorage.getItem("report-graph.active-space") ||
+    window.localStorage.getItem("data-ingestion.active-space") ||
+    ""
+  );
+}
+
 function storageConfirmationKey(spaceId: string, graphId: string) {
   return `${STORAGE_CONFIRMATION_PREFIX}:${spaceId}:${graphId}`;
 }
@@ -52,7 +64,9 @@ function isStorageConfirmed(spaceId: string, graphId: string) {
 export function ReportGraphAgentPage() {
   const { t } = useTranslation();
   const [spaces, setSpaces] = useState<ReportGraphSpace[]>([]);
-  const [spaceId, setSpaceId] = useState("");
+  const [spaceId, setSpaceId] = useState(rememberedSpaceId);
+  const [spacesLoading, setSpacesLoading] = useState(true);
+  const [spacesReloadToken, setSpacesReloadToken] = useState(0);
   const [graphCollections, setGraphCollections] = useState<ReportGraphCollection[]>([]);
   const [graphId, setGraphId] = useState("");
   const [error, setError] = useState("");
@@ -64,29 +78,47 @@ export function ReportGraphAgentPage() {
   }>();
 
   useEffect(() => {
+    let cancelled = false;
+    const remembered = rememberedSpaceId();
+    if (remembered) {
+      reportGraphService.setActiveSpace(remembered);
+      setDataIngestionSpace(remembered);
+      setSpaceId(remembered);
+    }
+    setSpacesLoading(true);
+    setError("");
     void reportGraphService
       .listSpaces()
       .then((items) => {
+        if (cancelled) {
+          return;
+        }
         setSpaces(items);
-        const saved =
-          window.localStorage.getItem("report-graph.active-space") ||
-          window.localStorage.getItem("data-ingestion.active-space") ||
-          "";
+        const saved = rememberedSpaceId();
         const next = items.some((item) => item.id === saved) ? saved : items[0]?.id || "";
         setSpaceId(next);
         if (next) {
           reportGraphService.setActiveSpace(next);
           setDataIngestionSpace(next);
+        } else {
+          reportGraphService.setActiveSpace("");
+          setDataIngestionSpace("");
         }
       })
       .catch((cause) => {
-        setError(cause instanceof Error ? cause.message : String(cause));
+        if (!cancelled) {
+          setError(cause instanceof Error ? cause.message : String(cause));
+        }
+      })
+      .finally(() => {
+        if (!cancelled) {
+          setSpacesLoading(false);
+        }
       });
     return () => {
-      setDataIngestionSpace("");
-      setDataIngestionGraph("");
+      cancelled = true;
     };
-  }, []);
+  }, [spacesReloadToken]);
 
   function changeSpace(next: string) {
     reportGraphService.setActiveSpace(next);
@@ -98,7 +130,7 @@ export function ReportGraphAgentPage() {
   }
 
   useEffect(() => {
-    if (!spaceId) {
+    if (!spaceId || spacesLoading) {
       return;
     }
     let cancelled = false;
@@ -121,12 +153,14 @@ export function ReportGraphAgentPage() {
         setStorageConfirmed(isStorageConfirmed(spaceId, next));
       })
       .catch((cause) => {
-        setError(cause instanceof Error ? cause.message : String(cause));
+        if (!cancelled) {
+          setError(cause instanceof Error ? cause.message : String(cause));
+        }
       });
     return () => {
       cancelled = true;
     };
-  }, [spaceId]);
+  }, [spaceId, spacesLoading]);
 
   function changeGraph(next: string) {
     setGraphId(next);
@@ -206,6 +240,7 @@ export function ReportGraphAgentPage() {
                     value: item.id,
                   }))}
                   placeholder={t("reportGraph.space.placeholder")}
+                  loading={spacesLoading}
                   value={spaceId || undefined}
                 />
               </label>
@@ -272,8 +307,24 @@ export function ReportGraphAgentPage() {
             showCapabilityManagers={false}
           />
         </>
+      ) : spacesLoading ? (
+        <Card>
+          <Space data-testid="space-loading">
+            <Spin size="small" />
+            <Typography.Text type="secondary">{t("reportGraph.space.loading")}</Typography.Text>
+          </Space>
+        </Card>
       ) : (
-        <Alert message={t("reportGraph.space.required")} showIcon type="info" />
+        <Alert
+          action={
+            <Button onClick={() => setSpacesReloadToken((current) => current + 1)}>
+              {t("reportGraph.space.retry")}
+            </Button>
+          }
+          message={t("reportGraph.space.required")}
+          showIcon
+          type="info"
+        />
       )}
       <Modal
         destroyOnHidden

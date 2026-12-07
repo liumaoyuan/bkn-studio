@@ -180,6 +180,42 @@ describe("ReportGraphAgentPage", () => {
     expect(screen.getByTestId("extraction-rules")).toBeInTheDocument();
   });
 
+  it("shows a loading state instead of the empty-space notice while spaces load", () => {
+    mocks.listSpaces.mockReturnValue(new Promise(() => undefined));
+
+    render(<ReportGraphAgentPage />);
+
+    expect(screen.getByTestId("space-loading")).toBeInTheDocument();
+    expect(screen.queryByText("请选择数据空间")).not.toBeInTheDocument();
+  });
+
+  it("restores the remembered space immediately when returning during extraction", async () => {
+    window.localStorage.setItem("report-graph.active-space", "space-test");
+    mocks.listSpaces.mockReturnValue(new Promise(() => undefined));
+
+    render(<ReportGraphAgentPage />);
+
+    await waitFor(() => {
+      expect(mocks.setActiveSpace).toHaveBeenCalledWith("space-test");
+      expect(mocks.setDataIngestionSpace).toHaveBeenCalledWith("space-test");
+    });
+    expect(screen.getByTestId("storage-space-select")).toBeInTheDocument();
+    expect(screen.queryByTestId("space-loading")).not.toBeInTheDocument();
+  });
+
+  it("keeps the shared ingestion context when navigating away", async () => {
+    const view = render(<ReportGraphAgentPage />);
+
+    await waitFor(() => {
+      expect(mocks.setDataIngestionSpace).toHaveBeenCalledWith("space-test");
+      expect(mocks.setDataIngestionGraph).toHaveBeenCalledWith("graph-test");
+    });
+    view.unmount();
+
+    expect(mocks.setDataIngestionSpace).not.toHaveBeenCalledWith("");
+    expect(mocks.setDataIngestionGraph).not.toHaveBeenCalledWith("");
+  });
+
   it("uses the unified storage selectors to change location and requires confirmation", async () => {
     mocks.listGraphCollections.mockResolvedValue([
       {

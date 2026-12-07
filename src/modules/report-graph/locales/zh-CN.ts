@@ -23,6 +23,8 @@ export const reportGraphZhCN = {
       label: "数据空间",
       placeholder: "选择数据空间",
       required: "请选择数据空间",
+      loading: "正在恢复数据空间，请稍候…",
+      retry: "重新加载",
     },
     graphCollection: {
       label: "图谱库",
@@ -222,7 +224,7 @@ export const reportGraphZhCN = {
       mentionReport: "来源报文",
       mentionCount: "出现次数",
       alignmentHelp:
-        "这里只用于判断实体是否重复。点击“通过”会把当前候选实体合并到目标实体，原名称保留为别名，原提及和关系一起迁移；点击“拒绝”表示候选不成立，不进行合并。低于 0.72 的候选通常应拒绝。",
+        "同一实体的多个候选是备选目标，只需确认一次。合并后原名称保留为别名，原提及和关系一起迁移；选择“都不合并”则当前实体作为独立实体保留。低于 0.72 的候选通常只作为参考。",
       resolution: "对齐决策",
       mergeTitle: "合并实体",
       targetEntityId: "目标实体 ID",
@@ -342,6 +344,13 @@ export const reportGraphZhCN = {
       batchReason: "批量审核",
       alignmentReason: "对齐审核",
       entityAlignments: "实体对齐候选",
+      entityAlignmentHint:
+        "同一左侧实体下的多条记录是备选目标，只需确认一次：合并到某一目标，或保留为独立实体。处理后该组其余备选会一起离开待审队列。",
+      entityAlignmentCandidateCount: "{{count}} 个备选目标，仅需确认一次",
+      entityAlignmentRecommended: "推荐",
+      entityAlignmentMergeInto: "合并到此实体",
+      entityAlignmentKeepSeparate: "都不合并，保留为独立实体",
+      entityAlignmentNoCandidates: "没有可合并目标",
       eventAlignments: "事件对齐候选",
       targetTypes: {
         entity: "实体",
