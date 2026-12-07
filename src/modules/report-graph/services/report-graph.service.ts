@@ -177,20 +177,14 @@ export const reportGraphService = {
   getRules: () =>
     scopedHttp.get<ReportGraphRuleCatalog>(`${PREFIX}/rules`).then((response) => response.data),
 
-  uploadRule: (file: File, name = "", activate = true) => {
+  uploadRule: (file: File, name = "") => {
     const body = new FormData();
     body.append("file", file);
     body.append("name", name);
-    body.append("activate", String(activate));
     return scopedHttp
       .post<ReportGraphRuleProfile>(`${PREFIX}/rules`, body)
       .then((response) => response.data);
   },
-
-  activateRule: (profileId: string) =>
-    scopedHttp
-      .post<ReportGraphRuleProfile>(`${PREFIX}/rules/${encodeURIComponent(profileId)}/activate`)
-      .then((response) => response.data),
 
   deleteRule: (profileId: string) =>
     scopedHttp

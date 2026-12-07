@@ -79,6 +79,7 @@ describe("report graph service", () => {
       title: "情况通报",
       issuer: "东海舰队",
       issuedAt: "2026-12-04T01:00:00.000Z",
+      ruleProfileId: "rule-explicit",
     });
 
     const [path, body, config] = mocks.post.mock.calls[0] as [
@@ -92,19 +93,19 @@ describe("report graph service", () => {
     expect(body.get("issuer")).toBe("东海舰队");
     expect(body.get("issued_at")).toBe("2026-12-04T01:00:00.000Z");
     expect(body.get("extraction_mode")).toBe("auto");
+    expect(body.get("rule_profile_id")).toBe("rule-explicit");
     expect(body.get("model_version")).toBe("rules-report-extractor-v3");
     expect(config.headers["x-data-ingestion-space"]).toBe("space-a");
   });
 
-  it("loads, uploads, activates and deletes user extraction rules", async () => {
+  it("loads, uploads and deletes user extraction rules without auto-applying them", async () => {
     reportGraphService.setActiveSpace("space-a");
     const file = new File(["# 用户规则\n优先提取 MMSI。"], "rules.md", {
       type: "text/markdown",
     });
 
     await reportGraphService.getRules();
-    await reportGraphService.uploadRule(file, "舰船规则", true);
-    await reportGraphService.activateRule("rule-1");
+    await reportGraphService.uploadRule(file, "舰船规则");
     await reportGraphService.deleteRule("rule-1");
 
     expect(mocks.get).toHaveBeenCalledWith("/data-ingestion/report-graph/rules", {
@@ -117,13 +118,8 @@ describe("report graph service", () => {
     ];
     expect(body.get("file")).toBe(file);
     expect(body.get("name")).toBe("舰船规则");
-    expect(body.get("activate")).toBe("true");
+    expect(body.has("activate")).toBe(false);
     expect(config.headers["x-data-ingestion-space"]).toBe("space-a");
-    expect(mocks.post).toHaveBeenCalledWith(
-      "/data-ingestion/report-graph/rules/rule-1/activate",
-      undefined,
-      { headers: { "x-data-ingestion-space": "space-a" } },
-    );
     expect(mocks.delete).toHaveBeenCalledWith("/data-ingestion/report-graph/rules/rule-1", {
       headers: { "x-data-ingestion-space": "space-a" },
     });

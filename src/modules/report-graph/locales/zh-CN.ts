@@ -14,7 +14,7 @@ export const reportGraphZhCN = {
     agent: {
       title: "报文入库 Agent",
       description:
-        "上传报文和自定义抽取规则，优先按用户规则抽取舰船、国家、装备、阵地、移动事件与 AIS 航迹；平台默认规则和内置管线负责兜底。",
+        "上传报文和自定义抽取规则，仅在本次导入明确选择规则时应用；未选择时使用平台默认方案。",
     },
     title: "报文知识与事件图谱",
     description:
@@ -114,24 +114,25 @@ export const reportGraphZhCN = {
     rules: {
       title: "报文抽取规则与默认方案",
       upload: "上传用户规则",
-      uploaded: "用户规则已上传并启用",
+      uploaded: "用户规则已上传；导入报文时需明确选择才会使用",
       activated: "规则方案已启用",
       deleted: "规则方案已删除",
       priorityTitle: "规则优先级",
       priorityHint:
-        "用户上传并启用的规则优先；未覆盖部分使用平台默认方案；模型不可用或失败时回退内置规则。",
-      sourceUser: "用户规则优先",
+        "仅本次导入明确选择的用户规则优先，并完整替换平台默认业务口径；未指定规则时强制使用平台默认方案；模型不可用或失败时回退内置规则。",
+      sourceUser: "本次指定用户规则",
       sourceDefault: "平台默认规则",
       sourceFallback: "内置规则兜底",
-      effectiveRules: "当前生效规则",
+      effectiveRules: "未指定规则时采用的方案",
       defaultRules: "平台默认抽取方案",
-      userProfiles: "用户规则版本",
+      userProfiles: "已上传的用户规则（仅在导入时报文中选择）",
       active: "已启用",
       inactive: "未启用",
       activate: "启用此规则",
-      noUserProfiles: "暂无用户上传规则，当前使用平台默认方案。",
+      noUserProfiles: "暂无用户上传规则。每次未选择规则时都会使用平台默认方案。",
       checksum: "校验和 {{checksum}}",
-      deleteConfirm: "删除这个规则版本？删除后将不再用于新报文。",
+      deleteConfirm:
+        "删除这个规则版本？删除后不能再用于新报文或重试；已有抽取结果会保留，但不能再沿用它重新执行。",
     },
     reports: {
       uploadTitle: "导入报文并抽取图谱",
@@ -146,9 +147,13 @@ export const reportGraphZhCN = {
       classification: "密级",
       securityScope: "安全作用域",
       extractionMode: "抽取方式",
-      auto: "规则优先 + 模型 + 自动兜底",
-      rules: "规则级联",
+      auto: "模型抽取 + 自动兜底",
+      rules: "仅内置规则",
       model: "结构化模型",
+      ruleSelection: "本次抽取规则（可选）",
+      ruleSelectionPlaceholder: "未选择：使用平台默认规则",
+      ruleSelectionHint:
+        "上传规则不会自动应用。这里选择的规则只作用于当前报文；留空时强制使用平台默认方案。",
       modelVersion: "模型版本",
       modelId: "模型 ID 覆盖（可选）",
       modelName: "模型名称覆盖（可选）",
@@ -310,6 +315,15 @@ export const reportGraphZhCN = {
         "确定一次性通过选中的 {{count}} 项吗？关系将被发布，实体和事件将进入正式图谱。",
       batchBreakdown:
         "实体 {{entities}} 项，实体对齐 {{entityAlignments}} 项，关系 {{assertions}} 项，事件 {{events}} 项，事件对齐 {{eventAlignments}} 项。",
+      policyTitle: "审核阈值与计算方式",
+      policyEntity:
+        "实体对齐：混合召回分 S0 = max(词面相似度, 0.45×BM25 + 0.25×向量相似度 + 0.2×词面相似度 + 0.1×拼音相似度)；启用模型重排后，最终分 S = 0.65×S0 + 0.35×模型重排分。S≥0.92 自动合并；0.72≤S<0.92 人工审核；S<0.72 保留候选。无相似候选时，抽取置信度≥0.90 自动通过，否则保留候选。",
+      policyAssertion:
+        "关系事实：当关系类型约束通过且两端实体均已通过时，置信度 C≥0.90 自动发布；0.72≤C<0.90 人工审核；C<0.72 保留候选。重新抽取命中同一已发布事实时会继承原通过结论，只有新事实才重新审核。",
+      policyEvent:
+        "事件对齐：分数 S = 0.4×时间重合度 + 0.2×地点一致度 + 0.25×参与实体 Jaccard + 0.15×标题相似度；时间重合度 = 两段时间交集 ÷ 较长时段。S≥0.90 自动合并；0.78≤S<0.90 人工确认；S<0.78 不自动对齐。事件自身抽取置信度<0.90 时也会进入待审。",
+      policyNote:
+        "候选结果不会混入正式图谱，也不会自动算作人工结论。候选默认不进入实体列表；主动开启“包含待审和候选”后才作为预览显示。",
       batchApprove: "批量通过",
       batchReject: "批量拒绝",
       batchRejectTitle: "批量拒绝待审项",

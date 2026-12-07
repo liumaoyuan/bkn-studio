@@ -42,7 +42,7 @@ function deferred<T>() {
 
 function catalog(name: string): ReportGraphRuleCatalog {
   return {
-    precedence: ["user", "default", "builtin_fallback"],
+    precedence: ["explicit_user", "default", "builtin_fallback"],
     effective: {
       source: "default",
       rule_profile_id: "",

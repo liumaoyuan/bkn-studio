@@ -47,7 +47,6 @@ export function ReportExtractionRulesPanel({
   const [catalog, setCatalog] = useState<ReportGraphRuleCatalog | null>(null);
   const [loading, setLoading] = useState(false);
   const [uploading, setUploading] = useState(false);
-  const [activatingId, setActivatingId] = useState("");
   const [deletingId, setDeletingId] = useState("");
   const requestSequence = useRef(0);
 
@@ -79,7 +78,7 @@ export function ReportExtractionRulesPanel({
     beforeUpload: async (file) => {
       setUploading(true);
       try {
-        await reportGraphService.uploadRule(file, file.name, true);
+        await reportGraphService.uploadRule(file, file.name);
         message.success(t("reportGraph.rules.uploaded"));
         await load();
         await onChanged?.();
@@ -94,20 +93,6 @@ export function ReportExtractionRulesPanel({
     maxCount: 1,
     showUploadList: false,
   };
-
-  async function activate(profile: ReportGraphRuleProfile) {
-    setActivatingId(profile.id);
-    try {
-      await reportGraphService.activateRule(profile.id);
-      message.success(t("reportGraph.rules.activated"));
-      await load();
-      await onChanged?.();
-    } catch (error) {
-      message.error(error instanceof Error ? error.message : String(error));
-    } finally {
-      setActivatingId("");
-    }
-  }
 
   async function remove(profile: ReportGraphRuleProfile) {
     setDeletingId(profile.id);
@@ -184,67 +169,50 @@ export function ReportExtractionRulesPanel({
                   },
                 ]
               : []),
-            ...(compact
-              ? []
-              : [
-                  {
-                    key: "profiles",
-                    label: t("reportGraph.rules.userProfiles"),
-                    children: (
-                      <Space direction="vertical" size={10} style={{ width: "100%" }}>
-                        {userProfiles.length ? (
-                          userProfiles.map((profile) => (
-                            <Card key={profile.id} size="small">
-                              <Space direction="vertical" size={6} style={{ width: "100%" }}>
-                                <Space wrap>
-                                  <PaperClipOutlined />
-                                  <Typography.Text strong>{profile.name}</Typography.Text>
-                                  <Typography.Text code>{profile.version}</Typography.Text>
-                                  <Tag color={profile.active ? "green" : "default"}>
-                                    {profile.active
-                                      ? t("reportGraph.rules.active")
-                                      : t("reportGraph.rules.inactive")}
-                                  </Tag>
-                                  <Typography.Text type="secondary">
-                                    {profile.file_name}
-                                  </Typography.Text>
-                                </Space>
-                                <Space wrap>
-                                  <Button
-                                    disabled={!canManage || profile.active || Boolean(activatingId)}
-                                    loading={activatingId === profile.id}
-                                    onClick={() => void activate(profile)}
-                                    size="small"
-                                  >
-                                    {t("reportGraph.rules.activate")}
-                                  </Button>
-                                  <Popconfirm
-                                    disabled={!canManage || Boolean(deletingId)}
-                                    onConfirm={() => void remove(profile)}
-                                    title={t("reportGraph.rules.deleteConfirm")}
-                                  >
-                                    <Button
-                                      danger
-                                      icon={<DeleteOutlined />}
-                                      loading={deletingId === profile.id}
-                                      size="small"
-                                    >
-                                      {t("reportGraph.actions.delete")}
-                                    </Button>
-                                  </Popconfirm>
-                                </Space>
-                              </Space>
-                            </Card>
-                          ))
-                        ) : (
-                          <Typography.Text type="secondary">
-                            {t("reportGraph.rules.noUserProfiles")}
-                          </Typography.Text>
-                        )}
-                      </Space>
-                    ),
-                  },
-                ]),
+            {
+              key: "profiles",
+              label: t("reportGraph.rules.userProfiles"),
+              children: (
+                <Space direction="vertical" size={10} style={{ width: "100%" }}>
+                  {userProfiles.length ? (
+                    userProfiles.map((profile) => (
+                      <Card key={profile.id} size="small">
+                        <Space direction="vertical" size={6} style={{ width: "100%" }}>
+                          <Space wrap>
+                            <PaperClipOutlined />
+                            <Typography.Text strong>{profile.name}</Typography.Text>
+                            <Typography.Text code>{profile.version}</Typography.Text>
+                            <Typography.Text type="secondary">
+                              {profile.file_name}
+                            </Typography.Text>
+                          </Space>
+                          <Space wrap>
+                            <Popconfirm
+                              disabled={!canManage || Boolean(deletingId)}
+                              onConfirm={() => void remove(profile)}
+                              title={t("reportGraph.rules.deleteConfirm")}
+                            >
+                              <Button
+                                danger
+                                icon={<DeleteOutlined />}
+                                loading={deletingId === profile.id}
+                                size="small"
+                              >
+                                {t("reportGraph.actions.delete")}
+                              </Button>
+                            </Popconfirm>
+                          </Space>
+                        </Space>
+                      </Card>
+                    ))
+                  ) : (
+                    <Typography.Text type="secondary">
+                      {t("reportGraph.rules.noUserProfiles")}
+                    </Typography.Text>
+                  )}
+                </Space>
+              ),
+            },
           ]}
         />
       </Space>

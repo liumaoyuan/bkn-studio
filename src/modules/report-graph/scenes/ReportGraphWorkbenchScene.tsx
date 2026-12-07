@@ -71,6 +71,7 @@ import type {
   ReportDetail,
   ReportGraphCapabilities,
   ReportGraphCollection,
+  ReportGraphRuleProfile,
   ReportGraphSpace,
   ReportSourceText,
   ReportSummary,
@@ -135,6 +136,7 @@ type UploadFormValues = {
   modelName?: string;
   receiver?: string;
   reportType?: string;
+  ruleProfileId?: string;
   securityScope?: string;
   title?: string;
 };
@@ -217,6 +219,7 @@ export function ReportGraphWorkbenchScene() {
   const [spaces, setSpaces] = useState<ReportGraphSpace[]>([]);
   const [spaceId, setSpaceId] = useState("");
   const [graphCollections, setGraphCollections] = useState<ReportGraphCollection[]>([]);
+  const [ruleProfiles, setRuleProfiles] = useState<ReportGraphRuleProfile[]>([]);
   const [graphId, setGraphId] = useState("");
   const [capabilities, setCapabilities] = useState<ReportGraphCapabilities | null>(null);
   const [loading, setLoading] = useState(false);
@@ -314,6 +317,7 @@ export function ReportGraphWorkbenchScene() {
     `studio-${new Date().toISOString().slice(0, 19).replaceAll(":", "-")}`,
   );
   const [uploadForm] = Form.useForm<UploadFormValues>();
+  const uploadExtractionMode = Form.useWatch("extractionMode", uploadForm);
   const [graphCollectionForm] = Form.useForm<GraphCollectionFormValues>();
   const [termForm] = Form.useForm<TermFormValues>();
   const [mergeForm] = Form.useForm<MergeFormValues>();
@@ -565,6 +569,18 @@ export function ReportGraphWorkbenchScene() {
     }
     reportGraphService.setActiveSpace(spaceId);
     let cancelled = false;
+    void reportGraphService
+      .getRules()
+      .then((catalog) => {
+        if (!cancelled) {
+          setRuleProfiles(catalog.user_profiles);
+        }
+      })
+      .catch((error) => {
+        if (!cancelled) {
+          showError("reportGraph.errors.load", error);
+        }
+      });
     void loadGraphCollections().catch((error) => {
       if (!cancelled) {
         showError("reportGraph.errors.load", error);
@@ -589,6 +605,8 @@ export function ReportGraphWorkbenchScene() {
     reportGraphService.setActiveSpace(value);
     setGraphId("");
     setGraphCollections([]);
+    setRuleProfiles([]);
+    uploadForm.setFieldValue("ruleProfileId", undefined);
     setGraph(null);
     setGraphRootId("");
     setGraphOptions([]);
@@ -1712,6 +1730,7 @@ export function ReportGraphWorkbenchScene() {
         classification: values.classification,
         securityScope: values.securityScope,
         extractionMode: values.extractionMode,
+        ruleProfileId: values.ruleProfileId,
         modelVersion: values.modelVersion,
         modelId: values.modelId,
         modelName: values.modelName,
@@ -1938,8 +1957,25 @@ export function ReportGraphWorkbenchScene() {
             <Button
               type="primary"
               onClick={() => {
-                uploadForm.setFieldsValue({ graphId });
+                setUploadFile(null);
+                setUploadFiles([]);
+                uploadForm.setFieldsValue({ graphId, ruleProfileId: undefined });
                 setUploadOpen(true);
+                void reportGraphService
+                  .getRules()
+                  .then((catalog) => {
+                    setRuleProfiles(catalog.user_profiles);
+                    const selectedRule = uploadForm.getFieldValue("ruleProfileId") as
+                      | string
+                      | undefined;
+                    if (
+                      selectedRule &&
+                      !catalog.user_profiles.some((profile) => profile.id === selectedRule)
+                    ) {
+                      uploadForm.setFieldValue("ruleProfileId", undefined);
+                    }
+                  })
+                  .catch((error) => showError("reportGraph.errors.load", error));
               }}
             >
               {t("reportGraph.actions.upload")}
@@ -2370,6 +2406,21 @@ export function ReportGraphWorkbenchScene() {
       label: t("reportGraph.tabs.review"),
       children: (
         <Space direction="vertical" size="large" className={styles.fullWidth}>
+          <Alert
+            showIcon
+            description={
+              <Space direction="vertical" size={4}>
+                <span>{t("reportGraph.review.policyEntity")}</span>
+                <span>{t("reportGraph.review.policyAssertion")}</span>
+                <span>{t("reportGraph.review.policyEvent")}</span>
+                <Typography.Text type="secondary">
+                  {t("reportGraph.review.policyNote")}
+                </Typography.Text>
+              </Space>
+            }
+            message={t("reportGraph.review.policyTitle")}
+            type="info"
+          />
           <Card>
             <Space wrap>
               <Checkbox
@@ -3273,6 +3324,11 @@ export function ReportGraphWorkbenchScene() {
             <Col span={12}>
               <Form.Item label={t("reportGraph.reports.extractionMode")} name="extractionMode">
                 <Select
+                  onChange={(value) => {
+                    if (value === "rules") {
+                      uploadForm.setFieldValue("ruleProfileId", undefined);
+                    }
+                  }}
                   options={[
                     { value: "auto", label: t("reportGraph.reports.auto") },
                     { value: "rules", label: t("reportGraph.reports.rules") },
@@ -3287,6 +3343,23 @@ export function ReportGraphWorkbenchScene() {
               </Form.Item>
             </Col>
           </Row>
+          <Form.Item
+            extra={t("reportGraph.reports.ruleSelectionHint")}
+            label={t("reportGraph.reports.ruleSelection")}
+            name="ruleProfileId"
+          >
+            <Select
+              allowClear
+              disabled={uploadExtractionMode === "rules"}
+              optionFilterProp="label"
+              options={ruleProfiles.map((profile) => ({
+                value: profile.id,
+                label: `${profile.name} · ${profile.file_name}`,
+              }))}
+              placeholder={t("reportGraph.reports.ruleSelectionPlaceholder")}
+              showSearch
+            />
+          </Form.Item>
           <Row gutter={12}>
             <Col span={12}>
               <Form.Item label={t("reportGraph.reports.modelId")} name="modelId">

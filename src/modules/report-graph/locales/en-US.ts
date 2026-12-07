@@ -14,7 +14,7 @@ export const reportGraphEnUS = {
     agent: {
       title: "Report Ingestion Agent",
       description:
-        "Upload reports and custom extraction rules to prioritize vessels, countries, equipment, facilities, movements, and AIS tracks; platform defaults and built-in rules provide fallback.",
+        "Upload reports and custom extraction rules. A rule applies only when explicitly selected for that import; otherwise the platform default is used.",
     },
     title: "Report Knowledge and Event Graph",
     description:
@@ -117,24 +117,26 @@ export const reportGraphEnUS = {
     rules: {
       title: "Report Extraction Rules",
       upload: "Upload user rules",
-      uploaded: "User rules uploaded and activated",
+      uploaded: "User rules uploaded; select one when importing a report to apply it",
       activated: "Rule profile activated",
       deleted: "Rule profile deleted",
       priorityTitle: "Rule precedence",
       priorityHint:
-        "User-enabled rules take precedence, the platform default fills uncovered cases, and built-in rules are the runtime fallback if the model is unavailable or fails.",
-      sourceUser: "User rules",
+        "A user rule applies only when explicitly selected for the current import and fully replaces the platform business rules. If none is selected, the platform default is mandatory. Built-in rules are used only as a runtime fallback.",
+      sourceUser: "Selected user rule",
       sourceDefault: "Platform default",
       sourceFallback: "Built-in fallback",
-      effectiveRules: "Effective rules",
+      effectiveRules: "Rule used when none is selected",
       defaultRules: "Platform default extraction scheme",
-      userProfiles: "User rule versions",
+      userProfiles: "Uploaded user rules (select during report import)",
       active: "Active",
       inactive: "Inactive",
       activate: "Activate rule",
-      noUserProfiles: "No user rules uploaded; the platform default is active.",
+      noUserProfiles:
+        "No user rules uploaded. The platform default is used whenever no rule is selected.",
       checksum: "Checksum {{checksum}}",
-      deleteConfirm: "Delete this rule version from future report extraction?",
+      deleteConfirm:
+        "Delete this rule version? It can no longer be used by new reports or retries. Existing results remain, but the deleted rule cannot be reused to re-run them.",
     },
     reports: {
       uploadTitle: "Import report and extract graph",
@@ -150,9 +152,13 @@ export const reportGraphEnUS = {
       classification: "Classification",
       securityScope: "Security scope",
       extractionMode: "Extraction mode",
-      auto: "Rules-first model with fallback",
-      rules: "Rule cascade",
+      auto: "Model extraction with fallback",
+      rules: "Built-in rules only",
       model: "Structured model",
+      ruleSelection: "Extraction rule for this report (optional)",
+      ruleSelectionPlaceholder: "Not selected: use the platform default",
+      ruleSelectionHint:
+        "Uploading does not apply a rule. A selected rule affects only this report; leaving it blank forces the platform default.",
       modelVersion: "Model version",
       modelId: "Model ID override (optional)",
       modelName: "Model name override (optional)",
@@ -317,6 +323,15 @@ export const reportGraphEnUS = {
         "Approve all {{count}} selected items at once? Relations will be published, and entities and events will enter the canonical graph.",
       batchBreakdown:
         "{{entities}} entities, {{entityAlignments}} entity alignments, {{assertions}} relations, {{events}} events, and {{eventAlignments}} event alignments.",
+      policyTitle: "Review thresholds and scoring",
+      policyEntity:
+        "Entity alignment: base score S0 = max(lexical similarity, 0.45×BM25 + 0.25×vector similarity + 0.2×lexical similarity + 0.1×phonetic similarity). With model reranking, final score S = 0.65×S0 + 0.35×reranker score. S≥0.92 auto-merges, 0.72≤S<0.92 requires review, and S<0.72 remains a candidate. Without similar candidates, extraction confidence ≥0.90 auto-approves; otherwise the entity remains a candidate.",
+      policyAssertion:
+        "Relations: when type constraints and both entities pass, confidence C≥0.90 is published, 0.72≤C<0.90 requires review, and C<0.72 remains a candidate. Re-extraction inherits a prior published decision for the same fact; only new facts re-enter review.",
+      policyEvent:
+        "Event alignment: score S = 0.4×time overlap + 0.2×location match + 0.25×participant Jaccard + 0.15×title similarity, where time overlap = intersection of the two time ranges ÷ the longer range. S≥0.90 auto-merges, 0.78≤S<0.90 requires confirmation, and S<0.78 does not auto-align. An event with extraction confidence <0.90 also requires review.",
+      policyNote:
+        "Candidates never enter the canonical graph or count as an approved conclusion. They are excluded from entity lists by default and appear only when “Include review and candidate items” is enabled.",
       batchApprove: "Approve selected",
       batchReject: "Reject selected",
       batchRejectTitle: "Reject pending reviews",
