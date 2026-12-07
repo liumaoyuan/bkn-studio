@@ -5,7 +5,7 @@
  * Conditions. See LICENSE for the full text.
  */
 
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -26,6 +26,7 @@ Object.defineProperty(window, "matchMedia", {
 
 const approveAgentToolMock = vi.hoisted(() => vi.fn());
 const approveAgentToolsBatchMock = vi.hoisted(() => vi.fn());
+const createAgentSessionMock = vi.hoisted(() => vi.fn());
 const getAgentManifestMock = vi.hoisted(() => vi.fn());
 const getAgentSessionMock = vi.hoisted(() => vi.fn());
 const getAgentSkillMock = vi.hoisted(() => vi.fn());
@@ -55,6 +56,7 @@ vi.mock("@/framework/context/use-app-services", () => ({
 
 vi.mock("@/modules/data-ingestion/services/data-ingestion.service", () => ({
   dataIngestionService: {
+    createAgentSession: createAgentSessionMock,
     getAgentManifest: getAgentManifestMock,
     getAgentSession: getAgentSessionMock,
     getAgentSkill: getAgentSkillMock,
@@ -248,6 +250,13 @@ describe("IngestionAgentPanel", () => {
       managed_by: "model-resources",
     });
     listAgentSessionsMock.mockResolvedValue([session]);
+    createAgentSessionMock.mockResolvedValue({
+      ...session,
+      id: "session-new",
+      status: "idle",
+      title: "新会话",
+      updated_at: "2026-12-07T15:00:00Z",
+    });
     listAgentBatchPlansMock.mockResolvedValue([]);
     getAgentBatchStatusMock.mockResolvedValue(
       makePlan({
@@ -367,6 +376,123 @@ describe("IngestionAgentPanel", () => {
     await waitFor(() => expect(getAgentSessionMock).toHaveBeenCalledWith(older.id));
     expect(getAgentSessionMock).not.toHaveBeenCalledWith(newest.id);
     expect(await screen.findAllByText("较早会话")).not.toHaveLength(0);
+  });
+
+  it("starts a clean ingestion session without carrying the previous batch plan", async () => {
+    const previousPlan = makePlan({
+      filename: "previous.csv",
+      id: "plan-previous",
+      status: "completed",
+      target: "上一个批次",
+    });
+    listAgentBatchPlansMock.mockResolvedValue([previousPlan]);
+    getAgentSessionMock.mockResolvedValue({
+      ...sessionDetail,
+      approvals: [],
+      status: "idle",
+    });
+
+    render(
+      <MemoryRouter initialEntries={["/data-ingestion/agent"]}>
+        <IngestionAgentPanel />
+      </MemoryRouter>,
+    );
+
+    expect(await screen.findByDisplayValue("上一个批次")).toBeVisible();
+    fireEvent.click(screen.getByRole("button", { name: /新会话/ }));
+
+    await waitFor(() =>
+      expect(createAgentSessionMock).toHaveBeenCalledWith("", "marine-data-ingestion-agent"),
+    );
+    expect(screen.queryByText("批量入库计划")).not.toBeInTheDocument();
+    expect(screen.queryByDisplayValue("上一个批次")).not.toBeInTheDocument();
+    expect(screen.getByPlaceholderText("描述要导入或查询的数据，以及目标数据集。")).toBeVisible();
+  });
+
+  it("starts a clean report Agent session without carrying messages or approvals", async () => {
+    const reportAgentKey = "marine-message-graph-agent";
+    const previousSession = {
+      ...session,
+      id: "session-report-old",
+      title: "旧报文抽取会话",
+    };
+    listAgentSessionsMock.mockResolvedValue([previousSession]);
+    getAgentSessionMock.mockResolvedValue({
+      ...sessionDetail,
+      ...previousSession,
+      messages: [
+        {
+          attachments: [],
+          content: "旧报文抽取会话的残留消息",
+          created_at: "2026-12-07T14:00:00Z",
+          id: "message-old",
+          name: "",
+          role: "assistant",
+          tool_call_id: "",
+          tool_calls: [],
+        },
+      ],
+    });
+    createAgentSessionMock.mockResolvedValue({
+      ...previousSession,
+      id: "session-report-new",
+      status: "idle",
+      title: "新会话",
+      updated_at: "2026-12-07T15:01:00Z",
+    });
+
+    render(
+      <MemoryRouter initialEntries={["/report-graph/agent"]}>
+        <IngestionAgentPanel
+          acceptedFileTypes=".txt,.md,.docx,.pdf"
+          agentKey={reportAgentKey}
+          showBatchPlans={false}
+          showCapabilityManagers={false}
+        />
+      </MemoryRouter>,
+    );
+
+    expect(await screen.findByText("旧报文抽取会话的残留消息")).toBeVisible();
+    expect(screen.getByTestId("agent-approval-panel")).toBeVisible();
+    fireEvent.click(screen.getByRole("button", { name: /新会话/ }));
+
+    await waitFor(() => expect(createAgentSessionMock).toHaveBeenCalledWith("", reportAgentKey));
+    expect(screen.queryByText("旧报文抽取会话的残留消息")).not.toBeInTheDocument();
+    expect(screen.queryByTestId("agent-approval-panel")).not.toBeInTheDocument();
+    expect(screen.getByPlaceholderText("描述报文、附件，以及希望抽取或核验的内容。")).toBeVisible();
+  });
+
+  it("ignores a late session list response after creating a new session", async () => {
+    let resolveSessions: ((sessions: Array<typeof session>) => void) | undefined;
+    listAgentSessionsMock.mockReturnValue(
+      new Promise<Array<typeof session>>((resolve) => {
+        resolveSessions = resolve;
+      }),
+    );
+    getAgentSessionMock.mockResolvedValue(sessionDetail);
+
+    render(
+      <MemoryRouter initialEntries={["/report-graph/agent"]}>
+        <IngestionAgentPanel
+          acceptedFileTypes=".txt,.md,.docx,.pdf"
+          agentKey="marine-message-graph-agent"
+          showBatchPlans={false}
+          showCapabilityManagers={false}
+        />
+      </MemoryRouter>,
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: /新会话/ }));
+    await waitFor(() =>
+      expect(createAgentSessionMock).toHaveBeenCalledWith("", "marine-message-graph-agent"),
+    );
+    await act(async () => {
+      resolveSessions?.([session]);
+      await Promise.resolve();
+    });
+
+    expect(screen.queryByTestId("agent-approval-panel")).not.toBeInTheDocument();
+    expect(screen.getByPlaceholderText("描述报文、附件，以及希望抽取或核验的内容。")).toBeVisible();
   });
 
   it("polls a running session and shows approvals created after returning", async () => {
