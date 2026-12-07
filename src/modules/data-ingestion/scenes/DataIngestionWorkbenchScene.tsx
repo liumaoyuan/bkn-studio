@@ -127,6 +127,7 @@ import styles from "./DataIngestionWorkbenchScene.module.css";
 const { Paragraph, Text, Title } = Typography;
 const DEFAULT_PAGE_SIZE = 20;
 const DATABASE_NAME_PATTERN = /^[^\s/?#]+$/;
+const UPLOAD_INSPECTION_CONCURRENCY = 3;
 
 interface DataSpaceFormValues {
   database_name: string;
@@ -1877,7 +1878,24 @@ export function DataIngestionWorkbenchScene({
     setUploadItems((current) => [...current, ...nextItems]);
     setActiveUploadId(nextItems[0].id);
     setActiveSheetIndex(0);
-    nextItems.forEach((item) => void inspectUploadItem(item));
+    void inspectUploadItems(nextItems);
+  }
+
+  async function inspectUploadItems(items: UploadQueueItem[]) {
+    const queue = [...items];
+    const workers = Array.from(
+      { length: Math.min(UPLOAD_INSPECTION_CONCURRENCY, queue.length) },
+      async () => {
+        for (;;) {
+          const item = queue.shift();
+          if (!item) {
+            return;
+          }
+          await inspectUploadItem(item);
+        }
+      },
+    );
+    await Promise.all(workers);
   }
 
   async function inspectUploadItem(item: UploadQueueItem) {
