@@ -225,6 +225,10 @@ export const reportGraphEnUS = {
       attributeName: "Attribute",
       attributeValue: "Value",
       noAttributes: "No extracted attributes are available for this entity",
+      mentionReport: "Source report",
+      mentionCount: "Occurrences",
+      alignmentHelp:
+        "This section only resolves duplicate entities. Approve merges the candidate entity into the target, keeps its former name as an alias, and moves its mentions and relations. Reject means the candidate is not valid and no merge occurs. Candidates below 0.72 should normally be rejected.",
       resolution: "Resolution decisions",
       mergeTitle: "Merge entity",
       targetEntityId: "Target entity ID",

@@ -91,6 +91,7 @@ import {
   buildEntityAttributeRows,
   type EntityAttributeRow,
 } from "@/modules/report-graph/scenes/entity-attributes";
+import { groupEntityMentions } from "@/modules/report-graph/scenes/entity-mentions";
 
 import styles from "./ReportGraphWorkbenchScene.module.css";
 
@@ -1273,6 +1274,22 @@ export function ReportGraphWorkbenchScene() {
   const selectedEntityAttributeRows = selectedEntity
     ? buildEntityAttributeRows(selectedEntity.attributes)
     : [];
+  const selectedEntityMentionGroups = selectedEntity
+    ? groupEntityMentions(selectedEntity.mentions)
+    : [];
+  const selectedEntityAlignmentCandidates = selectedEntity
+    ? [...(selectedEntity.resolution_candidates ?? [])]
+        .sort(
+          (left, right) =>
+            right.total_score - left.total_score || left.rank - right.rank,
+        )
+        .slice(0, 5)
+    : [];
+  const showEntityAlignmentReview = Boolean(
+    selectedEntity &&
+      selectedEntity.review_status === "pending" &&
+      ["review", "candidate"].includes(selectedEntity.status),
+  );
 
   const openCorrection = (assertion: AssertionView) => {
     setCorrectionAssertion(assertion);
@@ -4020,6 +4037,14 @@ export function ReportGraphWorkbenchScene() {
               <Table
                 columns={[
                   { title: "Surface", dataIndex: "surface_form" },
+                  {
+                    title: t("reportGraph.entities.mentionReport"),
+                    dataIndex: "report_title",
+                  },
+                  {
+                    title: t("reportGraph.entities.mentionCount"),
+                    dataIndex: "mention_count",
+                  },
                   { title: "Status", dataIndex: "status", render: statusTag },
                   {
                     title: "Confidence",
@@ -4030,112 +4055,118 @@ export function ReportGraphWorkbenchScene() {
                     title: t("reportGraph.actions.evidence"),
                     key: "evidence",
                     render: (_: unknown, record) => (
-                      <Button
-                        disabled={!record.evidence}
-                        onClick={() => record.evidence && void openEvidence(record.evidence.id)}
-                      >
-                        {t("reportGraph.actions.evidence")}
-                      </Button>
-                    ),
-                  },
-                ]}
-                dataSource={selectedEntity.mentions}
-                pagination={false}
-                rowKey="id"
-                size="small"
-              />
-            </Card>
-            <Card title={t("reportGraph.entities.resolution")}>
-              <Table
-                columns={[
-                  { title: "Decision", dataIndex: "decision" },
-                  {
-                    title: "Confidence",
-                    dataIndex: "confidence",
-                    render: (value: number) => value.toFixed(2),
-                  },
-                  {
-                    title: "Automatic",
-                    dataIndex: "automatic",
-                    render: (value: boolean) => String(value),
-                  },
-                  { title: "Rationale", dataIndex: "rationale" },
-                ]}
-                dataSource={[...selectedEntity.resolution_decisions]}
-                pagination={false}
-                rowKey="id"
-                size="small"
-              />
-            </Card>
-            <Card title={t("reportGraph.review.entityAlignments")}>
-              <Table
-                columns={[
-                  { title: "Candidate", dataIndex: "candidate_name" },
-                  { title: "Type", dataIndex: "candidate_type" },
-                  {
-                    title: "Score",
-                    dataIndex: "total_score",
-                    render: (value: number) => value.toFixed(2),
-                  },
-                  { title: "Recall", dataIndex: "recall_source" },
-                  {
-                    title: "Actions",
-                    key: "actions",
-                    render: (_: unknown, candidate) => (
-                      <Space>
-                        <Button
-                          onClick={() =>
-                            void submitEntityAlignment(
-                              {
-                                source_entity: {
-                                  id: selectedEntity.id,
-                                  name: selectedEntity.canonical_name,
-                                  entity_type: selectedEntity.entity_type,
-                                  status: selectedEntity.status,
-                                  confidence: selectedEntity.confidence,
-                                },
-                                decision: null,
-                                candidates: selectedEntity.resolution_candidates ?? [],
-                              },
-                              candidate.candidate_entity_id,
-                              "approve",
-                            )
-                          }
-                        >
-                          {t("reportGraph.actions.approve")}
-                        </Button>
-                        <Button
-                          danger
-                          onClick={() =>
-                            void submitEntityAlignment(
-                              {
-                                source_entity: {
-                                  id: selectedEntity.id,
-                                  name: selectedEntity.canonical_name,
-                                  entity_type: selectedEntity.entity_type,
-                                  status: selectedEntity.status,
-                                  confidence: selectedEntity.confidence,
-                                },
-                                decision: null,
-                                candidates: selectedEntity.resolution_candidates ?? [],
-                              },
-                              candidate.candidate_entity_id,
-                              "reject",
-                            )
-                          }
-                        >
-                          {t("reportGraph.actions.reject")}
-                        </Button>
+                      <Space wrap>
+                        {record.evidence.map(
+                          (item: EvidenceView, index: number) => (
+                            <Button
+                              key={item.id}
+                              size="small"
+                              onClick={() => void openEvidence(item.id)}
+                            >
+                              {record.evidence.length > 1
+                                ? `${t("reportGraph.actions.evidence")} ${index + 1}`
+                                : t("reportGraph.actions.evidence")}
+                            </Button>
+                          ),
+                        )}
                       </Space>
                     ),
                   },
                 ]}
-                dataSource={selectedEntity.resolution_candidates ?? []}
+                dataSource={selectedEntityMentionGroups.map((item) => ({
+                  confidence: item.confidence,
+                  evidence: item.evidence,
+                  key: item.key,
+                  mention_count: item.mentionCount,
+                  report_title: item.reportTitle,
+                  status: item.status,
+                  surface_form: item.surfaceForm,
+                }))}
                 pagination={false}
-                rowKey="id"
+                rowKey="key"
                 size="small"
               />
             </Card>
+            {showEntityAlignmentReview ? (
+              <Card title={t("reportGraph.review.entityAlignments")}>
+                <Space direction="vertical" className={styles.fullWidth}>
+                  <Alert
+                    showIcon
+                    description={t("reportGraph.entities.alignmentHelp")}
+                    type="info"
+                  />
+                  <Table
+                    columns={[
+                      { title: "Candidate", dataIndex: "candidate_name" },
+                      { title: "Type", dataIndex: "candidate_type" },
+                      {
+                        title: "Score",
+                        dataIndex: "total_score",
+                        render: (value: number) => value.toFixed(2),
+                      },
+                      { title: "Recall", dataIndex: "recall_source" },
+                      {
+                        title: "Actions",
+                        key: "actions",
+                        render: (_: unknown, candidate) => (
+                          <Space>
+                            <Button
+                              onClick={() =>
+                                void submitEntityAlignment(
+                                  {
+                                    source_entity: {
+                                      id: selectedEntity.id,
+                                      name: selectedEntity.canonical_name,
+                                      entity_type: selectedEntity.entity_type,
+                                      status: selectedEntity.status,
+                                      confidence: selectedEntity.confidence,
+                                    },
+                                    decision: null,
+                                    candidates:
+                                      selectedEntity.resolution_candidates ?? [],
+                                  },
+                                  candidate.candidate_entity_id,
+                                  "approve",
+                                )
+                              }
+                            >
+                              {t("reportGraph.actions.approve")}
+                            </Button>
+                            <Button
+                              danger
+                              onClick={() =>
+                                void submitEntityAlignment(
+                                  {
+                                    source_entity: {
+                                      id: selectedEntity.id,
+                                      name: selectedEntity.canonical_name,
+                                      entity_type: selectedEntity.entity_type,
+                                      status: selectedEntity.status,
+                                      confidence: selectedEntity.confidence,
+                                    },
+                                    decision: null,
+                                    candidates:
+                                      selectedEntity.resolution_candidates ?? [],
+                                  },
+                                  candidate.candidate_entity_id,
+                                  "reject",
+                                )
+                              }
+                            >
+                              {t("reportGraph.actions.reject")}
+                            </Button>
+                          </Space>
+                        ),
+                      },
+                    ]}
+                    dataSource={selectedEntityAlignmentCandidates}
+                    pagination={false}
+                    rowKey="id"
+                    size="small"
+                  />
+                </Space>
+              </Card>
+            ) : null}
             <Card title={t("reportGraph.reports.assertions")}>
               <Table
                 columns={assertionColumns}

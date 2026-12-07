@@ -136,6 +136,10 @@ export type EntityMentionView = {
   alignment_confidence: number;
   confidence: number;
   status: string;
+  report_id?: string;
+  report_title?: string;
+  report_version_id?: string;
+  extraction_run_id?: string;
   evidence: EvidenceView | null;
 };
 

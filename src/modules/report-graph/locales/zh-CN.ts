@@ -219,6 +219,10 @@ export const reportGraphZhCN = {
       attributeName: "属性名称",
       attributeValue: "属性值",
       noAttributes: "当前实体没有已抽取的属性",
+      mentionReport: "来源报文",
+      mentionCount: "出现次数",
+      alignmentHelp:
+        "这里只用于判断实体是否重复。点击“通过”会把当前候选实体合并到目标实体，原名称保留为别名，原提及和关系一起迁移；点击“拒绝”表示候选不成立，不进行合并。低于 0.72 的候选通常应拒绝。",
       resolution: "对齐决策",
       mergeTitle: "合并实体",
       targetEntityId: "目标实体 ID",
