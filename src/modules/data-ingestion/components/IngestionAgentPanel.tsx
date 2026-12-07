@@ -896,23 +896,30 @@ export function IngestionAgentPanel({
     sessionListRequestSeqRef.current += 1;
     const previousSessions = sessions;
     const nextSessions = sessions.filter((session) => session.id !== sessionId);
+    const deletedSelectedSession = selectedSessionIdRef.current === sessionId;
+    const fallbackSessionId = deletedSelectedSession ? nextSessions[0]?.id : undefined;
     setDeletingSessionId(sessionId);
     setSessions(nextSessions);
-    if (selectedSessionIdRef.current === sessionId) {
-      selectedSessionIdRef.current = nextSessions[0]?.id;
-      setSelectedSessionId(nextSessions[0]?.id);
+    if (deletedSelectedSession) {
+      selectedSessionIdRef.current = fallbackSessionId;
+      setSelectedSessionId(fallbackSessionId);
       setDetail(null);
     }
     try {
       await dataIngestionService.deleteAgentSession(sessionId, force);
       message.success(t("dataIngestion.agent.sessionDeleted"));
-      if (selectedSessionIdRef.current && nextSessions[0]) {
-        await loadSession(nextSessions[0].id);
+      if (fallbackSessionId && selectedSessionIdRef.current === fallbackSessionId) {
+        await loadSession(fallbackSessionId);
       }
     } catch (error) {
       setSessions(previousSessions);
-      if (selectedSessionId && selectedSessionIdRef.current !== selectedSessionId) {
-        await loadSession(selectedSessionId).catch(() => undefined);
+      if (
+        deletedSelectedSession &&
+        (!fallbackSessionId || selectedSessionIdRef.current === fallbackSessionId)
+      ) {
+        selectedSessionIdRef.current = sessionId;
+        setSelectedSessionId(sessionId);
+        await loadSession(sessionId).catch(() => undefined);
       }
       if (isConflictError(error) && !force) {
         Modal.confirm({
