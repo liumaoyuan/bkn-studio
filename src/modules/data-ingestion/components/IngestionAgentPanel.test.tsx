@@ -582,6 +582,7 @@ describe("IngestionAgentPanel", () => {
         "",
         expect.arrayContaining(files),
         expect.any(Function),
+        expect.any(AbortSignal),
       ),
     );
   });

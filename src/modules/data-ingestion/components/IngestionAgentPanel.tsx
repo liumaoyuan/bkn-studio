@@ -281,6 +281,8 @@ export function IngestionAgentPanel({
   const [streamReasoning, setStreamReasoning] = useState("");
   const selectedSessionIdRef = useRef<string | undefined>(selectedSessionId);
   const chatPanelRef = useRef<HTMLDivElement>(null);
+  const mountedRef = useRef(false);
+  const streamAbortRef = useRef<AbortController | null>(null);
   const isMessageGraphAgent = agentKey === "marine-message-graph-agent";
   const inputPlaceholder = t(
     isMessageGraphAgent
@@ -367,6 +369,15 @@ export function IngestionAgentPanel({
       setLoading(false);
     }
   }, [agentKey, loadSession, message, showBatchPlans, t]);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+      streamAbortRef.current?.abort();
+      streamAbortRef.current = null;
+    };
+  }, []);
 
   useEffect(() => {
     void load();
@@ -564,8 +575,13 @@ export function IngestionAgentPanel({
     );
     try {
       const turnId = `stream-${Date.now()}`;
+      const controller = new AbortController();
+      streamAbortRef.current?.abort();
+      streamAbortRef.current = controller;
       const handleEvent = (event: DataIngestionAgentStreamEvent) => {
-        handleAgentStreamEvent(event, turnId);
+        if (!controller.signal.aborted) {
+          handleAgentStreamEvent(event, turnId);
+        }
       };
       const result =
         attachments.length > 1
@@ -574,6 +590,7 @@ export function IngestionAgentPanel({
               content,
               attachments,
               handleEvent,
+              controller.signal,
             )
           : attachments.length === 1
             ? await dataIngestionService.streamAgentMessageWithAttachment(
@@ -581,8 +598,17 @@ export function IngestionAgentPanel({
                 content,
                 attachments[0],
                 handleEvent,
+                controller.signal,
               )
-            : await dataIngestionService.streamAgentMessage(detail.id, content, handleEvent);
+            : await dataIngestionService.streamAgentMessage(
+                detail.id,
+                content,
+                handleEvent,
+                controller.signal,
+              );
+      if (!mountedRef.current || controller.signal.aborted) {
+        return;
+      }
       if (result.session) {
         applySessionSnapshot(result.session);
       }
@@ -593,16 +619,22 @@ export function IngestionAgentPanel({
         setPendingAttachmentInspections({});
       }
     } catch (error) {
+      if (!mountedRef.current) {
+        return;
+      }
       await loadSession(detail.id).catch(() => undefined);
       setInput((current) => current || content);
       setPendingAttachments((current) => (current.length ? current : attachments));
       setStreamActivity("");
       message.error(extractRequestErrorMessage(error));
     } finally {
-      await reconcileSession(detail.id);
-      setStreamActivity("");
-      setStreamReasoning("");
-      setSending(false);
+      streamAbortRef.current = null;
+      if (mountedRef.current) {
+        await reconcileSession(detail.id);
+        setStreamActivity("");
+        setStreamReasoning("");
+        setSending(false);
+      }
     }
   }
 

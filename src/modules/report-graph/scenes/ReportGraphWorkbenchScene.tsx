@@ -47,6 +47,7 @@ import { useTranslation } from "react-i18next";
 import { extractRequestErrorMessage, isRequestNotFound } from "@/framework/request/error-message";
 import { EmptyStatePanel } from "@/framework/ui/common/EmptyStatePanel";
 import { EvidenceSourceActions } from "@/modules/report-graph/components/EvidenceSourceActions";
+import { EntityAlignmentReviewList } from "@/modules/report-graph/components/EntityAlignmentReviewList";
 import { ReportGraphGraph } from "@/modules/report-graph/components/ReportGraphGraph";
 import { ReportExtractionRulesPanel } from "@/modules/report-graph/components/ReportExtractionRulesPanel";
 import { reportGraphService } from "@/modules/report-graph/services/report-graph.service";
@@ -2719,96 +2720,28 @@ export function ReportGraphWorkbenchScene() {
             }
             title={t("reportGraph.review.entityAlignments")}
           >
-            <Space direction="vertical" className={styles.fullWidth}>
-              <Typography.Text type="secondary">
-                {t("reportGraph.review.entityAlignmentHint")}
-              </Typography.Text>
-              {reviewEntityAlignments.entries.length === 0 ? (
-                <Typography.Text type="secondary">{t("reportGraph.review.empty")}</Typography.Text>
-              ) : null}
-              {reviewEntityAlignments.entries.map((item) => {
-                const candidates = item.candidates.filter(
-                  (candidate) => candidate.candidate_entity_id !== item.source_entity.id,
-                );
-                const submitting = entityAlignmentSubmittingIds.has(item.source_entity.id);
-                return candidates.length === 0 ? (
-                  <Space key={item.source_entity.id} wrap>
-                    <Typography.Text>{item.source_entity.name}</Typography.Text>
-                    <Typography.Text type="secondary">
-                      {t("reportGraph.review.entityAlignmentNoCandidates")}
-                    </Typography.Text>
-                    <Button
-                      disabled={submitting}
-                      loading={submitting}
-                      onClick={() => void submitReview("entity", item.source_entity.id, "approve")}
-                    >
-                      {t("reportGraph.review.entityAlignmentKeepSeparate")}
-                    </Button>
-                  </Space>
-                ) : (
-                  <div key={item.source_entity.id} className={styles.entityAlignmentGroup}>
-                    <Space wrap>
-                      <Typography.Text strong>{item.source_entity.name}</Typography.Text>
-                      <Tag>{item.source_entity.entity_type}</Tag>
-                      <Typography.Text type="secondary">
-                        {t("reportGraph.review.entityAlignmentCandidateCount", {
-                          count: candidates.length,
-                        })}
-                      </Typography.Text>
-                    </Space>
-                    <div className={styles.entityAlignmentCandidates}>
-                      {candidates.map((candidate) => (
-                        <Space key={candidate.id} wrap>
-                          <Button
-                            type="link"
-                            onClick={() => void openEntity(candidate.candidate_entity_id)}
-                          >
-                            {candidate.candidate_name}
-                          </Button>
-                          <Tag>{candidate.candidate_type}</Tag>
-                          <Tag color="blue">{candidate.total_score.toFixed(2)}</Tag>
-                          {item.decision?.selected_entity_id === candidate.candidate_entity_id ? (
-                            <Tag color="green">
-                              {t("reportGraph.review.entityAlignmentRecommended")}
-                            </Tag>
-                          ) : null}
-                          <Typography.Text type="secondary" ellipsis>
-                            {candidate.recall_source}
-                          </Typography.Text>
-                          <Button
-                            disabled={submitting}
-                            loading={submitting}
-                            onClick={() =>
-                              void submitEntityAlignment(
-                                item,
-                                candidate.candidate_entity_id,
-                                "approve",
-                              )
-                            }
-                          >
-                            {t("reportGraph.review.entityAlignmentMergeInto")}
-                          </Button>
-                        </Space>
-                      ))}
-                    </div>
-                    <Button
-                      danger
-                      disabled={submitting}
-                      loading={submitting}
-                      onClick={() =>
-                        void submitEntityAlignment(
-                          item,
-                          candidates[0].candidate_entity_id,
-                          "reject",
-                        )
-                      }
-                    >
-                      {t("reportGraph.review.entityAlignmentKeepSeparate")}
-                    </Button>
-                  </div>
-                );
-              })}
-            </Space>
+            {reviewEntityAlignments.entries.length === 0 ? (
+              <Typography.Text type="secondary">{t("reportGraph.review.empty")}</Typography.Text>
+            ) : (
+              <EntityAlignmentReviewList
+                entries={reviewEntityAlignments.entries}
+                onKeepSeparate={(item) => {
+                  const candidate = item.candidates.find(
+                    (entry) => entry.candidate_entity_id !== item.source_entity.id,
+                  );
+                  if (candidate) {
+                    void submitEntityAlignment(item, candidate.candidate_entity_id, "reject");
+                  } else {
+                    void submitReview("entity", item.source_entity.id, "approve");
+                  }
+                }}
+                onMerge={(item, candidateEntityId) =>
+                  void submitEntityAlignment(item, candidateEntityId, "approve")
+                }
+                onOpenEntity={(entityId) => void openEntity(entityId)}
+                submittingIds={entityAlignmentSubmittingIds}
+              />
+            )}
           </Card>
           <Card
             extra={

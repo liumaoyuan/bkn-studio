@@ -24,31 +24,13 @@ import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { AgentWorkbenchScene } from "@/modules/data-ingestion";
-import {
-  setDataIngestionGraph,
-  setDataIngestionSpace,
-} from "@/modules/data-ingestion/services/data-ingestion.service";
 import { ReportExtractionRulesPanel } from "@/modules/report-graph/components/ReportExtractionRulesPanel";
+import { useWorkspaceScope } from "@/modules/report-graph/context/useWorkspaceScope";
 import styles from "@/modules/report-graph/pages/ReportGraphAgentPage.module.css";
 import { reportGraphService } from "@/modules/report-graph/services/report-graph.service";
-import type {
-  ReportGraphCollection,
-  ReportGraphSpace,
-} from "@/modules/report-graph/types/report-graph";
 
 const { Paragraph, Title } = Typography;
 const STORAGE_CONFIRMATION_PREFIX = "report-graph.storage-confirmation";
-
-function rememberedSpaceId() {
-  if (typeof window === "undefined") {
-    return "";
-  }
-  return (
-    window.localStorage.getItem("report-graph.active-space") ||
-    window.localStorage.getItem("data-ingestion.active-space") ||
-    ""
-  );
-}
 
 function storageConfirmationKey(spaceId: string, graphId: string) {
   return `${STORAGE_CONFIRMATION_PREFIX}:${spaceId}:${graphId}`;
@@ -63,12 +45,19 @@ function isStorageConfirmed(spaceId: string, graphId: string) {
 
 export function ReportGraphAgentPage() {
   const { t } = useTranslation();
-  const [spaces, setSpaces] = useState<ReportGraphSpace[]>([]);
-  const [spaceId, setSpaceId] = useState(rememberedSpaceId);
-  const [spacesLoading, setSpacesLoading] = useState(true);
-  const [spacesReloadToken, setSpacesReloadToken] = useState(0);
-  const [graphCollections, setGraphCollections] = useState<ReportGraphCollection[]>([]);
-  const [graphId, setGraphId] = useState("");
+  const {
+    spaces,
+    graphCollections,
+    spaceId,
+    graphId,
+    loadingSpaces,
+    loadingGraphs,
+    error: workspaceError,
+    selectSpace,
+    selectGraph,
+    addGraphCollection,
+    refreshSpaces,
+  } = useWorkspaceScope();
   const [error, setError] = useState("");
   const [storageConfirmed, setStorageConfirmed] = useState(false);
   const [graphCollectionOpen, setGraphCollectionOpen] = useState(false);
@@ -77,96 +66,17 @@ export function ReportGraphAgentPage() {
     description?: string;
   }>();
 
-  useEffect(() => {
-    let cancelled = false;
-    const remembered = rememberedSpaceId();
-    if (remembered) {
-      reportGraphService.setActiveSpace(remembered);
-      setDataIngestionSpace(remembered);
-      setSpaceId(remembered);
-    }
-    setSpacesLoading(true);
-    setError("");
-    void reportGraphService
-      .listSpaces()
-      .then((items) => {
-        if (cancelled) {
-          return;
-        }
-        setSpaces(items);
-        const saved = rememberedSpaceId();
-        const next = items.some((item) => item.id === saved) ? saved : items[0]?.id || "";
-        setSpaceId(next);
-        if (next) {
-          reportGraphService.setActiveSpace(next);
-          setDataIngestionSpace(next);
-        } else {
-          reportGraphService.setActiveSpace("");
-          setDataIngestionSpace("");
-        }
-      })
-      .catch((cause) => {
-        if (!cancelled) {
-          setError(cause instanceof Error ? cause.message : String(cause));
-        }
-      })
-      .finally(() => {
-        if (!cancelled) {
-          setSpacesLoading(false);
-        }
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [spacesReloadToken]);
-
   function changeSpace(next: string) {
-    reportGraphService.setActiveSpace(next);
-    setDataIngestionSpace(next);
-    setSpaceId(next);
-    setGraphId("");
-    setGraphCollections([]);
+    selectSpace(next);
     setStorageConfirmed(false);
   }
 
   useEffect(() => {
-    if (!spaceId || spacesLoading) {
-      return;
-    }
-    let cancelled = false;
-    void reportGraphService
-      .listGraphCollections()
-      .then((items) => {
-        if (cancelled) {
-          return;
-        }
-        const remembered = reportGraphService.rememberedGraphId();
-        const next =
-          items.find((item) => item.id === remembered)?.id ||
-          items.find((item) => item.is_default)?.id ||
-          items[0]?.id ||
-          "";
-        setGraphCollections(items);
-        setGraphId(next);
-        reportGraphService.setActiveGraph(next);
-        setDataIngestionGraph(next);
-        setStorageConfirmed(isStorageConfirmed(spaceId, next));
-      })
-      .catch((cause) => {
-        if (!cancelled) {
-          setError(cause instanceof Error ? cause.message : String(cause));
-        }
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [spaceId, spacesLoading]);
+    setStorageConfirmed(isStorageConfirmed(spaceId, graphId));
+  }, [graphId, spaceId]);
 
   function changeGraph(next: string) {
-    setGraphId(next);
-    setStorageConfirmed(isStorageConfirmed(spaceId, next));
-    reportGraphService.setActiveGraph(next);
-    setDataIngestionGraph(next);
+    selectGraph(next);
   }
 
   function confirmStorageLocation() {
@@ -184,12 +94,9 @@ export function ReportGraphAgentPage() {
         name: values.name,
         description: values.description,
       });
-      setGraphCollections((current) => [...current, created]);
-      setGraphId(created.id);
+      addGraphCollection(created);
       setStorageConfirmed(false);
       window.localStorage.removeItem(storageConfirmationKey(spaceId, created.id));
-      reportGraphService.setActiveGraph(created.id);
-      setDataIngestionGraph(created.id);
       setGraphCollectionOpen(false);
       graphCollectionForm.resetFields();
       message.success(t("reportGraph.graphCollection.created"));
@@ -205,7 +112,9 @@ export function ReportGraphAgentPage() {
         <Title level={2}>{t("reportGraph.agent.title")}</Title>
         <Paragraph type="secondary">{t("reportGraph.agent.description")}</Paragraph>
       </div>
-      {error ? <Alert message={error} showIcon type="error" /> : null}
+      {error || workspaceError ? (
+        <Alert message={error || workspaceError} showIcon type="error" />
+      ) : null}
       {spaceId ? (
         <>
           <Card className={styles.storageCard}>
@@ -240,7 +149,7 @@ export function ReportGraphAgentPage() {
                     value: item.id,
                   }))}
                   placeholder={t("reportGraph.space.placeholder")}
-                  loading={spacesLoading}
+                  loading={loadingSpaces}
                   value={spaceId || undefined}
                 />
               </label>
@@ -260,6 +169,7 @@ export function ReportGraphAgentPage() {
                       ),
                       value: item.id,
                     }))}
+                    loading={loadingGraphs}
                     placeholder={t("reportGraph.graphCollection.placeholder")}
                     value={graphId || undefined}
                   />
@@ -307,7 +217,7 @@ export function ReportGraphAgentPage() {
             showCapabilityManagers={false}
           />
         </>
-      ) : spacesLoading ? (
+      ) : loadingSpaces ? (
         <Card>
           <Space data-testid="space-loading">
             <Spin size="small" />
@@ -316,11 +226,7 @@ export function ReportGraphAgentPage() {
         </Card>
       ) : (
         <Alert
-          action={
-            <Button onClick={() => setSpacesReloadToken((current) => current + 1)}>
-              {t("reportGraph.space.retry")}
-            </Button>
-          }
+          action={<Button onClick={refreshSpaces}>{t("reportGraph.space.retry")}</Button>}
           message={t("reportGraph.space.required")}
           showIcon
           type="info"

@@ -1229,11 +1229,13 @@ export const dataIngestionService = {
     sessionId: string,
     content: string,
     onEvent: (event: DataIngestionAgentStreamEvent) => void,
+    signal?: AbortSignal,
   ) => {
     const response = await openAgentStream(`/agent/sessions/${sessionId}/messages/stream`, {
       body: JSON.stringify({ content }),
       headers: { "Content-Type": "application/json" },
       method: "POST",
+      signal,
     });
     return consumeAgentStream(response, onEvent);
   },
@@ -1255,6 +1257,7 @@ export const dataIngestionService = {
     content: string,
     file: File,
     onEvent: (event: DataIngestionAgentStreamEvent) => void,
+    signal?: AbortSignal,
   ) => {
     const body = new FormData();
     body.append("content", content);
@@ -1264,6 +1267,7 @@ export const dataIngestionService = {
       {
         body,
         method: "POST",
+        signal,
       },
     );
     return consumeAgentStream(response, onEvent);
@@ -1274,6 +1278,7 @@ export const dataIngestionService = {
     content: string,
     files: File[],
     onEvent: (event: DataIngestionAgentStreamEvent) => void,
+    signal?: AbortSignal,
   ) => {
     const body = new FormData();
     body.append("content", content);
@@ -1283,6 +1288,7 @@ export const dataIngestionService = {
       {
         body,
         method: "POST",
+        signal,
       },
     );
     return consumeAgentStream(response, onEvent);
