@@ -13,12 +13,11 @@
   overflow: hidden;
   border-color: var(--openbkn-color-border-secondary, #e7eaf0);
   border-radius: 16px;
-  background:
-    linear-gradient(
-      135deg,
-      color-mix(in srgb, var(--openbkn-color-primary-bg, #eef4ff) 70%, #fff) 0%,
-      var(--openbkn-color-bg-container, #fff) 46%
-    );
+  background: linear-gradient(
+    135deg,
+    color-mix(in srgb, var(--openbkn-color-primary-bg, #eef4ff) 70%, #fff) 0%,
+    var(--openbkn-color-bg-container, #fff) 46%
+  );
   box-shadow: 0 10px 30px rgb(28 60 112 / 7%);
 }
 
@@ -127,11 +126,7 @@
   padding: 9px 12px;
   border: 1px solid var(--openbkn-color-border-secondary, #e7eaf0);
   border-radius: 10px;
-  background: color-mix(
-    in srgb,
-    var(--openbkn-color-bg-container, #fff) 82%,
-    transparent
-  );
+  background: color-mix(in srgb, var(--openbkn-color-bg-container, #fff) 82%, transparent);
   color: var(--openbkn-color-primary, #1677ff);
 }
 

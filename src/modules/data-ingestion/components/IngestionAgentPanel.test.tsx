@@ -499,10 +499,7 @@ describe("IngestionAgentPanel", () => {
       items: [],
       session: {
         ...pendingDetail,
-        approvals: [
-          { ...sessionDetail.approvals[0], status: "approved" },
-          secondApproval,
-        ],
+        approvals: [{ ...sessionDetail.approvals[0], status: "approved" }, secondApproval],
         status: "awaiting_approval",
       },
       succeeded: 1,
@@ -517,13 +514,9 @@ describe("IngestionAgentPanel", () => {
     fireEvent.click(await screen.findByRole("button", { name: /批准全部 2 项/ }));
 
     await waitFor(() =>
-      expect(messageMock.warning).toHaveBeenCalledWith(
-        "批准完成：成功 1 项，失败 1 项",
-      ),
+      expect(messageMock.warning).toHaveBeenCalledWith("批准完成：成功 1 项，失败 1 项"),
     );
-    expect(messageMock.success).not.toHaveBeenCalledWith(
-      "已批准全部 2 项",
-    );
+    expect(messageMock.success).not.toHaveBeenCalledWith("已批准全部 2 项");
   });
 
   it("loads the report agent profile without ingestion batch tools", async () => {

@@ -342,8 +342,7 @@ export const reportGraphEnUS = {
       batchRejectConfirm:
         "Reject the {{count}} selected item(s)? Rejected items will be removed from the graph.",
       batchReviewed: "Processed {{count}} selected item(s)",
-      batchReviewedPartial:
-        "Batch review finished: {{succeeded}} succeeded and {{failed}} failed.",
+      batchReviewedPartial: "Batch review finished: {{succeeded}} succeeded and {{failed}} failed.",
       batchFailedTitle: "{{count}} review item(s) failed",
       batchFailedHint:
         "Successful items were refreshed. Failed items remain pending and can be submitted again without re-extracting the report.",

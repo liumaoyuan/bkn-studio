@@ -8,10 +8,7 @@
 import { describe, expect, it } from "vitest";
 
 import { groupEntityMentions } from "@/modules/report-graph/scenes/entity-mentions";
-import type {
-  EntityMentionView,
-  EvidenceView,
-} from "@/modules/report-graph/types/report-graph";
+import type { EntityMentionView, EvidenceView } from "@/modules/report-graph/types/report-graph";
 
 function evidence(id: string, reportId: string): EvidenceView {
   return {
@@ -31,11 +28,7 @@ function evidence(id: string, reportId: string): EvidenceView {
   };
 }
 
-function mention(
-  id: string,
-  reportId: string,
-  status: string,
-): EntityMentionView {
+function mention(id: string, reportId: string, status: string): EntityMentionView {
   return {
     id,
     surface_form: "东岸演练保障队",
@@ -68,10 +61,7 @@ describe("groupEntityMentions", () => {
       mentionCount: 2,
       status: "approved",
     });
-    expect(groups[0].evidence.map((item) => item.id)).toEqual([
-      "evidence-1",
-      "evidence-2",
-    ]);
+    expect(groups[0].evidence.map((item) => item.id)).toEqual(["evidence-1", "evidence-2"]);
     expect(groups[1]).toMatchObject({
       reportId: "report-2",
       mentionCount: 1,

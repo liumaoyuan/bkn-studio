@@ -1104,9 +1104,9 @@ export const dataIngestionEnUS = {
       streamWaitingApproval: "A new approval is ready",
       streamReasoning: "Processing",
       approvals: "Pending Approvals",
-        approvalPanelDescription:
-          "The following operations write data. Review their targets and impact before approving; execution stays paused until you decide.",
-        pendingApprovalCount: "{{count}} pending",
+      approvalPanelDescription:
+        "The following operations write data. Review their targets and impact before approving; execution stays paused until you decide.",
+      pendingApprovalCount: "{{count}} pending",
       memories: "Long-term Memories",
       tools: "Agent Tools",
       technicalName: "Call identifier",
@@ -1121,8 +1121,7 @@ export const dataIngestionEnUS = {
       approved: "Operation approved",
       approveAll: "Approve all {{count}}",
       approvedAll: "Approved all {{count}} operations",
-      approvedAllPartial:
-        "Approval finished: {{succeeded}} succeeded, {{failed}} failed",
+      approvedAllPartial: "Approval finished: {{succeeded}} succeeded, {{failed}} failed",
       rejected: "Operation rejected",
       overview: "Agent Overview",
       preset: "Runtime Preset",

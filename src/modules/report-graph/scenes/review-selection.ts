@@ -8,11 +8,7 @@
 import type { PageResult } from "@/modules/report-graph/types/report-graph";
 
 export type ReviewTargetType =
-  | "entity"
-  | "assertion"
-  | "event"
-  | "entity_alignment"
-  | "event_alignment";
+  "entity" | "assertion" | "event" | "entity_alignment" | "event_alignment";
 
 export type ReviewSelectionItem = {
   targetType: ReviewTargetType;
@@ -32,10 +28,7 @@ export type FailedReviewSelection = {
   error: string;
 };
 
-export function reviewSelectionKey(
-  targetType: ReviewTargetType,
-  targetId: string,
-) {
+export function reviewSelectionKey(targetType: ReviewTargetType, targetId: string) {
   return `${targetType}:${targetId}`;
 }
 
@@ -49,8 +42,7 @@ export function pairBatchReviewFailures(
       (candidate) =>
         candidate.targetType === failure.target_type &&
         candidate.targetId === failure.target_id &&
-        (!failure.candidate_id ||
-          candidate.candidateId === failure.candidate_id),
+        (!failure.candidate_id || candidate.candidateId === failure.candidate_id),
     );
     if (item) {
       failures.push({ item, error: failure.error });

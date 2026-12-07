@@ -10,10 +10,7 @@ import { describe, expect, it } from "vitest";
 import { shouldPollReports } from "@/modules/report-graph/scenes/report-polling";
 import type { ReportSummary } from "@/modules/report-graph/types/report-graph";
 
-function report(
-  parseStatus: string,
-  runStatus: string | null,
-): ReportSummary {
+function report(parseStatus: string, runStatus: string | null): ReportSummary {
   return {
     id: "report-1",
     graph_id: "default",
@@ -66,9 +63,7 @@ describe("shouldPollReports", () => {
 
   it("stops polling terminal reports", () => {
     expect(shouldPollReports([report("success", "success")])).toBe(false);
-    expect(
-      shouldPollReports([report("warning", "success_with_warnings")]),
-    ).toBe(false);
+    expect(shouldPollReports([report("warning", "success_with_warnings")])).toBe(false);
     expect(shouldPollReports([report("failed", "failed")])).toBe(false);
   });
 });

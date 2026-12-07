@@ -20,11 +20,7 @@ function formatAttributeValue(value: unknown) {
   if (typeof value === "string") {
     return value;
   }
-  if (
-    typeof value === "number" ||
-    typeof value === "boolean" ||
-    value === null
-  ) {
+  if (typeof value === "number" || typeof value === "boolean" || value === null) {
     return String(value);
   }
   return JSON.stringify(value, null, 2);
@@ -45,9 +41,7 @@ export function buildEntityAttributeRows(
       typeof value === "object" &&
       !Array.isArray(value)
     ) {
-      for (const [attributeName, entries] of Object.entries(
-        value as Record<string, unknown>,
-      )) {
+      for (const [attributeName, entries] of Object.entries(value as Record<string, unknown>)) {
         const values = Array.isArray(entries) ? entries : [entries];
         for (const [index, entry] of values.entries()) {
           if (entry && typeof entry === "object" && !Array.isArray(entry)) {
@@ -84,9 +78,7 @@ export function buildEntityAttributeRows(
       value: formatAttributeValue(value),
       evidence: evidence?.quote ?? "",
       evidenceId: evidence?.id ?? "",
-      range: evidence
-        ? `${evidence.char_start}-${evidence.char_end}`
-        : "",
+      range: evidence ? `${evidence.char_start}-${evidence.char_end}` : "",
     });
   }
   return rows;

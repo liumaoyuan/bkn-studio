@@ -44,10 +44,7 @@ import dayjs from "dayjs";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
-import {
-  extractRequestErrorMessage,
-  isRequestNotFound,
-} from "@/framework/request/error-message";
+import { extractRequestErrorMessage, isRequestNotFound } from "@/framework/request/error-message";
 import { EmptyStatePanel } from "@/framework/ui/common/EmptyStatePanel";
 import { EvidenceSourceActions } from "@/modules/report-graph/components/EvidenceSourceActions";
 import { ReportGraphGraph } from "@/modules/report-graph/components/ReportGraphGraph";
@@ -871,10 +868,7 @@ export function ReportGraphWorkbenchScene() {
       });
       message.success(t("reportGraph.review.reviewed"));
       setSelectedReviewItems((current) =>
-        current.filter(
-          (item) =>
-            item.targetType !== targetType || item.targetId !== targetId,
-        ),
+        current.filter((item) => item.targetType !== targetType || item.targetId !== targetId),
       );
       await Promise.all([
         loadReports(reports.page),
@@ -953,25 +947,21 @@ export function ReportGraphWorkbenchScene() {
     reviewEntityAlignments.total +
     reviewEventAlignments.total;
   const selectedReviewKeys = new Set(
-    selectedReviewItems.map((item) =>
-      reviewSelectionKey(item.targetType, item.targetId),
-    ),
+    selectedReviewItems.map((item) => reviewSelectionKey(item.targetType, item.targetId)),
   );
   const allReviewSelected =
-    allPendingSelected ||
-    (totalReviewItems > 0 && selectedReviewItems.length === totalReviewItems);
-  const displayedReviewTotal = allPendingSelected
-    ? selectedReviewItems.length
-    : totalReviewItems;
+    allPendingSelected || (totalReviewItems > 0 && selectedReviewItems.length === totalReviewItems);
+  const displayedReviewTotal = allPendingSelected ? selectedReviewItems.length : totalReviewItems;
   const allSelectedForType = (targetType: ReviewTargetType) => {
     const total = reviewTotalByType[targetType];
-    return total > 0 && selectedReviewItems.filter((item) => item.targetType === targetType).length === total;
+    return (
+      total > 0 &&
+      selectedReviewItems.filter((item) => item.targetType === targetType).length === total
+    );
   };
   const partiallySelectedForType = (targetType: ReviewTargetType) => {
     const total = reviewTotalByType[targetType];
-    const selected = selectedReviewItems.filter(
-      (item) => item.targetType === targetType,
-    ).length;
+    const selected = selectedReviewItems.filter((item) => item.targetType === targetType).length;
     return selected > 0 && selected < total;
   };
 
@@ -981,135 +971,102 @@ export function ReportGraphWorkbenchScene() {
     setSelectedReviewItems((current) => {
       if (!checked) {
         return current.filter(
-          (entry) =>
-            reviewSelectionKey(entry.targetType, entry.targetId) !== key,
+          (entry) => reviewSelectionKey(entry.targetType, entry.targetId) !== key,
         );
       }
-      if (
-        current.some(
-          (entry) =>
-            reviewSelectionKey(entry.targetType, entry.targetId) === key,
-        )
-      ) {
+      if (current.some((entry) => reviewSelectionKey(entry.targetType, entry.targetId) === key)) {
         return current;
       }
       return [...current, item];
     });
   };
 
-  const applyReviewSelection = (
-    items: ReviewSelectionItem[],
-    checked: boolean,
-  ) => {
-    const keys = new Set(
-      items.map((item) =>
-        reviewSelectionKey(item.targetType, item.targetId),
-      ),
-    );
+  const applyReviewSelection = (items: ReviewSelectionItem[], checked: boolean) => {
+    const keys = new Set(items.map((item) => reviewSelectionKey(item.targetType, item.targetId)));
     setSelectedReviewItems((current) => {
       if (!checked) {
         return current.filter(
-          (item) =>
-            !keys.has(
-              reviewSelectionKey(item.targetType, item.targetId),
-            ),
+          (item) => !keys.has(reviewSelectionKey(item.targetType, item.targetId)),
         );
       }
       const byKey = new Map(
-        current.map((item) => [
-          reviewSelectionKey(item.targetType, item.targetId),
-          item,
-        ]),
+        current.map((item) => [reviewSelectionKey(item.targetType, item.targetId), item]),
       );
       for (const item of items) {
-        byKey.set(
-          reviewSelectionKey(item.targetType, item.targetId),
-          item,
-        );
+        byKey.set(reviewSelectionKey(item.targetType, item.targetId), item);
       }
       return [...byKey.values()];
     });
   };
 
-  const selectAllReviewItems = async (
-    targetTypes: ReviewTargetType[],
-    checked: boolean,
-  ) => {
+  const selectAllReviewItems = async (targetTypes: ReviewTargetType[], checked: boolean) => {
     if (!checked) {
       setAllPendingSelected(false);
       applyReviewSelection(
-        selectedReviewItems.filter((item) =>
-          targetTypes.includes(item.targetType),
-        ),
+        selectedReviewItems.filter((item) => targetTypes.includes(item.targetType)),
         false,
       );
       return;
     }
     setReviewSelectionLoading(true);
     try {
-      const [
-        entityItems,
-        assertionItems,
-        eventItems,
-        entityAlignmentItems,
-        eventAlignmentItems,
-      ] = await Promise.all([
-        targetTypes.includes("entity")
-          ? collectAllPages((page, pageSize) =>
-              reportGraphService.listEntities({
-                status: "review",
-                page,
-                pageSize,
-              }),
-            )
-          : Promise.resolve([]),
-        targetTypes.includes("assertion")
-          ? collectAllPages((page, pageSize) =>
-              reportGraphService.listAssertions({
-                status: "review",
-                page,
-                pageSize,
-              }),
-            )
-          : Promise.resolve([]),
-        targetTypes.includes("event")
-          ? collectAllPages((page, pageSize) =>
-              reportGraphService.listEvents({
-                status: "pending",
-                page,
-                pageSize,
-              }),
-            )
-          : Promise.resolve([]),
-        targetTypes.includes("entity_alignment")
-          ? collectAllPages((page, pageSize) =>
-              reportGraphService.listEntityAlignments({ page, pageSize }),
-            )
-          : Promise.resolve([]),
-        targetTypes.includes("event_alignment")
-          ? collectAllPages((page, pageSize) =>
-              reportGraphService.listEventAlignments({ page, pageSize }),
-            )
-          : Promise.resolve([]),
-      ]);
+      const [entityItems, assertionItems, eventItems, entityAlignmentItems, eventAlignmentItems] =
+        await Promise.all([
+          targetTypes.includes("entity")
+            ? collectAllPages((page, pageSize) =>
+                reportGraphService.listEntities({
+                  status: "review",
+                  page,
+                  pageSize,
+                }),
+              )
+            : Promise.resolve([]),
+          targetTypes.includes("assertion")
+            ? collectAllPages((page, pageSize) =>
+                reportGraphService.listAssertions({
+                  status: "review",
+                  page,
+                  pageSize,
+                }),
+              )
+            : Promise.resolve([]),
+          targetTypes.includes("event")
+            ? collectAllPages((page, pageSize) =>
+                reportGraphService.listEvents({
+                  status: "pending",
+                  page,
+                  pageSize,
+                }),
+              )
+            : Promise.resolve([]),
+          targetTypes.includes("entity_alignment")
+            ? collectAllPages((page, pageSize) =>
+                reportGraphService.listEntityAlignments({ page, pageSize }),
+              )
+            : Promise.resolve([]),
+          targetTypes.includes("event_alignment")
+            ? collectAllPages((page, pageSize) =>
+                reportGraphService.listEventAlignments({ page, pageSize }),
+              )
+            : Promise.resolve([]),
+        ]);
       const alignedEntityIds = new Set(
         entityAlignmentItems
           .filter((item) => item.candidates[0])
           .map((item) => item.source_entity.id),
       );
-      const entityAlignmentSelections: ReviewSelectionItem[] =
-        entityAlignmentItems.map((item) =>
-          item.candidates[0]
-            ? {
-                targetType: "entity_alignment",
-                targetId: item.source_entity.id,
-                candidateId: item.candidates[0].candidate_entity_id,
-              }
-            : {
-                targetType: "entity",
-                targetId: item.source_entity.id,
-              },
-        );
+      const entityAlignmentSelections: ReviewSelectionItem[] = entityAlignmentItems.map((item) =>
+        item.candidates[0]
+          ? {
+              targetType: "entity_alignment",
+              targetId: item.source_entity.id,
+              candidateId: item.candidates[0].candidate_entity_id,
+            }
+          : {
+              targetType: "entity",
+              targetId: item.source_entity.id,
+            },
+      );
       applyReviewSelection(
         [
           ...entityAlignmentSelections,
@@ -1153,32 +1110,24 @@ export function ReportGraphWorkbenchScene() {
   const reviewTargetLabel = (item: ReviewSelectionItem) => {
     if (item.targetType === "entity") {
       return (
-        reviewEntities.find((entry) => entry.id === item.targetId)
-          ?.canonical_name || item.targetId
+        reviewEntities.find((entry) => entry.id === item.targetId)?.canonical_name || item.targetId
       );
     }
     if (item.targetType === "assertion") {
-      const assertion = reviewAssertions.find(
-        (entry) => entry.id === item.targetId,
-      );
+      const assertion = reviewAssertions.find((entry) => entry.id === item.targetId);
       return assertion
         ? `${assertion.subject_name} ${assertion.predicate} ${assertion.object_name}`
         : item.targetId;
     }
     if (item.targetType === "event") {
-      return (
-        reviewEvents.find((entry) => entry.id === item.targetId)?.title ||
-        item.targetId
-      );
+      return reviewEvents.find((entry) => entry.id === item.targetId)?.title || item.targetId;
     }
     if (item.targetType === "entity_alignment") {
       const alignment = reviewEntityAlignments.entries.find(
         (entry) => entry.source_entity.id === item.targetId,
       );
       const candidate = alignment?.candidates.find(
-        (entry) =>
-          !item.candidateId ||
-          entry.candidate_entity_id === item.candidateId,
+        (entry) => !item.candidateId || entry.candidate_entity_id === item.candidateId,
       );
       return alignment
         ? `${alignment.source_entity.name} → ${
@@ -1186,13 +1135,9 @@ export function ReportGraphWorkbenchScene() {
           }`
         : item.targetId;
     }
-    const alignment = reviewEventAlignments.entries.find(
-      (entry) => entry.id === item.targetId,
-    );
+    const alignment = reviewEventAlignments.entries.find((entry) => entry.id === item.targetId);
     return alignment
-      ? `${alignment.source_event?.title || alignment.id} → ${
-          alignment.target_event?.title || "—"
-        }`
+      ? `${alignment.source_event?.title || alignment.id} → ${alignment.target_event?.title || "—"}`
       : item.targetId;
   };
 
@@ -1215,10 +1160,7 @@ export function ReportGraphWorkbenchScene() {
         decision,
         reason: t("reportGraph.review.batchReason"),
       });
-      const failures = pairBatchReviewFailures(
-        attemptedItems,
-        result.errors,
-      );
+      const failures = pairBatchReviewFailures(attemptedItems, result.errors);
       if (failures.length > 0) {
         setBatchReviewFailureState({ decision, failures });
         setSelectedReviewItems(failures.map((failure) => failure.item));
@@ -1259,15 +1201,11 @@ export function ReportGraphWorkbenchScene() {
     if (selectedReviewItems.length === 0) {
       return;
     }
-    const entityCount = selectedReviewItems.filter(
-      (item) => item.targetType === "entity",
-    ).length;
+    const entityCount = selectedReviewItems.filter((item) => item.targetType === "entity").length;
     const assertionCount = selectedReviewItems.filter(
       (item) => item.targetType === "assertion",
     ).length;
-    const eventCount = selectedReviewItems.filter(
-      (item) => item.targetType === "event",
-    ).length;
+    const eventCount = selectedReviewItems.filter((item) => item.targetType === "event").length;
     const entityAlignmentCount = selectedReviewItems.filter(
       (item) => item.targetType === "entity_alignment",
     ).length;
@@ -1284,9 +1222,7 @@ export function ReportGraphWorkbenchScene() {
     const approving = decision === "approve";
     Modal.confirm({
       title: t(
-        approving
-          ? "reportGraph.review.batchApproveTitle"
-          : "reportGraph.review.batchRejectTitle",
+        approving ? "reportGraph.review.batchApproveTitle" : "reportGraph.review.batchRejectTitle",
       ),
       content: `${t(
         approving
@@ -1294,11 +1230,7 @@ export function ReportGraphWorkbenchScene() {
           : "reportGraph.review.batchRejectConfirm",
         { count: selectedReviewItems.length },
       )} ${breakdown}`,
-      okText: t(
-        approving
-          ? "reportGraph.review.batchApprove"
-          : "reportGraph.review.batchReject",
-      ),
+      okText: t(approving ? "reportGraph.review.batchApprove" : "reportGraph.review.batchReject"),
       okButtonProps: { danger: !approving },
       cancelText: t("reportGraph.actions.cancel"),
       onOk: () => submitBatchReview(decision),
@@ -1306,26 +1238,20 @@ export function ReportGraphWorkbenchScene() {
   };
 
   const selectedEntityAttributeRows = selectedEntity
-    ? buildEntityAttributeRows(
-        selectedEntity.attributes,
-        selectedEntity.attribute_evidence,
-      )
+    ? buildEntityAttributeRows(selectedEntity.attributes, selectedEntity.attribute_evidence)
     : [];
   const selectedEntityMentionGroups = selectedEntity
     ? groupEntityMentions(selectedEntity.mentions)
     : [];
   const selectedEntityAlignmentCandidates = selectedEntity
     ? [...(selectedEntity.resolution_candidates ?? [])]
-        .sort(
-          (left, right) =>
-            right.total_score - left.total_score || left.rank - right.rank,
-        )
+        .sort((left, right) => right.total_score - left.total_score || left.rank - right.rank)
         .slice(0, 5)
     : [];
   const showEntityAlignmentReview = Boolean(
     selectedEntity &&
-      selectedEntity.review_status === "pending" &&
-      ["review", "candidate"].includes(selectedEntity.status),
+    selectedEntity.review_status === "pending" &&
+    ["review", "candidate"].includes(selectedEntity.status),
   );
 
   const openCorrection = (assertion: AssertionView) => {
@@ -2039,12 +1965,7 @@ export function ReportGraphWorkbenchScene() {
       message.success(t("reportGraph.entities.merged"));
       setMergeOpen(false);
       setSelectedEntity(null);
-      await Promise.all([
-        loadReports(reports.page),
-        loadEntities(),
-        loadReview(),
-        loadSync(true),
-      ]);
+      await Promise.all([loadReports(reports.page), loadEntities(), loadReview(), loadSync(true)]);
       setGraphRefreshToken((current) => current + 1);
     } catch (error) {
       showError("reportGraph.errors.action", error);
@@ -2067,12 +1988,7 @@ export function ReportGraphWorkbenchScene() {
       message.success(t("reportGraph.entities.splitDone"));
       setSplitOpen(false);
       setSelectedEntity(null);
-      await Promise.all([
-        loadReports(reports.page),
-        loadEntities(),
-        loadReview(),
-        loadSync(true),
-      ]);
+      await Promise.all([loadReports(reports.page), loadEntities(), loadReview(), loadSync(true)]);
       setGraphRefreshToken((current) => current + 1);
     } catch (error) {
       showError("reportGraph.errors.action", error);
@@ -2145,8 +2061,7 @@ export function ReportGraphWorkbenchScene() {
                   .then((catalog) => {
                     setRuleProfiles(catalog.user_profiles);
                     const selectedRule = uploadForm.getFieldValue("ruleProfileId") as
-                      | string
-                      | undefined;
+                      string | undefined;
                     if (
                       selectedRule &&
                       !catalog.user_profiles.some((profile) => profile.id === selectedRule)
@@ -2402,10 +2317,7 @@ export function ReportGraphWorkbenchScene() {
               onChange={(value) => setGraphMode(value as "canonical" | "evidence")}
             />
             <Space>
-              <Switch
-                checked={graphIncludeUnreviewed}
-                onChange={setGraphIncludeUnreviewed}
-              />
+              <Switch checked={graphIncludeUnreviewed} onChange={setGraphIncludeUnreviewed} />
               <span>{t("reportGraph.graph.includeUnreviewed")}</span>
             </Space>
             <DatePicker.RangePicker
@@ -2611,15 +2523,11 @@ export function ReportGraphWorkbenchScene() {
                     type="primary"
                     onClick={() => {
                       setSelectedReviewItems(
-                        batchReviewFailureState.failures.map(
-                          (failure) => failure.item,
-                        ),
+                        batchReviewFailureState.failures.map((failure) => failure.item),
                       );
                       void submitBatchReview(
                         batchReviewFailureState.decision,
-                        batchReviewFailureState.failures.map(
-                          (failure) => failure.item,
-                        ),
+                        batchReviewFailureState.failures.map((failure) => failure.item),
                       );
                     }}
                   >
@@ -2644,17 +2552,11 @@ export function ReportGraphWorkbenchScene() {
                   <div className={styles.batchReviewFailures}>
                     {batchReviewFailureState.failures.map((failure) => (
                       <Typography.Text
-                        key={reviewSelectionKey(
-                          failure.item.targetType,
-                          failure.item.targetId,
-                        )}
+                        key={reviewSelectionKey(failure.item.targetType, failure.item.targetId)}
                       >
                         <Tag>{targetTypeLabel(failure.item.targetType)}</Tag>
                         {reviewTargetLabel(failure.item)}
-                        <Typography.Text type="secondary">
-                          {" "}
-                          · {failure.error}
-                        </Typography.Text>
+                        <Typography.Text type="secondary"> · {failure.error}</Typography.Text>
                       </Typography.Text>
                     ))}
                   </div>
@@ -2670,21 +2572,11 @@ export function ReportGraphWorkbenchScene() {
             <Space wrap>
               <Checkbox
                 checked={allReviewSelected}
-                disabled={
-                  totalReviewItems === 0 ||
-                  reviewSelectionLoading ||
-                  batchReviewSubmitting
-                }
+                disabled={totalReviewItems === 0 || reviewSelectionLoading || batchReviewSubmitting}
                 indeterminate={selectedReviewItems.length > 0 && !allReviewSelected}
                 onChange={(event) =>
                   void selectAllReviewItems(
-                    [
-                      "entity",
-                      "entity_alignment",
-                      "assertion",
-                      "event",
-                      "event_alignment",
-                    ],
+                    ["entity", "entity_alignment", "assertion", "event", "event_alignment"],
                     event.target.checked,
                   )
                 }
@@ -2728,9 +2620,7 @@ export function ReportGraphWorkbenchScene() {
                 checked={allSelectedForType("entity")}
                 disabled={reviewEntityTotal === 0 || reviewSelectionLoading}
                 indeterminate={partiallySelectedForType("entity")}
-                onChange={(event) =>
-                  void selectAllReviewItems(["entity"], event.target.checked)
-                }
+                onChange={(event) => void selectAllReviewItems(["entity"], event.target.checked)}
               >
                 {t("reportGraph.review.selectAllCategory")}
               </Checkbox>
@@ -2782,16 +2672,10 @@ export function ReportGraphWorkbenchScene() {
               <Space>
                 <Checkbox
                   checked={allSelectedForType("entity_alignment")}
-                  disabled={
-                    reviewEntityAlignments.total === 0 ||
-                    reviewSelectionLoading
-                  }
+                  disabled={reviewEntityAlignments.total === 0 || reviewSelectionLoading}
                   indeterminate={partiallySelectedForType("entity_alignment")}
                   onChange={(event) =>
-                    void selectAllReviewItems(
-                      ["entity_alignment"],
-                      event.target.checked,
-                    )
+                    void selectAllReviewItems(["entity_alignment"], event.target.checked)
                   }
                 >
                   {t("reportGraph.review.selectAllCategory")}
@@ -2862,12 +2746,7 @@ export function ReportGraphWorkbenchScene() {
                 checked={allSelectedForType("assertion")}
                 disabled={reviewAssertionTotal === 0 || reviewSelectionLoading}
                 indeterminate={partiallySelectedForType("assertion")}
-                onChange={(event) =>
-                  void selectAllReviewItems(
-                    ["assertion"],
-                    event.target.checked,
-                  )
-                }
+                onChange={(event) => void selectAllReviewItems(["assertion"], event.target.checked)}
               >
                 {t("reportGraph.review.selectAllCategory")}
               </Checkbox>
@@ -2919,9 +2798,7 @@ export function ReportGraphWorkbenchScene() {
                 checked={allSelectedForType("event")}
                 disabled={reviewEventTotal === 0 || reviewSelectionLoading}
                 indeterminate={partiallySelectedForType("event")}
-                onChange={(event) =>
-                  void selectAllReviewItems(["event"], event.target.checked)
-                }
+                onChange={(event) => void selectAllReviewItems(["event"], event.target.checked)}
               >
                 {t("reportGraph.review.selectAllCategory")}
               </Checkbox>
@@ -2970,16 +2847,10 @@ export function ReportGraphWorkbenchScene() {
               <Space>
                 <Checkbox
                   checked={allSelectedForType("event_alignment")}
-                  disabled={
-                    reviewEventAlignments.total === 0 ||
-                    reviewSelectionLoading
-                  }
+                  disabled={reviewEventAlignments.total === 0 || reviewSelectionLoading}
                   indeterminate={partiallySelectedForType("event_alignment")}
                   onChange={(event) =>
-                    void selectAllReviewItems(
-                      ["event_alignment"],
-                      event.target.checked,
-                    )
+                    void selectAllReviewItems(["event_alignment"], event.target.checked)
                   }
                 >
                   {t("reportGraph.review.selectAllCategory")}
@@ -4027,9 +3898,7 @@ export function ReportGraphWorkbenchScene() {
                       title: t("reportGraph.entities.attributeName"),
                       dataIndex: "name",
                       width: 180,
-                      render: (value: string) => (
-                        <Typography.Text code>{value}</Typography.Text>
-                      ),
+                      render: (value: string) => <Typography.Text code>{value}</Typography.Text>,
                     },
                     {
                       title: t("reportGraph.entities.attributeValue"),
@@ -4056,17 +3925,13 @@ export function ReportGraphWorkbenchScene() {
                             >
                               {t("reportGraph.actions.evidence")}
                             </Button>
-                            <Typography.Text type="secondary">
-                              {record.range}
-                            </Typography.Text>
+                            <Typography.Text type="secondary">{record.range}</Typography.Text>
                           </Space>
                         ) : record.evidence ? (
                           <Space direction="vertical" size={0}>
                             <Typography.Text>{record.evidence}</Typography.Text>
                             {record.range ? (
-                              <Typography.Text type="secondary">
-                                {record.range}
-                              </Typography.Text>
+                              <Typography.Text type="secondary">{record.range}</Typography.Text>
                             ) : null}
                           </Space>
                         ) : (
@@ -4105,19 +3970,17 @@ export function ReportGraphWorkbenchScene() {
                     key: "evidence",
                     render: (_: unknown, record) => (
                       <Space wrap>
-                        {record.evidence.map(
-                          (item: EvidenceView, index: number) => (
-                            <Button
-                              key={item.id}
-                              size="small"
-                              onClick={() => void openEvidence(item.id)}
-                            >
-                              {record.evidence.length > 1
-                                ? `${t("reportGraph.actions.evidence")} ${index + 1}`
-                                : t("reportGraph.actions.evidence")}
-                            </Button>
-                          ),
-                        )}
+                        {record.evidence.map((item: EvidenceView, index: number) => (
+                          <Button
+                            key={item.id}
+                            size="small"
+                            onClick={() => void openEvidence(item.id)}
+                          >
+                            {record.evidence.length > 1
+                              ? `${t("reportGraph.actions.evidence")} ${index + 1}`
+                              : t("reportGraph.actions.evidence")}
+                          </Button>
+                        ))}
                       </Space>
                     ),
                   },
@@ -4171,8 +4034,7 @@ export function ReportGraphWorkbenchScene() {
                                       confidence: selectedEntity.confidence,
                                     },
                                     decision: null,
-                                    candidates:
-                                      selectedEntity.resolution_candidates ?? [],
+                                    candidates: selectedEntity.resolution_candidates ?? [],
                                   },
                                   candidate.candidate_entity_id,
                                   "approve",
@@ -4194,8 +4056,7 @@ export function ReportGraphWorkbenchScene() {
                                       confidence: selectedEntity.confidence,
                                     },
                                     decision: null,
-                                    candidates:
-                                      selectedEntity.resolution_candidates ?? [],
+                                    candidates: selectedEntity.resolution_candidates ?? [],
                                   },
                                   candidate.candidate_entity_id,
                                   "reject",

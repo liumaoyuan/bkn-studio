@@ -1052,9 +1052,9 @@ export const dataIngestionZhCN = {
       streamWaitingApproval: "已生成待审批操作",
       streamReasoning: "处理过程",
       approvals: "待批准操作",
-        approvalPanelDescription:
-          "以下操作会写入数据，请确认目标与影响后再批准；确认前不会继续执行。",
-        pendingApprovalCount: "{{count}} 项待确认",
+      approvalPanelDescription:
+        "以下操作会写入数据，请确认目标与影响后再批准；确认前不会继续执行。",
+      pendingApprovalCount: "{{count}} 项待确认",
       memories: "长期记忆",
       tools: "智能体工具",
       technicalName: "调用标识",

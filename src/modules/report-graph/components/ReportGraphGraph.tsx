@@ -131,29 +131,21 @@ function organicLayout(
   const nodeIds = new Set(nodes.map((node) => node.id));
   const graphEdges = edges.filter(
     (edge) =>
-      nodeIds.has(edge.source) &&
-      Boolean(edge.target) &&
-      nodeIds.has(edge.target as string),
+      nodeIds.has(edge.source) && Boolean(edge.target) && nodeIds.has(edge.target as string),
   );
   for (let iteration = 0; iteration < 72; iteration += 1) {
-    const forces = Object.fromEntries(
-      nodes.map((node) => [node.id, { x: 0, y: 0 }]),
-    ) as Record<string, Position>;
+    const forces = Object.fromEntries(nodes.map((node) => [node.id, { x: 0, y: 0 }])) as Record<
+      string,
+      Position
+    >;
     for (let leftIndex = 0; leftIndex < nodes.length; leftIndex += 1) {
-      for (
-        let rightIndex = leftIndex + 1;
-        rightIndex < nodes.length;
-        rightIndex += 1
-      ) {
+      for (let rightIndex = leftIndex + 1; rightIndex < nodes.length; rightIndex += 1) {
         const left = nodes[leftIndex];
         const right = nodes[rightIndex];
         const deltaX = result[right.id].x - result[left.id].x;
         const deltaY = result[right.id].y - result[left.id].y;
         const distance = Math.max(1, Math.hypot(deltaX, deltaY));
-        const push =
-          distance < 82
-            ? (82 - distance) * 0.14
-            : 1300 / (distance * distance);
+        const push = distance < 82 ? (82 - distance) * 0.14 : 1300 / (distance * distance);
         const unitX = deltaX / distance;
         const unitY = deltaY / distance;
         forces[left.id].x -= unitX * push;
@@ -186,17 +178,11 @@ function organicLayout(
       result[node.id] = {
         x: Math.max(
           74,
-          Math.min(
-            VIEW_WIDTH - 74,
-            result[node.id].x + (force.x + centerPullX) * 0.55,
-          ),
+          Math.min(VIEW_WIDTH - 74, result[node.id].x + (force.x + centerPullX) * 0.55),
         ),
         y: Math.max(
           62,
-          Math.min(
-            VIEW_HEIGHT - 68,
-            result[node.id].y + (force.y + centerPullY) * 0.55,
-          ),
+          Math.min(VIEW_HEIGHT - 68, result[node.id].y + (force.y + centerPullY) * 0.55),
         ),
       };
     }
@@ -344,10 +330,7 @@ export function ReportGraphGraph({
     }
     if (
       !drag.dragging &&
-      Math.hypot(
-        event.clientX - drag.startClientX,
-        event.clientY - drag.startClientY,
-      ) < 4
+      Math.hypot(event.clientX - drag.startClientX, event.clientY - drag.startClientY) < 4
     ) {
       return;
     }
@@ -442,16 +425,12 @@ export function ReportGraphGraph({
               const deltaY = target.y - source.y;
               const distance = Math.max(1, Math.hypot(deltaX, deltaY));
               const curveDirection =
-                [...edge.id].reduce(
-                  (total, character) => total + character.charCodeAt(0),
-                  0,
-                ) %
+                [...edge.id].reduce((total, character) => total + character.charCodeAt(0), 0) %
                   2 ===
                 0
                   ? 1
                   : -1;
-              const curveOffset =
-                Math.min(32, 12 + distance * 0.035) * curveDirection;
+              const curveOffset = Math.min(32, 12 + distance * 0.035) * curveDirection;
               const control = {
                 x: midpoint.x + (-deltaY / distance) * curveOffset,
                 y: midpoint.y + (deltaX / distance) * curveOffset,
@@ -496,11 +475,7 @@ export function ReportGraphGraph({
                     </title>
                   </path>
                   {denseGraph && !edgeHighlighted ? null : (
-                    <text
-                      className={styles.edgeLabel}
-                      x={labelPoint.x}
-                      y={labelPoint.y - 6}
-                    >
+                    <text className={styles.edgeLabel} x={labelPoint.x} y={labelPoint.y - 6}>
                       {edge.label}
                     </text>
                   )}
@@ -516,28 +491,19 @@ export function ReportGraphGraph({
               }
               const color = TYPE_COLORS[node.entity_type] ?? TYPE_COLORS.Other;
               const isRoot = node.id === root.id;
-              const labelLength =
-                isRoot || hoveredNodeId === node.id ? 24 : 12;
+              const labelLength = isRoot || hoveredNodeId === node.id ? 24 : 12;
               const displayLabel =
                 node.label.length > labelLength
                   ? `${node.label.slice(0, labelLength)}…`
                   : node.label;
-              const labelWidth = Math.max(
-                54,
-                Math.min(220, displayLabel.length * 12 + 16),
-              );
+              const labelWidth = Math.max(54, Math.min(220, displayLabel.length * 12 + 16));
               const degree = nodeDegrees.get(node.id) ?? 0;
-              const related =
-                !hoveredNodeId || highlightedNodeIds.has(node.id);
+              const related = !hoveredNodeId || highlightedNodeIds.has(node.id);
               const labelAbove = nodeIndex % 2 === 1;
               return (
                 <g
                   className={`${styles.node} ${
-                    hoveredNodeId
-                      ? related
-                        ? styles.nodeRelated
-                        : styles.nodeDimmed
-                      : ""
+                    hoveredNodeId ? (related ? styles.nodeRelated : styles.nodeDimmed) : ""
                   }`}
                   data-root={isRoot || undefined}
                   key={node.id}
@@ -567,11 +533,7 @@ export function ReportGraphGraph({
                     x={-labelWidth / 2}
                     y={labelAbove ? -48 : 27}
                   />
-                  <text
-                    className={styles.nodeLabel}
-                    textAnchor="middle"
-                    y={labelAbove ? -34 : 36}
-                  >
+                  <text className={styles.nodeLabel} textAnchor="middle" y={labelAbove ? -34 : 36}>
                     {displayLabel}
                   </text>
                   <title>

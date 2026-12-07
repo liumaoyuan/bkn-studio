@@ -532,8 +532,7 @@
   border: 1px solid var(--ant-color-warning-border);
   border-left: 4px solid var(--ant-color-warning);
   border-radius: 16px;
-  background:
-    linear-gradient(135deg, var(--ant-color-warning-bg), var(--ant-color-bg-container));
+  background: linear-gradient(135deg, var(--ant-color-warning-bg), var(--ant-color-bg-container));
   box-shadow: 0 8px 28px rgb(212 136 6 / 10%);
 }
 

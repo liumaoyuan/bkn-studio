@@ -114,9 +114,7 @@ function isConflictError(error: unknown): boolean {
   if (!error || typeof error !== "object") {
     return false;
   }
-  return (
-    (error as { response?: { status?: unknown } }).response?.status === 409
-  );
+  return (error as { response?: { status?: unknown } }).response?.status === 409;
 }
 
 function eventText(value: unknown) {
@@ -676,11 +674,7 @@ export function IngestionAgentPanel({
     setResolvingApprovalId("__all__");
     setStreamActivity(t("dataIngestion.agent.streamPreparing"));
     try {
-      const result = await dataIngestionService.approveAgentToolsBatch(
-        detail.id,
-        approvalIds,
-        "",
-      );
+      const result = await dataIngestionService.approveAgentToolsBatch(detail.id, approvalIds, "");
       applySessionSnapshot(result.session);
       if (result.failed === 0) {
         message.success(
@@ -1373,10 +1367,7 @@ export function IngestionAgentPanel({
               <>
                 {pendingApprovals.length > 0 ? (
                   <>
-                    <section
-                      className={styles.approvalPanel}
-                      data-testid="agent-approval-panel"
-                    >
+                    <section className={styles.approvalPanel} data-testid="agent-approval-panel">
                       <div className={styles.approvalPanelHeader}>
                         <div className={styles.approvalPanelTitle}>
                           <span className={styles.approvalPanelIcon}>
@@ -1417,9 +1408,7 @@ export function IngestionAgentPanel({
                           <Card className={styles.approvalCard} key={approval.id} size="small">
                             <div className={styles.approvalHeading}>
                               <Text strong>{approval.tool_name}</Text>
-                              <Tag color="orange">
-                                {t("dataIngestion.agent.requiresApproval")}
-                              </Tag>
+                              <Tag color="orange">{t("dataIngestion.agent.requiresApproval")}</Tag>
                             </div>
                             <Text className={styles.approvalReason} type="secondary">
                               {approval.reason || t("dataIngestion.agent.writeApproval")}

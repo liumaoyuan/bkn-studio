@@ -5,11 +5,7 @@
  * Conditions. See LICENSE for the full text.
  */
 
-import {
-  CheckCircleFilled,
-  DatabaseOutlined,
-  PlusOutlined,
-} from "@ant-design/icons";
+import { CheckCircleFilled, DatabaseOutlined, PlusOutlined } from "@ant-design/icons";
 import {
   Alert,
   Button,
@@ -185,9 +181,7 @@ export function ReportGraphAgentPage() {
                   <DatabaseOutlined />
                 </span>
                 <div>
-                  <Typography.Text strong>
-                    {t("reportGraph.storageLocation.title")}
-                  </Typography.Text>
+                  <Typography.Text strong>{t("reportGraph.storageLocation.title")}</Typography.Text>
                   <Typography.Text className={styles.storageDescription} type="secondary">
                     {t("reportGraph.storageLocation.description")}
                   </Typography.Text>
@@ -234,10 +228,7 @@ export function ReportGraphAgentPage() {
                     placeholder={t("reportGraph.graphCollection.placeholder")}
                     value={graphId || undefined}
                   />
-                  <Button
-                    icon={<PlusOutlined />}
-                    onClick={() => setGraphCollectionOpen(true)}
-                  >
+                  <Button icon={<PlusOutlined />} onClick={() => setGraphCollectionOpen(true)}>
                     {t("reportGraph.graphCollection.create")}
                   </Button>
                 </Space.Compact>

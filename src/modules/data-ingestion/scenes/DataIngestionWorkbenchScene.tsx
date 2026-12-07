@@ -965,9 +965,7 @@ export function DataIngestionWorkbenchScene({
         setTemplates(nextTemplates);
         setAgentManifest(nextManifest);
         setSelectedDatasetId((current) => resolveDatasetSelection(current, nextDatasets));
-        setSelectedCatalogDatasetId((current) =>
-          resolveDatasetSelection(current, nextDatasets),
-        );
+        setSelectedCatalogDatasetId((current) => resolveDatasetSelection(current, nextDatasets));
         setSelectedSourceId(
           (current) =>
             (nextSources.some((source) => source.id === current && source.source_type === "upload")
@@ -1105,15 +1103,7 @@ export function DataIngestionWorkbenchScene({
         setRecordsLoading(false);
       }
     },
-    [
-      activeSpaceId,
-      datasets,
-      message,
-      recordSearch,
-      recordsPage,
-      selectedCatalogDatasetId,
-      t,
-    ],
+    [activeSpaceId, datasets, message, recordSearch, recordsPage, selectedCatalogDatasetId, t],
   );
 
   const loadDataSpaces = useCallback(async () => {
@@ -1201,13 +1191,7 @@ export function DataIngestionWorkbenchScene({
     if (reconciled.uploadDatasetId !== selectedDatasetId) {
       setSelectedDatasetId(reconciled.uploadDatasetId);
     }
-  }, [
-    activeSpaceId,
-    datasets,
-    selectedCatalogDatasetId,
-    selectedDatasetId,
-    spacesReady,
-  ]);
+  }, [activeSpaceId, datasets, selectedCatalogDatasetId, selectedDatasetId, spacesReady]);
 
   useEffect(() => {
     if (spacesReady && activeSpaceId && activeView === "auto-scan") {
@@ -3630,9 +3614,7 @@ export function DataIngestionWorkbenchScene({
                 ) : null}
               </>
             ) : null}
-            {importMode === "files" &&
-            allUploadsInspected &&
-            !allUploadsSupportedByTemplate ? (
+            {importMode === "files" && allUploadsInspected && !allUploadsSupportedByTemplate ? (
               <Alert
                 message={t("dataIngestion.import.pipelineUnsupportedFiles")}
                 showIcon
@@ -3666,9 +3648,7 @@ export function DataIngestionWorkbenchScene({
                 }
                 loading={importMode === "files" ? ingesting : sourceIngesting}
                 onClick={() =>
-                  importMode === "files"
-                    ? requestFileIngestion()
-                    : void startSourceIngestion()
+                  importMode === "files" ? requestFileIngestion() : void startSourceIngestion()
                 }
                 type="primary"
               >

@@ -12,10 +12,7 @@ export function reconcileDatasetSelections(
   current: { catalogDatasetId: string; uploadDatasetId: string },
   datasets: ReadonlyArray<{ id: string }>,
 ) {
-  const catalogDatasetId = resolveDatasetSelection(
-    current.catalogDatasetId,
-    datasets,
-  );
+  const catalogDatasetId = resolveDatasetSelection(current.catalogDatasetId, datasets);
   return {
     catalogDatasetId,
     uploadDatasetId: resolveDatasetSelection(current.uploadDatasetId, datasets),

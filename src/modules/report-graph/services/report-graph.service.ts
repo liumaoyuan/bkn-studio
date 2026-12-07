@@ -117,12 +117,7 @@ export type ReviewPayload = {
 
 export type BatchReviewPayload = {
   items: Array<{
-    targetType:
-      | "entity"
-      | "assertion"
-      | "event"
-      | "entity_alignment"
-      | "event_alignment";
+    targetType: "entity" | "assertion" | "event" | "entity_alignment" | "event_alignment";
     targetId: string;
     candidateId?: string;
   }>;

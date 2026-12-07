@@ -5,10 +5,7 @@
  * Conditions. See LICENSE for the full text.
  */
 
-import type {
-  EntityMentionView,
-  EvidenceView,
-} from "@/modules/report-graph/types/report-graph";
+import type { EntityMentionView, EvidenceView } from "@/modules/report-graph/types/report-graph";
 
 export type EntityMentionGroup = {
   key: string;
@@ -21,9 +18,7 @@ export type EntityMentionGroup = {
   evidence: EvidenceView[];
 };
 
-export function groupEntityMentions(
-  mentions: EntityMentionView[],
-): EntityMentionGroup[] {
+export function groupEntityMentions(mentions: EntityMentionView[]): EntityMentionGroup[] {
   const groups = new Map<string, EntityMentionGroup>();
   for (const mention of mentions) {
     const reportId = mention.report_id || mention.evidence?.report_id || "";
@@ -48,10 +43,7 @@ export function groupEntityMentions(
     if (mention.status !== "approved") {
       existing.status = mention.status;
     }
-    if (
-      evidence &&
-      !existing.evidence.some((item) => item.id === evidence.id)
-    ) {
+    if (evidence && !existing.evidence.some((item) => item.id === evidence.id)) {
       existing.evidence.push(evidence);
     }
   }

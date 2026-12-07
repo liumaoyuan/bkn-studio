@@ -14,11 +14,7 @@ import {
 } from "@/modules/report-graph/scenes/review-selection";
 import type { PageResult } from "@/modules/report-graph/types/report-graph";
 
-function page<T>(
-  entries: T[],
-  total: number,
-  pageNumber: number,
-): PageResult<T> {
+function page<T>(entries: T[], total: number, pageNumber: number): PageResult<T> {
   return {
     entries,
     total,
@@ -37,10 +33,7 @@ describe("collectAllPages", () => {
       .mockResolvedValueOnce(page(first, 250, 1))
       .mockResolvedValueOnce(page(second, 250, 2));
 
-    await expect(collectAllPages(loadPage)).resolves.toEqual([
-      ...first,
-      ...second,
-    ]);
+    await expect(collectAllPages(loadPage)).resolves.toEqual([...first, ...second]);
     expect(loadPage).toHaveBeenNthCalledWith(1, 1, 200);
     expect(loadPage).toHaveBeenNthCalledWith(2, 2, 200);
   });

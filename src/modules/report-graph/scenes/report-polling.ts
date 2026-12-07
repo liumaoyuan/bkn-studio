@@ -7,12 +7,7 @@
 
 import type { ReportSummary } from "@/modules/report-graph/types/report-graph";
 
-const ACTIVE_REPORT_STATUSES = new Set([
-  "parsing",
-  "processing",
-  "queued",
-  "running",
-]);
+const ACTIVE_REPORT_STATUSES = new Set(["parsing", "processing", "queued", "running"]);
 
 export const REPORT_POLL_INTERVAL_MS = 2500;
 

@@ -123,8 +123,6 @@ describe("ReportGraphGraph", () => {
     });
     fireEvent.pointerUp(graph, { pointerId: 1 });
 
-    expect(onNodeSelect).toHaveBeenCalledWith(
-      expect.objectContaining({ id: "entity-1" }),
-    );
+    expect(onNodeSelect).toHaveBeenCalledWith(expect.objectContaining({ id: "entity-1" }));
   });
 });

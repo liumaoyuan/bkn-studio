@@ -182,9 +182,7 @@ export function ReportExtractionRulesPanel({
                             <PaperClipOutlined />
                             <Typography.Text strong>{profile.name}</Typography.Text>
                             <Typography.Text code>{profile.version}</Typography.Text>
-                            <Typography.Text type="secondary">
-                              {profile.file_name}
-                            </Typography.Text>
+                            <Typography.Text type="secondary">{profile.file_name}</Typography.Text>
                           </Space>
                           <Space wrap>
                             <Popconfirm

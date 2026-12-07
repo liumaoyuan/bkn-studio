@@ -185,16 +185,8 @@
 }
 
 .nodeLabelBackground {
-  fill: color-mix(
-    in srgb,
-    var(--openbkn-color-bg-container, #fff) 94%,
-    transparent
-  );
-  stroke: color-mix(
-    in srgb,
-    var(--openbkn-color-border-secondary, #e7eaf0) 78%,
-    transparent
-  );
+  fill: color-mix(in srgb, var(--openbkn-color-bg-container, #fff) 94%, transparent);
+  stroke: color-mix(in srgb, var(--openbkn-color-border-secondary, #e7eaf0) 78%, transparent);
   stroke-width: 1;
   pointer-events: none;
 }

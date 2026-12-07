@@ -23,10 +23,7 @@ describe("dataset selection reconciliation", () => {
 
   it("resets records when the selected catalog dataset was deleted", () => {
     expect(
-      reconcileDatasetSelections(
-        { catalogDatasetId: "deleted", uploadDatasetId: "deleted" },
-        [],
-      ),
+      reconcileDatasetSelections({ catalogDatasetId: "deleted", uploadDatasetId: "deleted" }, []),
     ).toEqual({
       catalogDatasetId: "",
       uploadDatasetId: "",
