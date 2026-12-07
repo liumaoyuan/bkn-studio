@@ -314,8 +314,12 @@ export const reportGraphZhCN = {
       reason: "审核说明",
       reviewed: "审核已保存",
       selectAll: "全选全部待审项",
+      selectAllApprovals: "全选待审批内容",
+      selectAllAlignments: "全选对齐候选",
       selectAllCategory: "全选本类",
       selectedCount: "已选 {{selected}} / {{total}} 项",
+      approvalBatchTitle: "待审批内容",
+      alignmentBatchTitle: "对齐候选批量处理",
       batchApproveTitle: "批量通过待审项",
       batchApproveConfirm:
         "确定一次性通过选中的 {{count}} 项吗？关系将被发布，实体和事件将进入正式图谱。",
@@ -342,6 +346,14 @@ export const reportGraphZhCN = {
       batchRetryFailed: "重新审批失败项",
       batchRetryFailedReject: "重新拒绝失败项",
       batchReason: "批量审核",
+      alignmentBatchApproveTitle: "批量确认对齐",
+      alignmentBatchApproveConfirm:
+        "将按每个实例组的推荐候选执行合并，共 {{count}} 个实例组；同组其他候选会一并离开待审队列。",
+      alignmentBatchRejectTitle: "批量保留独立",
+      alignmentBatchRejectConfirm:
+        "将 {{count}} 个对齐实例组全部保留为独立实体或事件，不执行合并。",
+      alignmentBatchApprove: "按推荐项批量确认",
+      alignmentBatchReject: "全部保留独立",
       alignmentReason: "对齐审核",
       entityAlignments: "实体对齐候选",
       entityAlignmentHint:

@@ -50,15 +50,25 @@ export function EntityAlignmentReviewList({
           </Space>
         ) : (
           <div key={item.source_entity.id} className={styles.group}>
-            <Space wrap>
-              <Typography.Text strong>{item.source_entity.name}</Typography.Text>
-              <Tag>{item.source_entity.entity_type}</Tag>
-              <Typography.Text type="secondary">
-                {t("reportGraph.review.entityAlignmentCandidateCount", {
-                  count: candidates.length,
-                })}
-              </Typography.Text>
-            </Space>
+            <div className={styles.groupHeader}>
+              <Space wrap>
+                <Typography.Text strong>{item.source_entity.name}</Typography.Text>
+                <Tag>{item.source_entity.entity_type}</Tag>
+                <Typography.Text type="secondary">
+                  {t("reportGraph.review.entityAlignmentCandidateCount", {
+                    count: candidates.length,
+                  })}
+                </Typography.Text>
+              </Space>
+              <Button
+                danger
+                disabled={submitting}
+                loading={submitting}
+                onClick={() => onKeepSeparate(item)}
+              >
+                {t("reportGraph.review.entityAlignmentKeepSeparate")}
+              </Button>
+            </div>
             <div className={styles.candidates}>
               {candidates.map((candidate) => (
                 <Space key={candidate.id} wrap>
@@ -83,14 +93,6 @@ export function EntityAlignmentReviewList({
                 </Space>
               ))}
             </div>
-            <Button
-              danger
-              disabled={submitting}
-              loading={submitting}
-              onClick={() => onKeepSeparate(item)}
-            >
-              {t("reportGraph.review.entityAlignmentKeepSeparate")}
-            </Button>
           </div>
         );
       })}

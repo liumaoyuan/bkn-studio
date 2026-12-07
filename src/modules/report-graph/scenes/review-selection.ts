@@ -56,6 +56,26 @@ export function entityAlignmentReviewSelection(item: EntityAlignmentView): Revie
   };
 }
 
+export function entityAlignmentBatchSelection(
+  item: EntityAlignmentView,
+): ReviewSelectionItem | null {
+  const candidates = item.candidates
+    .filter((candidate) => candidate.candidate_entity_id !== item.source_entity.id)
+    .sort((left, right) => left.rank - right.rank || right.total_score - left.total_score);
+  const selectedEntityId = item.decision?.selected_entity_id;
+  const preferred =
+    candidates.find((candidate) => candidate.candidate_entity_id === selectedEntityId) ??
+    candidates[0];
+  if (!preferred) {
+    return null;
+  }
+  return {
+    targetType: "entity_alignment",
+    targetId: item.source_entity.id,
+    candidateId: preferred.candidate_entity_id,
+  };
+}
+
 export function pairBatchReviewFailures(
   items: ReviewSelectionItem[],
   errors: ReviewBatchError[],

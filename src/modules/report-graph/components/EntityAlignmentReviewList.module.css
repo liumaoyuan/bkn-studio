@@ -15,6 +15,14 @@
   border-bottom: 1px solid var(--ant-color-border-secondary);
 }
 
+.groupHeader {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
 .candidates {
   display: flex;
   flex-direction: column;

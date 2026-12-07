@@ -322,8 +322,12 @@ export const reportGraphEnUS = {
       reason: "Review note",
       reviewed: "Review saved",
       selectAll: "Select all pending reviews",
+      selectAllApprovals: "Select all review items",
+      selectAllAlignments: "Select all alignment candidates",
       selectAllCategory: "Select all in this category",
       selectedCount: "{{selected}} / {{total}} selected",
+      approvalBatchTitle: "Items awaiting review",
+      alignmentBatchTitle: "Alignment candidates",
       batchApproveTitle: "Approve pending items",
       batchApproveConfirm:
         "Approve all {{count}} selected items at once? Relations will be published, and entities and events will enter the canonical graph.",
@@ -351,6 +355,14 @@ export const reportGraphEnUS = {
       batchRetryFailed: "Retry failed approvals",
       batchRetryFailedReject: "Retry failed rejections",
       batchReason: "Batch review",
+      alignmentBatchApproveTitle: "Confirm alignments in bulk",
+      alignmentBatchApproveConfirm:
+        "Merge each of the {{count}} instance groups into its recommended candidate. Other candidates in the same group leave the queue together.",
+      alignmentBatchRejectTitle: "Keep all groups separate",
+      alignmentBatchRejectConfirm:
+        "Keep all {{count}} alignment groups separate without merging any candidate.",
+      alignmentBatchApprove: "Confirm recommended",
+      alignmentBatchReject: "Keep all separate",
       alignmentReason: "Alignment review",
       entityAlignments: "Entity alignment candidates",
       entityAlignmentHint:

@@ -9,6 +9,7 @@ import { describe, expect, it, vi } from "vitest";
 
 import {
   collectAllPages,
+  entityAlignmentBatchSelection,
   entityAlignmentReviewSelection,
   pairBatchReviewFailures,
   type ReviewSelectionItem,
@@ -148,5 +149,99 @@ describe("entityAlignmentReviewSelection", () => {
         }),
       ),
     ).toEqual({ targetType: "entity", targetId: "entity-1" });
+  });
+});
+
+describe("entityAlignmentBatchSelection", () => {
+  it("selects the recommended non-self candidate for one group", () => {
+    const alignment: EntityAlignmentView = {
+      source_entity: {
+        id: "entity-1",
+        name: "东岸甲训练港",
+        entity_type: "Facility",
+        status: "review",
+        confidence: 0.8,
+      },
+      decision: {
+        id: "decision-1",
+        selected_entity_id: "entity-3",
+        decision: "review",
+        confidence: 0.8,
+        rationale: "review",
+        review_status: "pending",
+      },
+      candidates: ["entity-1", "entity-2", "entity-3"].map((candidateId, index) => ({
+        id: `candidate-${index + 1}`,
+        candidate_entity_id: candidateId,
+        candidate_name: candidateId,
+        candidate_type: "Facility",
+        rank: index + 1,
+        recall_source: "test",
+        rule_score: 0,
+        lexical_score: 0,
+        bm25_score: 0,
+        vector_score: 0,
+        model_score: 0,
+        total_score: 1 - index * 0.1,
+        evidence: {},
+      })),
+    };
+
+    expect(entityAlignmentBatchSelection(alignment)).toEqual({
+      targetType: "entity_alignment",
+      targetId: "entity-1",
+      candidateId: "entity-3",
+    });
+  });
+
+  it("falls back to the highest ranked non-self candidate", () => {
+    const alignment: EntityAlignmentView = {
+      source_entity: {
+        id: "entity-1",
+        name: "东岸甲训练港",
+        entity_type: "Facility",
+        status: "review",
+        confidence: 0.8,
+      },
+      decision: null,
+      candidates: [
+        {
+          id: "self",
+          candidate_entity_id: "entity-1",
+          candidate_name: "东岸甲训练港",
+          candidate_type: "Facility",
+          rank: 1,
+          recall_source: "test",
+          rule_score: 0,
+          lexical_score: 0,
+          bm25_score: 0,
+          vector_score: 0,
+          model_score: 0,
+          total_score: 1,
+          evidence: {},
+        },
+        {
+          id: "candidate-2",
+          candidate_entity_id: "entity-2",
+          candidate_name: "东岸乙锚地",
+          candidate_type: "Facility",
+          rank: 2,
+          recall_source: "test",
+          rule_score: 0,
+          lexical_score: 0,
+          bm25_score: 0,
+          vector_score: 0,
+          model_score: 0,
+          total_score: 0.8,
+          evidence: {},
+        },
+      ],
+    };
+
+    expect(entityAlignmentBatchSelection(alignment)).toEqual({
+      targetType: "entity_alignment",
+      targetId: "entity-1",
+      candidateId: "entity-2",
+    });
   });
 });
