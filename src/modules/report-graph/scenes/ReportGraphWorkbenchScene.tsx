@@ -2187,7 +2187,10 @@ export function ReportGraphWorkbenchScene() {
               onChange={(value) => setGraphMode(value as "canonical" | "evidence")}
             />
             <Space>
-              <Switch checked={graphIncludeUnreviewed} onChange={setGraphIncludeUnreviewed} />
+              <Switch
+                checked={graphIncludeUnreviewed}
+                onChange={setGraphIncludeUnreviewed}
+              />
               <span>{t("reportGraph.graph.includeUnreviewed")}</span>
             </Space>
             <DatePicker.RangePicker
