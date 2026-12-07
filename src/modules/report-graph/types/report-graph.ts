@@ -421,6 +421,12 @@ export type SubgraphView = {
   nodes: GraphNode[];
   edges: GraphEdge[];
   truncated: boolean;
+  page?: number;
+  page_size?: number;
+  total_nodes?: number;
+  total_pages?: number;
+  has_previous?: boolean;
+  has_next?: boolean;
   mode: string;
   projection: {
     lag_seconds: number;

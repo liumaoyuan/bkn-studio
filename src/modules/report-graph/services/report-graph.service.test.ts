@@ -228,6 +228,8 @@ describe("report graph service", () => {
     expect(mocks.get).toHaveBeenCalledWith("/data-ingestion/report-graph/graph-overview", {
       ...graphHeaders,
       params: {
+        page: 1,
+        page_size: 50,
         max_nodes: 120,
         mode: "canonical",
         include_unreviewed: true,
@@ -276,7 +278,9 @@ describe("report graph service", () => {
     expect(mocks.get).toHaveBeenCalledWith("/data-ingestion/report-graph/graph-overview", {
       ...config,
       params: {
-        max_nodes: 200,
+        page: 1,
+        page_size: 50,
+        max_nodes: undefined,
         mode: "canonical",
         include_unreviewed: false,
         relation_types: undefined,

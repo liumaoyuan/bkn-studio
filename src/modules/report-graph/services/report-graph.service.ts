@@ -448,6 +448,8 @@ export const reportGraphService = {
       .then((response) => response.data),
 
   getGraphOverview: (params: {
+    page?: number;
+    pageSize?: number;
     maxNodes?: number;
     mode?: "canonical" | "evidence";
     includeUnreviewed?: boolean;
@@ -458,7 +460,9 @@ export const reportGraphService = {
     scopedHttp
       .get<SubgraphView>(`${PREFIX}/graph-overview`, {
         params: {
-          max_nodes: params.maxNodes ?? 200,
+          page: params.page ?? 1,
+          page_size: params.pageSize ?? 50,
+          max_nodes: params.maxNodes,
           mode: params.mode ?? "canonical",
           include_unreviewed: params.includeUnreviewed ?? false,
           relation_types: params.relationTypes?.join(",") || undefined,

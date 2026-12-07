@@ -308,6 +308,8 @@ export const reportGraphEnUS = {
         "The overview shows only approved canonical entities that participate in relations. Times, speed, bearings, and source phrases remain fact attributes or evidence instead of standalone nodes.",
       nodeCount: "{{count}} nodes",
       edgeCount: "{{count}} relations",
+      paginationSummary: "Page {{page}} / {{pages}} · {{total}} nodes total",
+      allViewed: "All nodes viewed",
       empty: "Select an entity to inspect a 1–3 hop neighborhood",
       emptyOverview: "This graph library has no displayable entities or relations yet",
       direct: "Direct relation",

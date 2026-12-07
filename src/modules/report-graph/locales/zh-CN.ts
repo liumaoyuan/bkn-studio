@@ -300,6 +300,8 @@ export const reportGraphZhCN = {
         "总览只展示已审核且有关系连接的规范实体；时间、航速、方位和原文短语作为事实属性或证据，不单独铺成节点。",
       nodeCount: "节点 {{count}}",
       edgeCount: "关系 {{count}}",
+      paginationSummary: "第 {{page}} / {{pages}} 页，共 {{total}} 个节点",
+      allViewed: "已查看完全部节点",
       empty: "选择实体后查看 1–3 跳邻域",
       emptyOverview: "当前图谱库还没有可展示的实体或关系",
       direct: "直接关系",

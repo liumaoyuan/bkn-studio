@@ -114,6 +114,8 @@ type TabKey =
 
 type GraphScope = "overview" | "entity";
 
+const GRAPH_OVERVIEW_PAGE_SIZE = 50;
+
 type EvidenceDetail = {
   evidence: EvidenceView;
   report: {
@@ -315,7 +317,7 @@ export function ReportGraphWorkbenchScene() {
   const [graphEmptyReason, setGraphEmptyReason] = useState("");
   const [graphOptions, setGraphOptions] = useState<EntityView[]>([]);
   const [graphHops, setGraphHops] = useState(1);
-  const [graphMaxNodes, setGraphMaxNodes] = useState(36);
+  const [graphPage, setGraphPage] = useState(1);
   const [graphMode, setGraphMode] = useState<"canonical" | "evidence">("canonical");
   const [graphIncludeUnreviewed, setGraphIncludeUnreviewed] = useState(false);
   const [graphRelationTypes, setGraphRelationTypes] = useState<string[]>([]);
@@ -801,6 +803,10 @@ export function ReportGraphWorkbenchScene() {
   };
 
   useEffect(() => {
+    setGraphPage(1);
+  }, [graphIncludeUnreviewed, graphMode, graphRange, graphRelationTypes, graphRootId, graphScope]);
+
+  useEffect(() => {
     if (activeTab !== "graph") {
       return;
     }
@@ -814,7 +820,8 @@ export function ReportGraphWorkbenchScene() {
       const request =
         graphScope === "overview"
           ? reportGraphService.getGraphOverview({
-              maxNodes: graphMaxNodes,
+              page: graphPage,
+              pageSize: GRAPH_OVERVIEW_PAGE_SIZE,
               mode: graphMode,
               includeUnreviewed: graphIncludeUnreviewed,
               relationTypes: graphRelationTypes,
@@ -823,7 +830,7 @@ export function ReportGraphWorkbenchScene() {
             })
           : reportGraphService.getSubgraph(graphRootId, {
               hops: graphHops,
-              maxNodes: graphMaxNodes,
+              maxNodes: 100,
               mode: graphMode,
               includeUnreviewed: graphIncludeUnreviewed,
               relationTypes: graphRelationTypes,
@@ -833,6 +840,10 @@ export function ReportGraphWorkbenchScene() {
       void request
         .then((result) => {
           if (!cancelled) {
+            if (graphScope === "overview" && result.total_pages && graphPage > result.total_pages) {
+              setGraphPage(result.total_pages);
+              return;
+            }
             setGraph(result);
             setGraphEmptyReason("");
           }
@@ -863,7 +874,7 @@ export function ReportGraphWorkbenchScene() {
   }, [
     graphHops,
     graphIncludeUnreviewed,
-    graphMaxNodes,
+    graphPage,
     graphMode,
     graphRange,
     graphRefreshToken,
@@ -2400,18 +2411,14 @@ export function ReportGraphWorkbenchScene() {
                   seconds: graph.projection.lag_seconds,
                 })}
               </Typography.Text>
-              {graph.truncated ? (
-                <Space>
-                  <Tag color="orange">{t("reportGraph.graph.truncated")}</Tag>
-                  <Button
-                    onClick={() => {
-                      const next = Math.min(250, graphMaxNodes + 60);
-                      setGraphMaxNodes(next);
-                    }}
-                  >
-                    {t("reportGraph.actions.loadMore")}
-                  </Button>
-                </Space>
+              {graphScope === "overview" && graph.total_nodes !== undefined ? (
+                <Typography.Text type="secondary">
+                  {t("reportGraph.graph.paginationSummary", {
+                    page: graph.page ?? graphPage,
+                    pages: graph.total_pages ?? 0,
+                    total: graph.total_nodes,
+                  })}
+                </Typography.Text>
               ) : null}
             </Space>
           ) : null}
@@ -2455,6 +2462,24 @@ export function ReportGraphWorkbenchScene() {
               }}
             />
           </Spin>
+          {graphScope === "overview" &&
+          graph &&
+          (graph.total_nodes ?? 0) > GRAPH_OVERVIEW_PAGE_SIZE ? (
+            <Space className={styles.graphPagination}>
+              <Pagination
+                current={graph.page ?? graphPage}
+                pageSize={GRAPH_OVERVIEW_PAGE_SIZE}
+                showSizeChanger={false}
+                total={graph.total_nodes ?? 0}
+                onChange={setGraphPage}
+              />
+              {!graph.has_next ? (
+                <Typography.Text type="secondary">
+                  {t("reportGraph.graph.allViewed")}
+                </Typography.Text>
+              ) : null}
+            </Space>
+          ) : null}
           {selectedGraphAssertion ? (
             <Card
               extra={
