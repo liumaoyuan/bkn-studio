@@ -369,6 +369,36 @@ describe("IngestionAgentPanel", () => {
     expect(await screen.findAllByText("较早会话")).not.toHaveLength(0);
   });
 
+  it("polls a running session and shows approvals created after returning", async () => {
+    listAgentSessionsMock.mockResolvedValue([
+      { ...session, status: "running", title: "后台运行会话" },
+    ]);
+    getAgentSessionMock
+      .mockResolvedValueOnce({
+        ...sessionDetail,
+        approvals: [],
+        status: "running",
+        title: "后台运行会话",
+      })
+      .mockResolvedValue({
+        ...sessionDetail,
+        approvals: sessionDetail.approvals,
+        status: "awaiting_approval",
+        title: "后台运行会话",
+      });
+
+    render(
+      <MemoryRouter initialEntries={["/data-ingestion/agent"]}>
+        <IngestionAgentPanel />
+      </MemoryRouter>,
+    );
+
+    expect(await screen.findByTestId("agent-approval-panel", {}, { timeout: 5000 })).toBeVisible();
+    expect(
+      within(screen.getByTestId("agent-approval-panel")).getByText("ingest_local_file"),
+    ).toBeVisible();
+  });
+
   it("filters orphan Excel Sheet datasets from Agent targets", () => {
     const datasets = [
       {

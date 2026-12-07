@@ -380,8 +380,6 @@ export function IngestionAgentPanel({
     return () => {
       mountedRef.current = false;
       sessionRequestSeqRef.current += 1;
-      streamAbortRef.current?.abort();
-      streamAbortRef.current = null;
     };
   }, []);
 
@@ -392,6 +390,52 @@ export function IngestionAgentPanel({
   useEffect(() => {
     selectedSessionIdRef.current = selectedSessionId;
   }, [selectedSessionId]);
+
+  useEffect(() => {
+    if (
+      !detail ||
+      detail.status !== "running" ||
+      sending ||
+      Boolean(resolvingApprovalId) ||
+      Boolean(loadingSessionId)
+    ) {
+      return;
+    }
+    let cancelled = false;
+    let timer = 0;
+    const poll = async () => {
+      try {
+        const next = await dataIngestionService.getAgentSession(detail.id);
+        if (cancelled) {
+          return;
+        }
+        setDetail((current) => (current?.id === next.id ? next : current));
+        setSessions((current) =>
+          current.map((item) =>
+            item.id === next.id
+              ? {
+                  ...item,
+                  status: next.status,
+                  title: next.title,
+                  updated_at: next.updated_at,
+                }
+              : item,
+          ),
+        );
+      } catch {
+        // Keep the current snapshot and retry while the session is active.
+      } finally {
+        if (!cancelled) {
+          timer = window.setTimeout(poll, 2000);
+        }
+      }
+    };
+    timer = window.setTimeout(poll, 2000);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+  }, [detail?.id, detail?.status, loadingSessionId, resolvingApprovalId, sending]);
 
   const mergeBatchPlan = useCallback((plan: DataIngestionBatchPlan, select = true) => {
     setBatchPlans((current) => [plan, ...current.filter((item) => item.id !== plan.id)]);
@@ -1026,10 +1070,7 @@ export function IngestionAgentPanel({
   }
 
   function applySessionSnapshot(snapshot: DataIngestionAgentSessionDetail) {
-    if (
-      selectedSessionIdRef.current &&
-      selectedSessionIdRef.current !== snapshot.id
-    ) {
+    if (selectedSessionIdRef.current && selectedSessionIdRef.current !== snapshot.id) {
       return;
     }
     setDetail(snapshot);
