@@ -95,6 +95,10 @@ import {
   type EntityAttributeRow,
 } from "@/modules/report-graph/scenes/entity-attributes";
 import { groupEntityMentions } from "@/modules/report-graph/scenes/entity-mentions";
+import {
+  REPORT_POLL_INTERVAL_MS,
+  shouldPollReports,
+} from "@/modules/report-graph/scenes/report-polling";
 
 import styles from "./ReportGraphWorkbenchScene.module.css";
 
@@ -360,6 +364,25 @@ export function ReportGraphWorkbenchScene() {
     },
     [reportQuery, reportStatus],
   );
+  const hasActiveReports = shouldPollReports(reports.entries);
+
+  useEffect(() => {
+    if (!hasActiveReports) {
+      return;
+    }
+    let cancelled = false;
+    const timer = window.setTimeout(() => {
+      void loadReports(reports.page).catch((error) => {
+        if (!cancelled) {
+          showError("reportGraph.errors.load", error);
+        }
+      });
+    }, REPORT_POLL_INTERVAL_MS);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+  }, [hasActiveReports, loadReports, reports.page, showError]);
 
   const loadEntities = useCallback(
     async (page = 1) => {
