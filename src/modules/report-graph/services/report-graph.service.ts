@@ -620,6 +620,7 @@ export const reportGraphService = {
         errors: Array<{
           target_type: string;
           target_id: string;
+          candidate_id: string;
           error: string;
         }>;
         results: Array<{

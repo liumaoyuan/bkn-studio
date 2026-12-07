@@ -330,10 +330,22 @@ export const reportGraphZhCN = {
       batchRejectConfirm: "确定拒绝选中的 {{count}} 项吗？拒绝后将不再进入图谱。",
       batchReviewed: "已批量处理 {{count}} 项",
       batchReviewedPartial: "批量处理完成：成功 {{succeeded}} 项，失败 {{failed}} 项。",
+      batchFailedTitle: "有 {{count}} 项审核失败",
+      batchFailedHint:
+        "已成功的项目已刷新；失败项目仍保留在待审队列，可直接重新提交，不需要重新抽取。",
+      batchRetryFailed: "重新审批失败项",
+      batchRetryFailedReject: "重新拒绝失败项",
       batchReason: "批量审核",
       alignmentReason: "对齐审核",
       entityAlignments: "实体对齐候选",
       eventAlignments: "事件对齐候选",
+      targetTypes: {
+        entity: "实体",
+        assertion: "关系",
+        event: "事件",
+        entity_alignment: "实体对齐",
+        event_alignment: "事件对齐",
+      },
     },
     lexicon: {
       search: "搜索术语或规范含义",

@@ -81,7 +81,9 @@ import type {
 } from "@/modules/report-graph/types/report-graph";
 import {
   collectAllPages,
+  pairBatchReviewFailures,
   reviewSelectionKey,
+  type FailedReviewSelection,
   type ReviewSelectionItem,
   type ReviewTargetType,
 } from "@/modules/report-graph/scenes/review-selection";
@@ -264,6 +266,11 @@ export function ReportGraphWorkbenchScene() {
   const [reviewEventTotal, setReviewEventTotal] = useState(0);
   const [selectedReviewItems, setSelectedReviewItems] = useState<ReviewSelectionItem[]>([]);
   const [reviewSelectionLoading, setReviewSelectionLoading] = useState(false);
+  const [batchReviewSubmitting, setBatchReviewSubmitting] = useState(false);
+  const [batchReviewFailureState, setBatchReviewFailureState] = useState<{
+    decision: "approve" | "reject";
+    failures: FailedReviewSelection[];
+  } | null>(null);
   const [allPendingSelected, setAllPendingSelected] = useState(false);
   const [selectedReport, setSelectedReport] = useState<ReportDetail | null>(null);
   const [reportChunkPage, setReportChunkPage] = useState(1);
@@ -834,7 +841,15 @@ export function ReportGraphWorkbenchScene() {
             item.targetType !== targetType || item.targetId !== targetId,
         ),
       );
-      await Promise.all([loadReview(), loadEntities(), loadAssertions(), loadSync(true)]);
+      await Promise.all([
+        loadReports(reports.page),
+        loadReview(),
+        loadEntities(),
+        loadAssertions(),
+        loadTimeline(),
+        loadSync(true),
+      ]);
+      setGraphRefreshToken((current) => current + 1);
     } catch (error) {
       showError("reportGraph.errors.action", error);
     }
@@ -853,7 +868,15 @@ export function ReportGraphWorkbenchScene() {
         reason: t("reportGraph.review.alignmentReason"),
       });
       message.success(t("reportGraph.review.reviewed"));
-      await Promise.all([loadReview(), loadEntities(), loadSync(true)]);
+      await Promise.all([
+        loadReports(reports.page),
+        loadReview(),
+        loadEntities(),
+        loadAssertions(),
+        loadTimeline(),
+        loadSync(true),
+      ]);
+      setGraphRefreshToken((current) => current + 1);
     } catch (error) {
       showError("reportGraph.errors.action", error);
     }
@@ -867,7 +890,15 @@ export function ReportGraphWorkbenchScene() {
         reason: t("reportGraph.review.alignmentReason"),
       });
       message.success(t("reportGraph.review.reviewed"));
-      await Promise.all([loadReview(), loadAssertions(), loadEntities(), loadSync(true)]);
+      await Promise.all([
+        loadReports(reports.page),
+        loadReview(),
+        loadAssertions(),
+        loadEntities(),
+        loadTimeline(),
+        loadSync(true),
+      ]);
+      setGraphRefreshToken((current) => current + 1);
     } catch (error) {
       showError("reportGraph.errors.action", error);
     }
@@ -1084,17 +1115,79 @@ export function ReportGraphWorkbenchScene() {
     }
   };
 
-  const submitBatchReview = async (decision: "approve" | "reject") => {
-    if (selectedReviewItems.length === 0) {
+  const reviewTargetLabel = (item: ReviewSelectionItem) => {
+    if (item.targetType === "entity") {
+      return (
+        reviewEntities.find((entry) => entry.id === item.targetId)
+          ?.canonical_name || item.targetId
+      );
+    }
+    if (item.targetType === "assertion") {
+      const assertion = reviewAssertions.find(
+        (entry) => entry.id === item.targetId,
+      );
+      return assertion
+        ? `${assertion.subject_name} ${assertion.predicate} ${assertion.object_name}`
+        : item.targetId;
+    }
+    if (item.targetType === "event") {
+      return (
+        reviewEvents.find((entry) => entry.id === item.targetId)?.title ||
+        item.targetId
+      );
+    }
+    if (item.targetType === "entity_alignment") {
+      const alignment = reviewEntityAlignments.entries.find(
+        (entry) => entry.source_entity.id === item.targetId,
+      );
+      const candidate = alignment?.candidates.find(
+        (entry) =>
+          !item.candidateId ||
+          entry.candidate_entity_id === item.candidateId,
+      );
+      return alignment
+        ? `${alignment.source_entity.name} → ${
+            candidate?.candidate_name || item.candidateId || item.targetId
+          }`
+        : item.targetId;
+    }
+    const alignment = reviewEventAlignments.entries.find(
+      (entry) => entry.id === item.targetId,
+    );
+    return alignment
+      ? `${alignment.source_event?.title || alignment.id} → ${
+          alignment.target_event?.title || "—"
+        }`
+      : item.targetId;
+  };
+
+  const targetTypeLabel = (targetType: ReviewTargetType) =>
+    t(`reportGraph.review.targetTypes.${targetType}`);
+
+  const submitBatchReview = async (
+    decision: "approve" | "reject",
+    items: ReviewSelectionItem[] = selectedReviewItems,
+  ) => {
+    if (items.length === 0) {
       return;
     }
+    const attemptedItems = [...items];
+    setBatchReviewSubmitting(true);
+    setBatchReviewFailureState(null);
     try {
       const result = await reportGraphService.batchReview({
-        items: selectedReviewItems,
+        items: attemptedItems,
         decision,
         reason: t("reportGraph.review.batchReason"),
       });
-      if (result.failed > 0) {
+      const failures = pairBatchReviewFailures(
+        attemptedItems,
+        result.errors,
+      );
+      if (failures.length > 0) {
+        setBatchReviewFailureState({ decision, failures });
+        setSelectedReviewItems(failures.map((failure) => failure.item));
+        setAllPendingSelected(false);
         message.warning(
           t("reportGraph.review.batchReviewedPartial", {
             succeeded: result.processed,
@@ -1102,17 +1195,28 @@ export function ReportGraphWorkbenchScene() {
           }),
         );
       } else {
+        setBatchReviewFailureState(null);
+        setSelectedReviewItems([]);
+        setAllPendingSelected(false);
         message.success(
           t("reportGraph.review.batchReviewed", {
             count: result.processed,
           }),
         );
       }
-      setSelectedReviewItems([]);
-      setAllPendingSelected(false);
-      await Promise.all([loadReview(), loadEntities(), loadAssertions(), loadSync(true)]);
+      await Promise.all([
+        loadReports(reports.page),
+        loadReview(),
+        loadEntities(),
+        loadAssertions(),
+        loadTimeline(),
+        loadSync(true),
+      ]);
+      setGraphRefreshToken((current) => current + 1);
     } catch (error) {
       showError("reportGraph.errors.action", error);
+    } finally {
+      setBatchReviewSubmitting(false);
     }
   };
 
@@ -1207,7 +1311,14 @@ export function ReportGraphWorkbenchScene() {
       message.success(t("reportGraph.assertions.correctionSaved"));
       setCorrectionOpen(false);
       setCorrectionAssertion(null);
-      await Promise.all([loadAssertions(), loadReview(), loadSync(true)]);
+      await Promise.all([
+        loadReports(reports.page),
+        loadAssertions(),
+        loadReview(),
+        loadTimeline(),
+        loadSync(true),
+      ]);
+      setGraphRefreshToken((current) => current + 1);
     } catch (error) {
       showError("reportGraph.errors.action", error);
     }
@@ -1874,7 +1985,13 @@ export function ReportGraphWorkbenchScene() {
       message.success(t("reportGraph.entities.merged"));
       setMergeOpen(false);
       setSelectedEntity(null);
-      await Promise.all([loadEntities(), loadReview(), loadSync()]);
+      await Promise.all([
+        loadReports(reports.page),
+        loadEntities(),
+        loadReview(),
+        loadSync(true),
+      ]);
+      setGraphRefreshToken((current) => current + 1);
     } catch (error) {
       showError("reportGraph.errors.action", error);
     }
@@ -1896,7 +2013,13 @@ export function ReportGraphWorkbenchScene() {
       message.success(t("reportGraph.entities.splitDone"));
       setSplitOpen(false);
       setSelectedEntity(null);
-      await Promise.all([loadEntities(), loadReview(), loadSync()]);
+      await Promise.all([
+        loadReports(reports.page),
+        loadEntities(),
+        loadReview(),
+        loadSync(true),
+      ]);
+      setGraphRefreshToken((current) => current + 1);
     } catch (error) {
       showError("reportGraph.errors.action", error);
     }
@@ -1920,11 +2043,13 @@ export function ReportGraphWorkbenchScene() {
       message.success(t("reportGraph.entities.typeCorrected"));
       setEntityCorrectionOpen(false);
       await Promise.all([
+        loadReports(reports.page),
         openEntity(selectedEntity.id),
         loadReview(),
         loadEntities(),
         loadSync(true),
       ]);
+      setGraphRefreshToken((current) => current + 1);
     } catch (error) {
       showError("reportGraph.errors.action", error);
     }
@@ -2421,11 +2546,81 @@ export function ReportGraphWorkbenchScene() {
             message={t("reportGraph.review.policyTitle")}
             type="info"
           />
+          {batchReviewFailureState?.failures.length ? (
+            <Alert
+              showIcon
+              action={
+                <Space direction="vertical">
+                  <Button
+                    disabled={batchReviewSubmitting}
+                    loading={batchReviewSubmitting}
+                    type="primary"
+                    onClick={() => {
+                      setSelectedReviewItems(
+                        batchReviewFailureState.failures.map(
+                          (failure) => failure.item,
+                        ),
+                      );
+                      void submitBatchReview(
+                        batchReviewFailureState.decision,
+                        batchReviewFailureState.failures.map(
+                          (failure) => failure.item,
+                        ),
+                      );
+                    }}
+                  >
+                    {t(
+                      batchReviewFailureState.decision === "approve"
+                        ? "reportGraph.review.batchRetryFailed"
+                        : "reportGraph.review.batchRetryFailedReject",
+                    )}
+                  </Button>
+                  <Button
+                    disabled={batchReviewSubmitting}
+                    type="text"
+                    onClick={() => setBatchReviewFailureState(null)}
+                  >
+                    {t("reportGraph.actions.close")}
+                  </Button>
+                </Space>
+              }
+              description={
+                <Space direction="vertical" size={6}>
+                  <span>{t("reportGraph.review.batchFailedHint")}</span>
+                  <div className={styles.batchReviewFailures}>
+                    {batchReviewFailureState.failures.map((failure) => (
+                      <Typography.Text
+                        key={reviewSelectionKey(
+                          failure.item.targetType,
+                          failure.item.targetId,
+                        )}
+                      >
+                        <Tag>{targetTypeLabel(failure.item.targetType)}</Tag>
+                        {reviewTargetLabel(failure.item)}
+                        <Typography.Text type="secondary">
+                          {" "}
+                          · {failure.error}
+                        </Typography.Text>
+                      </Typography.Text>
+                    ))}
+                  </div>
+                </Space>
+              }
+              message={t("reportGraph.review.batchFailedTitle", {
+                count: batchReviewFailureState.failures.length,
+              })}
+              type="warning"
+            />
+          ) : null}
           <Card>
             <Space wrap>
               <Checkbox
                 checked={allReviewSelected}
-                disabled={totalReviewItems === 0 || reviewSelectionLoading}
+                disabled={
+                  totalReviewItems === 0 ||
+                  reviewSelectionLoading ||
+                  batchReviewSubmitting
+                }
                 indeterminate={selectedReviewItems.length > 0 && !allReviewSelected}
                 onChange={(event) =>
                   void selectAllReviewItems(
@@ -2449,7 +2644,12 @@ export function ReportGraphWorkbenchScene() {
                 })}
               </Typography.Text>
               <Button
-                disabled={selectedReviewItems.length === 0 || reviewSelectionLoading}
+                disabled={
+                  selectedReviewItems.length === 0 ||
+                  reviewSelectionLoading ||
+                  batchReviewSubmitting
+                }
+                loading={batchReviewSubmitting}
                 type="primary"
                 onClick={() => requestBatchReview("approve")}
               >
@@ -2457,7 +2657,11 @@ export function ReportGraphWorkbenchScene() {
               </Button>
               <Button
                 danger
-                disabled={selectedReviewItems.length === 0 || reviewSelectionLoading}
+                disabled={
+                  selectedReviewItems.length === 0 ||
+                  reviewSelectionLoading ||
+                  batchReviewSubmitting
+                }
                 onClick={() => requestBatchReview("reject")}
               >
                 {t("reportGraph.review.batchReject")}

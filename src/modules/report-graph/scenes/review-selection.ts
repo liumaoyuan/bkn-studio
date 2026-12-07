@@ -20,11 +20,43 @@ export type ReviewSelectionItem = {
   candidateId?: string;
 };
 
+export type ReviewBatchError = {
+  target_type: string;
+  target_id: string;
+  candidate_id?: string;
+  error: string;
+};
+
+export type FailedReviewSelection = {
+  item: ReviewSelectionItem;
+  error: string;
+};
+
 export function reviewSelectionKey(
   targetType: ReviewTargetType,
   targetId: string,
 ) {
   return `${targetType}:${targetId}`;
+}
+
+export function pairBatchReviewFailures(
+  items: ReviewSelectionItem[],
+  errors: ReviewBatchError[],
+): FailedReviewSelection[] {
+  const failures: FailedReviewSelection[] = [];
+  for (const failure of errors) {
+    const item = items.find(
+      (candidate) =>
+        candidate.targetType === failure.target_type &&
+        candidate.targetId === failure.target_id &&
+        (!failure.candidate_id ||
+          candidate.candidateId === failure.candidate_id),
+    );
+    if (item) {
+      failures.push({ item, error: failure.error });
+    }
+  }
+  return failures;
 }
 
 export async function collectAllPages<T>(

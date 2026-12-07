@@ -7,7 +7,11 @@
 
 import { describe, expect, it, vi } from "vitest";
 
-import { collectAllPages } from "@/modules/report-graph/scenes/review-selection";
+import {
+  collectAllPages,
+  pairBatchReviewFailures,
+  type ReviewSelectionItem,
+} from "@/modules/report-graph/scenes/review-selection";
 import type { PageResult } from "@/modules/report-graph/types/report-graph";
 
 function page<T>(
@@ -46,5 +50,34 @@ describe("collectAllPages", () => {
 
     await expect(collectAllPages(loadPage)).resolves.toEqual([1, 2, 3]);
     expect(loadPage).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("pairBatchReviewFailures", () => {
+  it("keeps failed items retryable with their candidate id", () => {
+    const items: ReviewSelectionItem[] = [
+      { targetType: "entity", targetId: "entity-1" },
+      {
+        targetType: "entity_alignment",
+        targetId: "entity-2",
+        candidateId: "candidate-2",
+      },
+    ];
+
+    expect(
+      pairBatchReviewFailures(items, [
+        {
+          target_type: "entity_alignment",
+          target_id: "entity-2",
+          candidate_id: "candidate-2",
+          error: "merge failed",
+        },
+      ]),
+    ).toEqual([
+      {
+        item: items[1],
+        error: "merge failed",
+      },
+    ]);
   });
 });

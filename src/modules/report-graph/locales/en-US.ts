@@ -340,10 +340,22 @@ export const reportGraphEnUS = {
       batchReviewed: "Processed {{count}} selected item(s)",
       batchReviewedPartial:
         "Batch review finished: {{succeeded}} succeeded and {{failed}} failed.",
+      batchFailedTitle: "{{count}} review item(s) failed",
+      batchFailedHint:
+        "Successful items were refreshed. Failed items remain pending and can be submitted again without re-extracting the report.",
+      batchRetryFailed: "Retry failed approvals",
+      batchRetryFailedReject: "Retry failed rejections",
       batchReason: "Batch review",
       alignmentReason: "Alignment review",
       entityAlignments: "Entity alignment candidates",
       eventAlignments: "Event alignment candidates",
+      targetTypes: {
+        entity: "Entity",
+        assertion: "Relation",
+        event: "Event",
+        entity_alignment: "Entity alignment",
+        event_alignment: "Event alignment",
+      },
     },
     lexicon: {
       search: "Search term or canonical meaning",

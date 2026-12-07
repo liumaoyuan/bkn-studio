@@ -32,6 +32,15 @@
   width: 100%;
 }
 
+.batchReviewFailures {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  max-height: 220px;
+  padding-right: 8px;
+  overflow-y: auto;
+}
+
 .attributeValue {
   max-width: 560px;
   margin-bottom: 0;
