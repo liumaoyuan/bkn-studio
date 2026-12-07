@@ -280,6 +280,7 @@ export function IngestionAgentPanel({
   const [streamActivity, setStreamActivity] = useState("");
   const [streamReasoning, setStreamReasoning] = useState("");
   const selectedSessionIdRef = useRef<string | undefined>(selectedSessionId);
+  const sessionRequestSeqRef = useRef(0);
   const chatPanelRef = useRef<HTMLDivElement>(null);
   const mountedRef = useRef(false);
   const streamAbortRef = useRef<AbortController | null>(null);
@@ -292,15 +293,19 @@ export function IngestionAgentPanel({
 
   const loadSession = useCallback(
     async (sessionId: string) => {
+      const requestSeq = ++sessionRequestSeqRef.current;
+      selectedSessionIdRef.current = sessionId;
+      setSelectedSessionId(sessionId);
+      persistSelectedSessionId(agentKey, sessionId);
       const [next, plans] = await Promise.all([
         dataIngestionService.getAgentSession(sessionId),
         showBatchPlans
           ? dataIngestionService.listAgentBatchPlans(sessionId).catch(() => [])
           : Promise.resolve([]),
       ]);
-      selectedSessionIdRef.current = sessionId;
-      setSelectedSessionId(sessionId);
-      persistSelectedSessionId(agentKey, sessionId);
+      if (requestSeq !== sessionRequestSeqRef.current) {
+        return;
+      }
       setDetail(next);
       setBatchPlans(plans);
       setSelectedBatchPlanId((current) => current ?? plans[0]?.id);
@@ -374,6 +379,7 @@ export function IngestionAgentPanel({
     mountedRef.current = true;
     return () => {
       mountedRef.current = false;
+      sessionRequestSeqRef.current += 1;
       streamAbortRef.current?.abort();
       streamAbortRef.current = null;
     };
@@ -495,6 +501,7 @@ export function IngestionAgentPanel({
     setCreatingSession(true);
     try {
       const session = await dataIngestionService.createAgentSession("", agentKey);
+      sessionRequestSeqRef.current += 1;
       selectedSessionIdRef.current = session.id;
       setSelectedSessionId(session.id);
       persistSelectedSessionId(agentKey, session.id);
@@ -1019,6 +1026,12 @@ export function IngestionAgentPanel({
   }
 
   function applySessionSnapshot(snapshot: DataIngestionAgentSessionDetail) {
+    if (
+      selectedSessionIdRef.current &&
+      selectedSessionIdRef.current !== snapshot.id
+    ) {
+      return;
+    }
     setDetail(snapshot);
     setSessions((current) =>
       current.map((item) =>

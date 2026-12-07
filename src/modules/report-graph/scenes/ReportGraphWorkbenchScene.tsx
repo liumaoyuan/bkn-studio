@@ -364,6 +364,7 @@ export function ReportGraphWorkbenchScene() {
         status: reportStatus,
       });
       setReports(result);
+      return result;
     },
     [reportQuery, reportStatus],
   );
@@ -374,13 +375,20 @@ export function ReportGraphWorkbenchScene() {
       return;
     }
     let cancelled = false;
-    const timer = window.setTimeout(() => {
-      void loadReports(reports.page).catch((error) => {
+    let timer = 0;
+    const poll = async () => {
+      try {
+        const next = await loadReports(reports.page);
+        if (!cancelled && shouldPollReports(next.entries)) {
+          timer = window.setTimeout(poll, REPORT_POLL_INTERVAL_MS);
+        }
+      } catch (error) {
         if (!cancelled) {
           showError("reportGraph.errors.load", error);
         }
-      });
-    }, REPORT_POLL_INTERVAL_MS);
+      }
+    };
+    timer = window.setTimeout(poll, REPORT_POLL_INTERVAL_MS);
     return () => {
       cancelled = true;
       window.clearTimeout(timer);
