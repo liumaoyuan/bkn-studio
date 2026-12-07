@@ -280,7 +280,10 @@ export function IngestionAgentPanel({
   const [streamActivity, setStreamActivity] = useState("");
   const [streamReasoning, setStreamReasoning] = useState("");
   const selectedSessionIdRef = useRef<string | undefined>(selectedSessionId);
+  const sessionRequestSeqRef = useRef(0);
   const chatPanelRef = useRef<HTMLDivElement>(null);
+  const mountedRef = useRef(false);
+  const streamAbortRef = useRef<AbortController | null>(null);
   const isMessageGraphAgent = agentKey === "marine-message-graph-agent";
   const inputPlaceholder = t(
     isMessageGraphAgent
@@ -290,15 +293,19 @@ export function IngestionAgentPanel({
 
   const loadSession = useCallback(
     async (sessionId: string) => {
+      const requestSeq = ++sessionRequestSeqRef.current;
+      selectedSessionIdRef.current = sessionId;
+      setSelectedSessionId(sessionId);
+      persistSelectedSessionId(agentKey, sessionId);
       const [next, plans] = await Promise.all([
         dataIngestionService.getAgentSession(sessionId),
         showBatchPlans
           ? dataIngestionService.listAgentBatchPlans(sessionId).catch(() => [])
           : Promise.resolve([]),
       ]);
-      selectedSessionIdRef.current = sessionId;
-      setSelectedSessionId(sessionId);
-      persistSelectedSessionId(agentKey, sessionId);
+      if (requestSeq !== sessionRequestSeqRef.current) {
+        return;
+      }
       setDetail(next);
       setBatchPlans(plans);
       setSelectedBatchPlanId((current) => current ?? plans[0]?.id);
@@ -369,12 +376,66 @@ export function IngestionAgentPanel({
   }, [agentKey, loadSession, message, showBatchPlans, t]);
 
   useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+      sessionRequestSeqRef.current += 1;
+    };
+  }, []);
+
+  useEffect(() => {
     void load();
   }, [load]);
 
   useEffect(() => {
     selectedSessionIdRef.current = selectedSessionId;
   }, [selectedSessionId]);
+
+  useEffect(() => {
+    if (
+      !detail ||
+      detail.status !== "running" ||
+      sending ||
+      Boolean(resolvingApprovalId) ||
+      Boolean(loadingSessionId)
+    ) {
+      return;
+    }
+    let cancelled = false;
+    let timer = 0;
+    const poll = async () => {
+      try {
+        const next = await dataIngestionService.getAgentSession(detail.id);
+        if (cancelled) {
+          return;
+        }
+        setDetail((current) => (current?.id === next.id ? next : current));
+        setSessions((current) =>
+          current.map((item) =>
+            item.id === next.id
+              ? {
+                  ...item,
+                  status: next.status,
+                  title: next.title,
+                  updated_at: next.updated_at,
+                }
+              : item,
+          ),
+        );
+      } catch {
+        // Keep the current snapshot and retry while the session is active.
+      } finally {
+        if (!cancelled) {
+          timer = window.setTimeout(poll, 2000);
+        }
+      }
+    };
+    timer = window.setTimeout(poll, 2000);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+  }, [detail?.id, detail?.status, loadingSessionId, resolvingApprovalId, sending]);
 
   const mergeBatchPlan = useCallback((plan: DataIngestionBatchPlan, select = true) => {
     setBatchPlans((current) => [plan, ...current.filter((item) => item.id !== plan.id)]);
@@ -484,6 +545,7 @@ export function IngestionAgentPanel({
     setCreatingSession(true);
     try {
       const session = await dataIngestionService.createAgentSession("", agentKey);
+      sessionRequestSeqRef.current += 1;
       selectedSessionIdRef.current = session.id;
       setSelectedSessionId(session.id);
       persistSelectedSessionId(agentKey, session.id);
@@ -564,8 +626,13 @@ export function IngestionAgentPanel({
     );
     try {
       const turnId = `stream-${Date.now()}`;
+      const controller = new AbortController();
+      streamAbortRef.current?.abort();
+      streamAbortRef.current = controller;
       const handleEvent = (event: DataIngestionAgentStreamEvent) => {
-        handleAgentStreamEvent(event, turnId);
+        if (!controller.signal.aborted) {
+          handleAgentStreamEvent(event, turnId);
+        }
       };
       const result =
         attachments.length > 1
@@ -574,6 +641,7 @@ export function IngestionAgentPanel({
               content,
               attachments,
               handleEvent,
+              controller.signal,
             )
           : attachments.length === 1
             ? await dataIngestionService.streamAgentMessageWithAttachment(
@@ -581,8 +649,17 @@ export function IngestionAgentPanel({
                 content,
                 attachments[0],
                 handleEvent,
+                controller.signal,
               )
-            : await dataIngestionService.streamAgentMessage(detail.id, content, handleEvent);
+            : await dataIngestionService.streamAgentMessage(
+                detail.id,
+                content,
+                handleEvent,
+                controller.signal,
+              );
+      if (!mountedRef.current || controller.signal.aborted) {
+        return;
+      }
       if (result.session) {
         applySessionSnapshot(result.session);
       }
@@ -593,16 +670,22 @@ export function IngestionAgentPanel({
         setPendingAttachmentInspections({});
       }
     } catch (error) {
+      if (!mountedRef.current) {
+        return;
+      }
       await loadSession(detail.id).catch(() => undefined);
       setInput((current) => current || content);
       setPendingAttachments((current) => (current.length ? current : attachments));
       setStreamActivity("");
       message.error(extractRequestErrorMessage(error));
     } finally {
-      await reconcileSession(detail.id);
-      setStreamActivity("");
-      setStreamReasoning("");
-      setSending(false);
+      streamAbortRef.current = null;
+      if (mountedRef.current) {
+        await reconcileSession(detail.id);
+        setStreamActivity("");
+        setStreamReasoning("");
+        setSending(false);
+      }
     }
   }
 
@@ -987,6 +1070,9 @@ export function IngestionAgentPanel({
   }
 
   function applySessionSnapshot(snapshot: DataIngestionAgentSessionDetail) {
+    if (selectedSessionIdRef.current && selectedSessionIdRef.current !== snapshot.id) {
+      return;
+    }
     setDetail(snapshot);
     setSessions((current) =>
       current.map((item) =>

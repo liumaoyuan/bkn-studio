@@ -47,6 +47,7 @@ import { useTranslation } from "react-i18next";
 import { extractRequestErrorMessage, isRequestNotFound } from "@/framework/request/error-message";
 import { EmptyStatePanel } from "@/framework/ui/common/EmptyStatePanel";
 import { EvidenceSourceActions } from "@/modules/report-graph/components/EvidenceSourceActions";
+import { EntityAlignmentReviewList } from "@/modules/report-graph/components/EntityAlignmentReviewList";
 import { ReportGraphGraph } from "@/modules/report-graph/components/ReportGraphGraph";
 import { ReportExtractionRulesPanel } from "@/modules/report-graph/components/ReportExtractionRulesPanel";
 import { reportGraphService } from "@/modules/report-graph/services/report-graph.service";
@@ -81,6 +82,7 @@ import type {
 } from "@/modules/report-graph/types/report-graph";
 import {
   collectAllPages,
+  entityAlignmentReviewSelection,
   pairBatchReviewFailures,
   reviewSelectionKey,
   type FailedReviewSelection,
@@ -272,6 +274,10 @@ export function ReportGraphWorkbenchScene() {
   const [selectedReviewItems, setSelectedReviewItems] = useState<ReviewSelectionItem[]>([]);
   const [reviewSelectionLoading, setReviewSelectionLoading] = useState(false);
   const [batchReviewSubmitting, setBatchReviewSubmitting] = useState(false);
+  const [entityAlignmentSubmittingIds, setEntityAlignmentSubmittingIds] = useState<Set<string>>(
+    () => new Set(),
+  );
+  const entityAlignmentSubmittingRef = useRef(new Set<string>());
   const [batchReviewFailureState, setBatchReviewFailureState] = useState<{
     decision: "approve" | "reject";
     failures: FailedReviewSelection[];
@@ -358,6 +364,7 @@ export function ReportGraphWorkbenchScene() {
         status: reportStatus,
       });
       setReports(result);
+      return result;
     },
     [reportQuery, reportStatus],
   );
@@ -368,13 +375,20 @@ export function ReportGraphWorkbenchScene() {
       return;
     }
     let cancelled = false;
-    const timer = window.setTimeout(() => {
-      void loadReports(reports.page).catch((error) => {
+    let timer = 0;
+    const poll = async () => {
+      try {
+        const next = await loadReports(reports.page);
+        if (!cancelled && shouldPollReports(next.entries)) {
+          timer = window.setTimeout(poll, REPORT_POLL_INTERVAL_MS);
+        }
+      } catch (error) {
         if (!cancelled) {
           showError("reportGraph.errors.load", error);
         }
-      });
-    }, REPORT_POLL_INTERVAL_MS);
+      }
+    };
+    timer = window.setTimeout(poll, REPORT_POLL_INTERVAL_MS);
     return () => {
       cancelled = true;
       window.clearTimeout(timer);
@@ -527,18 +541,23 @@ export function ReportGraphWorkbenchScene() {
   const loadAll = useCallback(async () => {
     setLoading(true);
     try {
-      const [capabilityResult] = await Promise.all([
+      const results = await Promise.allSettled([
         reportGraphService.capabilities(),
         loadReports(),
         loadEntities(),
         loadAssertions(),
         loadTimeline(),
         loadSync(true),
+        loadTerms(),
       ]);
-      setCapabilities(capabilityResult);
-      await loadTerms();
-    } catch (error) {
-      showError("reportGraph.errors.load", error);
+      const [capabilityResult] = results;
+      if (capabilityResult.status === "fulfilled") {
+        setCapabilities(capabilityResult.value);
+      }
+      const failed = results.find((result) => result.status === "rejected");
+      if (failed && results.every((result) => result.status === "rejected")) {
+        showError("reportGraph.errors.load", failed.reason);
+      }
     } finally {
       setLoading(false);
     }
@@ -889,9 +908,15 @@ export function ReportGraphWorkbenchScene() {
     candidateEntityId: string,
     decision: "approve" | "reject",
   ) => {
+    const sourceId = item.source_entity.id;
+    if (entityAlignmentSubmittingRef.current.has(sourceId)) {
+      return;
+    }
+    entityAlignmentSubmittingRef.current.add(sourceId);
+    setEntityAlignmentSubmittingIds((current) => new Set(current).add(sourceId));
     try {
       await reportGraphService.reviewEntityAlignment({
-        sourceEntityId: item.source_entity.id,
+        sourceEntityId: sourceId,
         candidateEntityId,
         decision,
         reason: t("reportGraph.review.alignmentReason"),
@@ -908,6 +933,13 @@ export function ReportGraphWorkbenchScene() {
       setGraphRefreshToken((current) => current + 1);
     } catch (error) {
       showError("reportGraph.errors.action", error);
+    } finally {
+      entityAlignmentSubmittingRef.current.delete(sourceId);
+      setEntityAlignmentSubmittingIds((current) => {
+        const next = new Set(current);
+        next.delete(sourceId);
+        return next;
+      });
     }
   };
 
@@ -941,7 +973,7 @@ export function ReportGraphWorkbenchScene() {
     event_alignment: reviewEventAlignments.total,
   };
   const totalReviewItems =
-    reviewEntityTotal +
+    Math.max(0, reviewEntityTotal - reviewEntityAlignments.total) +
     reviewAssertionTotal +
     reviewEventTotal +
     reviewEntityAlignments.total +
@@ -1039,7 +1071,7 @@ export function ReportGraphWorkbenchScene() {
                 }),
               )
             : Promise.resolve([]),
-          targetTypes.includes("entity_alignment")
+          targetTypes.includes("entity") || targetTypes.includes("entity_alignment")
             ? collectAllPages((page, pageSize) =>
                 reportGraphService.listEntityAlignments({ page, pageSize }),
               )
@@ -1050,26 +1082,20 @@ export function ReportGraphWorkbenchScene() {
               )
             : Promise.resolve([]),
         ]);
+      const entityAlignmentSelections: ReviewSelectionItem[] = entityAlignmentItems.map(
+        entityAlignmentReviewSelection,
+      );
       const alignedEntityIds = new Set(
-        entityAlignmentItems
-          .filter((item) => item.candidates[0])
-          .map((item) => item.source_entity.id),
+        entityAlignmentSelections
+          .filter((item) => item.targetType === "entity_alignment")
+          .map((item) => item.targetId),
       );
-      const entityAlignmentSelections: ReviewSelectionItem[] = entityAlignmentItems.map((item) =>
-        item.candidates[0]
-          ? {
-              targetType: "entity_alignment",
-              targetId: item.source_entity.id,
-              candidateId: item.candidates[0].candidate_entity_id,
-            }
-          : {
-              targetType: "entity",
-              targetId: item.source_entity.id,
-            },
-      );
+      const selectedAlignmentItems = targetTypes.includes("entity_alignment")
+        ? entityAlignmentSelections
+        : [];
       applyReviewSelection(
         [
-          ...entityAlignmentSelections,
+          ...selectedAlignmentItems,
           ...eventAlignmentItems.map((item) => ({
             targetType: "event_alignment" as const,
             targetId: item.id,
@@ -1244,10 +1270,23 @@ export function ReportGraphWorkbenchScene() {
     ? groupEntityMentions(selectedEntity.mentions)
     : [];
   const selectedEntityAlignmentCandidates = selectedEntity
-    ? [...(selectedEntity.resolution_candidates ?? [])]
-        .sort((left, right) => right.total_score - left.total_score || left.rank - right.rank)
-        .slice(0, 5)
+    ? [...(selectedEntity.resolution_candidates ?? [])].sort(
+        (left, right) => right.total_score - left.total_score || left.rank - right.rank,
+      )
     : [];
+  const selectedEntityAlignmentReviewItem: EntityAlignmentView | null = selectedEntity
+    ? {
+        source_entity: {
+          id: selectedEntity.id,
+          name: selectedEntity.canonical_name,
+          entity_type: selectedEntity.entity_type,
+          status: selectedEntity.status,
+          confidence: selectedEntity.confidence,
+        },
+        decision: null,
+        candidates: selectedEntity.resolution_candidates ?? [],
+      }
+    : null;
   const showEntityAlignmentReview = Boolean(
     selectedEntity &&
     selectedEntity.review_status === "pending" &&
@@ -2694,51 +2733,28 @@ export function ReportGraphWorkbenchScene() {
             }
             title={t("reportGraph.review.entityAlignments")}
           >
-            <Space direction="vertical" className={styles.fullWidth}>
-              {reviewEntityAlignments.entries.length === 0 ? (
-                <Typography.Text type="secondary">{t("reportGraph.review.empty")}</Typography.Text>
-              ) : null}
-              {reviewEntityAlignments.entries.map((item) =>
-                item.candidates.length === 0 ? (
-                  <Typography.Text key={item.source_entity.id} type="secondary">
-                    {item.source_entity.name}
-                  </Typography.Text>
-                ) : (
-                  item.candidates.slice(0, 3).map((candidate) => (
-                    <Space key={`${item.source_entity.id}:${candidate.id}`} wrap>
-                      <Typography.Text>{item.source_entity.name}</Typography.Text>
-                      <Typography.Text type="secondary">→</Typography.Text>
-                      <Button
-                        type="link"
-                        onClick={() => void openEntity(candidate.candidate_entity_id)}
-                      >
-                        {candidate.candidate_name}
-                      </Button>
-                      <Tag>{candidate.candidate_type}</Tag>
-                      <Tag color="blue">{candidate.total_score.toFixed(2)}</Tag>
-                      <Typography.Text type="secondary" ellipsis>
-                        {candidate.recall_source}
-                      </Typography.Text>
-                      <Button
-                        onClick={() =>
-                          void submitEntityAlignment(item, candidate.candidate_entity_id, "approve")
-                        }
-                      >
-                        {t("reportGraph.actions.approve")}
-                      </Button>
-                      <Button
-                        danger
-                        onClick={() =>
-                          void submitEntityAlignment(item, candidate.candidate_entity_id, "reject")
-                        }
-                      >
-                        {t("reportGraph.actions.reject")}
-                      </Button>
-                    </Space>
-                  ))
-                ),
-              )}
-            </Space>
+            {reviewEntityAlignments.entries.length === 0 ? (
+              <Typography.Text type="secondary">{t("reportGraph.review.empty")}</Typography.Text>
+            ) : (
+              <EntityAlignmentReviewList
+                entries={reviewEntityAlignments.entries}
+                onKeepSeparate={(item) => {
+                  const candidate = item.candidates.find(
+                    (entry) => entry.candidate_entity_id !== item.source_entity.id,
+                  );
+                  if (candidate) {
+                    void submitEntityAlignment(item, candidate.candidate_entity_id, "reject");
+                  } else {
+                    void submitReview("entity", item.source_entity.id, "approve");
+                  }
+                }}
+                onMerge={(item, candidateEntityId) =>
+                  void submitEntityAlignment(item, candidateEntityId, "approve")
+                }
+                onOpenEntity={(entityId) => void openEntity(entityId)}
+                submittingIds={entityAlignmentSubmittingIds}
+              />
+            )}
           </Card>
           <Card
             extra={
@@ -4021,51 +4037,22 @@ export function ReportGraphWorkbenchScene() {
                         title: "Actions",
                         key: "actions",
                         render: (_: unknown, candidate) => (
-                          <Space>
-                            <Button
-                              onClick={() =>
-                                void submitEntityAlignment(
-                                  {
-                                    source_entity: {
-                                      id: selectedEntity.id,
-                                      name: selectedEntity.canonical_name,
-                                      entity_type: selectedEntity.entity_type,
-                                      status: selectedEntity.status,
-                                      confidence: selectedEntity.confidence,
-                                    },
-                                    decision: null,
-                                    candidates: selectedEntity.resolution_candidates ?? [],
-                                  },
-                                  candidate.candidate_entity_id,
-                                  "approve",
-                                )
+                          <Button
+                            disabled={entityAlignmentSubmittingIds.has(selectedEntity.id)}
+                            loading={entityAlignmentSubmittingIds.has(selectedEntity.id)}
+                            onClick={() => {
+                              if (!selectedEntityAlignmentReviewItem) {
+                                return;
                               }
-                            >
-                              {t("reportGraph.actions.approve")}
-                            </Button>
-                            <Button
-                              danger
-                              onClick={() =>
-                                void submitEntityAlignment(
-                                  {
-                                    source_entity: {
-                                      id: selectedEntity.id,
-                                      name: selectedEntity.canonical_name,
-                                      entity_type: selectedEntity.entity_type,
-                                      status: selectedEntity.status,
-                                      confidence: selectedEntity.confidence,
-                                    },
-                                    decision: null,
-                                    candidates: selectedEntity.resolution_candidates ?? [],
-                                  },
-                                  candidate.candidate_entity_id,
-                                  "reject",
-                                )
-                              }
-                            >
-                              {t("reportGraph.actions.reject")}
-                            </Button>
-                          </Space>
+                              void submitEntityAlignment(
+                                selectedEntityAlignmentReviewItem,
+                                candidate.candidate_entity_id,
+                                "approve",
+                              );
+                            }}
+                          >
+                            {t("reportGraph.review.entityAlignmentMergeInto")}
+                          </Button>
                         ),
                       },
                     ]}
@@ -4074,6 +4061,30 @@ export function ReportGraphWorkbenchScene() {
                     rowKey="id"
                     size="small"
                   />
+                  <Button
+                    danger
+                    disabled={
+                      !selectedEntityAlignmentReviewItem ||
+                      selectedEntityAlignmentCandidates.length === 0 ||
+                      entityAlignmentSubmittingIds.has(selectedEntity.id)
+                    }
+                    loading={entityAlignmentSubmittingIds.has(selectedEntity.id)}
+                    onClick={() => {
+                      if (
+                        !selectedEntityAlignmentReviewItem ||
+                        !selectedEntityAlignmentCandidates[0]
+                      ) {
+                        return;
+                      }
+                      void submitEntityAlignment(
+                        selectedEntityAlignmentReviewItem,
+                        selectedEntityAlignmentCandidates[0].candidate_entity_id,
+                        "reject",
+                      );
+                    }}
+                  >
+                    {t("reportGraph.review.entityAlignmentKeepSeparate")}
+                  </Button>
                 </Space>
               </Card>
             ) : null}

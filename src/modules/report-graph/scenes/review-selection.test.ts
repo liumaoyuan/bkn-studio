@@ -9,10 +9,11 @@ import { describe, expect, it, vi } from "vitest";
 
 import {
   collectAllPages,
+  entityAlignmentReviewSelection,
   pairBatchReviewFailures,
   type ReviewSelectionItem,
 } from "@/modules/report-graph/scenes/review-selection";
-import type { PageResult } from "@/modules/report-graph/types/report-graph";
+import type { EntityAlignmentView, PageResult } from "@/modules/report-graph/types/report-graph";
 
 function page<T>(entries: T[], total: number, pageNumber: number): PageResult<T> {
   return {
@@ -72,5 +73,80 @@ describe("pairBatchReviewFailures", () => {
         error: "merge failed",
       },
     ]);
+  });
+});
+
+describe("entityAlignmentReviewSelection", () => {
+  function alignment(
+    overrides: {
+      sourceStatus?: string;
+      decision?: string;
+      selectedEntityId?: string | null;
+    } = {},
+  ): EntityAlignmentView {
+    return {
+      source_entity: {
+        id: "entity-1",
+        name: "东岸甲训练港",
+        entity_type: "Facility",
+        status: overrides.sourceStatus ?? "review",
+        confidence: 0.8,
+      },
+      decision: {
+        id: "decision-1",
+        selected_entity_id:
+          overrides.selectedEntityId === undefined ? "entity-2" : overrides.selectedEntityId,
+        decision: overrides.decision ?? "review",
+        confidence: 0.8,
+        rationale: "review",
+        review_status: "pending",
+      },
+      candidates: ["entity-1", "entity-2"].map((candidateId, index) => ({
+        id: `candidate-${index + 1}`,
+        candidate_entity_id: candidateId,
+        candidate_name: candidateId === "entity-1" ? "东岸甲训练港" : "东岸乙锚地",
+        candidate_type: "Facility",
+        rank: index + 1,
+        recall_source: "test",
+        rule_score: 0,
+        lexical_score: 0,
+        bm25_score: 0,
+        vector_score: 0,
+        model_score: 0,
+        total_score: candidateId === "entity-1" ? 1 : 0.8,
+        evidence: {},
+      })),
+    };
+  }
+
+  it("selects only the reviewed non-self target", () => {
+    expect(entityAlignmentReviewSelection(alignment())).toEqual({
+      targetType: "entity_alignment",
+      targetId: "entity-1",
+      candidateId: "entity-2",
+    });
+  });
+
+  it("falls back to entity review for low-confidence candidates", () => {
+    expect(
+      entityAlignmentReviewSelection(
+        alignment({
+          sourceStatus: "candidate",
+          decision: "auto_merge",
+          selectedEntityId: "entity-1",
+        }),
+      ),
+    ).toEqual({ targetType: "entity", targetId: "entity-1" });
+  });
+
+  it("never selects a self-match", () => {
+    expect(
+      entityAlignmentReviewSelection(
+        alignment({
+          decision: "auto_merge",
+          selectedEntityId: "entity-1",
+        }),
+      ),
+    ).toEqual({ targetType: "entity", targetId: "entity-1" });
   });
 });

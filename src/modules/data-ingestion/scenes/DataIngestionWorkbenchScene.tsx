@@ -94,6 +94,7 @@ import {
 import { mediaRuntimeStatus, mediaStatusColor } from "@/modules/data-ingestion/lib/media-status";
 import {
   dataIngestionService,
+  clearDataIngestionSpace,
   setDataIngestionSpace,
 } from "@/modules/data-ingestion/services/data-ingestion.service";
 import type {
@@ -127,6 +128,7 @@ import styles from "./DataIngestionWorkbenchScene.module.css";
 const { Paragraph, Text, Title } = Typography;
 const DEFAULT_PAGE_SIZE = 20;
 const DATABASE_NAME_PATTERN = /^[^\s/?#]+$/;
+const UPLOAD_INSPECTION_CONCURRENCY = 3;
 
 interface DataSpaceFormValues {
   database_name: string;
@@ -948,40 +950,69 @@ export function DataIngestionWorkbenchScene({
         setRefreshing(true);
       }
       try {
-        const [nextOverview, nextStorage, nextSources, nextDatasets, nextTemplates, nextManifest] =
-          await Promise.all([
-            dataIngestionService.overview(),
-            dataIngestionService.getStorageInfo(),
-            dataIngestionService.listSources(),
-            dataIngestionService.listDatasets(),
-            dataIngestionService.listTemplates(),
-            dataIngestionService.getAgentManifest(),
-          ]);
-        setOverview(nextOverview);
-        setStorageInfo(nextStorage);
-        setSources(nextSources);
-        setDatasets(nextDatasets);
-        void publishPendingDatasets(nextDatasets);
-        setTemplates(nextTemplates);
-        setAgentManifest(nextManifest);
-        setSelectedDatasetId((current) => resolveDatasetSelection(current, nextDatasets));
-        setSelectedCatalogDatasetId((current) => resolveDatasetSelection(current, nextDatasets));
-        setSelectedSourceId(
-          (current) =>
-            (nextSources.some((source) => source.id === current && source.source_type === "upload")
-              ? current
-              : "") ||
-            nextSources.find((source) => source.source_type === "upload")?.id ||
-            "",
-        );
-        setSourceIngestionSourceId(
-          (current) =>
-            (nextSources.some((source) => source.id === current && source.source_type !== "upload")
-              ? current
-              : "") ||
-            nextSources.find((source) => source.source_type !== "upload")?.id ||
-            "",
-        );
+        const results = await Promise.allSettled([
+          dataIngestionService.overview(),
+          dataIngestionService.getStorageInfo(),
+          dataIngestionService.listSources(),
+          dataIngestionService.listDatasets(),
+          dataIngestionService.listTemplates(),
+          dataIngestionService.getAgentManifest(),
+        ]);
+        const [
+          overviewResult,
+          storageResult,
+          sourcesResult,
+          datasetsResult,
+          templatesResult,
+          manifestResult,
+        ] = results;
+        if (overviewResult.status === "fulfilled") {
+          setOverview(overviewResult.value);
+        }
+        if (storageResult.status === "fulfilled") {
+          setStorageInfo(storageResult.value);
+        }
+        if (sourcesResult.status === "fulfilled") {
+          const nextSources = sourcesResult.value;
+          setSources(nextSources);
+          setSelectedSourceId(
+            (current) =>
+              (nextSources.some(
+                (source) => source.id === current && source.source_type === "upload",
+              )
+                ? current
+                : "") ||
+              nextSources.find((source) => source.source_type === "upload")?.id ||
+              "",
+          );
+          setSourceIngestionSourceId(
+            (current) =>
+              (nextSources.some(
+                (source) => source.id === current && source.source_type !== "upload",
+              )
+                ? current
+                : "") ||
+              nextSources.find((source) => source.source_type !== "upload")?.id ||
+              "",
+          );
+        }
+        if (datasetsResult.status === "fulfilled") {
+          const nextDatasets = datasetsResult.value;
+          setDatasets(nextDatasets);
+          void publishPendingDatasets(nextDatasets);
+          setSelectedDatasetId((current) => resolveDatasetSelection(current, nextDatasets));
+          setSelectedCatalogDatasetId((current) => resolveDatasetSelection(current, nextDatasets));
+        }
+        if (templatesResult.status === "fulfilled") {
+          setTemplates(templatesResult.value);
+        }
+        if (manifestResult.status === "fulfilled") {
+          setAgentManifest(manifestResult.value);
+        }
+        const failed = results.find((result) => result.status === "rejected");
+        if (failed && results.every((result) => result.status === "rejected")) {
+          throw failed.reason;
+        }
       } catch (error) {
         message.error(
           t("dataIngestion.errors.load", {
@@ -1695,7 +1726,7 @@ export function DataIngestionWorkbenchScene({
 
   async function handleControlDatabaseInitialized(status: DataIngestionControlDatabaseStatus) {
     setControlDatabaseStatus(status);
-    setDataIngestionSpace("");
+    clearDataIngestionSpace();
     setActiveSpaceId("");
     setSpaces([]);
     setSpacesReady(false);
@@ -1877,7 +1908,24 @@ export function DataIngestionWorkbenchScene({
     setUploadItems((current) => [...current, ...nextItems]);
     setActiveUploadId(nextItems[0].id);
     setActiveSheetIndex(0);
-    nextItems.forEach((item) => void inspectUploadItem(item));
+    void inspectUploadItems(nextItems);
+  }
+
+  async function inspectUploadItems(items: UploadQueueItem[]) {
+    const queue = [...items];
+    const workers = Array.from(
+      { length: Math.min(UPLOAD_INSPECTION_CONCURRENCY, queue.length) },
+      async () => {
+        for (;;) {
+          const item = queue.shift();
+          if (!item) {
+            return;
+          }
+          await inspectUploadItem(item);
+        }
+      },
+    );
+    await Promise.all(workers);
   }
 
   async function inspectUploadItem(item: UploadQueueItem) {
@@ -2474,6 +2522,7 @@ export function DataIngestionWorkbenchScene({
   async function deleteDataset(datasetId: string) {
     try {
       await dataIngestionService.deleteDataset(datasetId);
+      setDatasets((current) => current.filter((dataset) => dataset.id !== datasetId));
       if (selectedDatasetId === datasetId) {
         setSelectedDatasetId("");
       }

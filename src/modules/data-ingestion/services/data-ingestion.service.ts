@@ -60,8 +60,26 @@ import type {
 } from "@/modules/data-ingestion/types/data-ingestion";
 
 const PREFIX = "/data-ingestion";
+const DATASET_PAGE_SIZE = 200;
+const ACTIVE_SPACE_STORAGE_KEY = "data-ingestion.active-space";
 let activeDataSpaceId = "";
 let activeDataGraphId = "";
+let allowStoredSpaceFallback = true;
+
+async function loadAllDatasetPages<T>(
+  loadPage: (page: number, pageSize: number) => Promise<{ items: T[]; total: number }>,
+): Promise<T[]> {
+  const items: T[] = [];
+  let page = 1;
+  while (true) {
+    const result = await loadPage(page, DATASET_PAGE_SIZE);
+    items.push(...result.items);
+    if (!result.items.length || items.length >= result.total) {
+      return items;
+    }
+    page += 1;
+  }
+}
 
 function readableMessage(value: unknown): string {
   if (typeof value === "string") {
@@ -83,6 +101,21 @@ function readableMessage(value: unknown): string {
 export function setDataIngestionSpace(spaceId: string) {
   activeDataSpaceId = spaceId.trim();
   activeDataGraphId = "";
+  if (activeDataSpaceId) {
+    allowStoredSpaceFallback = true;
+  }
+  if (typeof window !== "undefined" && activeDataSpaceId) {
+    window.localStorage.setItem(ACTIVE_SPACE_STORAGE_KEY, activeDataSpaceId);
+  }
+}
+
+export function clearDataIngestionSpace() {
+  activeDataSpaceId = "";
+  activeDataGraphId = "";
+  allowStoredSpaceFallback = false;
+  if (typeof window !== "undefined") {
+    window.localStorage.removeItem(ACTIVE_SPACE_STORAGE_KEY);
+  }
 }
 
 export function setDataIngestionGraph(graphId: string) {
@@ -90,14 +123,19 @@ export function setDataIngestionGraph(graphId: string) {
 }
 
 function scopedConfig(config: AxiosRequestConfig = {}): AxiosRequestConfig {
-  if (!activeDataSpaceId) {
+  const spaceId =
+    activeDataSpaceId ||
+    (allowStoredSpaceFallback && typeof window !== "undefined"
+      ? window.localStorage.getItem(ACTIVE_SPACE_STORAGE_KEY) || ""
+      : "");
+  if (!spaceId) {
     throw new Error("请选择数据空间");
   }
   return {
     ...config,
     headers: {
       ...config.headers,
-      "x-data-ingestion-space": activeDataSpaceId,
+      "x-data-ingestion-space": spaceId,
       ...(activeDataGraphId ? { "x-data-ingestion-graph": activeDataGraphId } : {}),
     },
   };
@@ -127,7 +165,12 @@ const scopedHttp = {
 };
 
 async function openAgentStream(path: string, init: RequestInit, retry = true): Promise<Response> {
-  if (!activeDataSpaceId) {
+  const spaceId =
+    activeDataSpaceId ||
+    (allowStoredSpaceFallback && typeof window !== "undefined"
+      ? window.localStorage.getItem(ACTIVE_SPACE_STORAGE_KEY) || ""
+      : "");
+  if (!spaceId) {
     throw new Error("请选择数据空间");
   }
   const runtimeConfig = getRuntimeConfig();
@@ -136,7 +179,7 @@ async function openAgentStream(path: string, init: RequestInit, retry = true): P
   const headers = new Headers(init.headers);
   headers.set("Accept", "text/event-stream");
   headers.set("Accept-Language", runtimeConfig.locale);
-  headers.set("x-data-ingestion-space", activeDataSpaceId);
+  headers.set("x-data-ingestion-space", spaceId);
   if (activeDataGraphId) {
     headers.set("x-data-ingestion-graph", activeDataGraphId);
   }
@@ -360,15 +403,38 @@ export const dataIngestionService = {
   deleteSource: (sourceId: string) =>
     scopedHttp.delete(`${PREFIX}/sources/${encodeURIComponent(sourceId)}`),
 
-  listDatasets: (q = "", options: { targetableOnly?: boolean } = {}) =>
+  listDatasetsPage: (
+    q = "",
+    options: {
+      targetableOnly?: boolean;
+      page?: number;
+      pageSize?: number;
+    } = {},
+  ) =>
     scopedHttp
-      .get<DataIngestionDataset[]>(`${PREFIX}/datasets`, {
+      .get<{
+        items: DataIngestionDataset[];
+        total: number;
+        page: number;
+        page_size: number;
+      }>(`${PREFIX}/datasets/page`, {
         params: {
           q: q || undefined,
+          page: options.page ?? 1,
+          page_size: Math.min(Math.max(1, options.pageSize ?? 100), DATASET_PAGE_SIZE),
           ...(options.targetableOnly ? { targetable: true } : {}),
         },
       })
       .then((r) => r.data),
+
+  listDatasets: (q = "", options: { targetableOnly?: boolean } = {}) =>
+    loadAllDatasetPages((page, pageSize) =>
+      dataIngestionService.listDatasetsPage(q, {
+        ...options,
+        page,
+        pageSize,
+      }),
+    ),
 
   findDatasetByName: (datasetRef: string, options: { targetableOnly?: boolean } = {}) =>
     scopedHttp
@@ -735,11 +801,18 @@ export const dataIngestionService = {
   },
 
   listDatasetsForSpace: (spaceId: string) =>
-    http
-      .get<DataIngestionDataset[]>(`${PREFIX}/datasets`, {
+    loadAllDatasetPages(async (page, pageSize) => {
+      const result = await http.get<{
+        items: DataIngestionDataset[];
+        total: number;
+        page: number;
+        page_size: number;
+      }>(`${PREFIX}/datasets/page`, {
         headers: { "x-data-ingestion-space": spaceId },
-      })
-      .then((r) => r.data),
+        params: { page, page_size: pageSize },
+      });
+      return result.data;
+    }),
 
   getRunForSpace: (spaceId: string, runId: string) =>
     http
@@ -1229,11 +1302,13 @@ export const dataIngestionService = {
     sessionId: string,
     content: string,
     onEvent: (event: DataIngestionAgentStreamEvent) => void,
+    signal?: AbortSignal,
   ) => {
     const response = await openAgentStream(`/agent/sessions/${sessionId}/messages/stream`, {
       body: JSON.stringify({ content }),
       headers: { "Content-Type": "application/json" },
       method: "POST",
+      signal,
     });
     return consumeAgentStream(response, onEvent);
   },
@@ -1255,6 +1330,7 @@ export const dataIngestionService = {
     content: string,
     file: File,
     onEvent: (event: DataIngestionAgentStreamEvent) => void,
+    signal?: AbortSignal,
   ) => {
     const body = new FormData();
     body.append("content", content);
@@ -1264,6 +1340,7 @@ export const dataIngestionService = {
       {
         body,
         method: "POST",
+        signal,
       },
     );
     return consumeAgentStream(response, onEvent);
@@ -1274,6 +1351,7 @@ export const dataIngestionService = {
     content: string,
     files: File[],
     onEvent: (event: DataIngestionAgentStreamEvent) => void,
+    signal?: AbortSignal,
   ) => {
     const body = new FormData();
     body.append("content", content);
@@ -1283,6 +1361,7 @@ export const dataIngestionService = {
       {
         body,
         method: "POST",
+        signal,
       },
     );
     return consumeAgentStream(response, onEvent);

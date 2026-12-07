@@ -346,6 +346,7 @@ export type EntityAlignmentView = {
   };
   decision: {
     id: string;
+    selected_entity_id: string | null;
     decision: string;
     confidence: number;
     rationale: string;

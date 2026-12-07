@@ -23,6 +23,8 @@ export const reportGraphEnUS = {
       label: "Data space",
       placeholder: "Select a data space",
       required: "Select a data space.",
+      loading: "Restoring the data space. Please wait…",
+      retry: "Reload",
     },
     graphCollection: {
       label: "Graph library",
@@ -228,7 +230,7 @@ export const reportGraphEnUS = {
       mentionReport: "Source report",
       mentionCount: "Occurrences",
       alignmentHelp:
-        "This section only resolves duplicate entities. Approve merges the candidate entity into the target, keeps its former name as an alias, and moves its mentions and relations. Reject means the candidate is not valid and no merge occurs. Candidates below 0.72 should normally be rejected.",
+        "Multiple candidates for one entity are alternative targets and require one decision. A merge keeps the former name as an alias and moves mentions and relations; choosing “merge none” keeps the current entity separate. Candidates below 0.72 are normally reference-only.",
       resolution: "Resolution decisions",
       mergeTitle: "Merge entity",
       targetEntityId: "Target entity ID",
@@ -351,6 +353,14 @@ export const reportGraphEnUS = {
       batchReason: "Batch review",
       alignmentReason: "Alignment review",
       entityAlignments: "Entity alignment candidates",
+      entityAlignmentHint:
+        "Multiple rows under the same source are alternative targets and require one decision: merge into one target or keep the source separate. After a decision, the remaining alternatives leave the pending queue with the group.",
+      entityAlignmentCandidateCount:
+        "{{count}} alternative targets; one decision resolves the group",
+      entityAlignmentRecommended: "Recommended",
+      entityAlignmentMergeInto: "Merge into this entity",
+      entityAlignmentKeepSeparate: "Merge none; keep separate",
+      entityAlignmentNoCandidates: "No merge target available",
       eventAlignments: "Event alignment candidates",
       targetTypes: {
         entity: "Entity",

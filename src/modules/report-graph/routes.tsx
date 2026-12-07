@@ -11,6 +11,7 @@ import type { RouteObject } from "react-router-dom";
 import { RouteLoading } from "@/app/router/RouteLoading";
 import type { AppRouteContribution } from "@/app/router/types";
 import { RequirePermission } from "@/framework/permission/RequirePermission";
+import { WorkspaceScopeProvider } from "@/modules/report-graph/context/WorkspaceScopeProvider";
 
 const ReportGraphPage = lazy(async () => {
   const module = await import("@/modules/report-graph/pages/ReportGraphPage");
@@ -33,9 +34,11 @@ export const reportGraphRoutes: RouteObject[] = [
     },
     element: (
       <RequirePermission permissions="data_ingestion:agent_use">
-        <Suspense fallback={<RouteLoading />}>
-          <ReportGraphAgentPage />
-        </Suspense>
+        <WorkspaceScopeProvider>
+          <Suspense fallback={<RouteLoading />}>
+            <ReportGraphAgentPage />
+          </Suspense>
+        </WorkspaceScopeProvider>
       </RequirePermission>
     ),
   },
@@ -50,9 +53,11 @@ export const reportGraphRoutes: RouteObject[] = [
     },
     element: (
       <RequirePermission permissions="data_ingestion:view">
-        <Suspense fallback={<RouteLoading />}>
-          <ReportGraphPage />
-        </Suspense>
+        <WorkspaceScopeProvider>
+          <Suspense fallback={<RouteLoading />}>
+            <ReportGraphPage />
+          </Suspense>
+        </WorkspaceScopeProvider>
       </RequirePermission>
     ),
   },

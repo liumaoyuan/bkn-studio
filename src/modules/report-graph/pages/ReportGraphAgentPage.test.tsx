@@ -60,6 +60,15 @@ vi.mock("@/modules/report-graph/components/ReportExtractionRulesPanel", async ()
 });
 
 import { ReportGraphAgentPage } from "@/modules/report-graph/pages/ReportGraphAgentPage";
+import { WorkspaceScopeProvider } from "@/modules/report-graph/context/WorkspaceScopeProvider";
+
+function renderPage() {
+  return render(
+    <WorkspaceScopeProvider>
+      <ReportGraphAgentPage />
+    </WorkspaceScopeProvider>,
+  );
+}
 
 describe("ReportGraphAgentPage", () => {
   beforeEach(() => {
@@ -97,7 +106,7 @@ describe("ReportGraphAgentPage", () => {
   });
 
   it("binds the selected space to both report graph and Agent services", async () => {
-    render(<ReportGraphAgentPage />);
+    renderPage();
 
     await waitFor(() => {
       expect(mocks.setActiveSpace).toHaveBeenCalledWith("space-test");
@@ -141,7 +150,7 @@ describe("ReportGraphAgentPage", () => {
         created_at: "2026-12-04T00:00:00Z",
       },
     ]);
-    render(<ReportGraphAgentPage />);
+    renderPage();
 
     fireEvent.click(await screen.findByTestId("confirm-storage-location"));
     await waitFor(() => {
@@ -169,7 +178,7 @@ describe("ReportGraphAgentPage", () => {
       "confirmed",
     );
 
-    render(<ReportGraphAgentPage />);
+    renderPage();
 
     await waitFor(() => {
       expect(screen.getByTestId("agent-workbench")).toHaveAttribute(
@@ -178,6 +187,42 @@ describe("ReportGraphAgentPage", () => {
       );
     });
     expect(screen.getByTestId("extraction-rules")).toBeInTheDocument();
+  });
+
+  it("shows a loading state instead of the empty-space notice while spaces load", () => {
+    mocks.listSpaces.mockReturnValue(new Promise(() => undefined));
+
+    renderPage();
+
+    expect(screen.getByTestId("space-loading")).toBeInTheDocument();
+    expect(screen.queryByText("请选择数据空间")).not.toBeInTheDocument();
+  });
+
+  it("restores the remembered space immediately when returning during extraction", async () => {
+    window.localStorage.setItem("report-graph.active-space", "space-test");
+    mocks.listSpaces.mockReturnValue(new Promise(() => undefined));
+
+    renderPage();
+
+    await waitFor(() => {
+      expect(mocks.setActiveSpace).toHaveBeenCalledWith("space-test");
+      expect(mocks.setDataIngestionSpace).toHaveBeenCalledWith("space-test");
+    });
+    expect(screen.getByTestId("storage-space-select")).toBeInTheDocument();
+    expect(screen.queryByTestId("space-loading")).not.toBeInTheDocument();
+  });
+
+  it("keeps the shared ingestion context when navigating away", async () => {
+    const view = renderPage();
+
+    await waitFor(() => {
+      expect(mocks.setDataIngestionSpace).toHaveBeenCalledWith("space-test");
+      expect(mocks.setDataIngestionGraph).toHaveBeenCalledWith("graph-test");
+    });
+    view.unmount();
+
+    expect(mocks.setDataIngestionSpace).not.toHaveBeenCalledWith("");
+    expect(mocks.setDataIngestionGraph).not.toHaveBeenCalledWith("");
   });
 
   it("uses the unified storage selectors to change location and requires confirmation", async () => {
@@ -212,7 +257,7 @@ describe("ReportGraphAgentPage", () => {
       "confirmed",
     );
 
-    render(<ReportGraphAgentPage />);
+    renderPage();
 
     await waitFor(() => {
       expect(screen.getByTestId("agent-workbench")).toHaveAttribute(
