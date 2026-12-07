@@ -44,7 +44,10 @@ import dayjs from "dayjs";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
-import { extractRequestErrorMessage } from "@/framework/request/error-message";
+import {
+  extractRequestErrorMessage,
+  isRequestNotFound,
+} from "@/framework/request/error-message";
 import { EmptyStatePanel } from "@/framework/ui/common/EmptyStatePanel";
 import { EvidenceSourceActions } from "@/modules/report-graph/components/EvidenceSourceActions";
 import { ReportGraphGraph } from "@/modules/report-graph/components/ReportGraphGraph";
@@ -797,6 +800,14 @@ export function ReportGraphWorkbenchScene() {
         })
         .catch((error) => {
           if (!cancelled) {
+            if (graphScope === "entity" && isRequestNotFound(error)) {
+              setGraphRootId("");
+              setGraphScope("overview");
+              setGraph(null);
+              setSelectedGraphAssertion(null);
+              setSelectedGraphEvent(null);
+              return;
+            }
             showError("reportGraph.errors.load", error);
           }
         })
