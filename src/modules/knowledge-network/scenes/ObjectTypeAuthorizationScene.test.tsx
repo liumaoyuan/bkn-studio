@@ -41,11 +41,6 @@ const translation = vi.hoisted(() => ({
   t: (key: string) => key,
 }));
 
-vi.mock("@/framework/entitlement/product-edition-policy", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@/framework/entitlement/product-edition-policy")>()),
-  COMMERCIAL_EDITIONS_ENABLED: true,
-}));
-
 vi.mock("react-i18next", async (importOriginal) => ({
   ...(await importOriginal<typeof import("react-i18next")>()),
   useTranslation: () => translation,

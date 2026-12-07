@@ -10,11 +10,6 @@ import { describe, expect, it, vi } from "vitest";
 
 const networkAuthorize = vi.hoisted(() => ({ current: true, networkId: "" }));
 
-vi.mock("@/framework/entitlement/product-edition-policy", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@/framework/entitlement/product-edition-policy")>()),
-  COMMERCIAL_EDITIONS_ENABLED: true,
-}));
-
 vi.mock("react-router-dom", () => ({ useParams: () => ({ networkId: "network-1" }) }));
 vi.mock("@/modules/knowledge-network/hooks/useKnowledgeNetworkCanModify", () => ({
   useKnowledgeNetworkCanOperate: (networkId: string) => {
