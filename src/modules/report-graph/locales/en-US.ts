@@ -216,6 +216,9 @@ export const reportGraphEnUS = {
       },
       detailTitle: "Entity details",
       attributes: "Entity or event attributes",
+      attributeName: "Attribute",
+      attributeValue: "Value",
+      noAttributes: "No extracted attributes are available for this entity",
       resolution: "Resolution decisions",
       mergeTitle: "Merge entity",
       targetEntityId: "Target entity ID",
@@ -309,12 +312,19 @@ export const reportGraphEnUS = {
       selectAll: "Select all pending reviews",
       selectAllCategory: "Select all in this category",
       selectedCount: "{{selected}} / {{total}} selected",
+      batchApproveTitle: "Approve pending items",
+      batchApproveConfirm:
+        "Approve all {{count}} selected items at once? Relations will be published, and entities and events will enter the canonical graph.",
+      batchBreakdown:
+        "{{entities}} entities, {{entityAlignments}} entity alignments, {{assertions}} relations, {{events}} events, and {{eventAlignments}} event alignments.",
       batchApprove: "Approve selected",
       batchReject: "Reject selected",
       batchRejectTitle: "Reject pending reviews",
       batchRejectConfirm:
         "Reject the {{count}} selected item(s)? Rejected items will be removed from the graph.",
       batchReviewed: "Processed {{count}} selected item(s)",
+      batchReviewedPartial:
+        "Batch review finished: {{succeeded}} succeeded and {{failed}} failed.",
       batchReason: "Batch review",
       alignmentReason: "Alignment review",
       entityAlignments: "Entity alignment candidates",

@@ -161,6 +161,11 @@ describe("report graph service", () => {
       items: [
         { targetType: "entity", targetId: "entity-1" },
         { targetType: "assertion", targetId: "assertion-1" },
+        {
+          targetType: "entity_alignment",
+          targetId: "entity-2",
+          candidateId: "entity-3",
+        },
       ],
       decision: "approve",
       reason: "reviewed together",
@@ -170,8 +175,21 @@ describe("report graph service", () => {
       "/data-ingestion/report-graph/reviews/batch",
       {
         items: [
-          { target_type: "entity", target_id: "entity-1" },
-          { target_type: "assertion", target_id: "assertion-1" },
+          {
+            target_type: "entity",
+            target_id: "entity-1",
+            candidate_id: "",
+          },
+          {
+            target_type: "assertion",
+            target_id: "assertion-1",
+            candidate_id: "",
+          },
+          {
+            target_type: "entity_alignment",
+            target_id: "entity-2",
+            candidate_id: "entity-3",
+          },
         ],
         decision: "approve",
         reason: "reviewed together",

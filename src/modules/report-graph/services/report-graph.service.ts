@@ -117,8 +117,14 @@ export type ReviewPayload = {
 
 export type BatchReviewPayload = {
   items: Array<{
-    targetType: "entity" | "assertion" | "event";
+    targetType:
+      | "entity"
+      | "assertion"
+      | "event"
+      | "entity_alignment"
+      | "event_alignment";
     targetId: string;
+    candidateId?: string;
   }>;
   decision: "approve" | "reject" | "publish";
   reason?: string;
@@ -616,6 +622,12 @@ export const reportGraphService = {
     scopedHttp
       .post<{
         processed: number;
+        failed: number;
+        errors: Array<{
+          target_type: string;
+          target_id: string;
+          error: string;
+        }>;
         results: Array<{
           id: string;
           target_type: string;
@@ -634,6 +646,7 @@ export const reportGraphService = {
         items: payload.items.map((item) => ({
           target_type: item.targetType,
           target_id: item.targetId,
+          candidate_id: item.candidateId ?? "",
         })),
         decision: payload.decision,
         reason: payload.reason ?? "",

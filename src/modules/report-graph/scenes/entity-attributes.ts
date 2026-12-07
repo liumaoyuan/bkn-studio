@@ -1,0 +1,80 @@
+/**
+ * Copyright (c) 2026 OpenBKN
+ * SPDX-License-Identifier: LicenseRef-OpenBKN
+ * Licensed under the OpenBKN License, a modified Apache 2.0 with Additional
+ * Conditions. See LICENSE for the full text.
+ */
+
+export type EntityAttributeRow = {
+  key: string;
+  name: string;
+  value: string;
+  evidence: string;
+  range: string;
+};
+
+function formatAttributeValue(value: unknown) {
+  if (typeof value === "string") {
+    return value;
+  }
+  if (
+    typeof value === "number" ||
+    typeof value === "boolean" ||
+    value === null
+  ) {
+    return String(value);
+  }
+  return JSON.stringify(value, null, 2);
+}
+
+export function buildEntityAttributeRows(
+  attributes: Record<string, unknown> | undefined,
+): EntityAttributeRow[] {
+  const rows: EntityAttributeRow[] = [];
+  for (const [name, value] of Object.entries(attributes ?? {})) {
+    if (
+      name === "extracted_attributes" &&
+      value &&
+      typeof value === "object" &&
+      !Array.isArray(value)
+    ) {
+      for (const [attributeName, entries] of Object.entries(
+        value as Record<string, unknown>,
+      )) {
+        const values = Array.isArray(entries) ? entries : [entries];
+        for (const [index, entry] of values.entries()) {
+          if (entry && typeof entry === "object" && !Array.isArray(entry)) {
+            const item = entry as Record<string, unknown>;
+            rows.push({
+              key: `${attributeName}:${index}`,
+              name: attributeName,
+              value: formatAttributeValue(item.value ?? item),
+              evidence: String(item.quote ?? ""),
+              range:
+                item.char_start !== undefined && item.char_end !== undefined
+                  ? `${String(item.char_start)}-${String(item.char_end)}`
+                  : "",
+            });
+          } else {
+            rows.push({
+              key: `${attributeName}:${index}`,
+              name: attributeName,
+              value: formatAttributeValue(entry),
+              evidence: "",
+              range: "",
+            });
+          }
+        }
+      }
+      continue;
+    }
+    rows.push({
+      key: name,
+      name,
+      value: formatAttributeValue(value),
+      evidence: "",
+      range: "",
+    });
+  }
+  return rows;
+}

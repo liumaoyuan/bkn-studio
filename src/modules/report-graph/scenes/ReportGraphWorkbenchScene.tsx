@@ -78,6 +78,16 @@ import type {
   SyncOverview,
   TimelineItem,
 } from "@/modules/report-graph/types/report-graph";
+import {
+  collectAllPages,
+  reviewSelectionKey,
+  type ReviewSelectionItem,
+  type ReviewTargetType,
+} from "@/modules/report-graph/scenes/review-selection";
+import {
+  buildEntityAttributeRows,
+  type EntityAttributeRow,
+} from "@/modules/report-graph/scenes/entity-attributes";
 
 import styles from "./ReportGraphWorkbenchScene.module.css";
 
@@ -183,17 +193,6 @@ type GraphCollectionFormValues = {
   name?: string;
 };
 
-type ReviewTargetType = "entity" | "assertion" | "event";
-
-type ReviewSelectionItem = {
-  targetType: ReviewTargetType;
-  targetId: string;
-};
-
-function reviewSelectionKey(targetType: ReviewTargetType, targetId: string) {
-  return `${targetType}:${targetId}`;
-}
-
 function emptyPage<T>(): PageResult<T> {
   return {
     entries: [],
@@ -260,7 +259,9 @@ export function ReportGraphWorkbenchScene() {
   const [reviewEntityTotal, setReviewEntityTotal] = useState(0);
   const [reviewAssertionTotal, setReviewAssertionTotal] = useState(0);
   const [reviewEventTotal, setReviewEventTotal] = useState(0);
-  const [selectedReviewKeys, setSelectedReviewKeys] = useState<Set<string>>(new Set());
+  const [selectedReviewItems, setSelectedReviewItems] = useState<ReviewSelectionItem[]>([]);
+  const [reviewSelectionLoading, setReviewSelectionLoading] = useState(false);
+  const [allPendingSelected, setAllPendingSelected] = useState(false);
   const [selectedReport, setSelectedReport] = useState<ReportDetail | null>(null);
   const [reportChunkPage, setReportChunkPage] = useState(1);
   const [reportMentionPage, setReportMentionPage] = useState(1);
@@ -478,23 +479,6 @@ export function ReportGraphWorkbenchScene() {
       setReviewEventTotal(eventPage.total);
       setReviewEntityAlignments(entityAlignmentPage);
       setReviewEventAlignments(eventAlignmentPage);
-      const availableKeys = new Set([
-        ...entityPage.entries.map((item) => reviewSelectionKey("entity", item.id)),
-        ...assertionPage.entries.map((item) => reviewSelectionKey("assertion", item.id)),
-        ...eventPage.entries.map((item) => reviewSelectionKey("event", item.id)),
-      ]);
-      setSelectedReviewKeys(
-        (current) =>
-          new Set(
-            [...current].filter(
-              (key) =>
-                availableKeys.has(key) ||
-                key.startsWith("entity:") ||
-                key.startsWith("assertion:") ||
-                key.startsWith("event:"),
-            ),
-          ),
-      );
     },
     [
       reviewAssertionPage,
@@ -826,6 +810,12 @@ export function ReportGraphWorkbenchScene() {
         decision,
       });
       message.success(t("reportGraph.review.reviewed"));
+      setSelectedReviewItems((current) =>
+        current.filter(
+          (item) =>
+            item.targetType !== targetType || item.targetId !== targetId,
+        ),
+      );
       await Promise.all([loadReview(), loadEntities(), loadAssertions(), loadSync(true)]);
     } catch (error) {
       showError("reportGraph.errors.action", error);
@@ -865,70 +855,215 @@ export function ReportGraphWorkbenchScene() {
     }
   };
 
-  const reviewSelectionItems: ReviewSelectionItem[] = [
-    ...reviewEntities.map((item) => ({
-      targetType: "entity" as const,
-      targetId: item.id,
-    })),
-    ...reviewAssertions.map((item) => ({
-      targetType: "assertion" as const,
-      targetId: item.id,
-    })),
-    ...reviewEvents.map((item) => ({
-      targetType: "event" as const,
-      targetId: item.id,
-    })),
-  ];
-  const selectedReviewItems = reviewSelectionItems.filter((item) =>
-    selectedReviewKeys.has(reviewSelectionKey(item.targetType, item.targetId)),
+  const reviewTotalByType: Record<ReviewTargetType, number> = {
+    entity: reviewEntityTotal,
+    assertion: reviewAssertionTotal,
+    event: reviewEventTotal,
+    entity_alignment: reviewEntityAlignments.total,
+    event_alignment: reviewEventAlignments.total,
+  };
+  const totalReviewItems =
+    reviewEntityTotal +
+    reviewAssertionTotal +
+    reviewEventTotal +
+    reviewEntityAlignments.total +
+    reviewEventAlignments.total;
+  const selectedReviewKeys = new Set(
+    selectedReviewItems.map((item) =>
+      reviewSelectionKey(item.targetType, item.targetId),
+    ),
   );
   const allReviewSelected =
-    reviewSelectionItems.length > 0 && selectedReviewItems.length === reviewSelectionItems.length;
-  const reviewItemsForType = (targetType: ReviewTargetType) =>
-    reviewSelectionItems.filter((item) => item.targetType === targetType);
+    allPendingSelected ||
+    (totalReviewItems > 0 && selectedReviewItems.length === totalReviewItems);
+  const displayedReviewTotal = allPendingSelected
+    ? selectedReviewItems.length
+    : totalReviewItems;
   const allSelectedForType = (targetType: ReviewTargetType) => {
-    const items = reviewItemsForType(targetType);
-    return (
-      items.length > 0 &&
-      items.every((item) =>
-        selectedReviewKeys.has(reviewSelectionKey(item.targetType, item.targetId)),
-      )
-    );
+    const total = reviewTotalByType[targetType];
+    return total > 0 && selectedReviewItems.filter((item) => item.targetType === targetType).length === total;
   };
   const partiallySelectedForType = (targetType: ReviewTargetType) => {
-    const items = reviewItemsForType(targetType);
-    const selected = items.filter((item) =>
-      selectedReviewKeys.has(reviewSelectionKey(item.targetType, item.targetId)),
+    const total = reviewTotalByType[targetType];
+    const selected = selectedReviewItems.filter(
+      (item) => item.targetType === targetType,
     ).length;
-    return selected > 0 && selected < items.length;
+    return selected > 0 && selected < total;
   };
 
   const toggleReviewSelection = (item: ReviewSelectionItem, checked: boolean) => {
+    setAllPendingSelected(false);
     const key = reviewSelectionKey(item.targetType, item.targetId);
-    setSelectedReviewKeys((current) => {
-      const next = new Set(current);
-      if (checked) {
-        next.add(key);
-      } else {
-        next.delete(key);
+    setSelectedReviewItems((current) => {
+      if (!checked) {
+        return current.filter(
+          (entry) =>
+            reviewSelectionKey(entry.targetType, entry.targetId) !== key,
+        );
       }
-      return next;
+      if (
+        current.some(
+          (entry) =>
+            reviewSelectionKey(entry.targetType, entry.targetId) === key,
+        )
+      ) {
+        return current;
+      }
+      return [...current, item];
     });
   };
 
-  const setCategoryReviewSelection = (items: ReviewSelectionItem[], checked: boolean) => {
-    const keys = items.map((item) => reviewSelectionKey(item.targetType, item.targetId));
-    setSelectedReviewKeys((current) => {
-      const next = new Set(current);
-      for (const key of keys) {
-        if (checked) {
-          next.add(key);
-        } else {
-          next.delete(key);
-        }
+  const applyReviewSelection = (
+    items: ReviewSelectionItem[],
+    checked: boolean,
+  ) => {
+    const keys = new Set(
+      items.map((item) =>
+        reviewSelectionKey(item.targetType, item.targetId),
+      ),
+    );
+    setSelectedReviewItems((current) => {
+      if (!checked) {
+        return current.filter(
+          (item) =>
+            !keys.has(
+              reviewSelectionKey(item.targetType, item.targetId),
+            ),
+        );
       }
-      return next;
+      const byKey = new Map(
+        current.map((item) => [
+          reviewSelectionKey(item.targetType, item.targetId),
+          item,
+        ]),
+      );
+      for (const item of items) {
+        byKey.set(
+          reviewSelectionKey(item.targetType, item.targetId),
+          item,
+        );
+      }
+      return [...byKey.values()];
     });
+  };
+
+  const selectAllReviewItems = async (
+    targetTypes: ReviewTargetType[],
+    checked: boolean,
+  ) => {
+    if (!checked) {
+      setAllPendingSelected(false);
+      applyReviewSelection(
+        selectedReviewItems.filter((item) =>
+          targetTypes.includes(item.targetType),
+        ),
+        false,
+      );
+      return;
+    }
+    setReviewSelectionLoading(true);
+    try {
+      const [
+        entityItems,
+        assertionItems,
+        eventItems,
+        entityAlignmentItems,
+        eventAlignmentItems,
+      ] = await Promise.all([
+        targetTypes.includes("entity")
+          ? collectAllPages((page, pageSize) =>
+              reportGraphService.listEntities({
+                status: "review",
+                page,
+                pageSize,
+              }),
+            )
+          : Promise.resolve([]),
+        targetTypes.includes("assertion")
+          ? collectAllPages((page, pageSize) =>
+              reportGraphService.listAssertions({
+                status: "review",
+                page,
+                pageSize,
+              }),
+            )
+          : Promise.resolve([]),
+        targetTypes.includes("event")
+          ? collectAllPages((page, pageSize) =>
+              reportGraphService.listEvents({
+                status: "pending",
+                page,
+                pageSize,
+              }),
+            )
+          : Promise.resolve([]),
+        targetTypes.includes("entity_alignment")
+          ? collectAllPages((page, pageSize) =>
+              reportGraphService.listEntityAlignments({ page, pageSize }),
+            )
+          : Promise.resolve([]),
+        targetTypes.includes("event_alignment")
+          ? collectAllPages((page, pageSize) =>
+              reportGraphService.listEventAlignments({ page, pageSize }),
+            )
+          : Promise.resolve([]),
+      ]);
+      const alignedEntityIds = new Set(
+        entityAlignmentItems
+          .filter((item) => item.candidates[0])
+          .map((item) => item.source_entity.id),
+      );
+      const entityAlignmentSelections: ReviewSelectionItem[] =
+        entityAlignmentItems.map((item) =>
+          item.candidates[0]
+            ? {
+                targetType: "entity_alignment",
+                targetId: item.source_entity.id,
+                candidateId: item.candidates[0].candidate_entity_id,
+              }
+            : {
+                targetType: "entity",
+                targetId: item.source_entity.id,
+              },
+        );
+      applyReviewSelection(
+        [
+          ...entityAlignmentSelections,
+          ...eventAlignmentItems.map((item) => ({
+            targetType: "event_alignment" as const,
+            targetId: item.id,
+          })),
+          ...entityItems
+            .filter((item) => !alignedEntityIds.has(item.id))
+            .map((item) => ({
+              targetType: "entity" as const,
+              targetId: item.id,
+            })),
+          ...assertionItems.map((item) => ({
+            targetType: "assertion" as const,
+            targetId: item.id,
+          })),
+          ...eventItems.map((item) => ({
+            targetType: "event" as const,
+            targetId: item.id,
+          })),
+        ],
+        true,
+      );
+      if (
+        targetTypes.includes("entity") &&
+        targetTypes.includes("entity_alignment") &&
+        targetTypes.includes("assertion") &&
+        targetTypes.includes("event") &&
+        targetTypes.includes("event_alignment")
+      ) {
+        setAllPendingSelected(true);
+      }
+    } catch (error) {
+      showError("reportGraph.errors.load", error);
+    } finally {
+      setReviewSelectionLoading(false);
+    }
   };
 
   const submitBatchReview = async (decision: "approve" | "reject") => {
@@ -941,12 +1076,22 @@ export function ReportGraphWorkbenchScene() {
         decision,
         reason: t("reportGraph.review.batchReason"),
       });
-      message.success(
-        t("reportGraph.review.batchReviewed", {
-          count: result.processed,
-        }),
-      );
-      setSelectedReviewKeys(new Set());
+      if (result.failed > 0) {
+        message.warning(
+          t("reportGraph.review.batchReviewedPartial", {
+            succeeded: result.processed,
+            failed: result.failed,
+          }),
+        );
+      } else {
+        message.success(
+          t("reportGraph.review.batchReviewed", {
+            count: result.processed,
+          }),
+        );
+      }
+      setSelectedReviewItems([]);
+      setAllPendingSelected(false);
       await Promise.all([loadReview(), loadEntities(), loadAssertions(), loadSync(true)]);
     } catch (error) {
       showError("reportGraph.errors.action", error);
@@ -957,21 +1102,55 @@ export function ReportGraphWorkbenchScene() {
     if (selectedReviewItems.length === 0) {
       return;
     }
-    if (decision === "approve") {
-      void submitBatchReview("approve");
-      return;
-    }
+    const entityCount = selectedReviewItems.filter(
+      (item) => item.targetType === "entity",
+    ).length;
+    const assertionCount = selectedReviewItems.filter(
+      (item) => item.targetType === "assertion",
+    ).length;
+    const eventCount = selectedReviewItems.filter(
+      (item) => item.targetType === "event",
+    ).length;
+    const entityAlignmentCount = selectedReviewItems.filter(
+      (item) => item.targetType === "entity_alignment",
+    ).length;
+    const eventAlignmentCount = selectedReviewItems.filter(
+      (item) => item.targetType === "event_alignment",
+    ).length;
+    const breakdown = t("reportGraph.review.batchBreakdown", {
+      entities: entityCount,
+      assertions: assertionCount,
+      events: eventCount,
+      entityAlignments: entityAlignmentCount,
+      eventAlignments: eventAlignmentCount,
+    });
+    const approving = decision === "approve";
     Modal.confirm({
-      title: t("reportGraph.review.batchRejectTitle"),
-      content: t("reportGraph.review.batchRejectConfirm", {
-        count: selectedReviewItems.length,
-      }),
-      okText: t("reportGraph.review.batchReject"),
-      okButtonProps: { danger: true },
+      title: t(
+        approving
+          ? "reportGraph.review.batchApproveTitle"
+          : "reportGraph.review.batchRejectTitle",
+      ),
+      content: `${t(
+        approving
+          ? "reportGraph.review.batchApproveConfirm"
+          : "reportGraph.review.batchRejectConfirm",
+        { count: selectedReviewItems.length },
+      )} ${breakdown}`,
+      okText: t(
+        approving
+          ? "reportGraph.review.batchApprove"
+          : "reportGraph.review.batchReject",
+      ),
+      okButtonProps: { danger: !approving },
       cancelText: t("reportGraph.actions.cancel"),
-      onOk: () => submitBatchReview("reject"),
+      onOk: () => submitBatchReview(decision),
     });
   };
+
+  const selectedEntityAttributeRows = selectedEntity
+    ? buildEntityAttributeRows(selectedEntity.attributes)
+    : [];
 
   const openCorrection = (assertion: AssertionView) => {
     setCorrectionAssertion(assertion);
@@ -2192,10 +2371,19 @@ export function ReportGraphWorkbenchScene() {
             <Space wrap>
               <Checkbox
                 checked={allReviewSelected}
-                disabled={reviewSelectionItems.length === 0}
+                disabled={totalReviewItems === 0 || reviewSelectionLoading}
                 indeterminate={selectedReviewItems.length > 0 && !allReviewSelected}
                 onChange={(event) =>
-                  setCategoryReviewSelection(reviewSelectionItems, event.target.checked)
+                  void selectAllReviewItems(
+                    [
+                      "entity",
+                      "entity_alignment",
+                      "assertion",
+                      "event",
+                      "event_alignment",
+                    ],
+                    event.target.checked,
+                  )
                 }
               >
                 {t("reportGraph.review.selectAll")}
@@ -2203,11 +2391,11 @@ export function ReportGraphWorkbenchScene() {
               <Typography.Text type="secondary">
                 {t("reportGraph.review.selectedCount", {
                   selected: selectedReviewItems.length,
-                  total: reviewSelectionItems.length,
+                  total: displayedReviewTotal,
                 })}
               </Typography.Text>
               <Button
-                disabled={selectedReviewItems.length === 0}
+                disabled={selectedReviewItems.length === 0 || reviewSelectionLoading}
                 type="primary"
                 onClick={() => requestBatchReview("approve")}
               >
@@ -2215,7 +2403,7 @@ export function ReportGraphWorkbenchScene() {
               </Button>
               <Button
                 danger
-                disabled={selectedReviewItems.length === 0}
+                disabled={selectedReviewItems.length === 0 || reviewSelectionLoading}
                 onClick={() => requestBatchReview("reject")}
               >
                 {t("reportGraph.review.batchReject")}
@@ -2226,10 +2414,10 @@ export function ReportGraphWorkbenchScene() {
             extra={
               <Checkbox
                 checked={allSelectedForType("entity")}
-                disabled={reviewEntities.length === 0}
+                disabled={reviewEntityTotal === 0 || reviewSelectionLoading}
                 indeterminate={partiallySelectedForType("entity")}
                 onChange={(event) =>
-                  setCategoryReviewSelection(reviewItemsForType("entity"), event.target.checked)
+                  void selectAllReviewItems(["entity"], event.target.checked)
                 }
               >
                 {t("reportGraph.review.selectAllCategory")}
@@ -2279,16 +2467,34 @@ export function ReportGraphWorkbenchScene() {
           </Card>
           <Card
             extra={
-              <Pagination
-                current={reviewEntityAlignmentPage}
-                pageSize={20}
-                showSizeChanger={false}
-                total={reviewEntityAlignments.total}
-                onChange={(page) => {
-                  setReviewEntityAlignmentPage(page);
-                  void loadReview({ entityAlignmentPage: page });
-                }}
-              />
+              <Space>
+                <Checkbox
+                  checked={allSelectedForType("entity_alignment")}
+                  disabled={
+                    reviewEntityAlignments.total === 0 ||
+                    reviewSelectionLoading
+                  }
+                  indeterminate={partiallySelectedForType("entity_alignment")}
+                  onChange={(event) =>
+                    void selectAllReviewItems(
+                      ["entity_alignment"],
+                      event.target.checked,
+                    )
+                  }
+                >
+                  {t("reportGraph.review.selectAllCategory")}
+                </Checkbox>
+                <Pagination
+                  current={reviewEntityAlignmentPage}
+                  pageSize={20}
+                  showSizeChanger={false}
+                  total={reviewEntityAlignments.total}
+                  onChange={(page) => {
+                    setReviewEntityAlignmentPage(page);
+                    void loadReview({ entityAlignmentPage: page });
+                  }}
+                />
+              </Space>
             }
             title={t("reportGraph.review.entityAlignments")}
           >
@@ -2342,10 +2548,13 @@ export function ReportGraphWorkbenchScene() {
             extra={
               <Checkbox
                 checked={allSelectedForType("assertion")}
-                disabled={reviewAssertions.length === 0}
+                disabled={reviewAssertionTotal === 0 || reviewSelectionLoading}
                 indeterminate={partiallySelectedForType("assertion")}
                 onChange={(event) =>
-                  setCategoryReviewSelection(reviewItemsForType("assertion"), event.target.checked)
+                  void selectAllReviewItems(
+                    ["assertion"],
+                    event.target.checked,
+                  )
                 }
               >
                 {t("reportGraph.review.selectAllCategory")}
@@ -2396,10 +2605,10 @@ export function ReportGraphWorkbenchScene() {
             extra={
               <Checkbox
                 checked={allSelectedForType("event")}
-                disabled={reviewEvents.length === 0}
+                disabled={reviewEventTotal === 0 || reviewSelectionLoading}
                 indeterminate={partiallySelectedForType("event")}
                 onChange={(event) =>
-                  setCategoryReviewSelection(reviewItemsForType("event"), event.target.checked)
+                  void selectAllReviewItems(["event"], event.target.checked)
                 }
               >
                 {t("reportGraph.review.selectAllCategory")}
@@ -2446,16 +2655,34 @@ export function ReportGraphWorkbenchScene() {
           </Card>
           <Card
             extra={
-              <Pagination
-                current={reviewEventAlignmentPage}
-                pageSize={20}
-                showSizeChanger={false}
-                total={reviewEventAlignments.total}
-                onChange={(page) => {
-                  setReviewEventAlignmentPage(page);
-                  void loadReview({ eventAlignmentPage: page });
-                }}
-              />
+              <Space>
+                <Checkbox
+                  checked={allSelectedForType("event_alignment")}
+                  disabled={
+                    reviewEventAlignments.total === 0 ||
+                    reviewSelectionLoading
+                  }
+                  indeterminate={partiallySelectedForType("event_alignment")}
+                  onChange={(event) =>
+                    void selectAllReviewItems(
+                      ["event_alignment"],
+                      event.target.checked,
+                    )
+                  }
+                >
+                  {t("reportGraph.review.selectAllCategory")}
+                </Checkbox>
+                <Pagination
+                  current={reviewEventAlignmentPage}
+                  pageSize={20}
+                  showSizeChanger={false}
+                  total={reviewEventAlignments.total}
+                  onChange={(page) => {
+                    setReviewEventAlignmentPage(page);
+                    void loadReview({ eventAlignmentPage: page });
+                  }}
+                />
+              </Space>
             }
             title={t("reportGraph.review.eventAlignments")}
           >
@@ -3454,6 +3681,61 @@ export function ReportGraphWorkbenchScene() {
                 {selectedEntity.confidence.toFixed(2)}
               </Descriptions.Item>
             </Descriptions>
+            <Card title={t("reportGraph.entities.attributes")}>
+              {selectedEntityAttributeRows.length === 0 ? (
+                <Typography.Text type="secondary">
+                  {t("reportGraph.entities.noAttributes")}
+                </Typography.Text>
+              ) : (
+                <Table
+                  columns={[
+                    {
+                      title: t("reportGraph.entities.attributeName"),
+                      dataIndex: "name",
+                      width: 180,
+                      render: (value: string) => (
+                        <Typography.Text code>{value}</Typography.Text>
+                      ),
+                    },
+                    {
+                      title: t("reportGraph.entities.attributeValue"),
+                      dataIndex: "value",
+                      render: (value: string) => (
+                        <Typography.Paragraph
+                          className={styles.attributeValue}
+                          ellipsis={{ rows: 4, expandable: true }}
+                        >
+                          {value}
+                        </Typography.Paragraph>
+                      ),
+                    },
+                    {
+                      title: t("reportGraph.actions.evidence"),
+                      key: "evidence",
+                      width: 260,
+                      render: (_: unknown, record: EntityAttributeRow) =>
+                        record.evidence ? (
+                          <Space direction="vertical" size={0}>
+                            <Typography.Text>{record.evidence}</Typography.Text>
+                            {record.range ? (
+                              <Typography.Text type="secondary">
+                                {record.range}
+                              </Typography.Text>
+                            ) : null}
+                          </Space>
+                        ) : (
+                          "—"
+                        ),
+                    },
+                  ]}
+                  dataSource={selectedEntityAttributeRows}
+                  pagination={false}
+                  rowKey="key"
+                  scroll={{ x: 760 }}
+                  size="small"
+                />
+              )}
+            </Card>
             <Card title={t("reportGraph.reports.mentions")}>
               <Table
                 columns={[
