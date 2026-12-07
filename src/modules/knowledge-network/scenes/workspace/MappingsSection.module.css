@@ -113,6 +113,14 @@
   border-bottom: 1px solid #f1f5f9;
 }
 
+.relationEditRow {
+  justify-content: flex-start;
+}
+
+.relationEditRow > :last-child {
+  margin-left: auto;
+}
+
 .editFooter {
   display: flex;
   justify-content: flex-end;

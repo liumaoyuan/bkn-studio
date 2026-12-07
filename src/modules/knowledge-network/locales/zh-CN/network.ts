@@ -268,6 +268,13 @@ export const networkPart = {
   mappingsSaveSuccess: "映射已保存",
   mappingsNoProperties: "该对象类还没有属性",
   mappingsUnmapped: "未映射",
+  mappingsRelationEdit: "编辑连接",
+  mappingsRelationEditTitle: "连接字段映射",
+  mappingsSourceProperty: "源属性",
+  mappingsTargetProperty: "目标属性",
+  mappingsAddMapping: "添加映射",
+  mappingsRemoveMapping: "删除",
+  mappingsRelationMappingRequired: "至少保留一条有效的连接字段映射",
   mappingsEmpty: "网络里还没有对象类",
   instanceGraphDescription: "只读查看已绑定数据源的对象类实例与关系连线",
   instanceGraphSubtitle:

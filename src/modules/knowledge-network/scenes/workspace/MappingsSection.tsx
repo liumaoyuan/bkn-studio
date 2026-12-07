@@ -5,7 +5,7 @@
  * Conditions. See LICENSE for the full text.
  */
 
-import { ImportOutlined, LinkOutlined, ReloadOutlined } from "@ant-design/icons";
+import { ImportOutlined, ReloadOutlined } from "@ant-design/icons";
 import { Alert, Drawer, Empty, Select, Spin, Table, Tag } from "antd";
 import type { ColumnsType } from "antd/es/table";
 import { useCallback, useEffect, useMemo, useState } from "react";
@@ -24,8 +24,13 @@ import {
 import {
   getKnowledgeNetworkRelationTypeDetail,
   listKnowledgeNetworkRelationTypes,
+  updateKnowledgeNetworkRelationType,
 } from "@/modules/knowledge-network/services/relation-type.service";
 import type { ObjectTypeDetail } from "@/modules/knowledge-network/types/object-type";
+import type {
+  RelationTypeDetail,
+  RelationTypePropertyMapping,
+} from "@/modules/knowledge-network/types/relation-type";
 import { getCatalogResource } from "@/modules/data-catalog/services/resource.service";
 
 import styles from "./MappingsSection.module.css";
@@ -74,6 +79,13 @@ export function MappingsSection({ networkId }: Props) {
   const [editDraft, setEditDraft] = useState<Record<string, string>>({});
   const [editLoading, setEditLoading] = useState(false);
   const [editSaving, setEditSaving] = useState(false);
+  const [relationEditId, setRelationEditId] = useState<string | null>(null);
+  const [relationDetail, setRelationDetail] = useState<RelationTypeDetail | null>(null);
+  const [sourceProperties, setSourceProperties] = useState<string[]>([]);
+  const [targetProperties, setTargetProperties] = useState<string[]>([]);
+  const [relationDraft, setRelationDraft] = useState<RelationTypePropertyMapping[]>([]);
+  const [relationLoading, setRelationLoading] = useState(false);
+  const [relationSaving, setRelationSaving] = useState(false);
 
   const load = useCallback(async () => {
     setState({ status: "loading" });
@@ -197,6 +209,88 @@ export function MappingsSection({ networkId }: Props) {
     }
   }, [editDetail, editDraft, load, message, networkId, t]);
 
+  const openRelationEditor = useCallback(
+    async (row: RelationRow) => {
+      setRelationEditId(row.id);
+      setRelationDetail(null);
+      setSourceProperties([]);
+      setTargetProperties([]);
+      setRelationDraft([]);
+      setRelationLoading(true);
+      try {
+        const detail = await getKnowledgeNetworkRelationTypeDetail(networkId, row.id);
+        if (!detail) {
+          throw new Error("relation detail not found");
+        }
+        const [sourceDetail, targetDetail] = await Promise.all([
+          getKnowledgeNetworkObjectTypeDetail(networkId, detail.sourceObjectTypeId).catch(
+            () => null,
+          ),
+          getKnowledgeNetworkObjectTypeDetail(networkId, detail.targetObjectTypeId).catch(
+            () => null,
+          ),
+        ]);
+        setRelationDetail(detail);
+        setSourceProperties((sourceDetail?.dataProperties ?? []).map((item) => item.name));
+        setTargetProperties((targetDetail?.dataProperties ?? []).map((item) => item.name));
+        setRelationDraft(
+          detail.propertyMappings.length > 0
+            ? detail.propertyMappings.map((item) => ({ ...item }))
+            : [{ sourcePropertyName: "", targetPropertyName: "" }],
+        );
+      } catch {
+        message.error(t("knowledgeNetwork.instanceGraphLoadFailed"));
+        setRelationEditId(null);
+      } finally {
+        setRelationLoading(false);
+      }
+    },
+    [message, networkId, t],
+  );
+
+  const saveRelationMapping = useCallback(async () => {
+    if (!relationDetail) {
+      return;
+    }
+    const propertyMappings = relationDraft
+      .filter((item) => item.sourcePropertyName && item.targetPropertyName)
+      .map((item) => ({
+        sourcePropertyName: item.sourcePropertyName,
+        targetPropertyName: item.targetPropertyName,
+      }));
+    if (propertyMappings.length === 0) {
+      message.error(t("knowledgeNetwork.mappingsRelationMappingRequired"));
+      return;
+    }
+    setRelationSaving(true);
+    try {
+      await updateKnowledgeNetworkRelationType(networkId, relationDetail.id, {
+        color: relationDetail.color,
+        description: relationDetail.description,
+        mappingMode: relationDetail.mappingMode,
+        mappingRules: {
+          backingDataSourceId: relationDetail.backingDataSourceId ?? "",
+          backingDataSourceName: relationDetail.backingDataSourceName,
+          propertyMappings,
+          resourceMappings: [],
+          sourceObjectTypeId: relationDetail.sourceObjectTypeId,
+          targetObjectTypeId: relationDetail.targetObjectTypeId,
+        },
+        name: relationDetail.name,
+        sourceObjectTypeId: relationDetail.sourceObjectTypeId,
+        tags: relationDetail.tags,
+        targetObjectTypeId: relationDetail.targetObjectTypeId,
+      });
+      message.success(t("knowledgeNetwork.mappingsSaveSuccess"));
+      setRelationEditId(null);
+      await load();
+    } catch {
+      message.error(t("knowledgeNetwork.instanceGraphLoadFailed"));
+    } finally {
+      setRelationSaving(false);
+    }
+  }, [load, message, networkId, relationDetail, relationDraft, t]);
+
   const stats = useMemo(() => {
     if (state.status !== "ready") {
       return null;
@@ -290,20 +384,24 @@ export function MappingsSection({ networkId }: Props) {
     {
       key: "action",
       title: "",
-      width: 140,
+      width: 170,
       render: (_, row) => (
-        <AppButton
-          icon={<LinkOutlined />}
-          size="small"
-          type="link"
-          onClick={() => {
-            void navigate(
-              `/knowledge-network/workspace/${networkId}/relation-types/${row.id}/mapping`,
-            );
-          }}
-        >
-          {t("knowledgeNetwork.mappingsConfigure")}
-        </AppButton>
+        <div className={styles.rowActions}>
+          <AppButton size="small" type="link" onClick={() => void openRelationEditor(row)}>
+            {t("knowledgeNetwork.mappingsRelationEdit")}
+          </AppButton>
+          <AppButton
+            size="small"
+            type="link"
+            onClick={() => {
+              void navigate(
+                `/knowledge-network/workspace/${networkId}/relation-types/${row.id}/mapping`,
+              );
+            }}
+          >
+            {t("knowledgeNetwork.mappingsConfigure")}
+          </AppButton>
+        </div>
       ),
     },
   ];
@@ -429,6 +527,104 @@ export function MappingsSection({ networkId }: Props) {
             loading={editSaving}
             type="primary"
             onClick={() => void saveEditing()}
+          >
+            {t("knowledgeNetwork.mappingsSave")}
+          </AppButton>
+        </div>
+      </Drawer>
+
+      <Drawer
+        destroyOnClose
+        open={Boolean(relationEditId)}
+        title={`${relationDetail?.name ?? ""} · ${t("knowledgeNetwork.mappingsRelationEditTitle")}`}
+        width={560}
+        onClose={() => setRelationEditId(null)}
+      >
+        {relationLoading ? (
+          <div className={styles.center}>
+            <Spin />
+          </div>
+        ) : relationDetail ? (
+          <div className={styles.editList}>
+            <p className={styles.muted}>
+              {relationDetail.sourceObjectTypeName || relationDetail.sourceObjectTypeId} →{" "}
+              {relationDetail.targetObjectTypeName || relationDetail.targetObjectTypeId}
+            </p>
+            {relationDraft.map((mapping, index) => (
+              <div
+                className={`${styles.editRow} ${styles.relationEditRow}`}
+                key={`mapping-${index}`}
+              >
+                <Select
+                  options={sourceProperties.map((property) => ({
+                    label: property,
+                    value: property,
+                  }))}
+                  placeholder={t("knowledgeNetwork.mappingsSourceProperty")}
+                  style={{ width: 170 }}
+                  value={mapping.sourcePropertyName || undefined}
+                  onChange={(value) =>
+                    setRelationDraft((current) =>
+                      current.map((item, position) =>
+                        position === index ? { ...item, sourcePropertyName: value ?? "" } : item,
+                      ),
+                    )
+                  }
+                />
+                <span className={styles.muted}>→</span>
+                <Select
+                  options={targetProperties.map((property) => ({
+                    label: property,
+                    value: property,
+                  }))}
+                  placeholder={t("knowledgeNetwork.mappingsTargetProperty")}
+                  style={{ width: 170 }}
+                  value={mapping.targetPropertyName || undefined}
+                  onChange={(value) =>
+                    setRelationDraft((current) =>
+                      current.map((item, position) =>
+                        position === index ? { ...item, targetPropertyName: value ?? "" } : item,
+                      ),
+                    )
+                  }
+                />
+                <AppButton
+                  danger
+                  size="small"
+                  type="link"
+                  onClick={() =>
+                    setRelationDraft((current) =>
+                      current.length > 1
+                        ? current.filter((_, position) => position !== index)
+                        : current,
+                    )
+                  }
+                >
+                  {t("knowledgeNetwork.mappingsRemoveMapping")}
+                </AppButton>
+              </div>
+            ))}
+            <AppButton
+              onClick={() =>
+                setRelationDraft((current) => [
+                  ...current,
+                  { sourcePropertyName: "", targetPropertyName: "" },
+                ])
+              }
+            >
+              {t("knowledgeNetwork.mappingsAddMapping")}
+            </AppButton>
+          </div>
+        ) : null}
+        <div className={styles.editFooter}>
+          <AppButton onClick={() => setRelationEditId(null)}>
+            {t("knowledgeNetwork.mappingsCancel")}
+          </AppButton>
+          <AppButton
+            disabled={!relationDetail || relationLoading}
+            loading={relationSaving}
+            type="primary"
+            onClick={() => void saveRelationMapping()}
           >
             {t("knowledgeNetwork.mappingsSave")}
           </AppButton>
