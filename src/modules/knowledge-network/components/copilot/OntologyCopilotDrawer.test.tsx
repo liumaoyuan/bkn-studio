@@ -185,6 +185,87 @@ describe("OntologyCopilotDrawer", () => {
     );
   });
 
+  it("把预览选中的对象作为聚焦上下文拼进下一条消息", async () => {
+    const onClearFocusedObject = vi.fn();
+    streamCopilotChat.mockImplementation(({ onEvent }) => {
+      onEvent({ type: "done" });
+      return Promise.resolve();
+    });
+
+    render(
+      <App>
+        <OntologyCopilotDrawer
+          focusedObject={{ id: "fleet", name: "舰队" }}
+          onClearFocusedObject={onClearFocusedObject}
+          onClose={() => undefined}
+          open
+        />
+      </App>,
+    );
+
+    expect(
+      screen.getByText(i18n.t("knowledgeNetwork.copilotFocusChip", { name: "舰队" })),
+    ).toBeInTheDocument();
+
+    const input = await screen.findByPlaceholderText(
+      i18n.t("knowledgeNetwork.copilotInputPlaceholder"),
+    );
+    fireEvent.change(input, { target: { value: "它有哪些属性" } });
+    fireEvent.click(screen.getByRole("button", { name: /发\s*送|Send/ }));
+
+    await waitFor(() =>
+      expect(streamCopilotChat).toHaveBeenCalledWith(
+        expect.objectContaining({
+          messages: [
+            {
+              content: `${i18n.t("knowledgeNetwork.copilotFocusPrefix", { name: "舰队" })}\n它有哪些属性`,
+              role: "user",
+            },
+          ],
+        }),
+      ),
+    );
+
+    fireEvent.click(
+      screen.getByRole("button", { name: i18n.t("knowledgeNetwork.copilotFocusClear") }),
+    );
+    expect(onClearFocusedObject).toHaveBeenCalled();
+  });
+
+  it("草案被模型改写后回传变化的对象 id", async () => {
+    const onChangeApplied = vi.fn();
+    analyzeCopilot
+      .mockResolvedValueOnce({ ok: true, mode: "heuristic", ir, warnings: [] })
+      .mockResolvedValueOnce({
+        ok: true,
+        mode: "heuristic",
+        ir: {
+          ...ir,
+          objectTypes: [...ir.objectTypes, { id: "spare", name: "备件", properties: [] }],
+        },
+        warnings: [],
+      });
+
+    render(
+      <App>
+        <OntologyCopilotDrawer onChangeApplied={onChangeApplied} onClose={() => undefined} open />
+      </App>,
+    );
+
+    const input = await screen.findByPlaceholderText(
+      i18n.t("knowledgeNetwork.copilotInputPlaceholder"),
+    );
+    fireEvent.change(input, { target: { value: "设备与故障" } });
+    fireEvent.click(screen.getByText(i18n.t("knowledgeNetwork.copilotGenerate")));
+    await waitFor(() => expect(analyzeCopilot).toHaveBeenCalledTimes(1));
+    // 第一次生成只建立草案，不算「改写」，因此不应回传变化。
+    expect(onChangeApplied).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByText(i18n.t("knowledgeNetwork.copilotGenerate")));
+    await waitFor(() => expect(onChangeApplied).toHaveBeenCalledTimes(1));
+    expect(onChangeApplied).toHaveBeenCalledWith(["spare"]);
+  });
+
   it("generates a draft and downloads the package", async () => {
     analyzeCopilot.mockResolvedValue({ ok: true, mode: "heuristic", ir, warnings: [] });
 
@@ -1954,5 +2035,109 @@ describe("OntologyCopilotDrawer", () => {
     await waitFor(() => expect(screen.getByText(/偏细|fine-grained/i)).toBeInTheDocument());
     expect(screen.queryByRole("button", { name: /一键精炼|Refine now/i })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /抽取约束|Constraints/i })).not.toBeInTheDocument();
+  });
+
+  it("shows the baseline quality and chunk trace for long database input", async () => {
+    analyzeCopilot.mockResolvedValue({
+      ok: true,
+      mode: "llm",
+      ir,
+      warnings: [],
+      schemaBaseline: {
+        quality: {
+          tables: 10,
+          columns: 60,
+          foreignKeys: 8,
+          objects: 6,
+          properties: 40,
+          mappedProperties: 32,
+          mappedTables: 6,
+          objectCoverage: 0.9,
+          propertyCoverage: 0.8,
+          relationRecall: 1,
+          ungroundedRatio: 0.1,
+          demotedTables: 2,
+          ignoredTables: 1,
+          extraObjects: 0,
+        },
+        summary: { objects: 6, relations: 8, demotedTables: 2, ignoredTables: 1 },
+        questions: ["设备状态如何取值？"],
+        decisions: [{ table: "t_log", role: "log", reason: "日志表" }],
+        outOfScopeDropped: 1,
+      },
+      chunkTrace: {
+        chunks: 3,
+        totalChars: 42000,
+        coveredChars: 40000,
+        truncatedChars: 2000,
+        failedChunks: 0,
+        objects: 6,
+        relations: 8,
+        warnings: [],
+        candidates: 12,
+        mergedObjects: 2,
+        selfRelationsDropped: 1,
+      },
+    });
+
+    render(
+      <App>
+        <OntologyCopilotDrawer onClose={() => undefined} open />
+      </App>,
+    );
+
+    const input = await screen.findByPlaceholderText(
+      i18n.t("knowledgeNetwork.copilotInputPlaceholder"),
+    );
+    fireEvent.change(input, { target: { value: "长文档" } });
+    fireEvent.click(screen.getByText(i18n.t("knowledgeNetwork.copilotGenerate")));
+
+    await waitFor(() =>
+      expect(screen.getByText(i18n.t("knowledgeNetwork.copilotQualityTitle"))).toBeInTheDocument(),
+    );
+    expect(screen.getByText(/对象覆盖|Object coverage/i)).toBeInTheDocument();
+    expect(screen.getByText(/分块抽取：3 块|Chunked extraction: 3 chunks/)).toBeInTheDocument();
+    expect(screen.getByText(/候选 12|12 candidates/i)).toBeInTheDocument();
+  });
+
+  it("shows the chunk trace for long text input without a database baseline", async () => {
+    analyzeCopilot.mockResolvedValue({
+      ok: true,
+      mode: "llm",
+      ir,
+      warnings: [],
+      chunkTrace: {
+        chunks: 7,
+        totalChars: 32000,
+        coveredChars: 32000,
+        truncatedChars: 0,
+        failedChunks: 0,
+        objects: 10,
+        relations: 18,
+        warnings: [],
+        candidates: 10,
+        mergedObjects: 3,
+        selfRelationsDropped: 2,
+      },
+    });
+
+    render(
+      <App>
+        <OntologyCopilotDrawer onClose={() => undefined} open />
+      </App>,
+    );
+
+    const input = await screen.findByPlaceholderText(
+      i18n.t("knowledgeNetwork.copilotInputPlaceholder"),
+    );
+    fireEvent.change(input, { target: { value: "长文本" } });
+    fireEvent.click(screen.getByText(i18n.t("knowledgeNetwork.copilotGenerate")));
+
+    await waitFor(() =>
+      expect(screen.getByText(i18n.t("knowledgeNetwork.copilotChunkTitle"))).toBeInTheDocument(),
+    );
+    expect(screen.getByText(/分块抽取：7 块|Chunked extraction: 7 chunks/)).toBeInTheDocument();
+    expect(screen.getByText(/合并同义对象 3 个|3 synonyms merged/)).toBeInTheDocument();
+    expect(screen.queryByText(/对象覆盖|Object coverage/i)).not.toBeInTheDocument();
   });
 });

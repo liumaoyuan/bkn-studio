@@ -209,6 +209,98 @@ export type CopilotExtractionAudit = {
   suggestions: CopilotAuditSuggestion[];
 };
 
+export type CopilotBaselineQuality = {
+  tables: number;
+  columns: number;
+  foreignKeys: number;
+  objects: number;
+  properties: number;
+  mappedProperties: number;
+  mappedTables: number;
+  objectCoverage: number;
+  propertyCoverage: number;
+  relationRecall: number;
+  ungroundedRatio: number;
+  demotedTables: number;
+  ignoredTables: number;
+  extraObjects: number;
+};
+
+export type CopilotSchemaBaseline = {
+  quality: CopilotBaselineQuality;
+  summary: { objects: number; relations: number; demotedTables: number; ignoredTables: number };
+  questions: string[];
+  decisions: Array<{ table?: string; role?: string; reason?: string }>;
+  outOfScopeDropped: number;
+};
+
+export type CopilotChunkDetail = {
+  index: number;
+  start: number;
+  end: number;
+  chars: number;
+  ok: boolean;
+  candidates: number;
+  durationMs: number;
+};
+
+export type CopilotChunkTrace = {
+  chunks: number;
+  totalChars: number;
+  coveredChars: number;
+  truncatedChars: number;
+  failedChunks: number;
+  objects: number;
+  relations: number;
+  warnings: string[];
+  /** Candidate whitelist size shared by every chunk (0 = none). */
+  candidates?: number;
+  /** Synonym objects merged into a canonical object. */
+  mergedObjects?: number;
+  /** Relations dropped because both endpoints merged into one object. */
+  selfRelationsDropped?: number;
+  /** Per-chunk outcome, in source order. */
+  chunkDetails?: CopilotChunkDetail[];
+};
+
+/** 一次抽取运行记录（M3b）：质量页签的列表项。 */
+export type CopilotRunSummary = {
+  runId: string;
+  startedAt: string;
+  finishedAt: string;
+  mode: "llm" | "heuristic";
+  model: { provider: "platform" | "openai-compatible"; name: string };
+  chunks: number;
+  objects: number;
+  relations: number;
+  failedChunks: number;
+};
+
+export type CopilotRunTrace = CopilotRunSummary & {
+  promptVersion: string;
+  inputs: Array<{
+    kind: "schema" | "document" | "text";
+    name: string;
+    chars: number;
+    sha256: string;
+  }>;
+  chunking?: {
+    chunks: number;
+    totalChars: number;
+    coveredChars: number;
+    truncatedChars: number;
+    failedChunks: number;
+    candidates: number;
+    mergedObjects: number;
+    selfRelationsDropped: number;
+    quality?: Record<string, number>;
+    truncated: boolean;
+    details: CopilotChunkDetail[];
+  };
+  validators: Array<{ code: string; level: string; count: number; fixed: number }>;
+  summary: { objects: number; relations: number };
+};
+
 export type AnalyzeCopilotResult =
   | {
       ok: true;
@@ -231,6 +323,12 @@ export type AnalyzeCopilotResult =
       /** 送模型前脱敏的列数与值个数。 */
       masking?: { columns: number; values: number };
       audit?: CopilotExtractionAudit;
+      /** 数据库结构输入的确定性基线质量（M1）。 */
+      schemaBaseline?: CopilotSchemaBaseline;
+      /** 长文本分块抽取的运行轨迹（M2）。 */
+      chunkTrace?: CopilotChunkTrace;
+      /** 本次抽取的 run trace id（M3b，可用 /runs 查询与下载 manifest）。 */
+      runId?: string;
     }
   | { ok: false; errors: string[] };
 
@@ -469,6 +567,9 @@ export async function analyzeCopilot({
     openQuestions?: string[];
     masking?: { columns: number; values: number };
     audit?: CopilotExtractionAudit;
+    schemaBaseline?: CopilotSchemaBaseline;
+    chunkTrace?: CopilotChunkTrace;
+    runId?: string;
   };
 
   if (!response.ok || !payload.ok || !payload.ir) {
@@ -488,7 +589,41 @@ export async function analyzeCopilot({
     masking: payload.masking,
     openQuestions: payload.openQuestions,
     audit: payload.audit,
+    schemaBaseline: payload.schemaBaseline,
+    chunkTrace: payload.chunkTrace,
+    runId: payload.runId,
   };
+}
+
+const RUNS_PATH = "/api/copilot/runs";
+
+/** 最近的抽取运行记录（最新在前，服务端最多保留 20 条）。 */
+export async function listCopilotRuns(limit?: number): Promise<CopilotRunSummary[]> {
+  const response = await fetch(limit ? `${RUNS_PATH}?limit=${limit}` : RUNS_PATH, {
+    headers: withAuthHeaders(),
+  });
+  const payload = (await response.json()) as { ok?: boolean; runs?: CopilotRunSummary[] };
+  if (!response.ok || !payload.ok) {
+    throw new Error(`读取抽取记录失败（HTTP ${response.status}）`);
+  }
+  return payload.runs ?? [];
+}
+
+/** 单次运行的完整 trace（分块明细 + 校验提示 + 质量指标）。 */
+export async function getCopilotRun(runId: string): Promise<CopilotRunTrace> {
+  const response = await fetch(`${RUNS_PATH}/${encodeURIComponent(runId)}`, {
+    headers: withAuthHeaders(),
+  });
+  const payload = (await response.json()) as { ok?: boolean; trace?: CopilotRunTrace };
+  if (!response.ok || !payload.ok || !payload.trace) {
+    throw new Error(`读取抽取记录失败（HTTP ${response.status}）`);
+  }
+  return payload.trace;
+}
+
+/** 下载 manifest.json 的地址（浏览器直接打开即可，不走 fetch）。 */
+export function copilotRunManifestUrl(runId: string): string {
+  return `${RUNS_PATH}/${encodeURIComponent(runId)}/manifest`;
 }
 
 export type CopilotIrIssue = {
@@ -758,6 +893,15 @@ function mapNdjsonResult(event: NdjsonEvent): AnalyzeCopilotResult {
         event.audit && typeof event.audit === "object"
           ? (event.audit as CopilotExtractionAudit)
           : undefined,
+      schemaBaseline:
+        event.schemaBaseline && typeof event.schemaBaseline === "object"
+          ? (event.schemaBaseline as CopilotSchemaBaseline)
+          : undefined,
+      chunkTrace:
+        event.chunkTrace && typeof event.chunkTrace === "object"
+          ? (event.chunkTrace as CopilotChunkTrace)
+          : undefined,
+      runId: typeof event.runId === "string" ? event.runId : undefined,
     };
   }
   return { ok: false, errors: (event.errors as string[] | undefined) ?? ["分析失败"] };

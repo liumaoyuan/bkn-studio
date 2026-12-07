@@ -11,6 +11,7 @@ import {
   CloseOutlined,
   DatabaseOutlined,
   FileTextOutlined,
+  HistoryOutlined,
   InboxOutlined,
   TableOutlined,
   DeleteOutlined,
@@ -30,7 +31,15 @@ import {
 } from "@ant-design/icons";
 import { Checkbox, Drawer, Input, Modal, Select, Tag, Upload } from "antd";
 import type { UploadProps } from "antd";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  forwardRef,
+  useCallback,
+  useEffect,
+  useImperativeHandle,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { useTranslation } from "react-i18next";
 
 import { AppButton } from "@/framework/ui/common/AppButton";
@@ -55,8 +64,11 @@ import type {
   CopilotSynonymMerge,
   CopilotMergeMaterialSummary,
   CopilotExtractionAudit,
+  CopilotSchemaBaseline,
+  CopilotChunkTrace,
 } from "@/modules/knowledge-network/services/ontology-copilot.service";
 import { CopilotProgressPanel, type CopilotProgressSummary } from "./CopilotProgressPanel";
+import { CopilotRunsModal } from "./CopilotRunsModal";
 import {
   analyzeCopilot,
   analyzeCopilotStream,
@@ -86,6 +98,7 @@ import {
   listCopilotIngestionDatasets,
 } from "@/modules/knowledge-network/services/copilot-ingestion.service";
 import { importKnowledgeNetwork } from "@/modules/knowledge-network/services/network.service";
+import type { CopilotSessionSnapshot } from "@/modules/knowledge-network/services/copilot-session.store";
 import {
   listCopilotBaseNetworks,
   loadCopilotBaseDraft,
@@ -106,6 +119,7 @@ import {
 import styles from "./OntologyCopilotDrawer.module.css";
 import { CopilotModelSettingsModal } from "./CopilotModelSettingsModal";
 import { OntologyGraph } from "./OntologyGraph";
+import { OntologyGraphEditor, type GraphPosition } from "./OntologyGraphEditor";
 import { VirtualList } from "./VirtualList";
 
 /** 与后端 bkn id 规则保持一致：小写字母开头，只含小写字母/数字/下划线。 */
@@ -143,6 +157,23 @@ export type OntologyCopilotDrawerProps = {
   onImported?: () => void;
   /** 导入成功后跳转打开该知识网络（由列表页传入路由跳转）。 */
   onOpenNetwork?: (networkId: string) => void;
+  /**
+   * 展示形态：drawer 为右侧抽屉（列表页快速入口），inline 为工作台页面内嵌的一栏。
+   * inline 时不再渲染遮罩与固定定位，整体高度交给父容器。
+   */
+  variant?: "drawer" | "inline";
+  /** 会话历史注入的初始快照；传入时优先于全局草稿缓存（工作台切换会话用）。 */
+  initialSnapshot?: CopilotSessionSnapshot | null;
+  /** 草案 / 消息变化时回写快照；传入后不再写全局草稿缓存，由会话历史负责持久化。 */
+  onSnapshotChange?: (snapshot: CopilotSessionSnapshot) => void;
+  /** 导入成功后回传网络信息，供会话列表标记「已导入」。 */
+  onImportedNetwork?: (payload: { networkId: string; networkName: string }) => void;
+  /** 工作台预览里选中的对象，作为下一轮对话的聚焦上下文。 */
+  focusedObject?: { id: string; name: string } | null;
+  /** 清除聚焦对象（输入框上方的 chip 关闭按钮）。 */
+  onClearFocusedObject?: () => void;
+  /** 草案被模型或手动修改后回传发生变化的对象 id，供预览高亮。 */
+  onChangeApplied?: (objectIds: string[]) => void;
 };
 
 /** 上传文件的两类用途：设计报告用于理解业务语义，数据表用于推导结构。 */
@@ -190,15 +221,42 @@ type StoredCopilotDraft = {
   openQuestions?: string[];
   /** 增量演化：草案来自哪个已有知识网络（新建草案时为 null）。 */
   baseNetwork?: CopilotBaseNetwork | null;
+  /** 本次草案对应的抽取 run id（M3b，用于抽取记录高亮）。 */
+  runId?: string | null;
+  /** 图谱编辑器里拖动后的节点位置。 */
+  layout?: Record<string, { x: number; y: number }> | null;
   savedAt: number;
 };
 
-export function OntologyCopilotDrawer({
-  open,
-  onClose,
-  onImported,
-  onOpenNetwork,
-}: OntologyCopilotDrawerProps) {
+/** 供工作台预览直接编辑草案的句柄（预览图与抽屉共享同一份草案）。 */
+export type OntologyCopilotDrawerHandle = {
+  /** 应用一次草案修改（会进入撤销栈）。 */
+  applyIr: (ir: CopilotIr) => void;
+  /** 应用拖动后的节点位置。 */
+  applyLayout: (positions: Record<string, GraphPosition>) => void;
+  /** 打开某个对象的属性编辑器。 */
+  editObject: (objectId: string) => void;
+};
+
+export const OntologyCopilotDrawer = forwardRef<
+  OntologyCopilotDrawerHandle,
+  OntologyCopilotDrawerProps
+>(function OntologyCopilotDrawer(
+  {
+    open,
+    onClose,
+    onImported,
+    onOpenNetwork,
+    variant = "drawer",
+    initialSnapshot,
+    onSnapshotChange,
+    onImportedNetwork,
+    focusedObject = null,
+    onClearFocusedObject,
+    onChangeApplied,
+  },
+  ref,
+) {
   const { t } = useTranslation();
   const sessionIdRef = useRef(createCopilotSessionId());
   const [input, setInput] = useState("");
@@ -315,6 +373,10 @@ export function OntologyCopilotDrawer({
   const [evidence, setEvidence] = useState<CopilotEvidenceStats | null>(null);
   const [evidenceOpen, setEvidenceOpen] = useState(false);
   const [schemaStats, setSchemaStats] = useState<CopilotSchemaStats | null>(null);
+  const [baseline, setBaseline] = useState<CopilotSchemaBaseline | null>(null);
+  const [chunkTrace, setChunkTrace] = useState<CopilotChunkTrace | null>(null);
+  const [runId, setRunId] = useState<string | null>(null);
+  const [runsOpen, setRunsOpen] = useState(false);
   const [masking, setMasking] = useState<{ columns: number; values: number } | null>(null);
   const [openQuestions, setOpenQuestions] = useState<string[]>([]);
   const [baseNetwork, setBaseNetwork] = useState<CopilotBaseNetwork | null>(null);
@@ -342,10 +404,24 @@ export function OntologyCopilotDrawer({
   const [draftCollapsed, setDraftCollapsed] = useState(false);
   const [draftView, setDraftView] = useState<"list" | "graph">("list");
   const [graphFullscreen, setGraphFullscreen] = useState(false);
+  const [graphLayout, setGraphLayout] = useState<Record<string, GraphPosition>>({});
   const [importing, setImporting] = useState(false);
   const [importedName, setImportedName] = useState<string | null>(null);
   const [importedId, setImportedId] = useState<string | null>(null);
   const [importedKind, setImportedKind] = useState<"created" | "updated">("created");
+
+  /** 导入成功后把网络信息回传给会话历史（用于「已导入」状态与回链）。 */
+  const importedNotifiedRef = useRef<string | null>(null);
+  useEffect(() => {
+    if (!importedId || !onImportedNetwork) {
+      return;
+    }
+    if (importedNotifiedRef.current === importedId) {
+      return;
+    }
+    importedNotifiedRef.current = importedId;
+    onImportedNetwork({ networkId: importedId, networkName: importedName ?? importedId });
+  }, [importedId, importedName, onImportedNetwork]);
   const [importError, setImportError] = useState<string | null>(null);
   const [introspectOpen, setIntrospectOpen] = useState(false);
   const [introspectBusy, setIntrospectBusy] = useState(false);
@@ -602,6 +678,7 @@ export function OntologyCopilotDrawer({
     draftFutureRef.current = [];
     draftRef.current = null;
     setDraftState(null);
+    setGraphLayout({});
     syncHistoryState();
     try {
       window.localStorage.removeItem(COPILOT_DRAFT_STORAGE_KEY);
@@ -636,17 +713,44 @@ export function OntologyCopilotDrawer({
     syncHistoryState();
   }, [syncHistoryState]);
 
-  /** 打开抽屉时恢复上次未清空的草案（同浏览器）。 */
+  /** 会话模式下只在挂载时注入一次快照，避免页面回写快照时把编辑中的状态冲掉。 */
+  const hydratedSnapshotRef = useRef(false);
+
+  /** 打开抽屉时恢复上次未清空的草案（同浏览器）；会话模式改用注入快照。 */
   useEffect(() => {
     if (!open || draftRef.current) {
       return;
     }
     try {
-      const raw = window.localStorage.getItem(COPILOT_DRAFT_STORAGE_KEY);
-      if (!raw) {
-        return;
+      let saved: StoredCopilotDraft | null = null;
+      if (onSnapshotChange) {
+        if (hydratedSnapshotRef.current) {
+          return;
+        }
+        hydratedSnapshotRef.current = true;
+        if (!initialSnapshot) {
+          return;
+        }
+        saved = {
+          ...initialSnapshot,
+          draft: initialSnapshot.draft ?? undefined,
+        } as StoredCopilotDraft;
+        if (!initialSnapshot.draft) {
+          // 只有对话、还没有草案的会话：恢复消息即可，不覆盖空草案。
+          setMessages(
+            Array.isArray(initialSnapshot.messages) ? initialSnapshot.messages.slice(-40) : [],
+          );
+          setRunId(initialSnapshot.runId ?? null);
+          setGraphLayout(initialSnapshot.layout ?? {});
+          return;
+        }
+      } else {
+        const raw = window.localStorage.getItem(COPILOT_DRAFT_STORAGE_KEY);
+        if (!raw) {
+          return;
+        }
+        saved = JSON.parse(raw) as StoredCopilotDraft;
       }
-      const saved = JSON.parse(raw) as StoredCopilotDraft;
       if (!saved?.draft || !Array.isArray(saved.draft.objectTypes)) {
         return;
       }
@@ -658,6 +762,10 @@ export function OntologyCopilotDrawer({
       setBindingDetails(saved.bindingDetails ?? null);
       setEvidence(saved.evidence ?? null);
       setSchemaStats(saved.schema ?? null);
+      setBaseline(null);
+      setChunkTrace(null);
+      setRunId(saved.runId ?? null);
+      setGraphLayout(saved.layout ?? {});
       setOpenQuestions(Array.isArray(saved.openQuestions) ? saved.openQuestions : []);
       setBaseNetwork(saved.baseNetwork ?? null);
       const rawSteps = window.localStorage.getItem(COPILOT_STEPS_STORAGE_KEY);
@@ -676,7 +784,7 @@ export function OntologyCopilotDrawer({
     } catch {
       // 损坏的本地缓存直接忽略，不阻塞使用。
     }
-  }, [open]);
+  }, [open, initialSnapshot, onSnapshotChange]);
 
   /** 构建步骤与汇总变化时写入本地缓存，重新打开抽屉仍能看到上次过程。 */
   useEffect(() => {
@@ -695,9 +803,58 @@ export function OntologyCopilotDrawer({
     }
   }, [analyzeSteps, analyzeSummary, open]);
 
-  /** 草案变化时自动保存（非空才存，清空会删除）。 */
+  /** 用 ref 持有回写函数，避免父组件每次渲染传新函数导致自动保存反复触发。 */
+  const onSnapshotChangeRef = useRef(onSnapshotChange);
+  useEffect(() => {
+    onSnapshotChangeRef.current = onSnapshotChange;
+  }, [onSnapshotChange]);
+
+  const onChangeAppliedRef = useRef(onChangeApplied);
+  useEffect(() => {
+    onChangeAppliedRef.current = onChangeApplied;
+  }, [onChangeApplied]);
+
+  /** 草案变化后对比对象 id，把新增/修改的对象回传给工作台做预览高亮。 */
+  const previousDraftRef = useRef<CopilotIr | null>(null);
+  useEffect(() => {
+    const previous = previousDraftRef.current;
+    previousDraftRef.current = draft;
+    if (!previous || !draft) {
+      return;
+    }
+    const before = new Map(previous.objectTypes.map((object) => [object.id, object]));
+    const changed = draft.objectTypes
+      .filter((object) => {
+        const saved = before.get(object.id);
+        return !saved || JSON.stringify(saved) !== JSON.stringify(object);
+      })
+      .map((object) => object.id);
+    if (changed.length > 0) {
+      onChangeAppliedRef.current?.(changed);
+    }
+  }, [draft]);
+
+  /** 草案/消息变化时自动保存：会话模式回写快照，否则写全局草稿缓存（清空会删除）。 */
   useEffect(() => {
     if (!open) {
+      return;
+    }
+    const payload: CopilotSessionSnapshot = {
+      draft,
+      draftMode,
+      messages: messages.slice(-40),
+      binding,
+      bindingDetails,
+      evidence,
+      schema: schemaStats,
+      openQuestions,
+      baseNetwork,
+      runId,
+      layout: graphLayout,
+      savedAt: Date.now(),
+    };
+    if (onSnapshotChangeRef.current) {
+      onSnapshotChangeRef.current(payload);
       return;
     }
     try {
@@ -705,7 +862,7 @@ export function OntologyCopilotDrawer({
         window.localStorage.removeItem(COPILOT_DRAFT_STORAGE_KEY);
         return;
       }
-      const payload: StoredCopilotDraft = {
+      const stored: StoredCopilotDraft = {
         draft,
         draftMode,
         messages: messages.slice(-40),
@@ -715,9 +872,11 @@ export function OntologyCopilotDrawer({
         schema: schemaStats,
         openQuestions,
         baseNetwork,
-        savedAt: Date.now(),
+        runId,
+        layout: graphLayout,
+        savedAt: payload.savedAt,
       };
-      window.localStorage.setItem(COPILOT_DRAFT_STORAGE_KEY, JSON.stringify(payload));
+      window.localStorage.setItem(COPILOT_DRAFT_STORAGE_KEY, JSON.stringify(stored));
     } catch {
       // 存储超限时忽略，不影响主流程。
     }
@@ -732,6 +891,8 @@ export function OntologyCopilotDrawer({
     schemaStats,
     openQuestions,
     baseNetwork,
+    runId,
+    graphLayout,
   ]);
 
   /** Ctrl+Z / Ctrl+Shift+Z / Ctrl+Y 撤销重做（输入框内不拦截）。 */
@@ -796,8 +957,11 @@ export function OntologyCopilotDrawer({
     if (!text || streaming) {
       return;
     }
+    const content = focusedObject
+      ? `${t("knowledgeNetwork.copilotFocusPrefix", { name: focusedObject.name })}\n${text}`
+      : text;
 
-    const outgoing: CopilotChatMessage[] = [...messages, { role: "user", content: text }];
+    const outgoing: CopilotChatMessage[] = [...messages, { role: "user", content }];
     setMessages([...outgoing, { role: "assistant", content: "" }]);
     setInput("");
     setStreaming(true);
@@ -876,7 +1040,7 @@ export function OntologyCopilotDrawer({
       setStreaming(false);
       setProgress(null);
     }
-  }, [draft, input, messages, streaming, t, setDraft]);
+  }, [draft, focusedObject, input, messages, streaming, t, setDraft]);
 
   /** 把一次分析结果整体落到界面状态：上传生成与数据库内省共用。 */
   const applyAnalyzeResult = useCallback(
@@ -889,6 +1053,9 @@ export function OntologyCopilotDrawer({
       setEvidence(result.evidence ?? null);
       setEvidenceOpen(false);
       setSchemaStats(result.schema ?? null);
+      setBaseline(result.schemaBaseline ?? null);
+      setChunkTrace(result.chunkTrace ?? null);
+      setRunId(result.runId ?? null);
       setMasking(result.masking ?? null);
       setOpenQuestions(result.openQuestions ?? []);
       setAudit(result.audit ?? null);
@@ -1447,6 +1614,9 @@ export function OntologyCopilotDrawer({
     setEvidence(null);
     setEvidenceOpen(false);
     setSchemaStats(null);
+    setBaseline(null);
+    setChunkTrace(null);
+    setRunId(null);
     setMasking(null);
     setOpenQuestions([]);
     setBaseNetwork(null);
@@ -1521,6 +1691,8 @@ export function OntologyCopilotDrawer({
       setBindingDetails(null);
       setEvidence(null);
       setSchemaStats(null);
+      setBaseline(null);
+      setChunkTrace(null);
       setOpenQuestions([]);
       setAnalyzeWarnings([]);
       setFallbackNotice(null);
@@ -1810,6 +1982,25 @@ export function OntologyCopilotDrawer({
     setPropertyDisplayKey(object.displayKey ?? "");
   }, []);
 
+  useImperativeHandle(
+    ref,
+    () => ({
+      applyIr: (next: CopilotIr) => {
+        setDraft(next);
+      },
+      applyLayout: (positions: Record<string, GraphPosition>) => {
+        setGraphLayout(positions);
+      },
+      editObject: (objectId: string) => {
+        const object = draftRef.current?.objectTypes.find((item) => item.id === objectId);
+        if (object) {
+          openPropertyEditor(object);
+        }
+      },
+    }),
+    [openPropertyEditor, setDraft],
+  );
+
   const closePropertyEditor = useCallback(() => {
     setPropertyEditingId(null);
     setPropertyRows([]);
@@ -1988,11 +2179,42 @@ export function OntologyCopilotDrawer({
     setSelectedRelations([]);
   }, [selectedRelations, setDraft]);
 
+  /** 分块抽取的运行信息：纯文本文档没有库表基线，也必须在界面上可见。 */
+  const chunkTraceLine = chunkTrace ? (
+    <>
+      {t("knowledgeNetwork.copilotChunkTrace", {
+        chunks: chunkTrace.chunks,
+        covered: chunkTrace.coveredChars,
+        total: chunkTrace.totalChars,
+        failed: chunkTrace.failedChunks,
+      })}
+      {(chunkTrace.candidates ?? 0) > 0 || (chunkTrace.mergedObjects ?? 0) > 0
+        ? ` · ${t("knowledgeNetwork.copilotChunkCandidates", {
+            candidates: chunkTrace.candidates ?? 0,
+            merged: chunkTrace.mergedObjects ?? 0,
+            dropped: chunkTrace.selfRelationsDropped ?? 0,
+          })}`
+        : ""}
+    </>
+  ) : null;
+
   return (
     <Drawer
       className={styles.drawer}
+      closable={variant === "drawer"}
+      getContainer={variant === "inline" ? false : undefined}
+      mask={variant === "inline" ? false : undefined}
       onClose={onClose}
       open={open}
+      rootClassName={variant === "inline" ? styles.drawerRootInline : undefined}
+      styles={
+        variant === "inline"
+          ? {
+              content: { height: "100%" },
+              wrapper: { boxShadow: "none", height: "100%", position: "relative", width: "100%" },
+            }
+          : undefined
+      }
       title={
         <span className={styles.titleRow}>
           {t("knowledgeNetwork.copilotTitle")}
@@ -2005,7 +2227,7 @@ export function OntologyCopilotDrawer({
           />
         </span>
       }
-      width={520}
+      width={variant === "inline" ? "100%" : 520}
     >
       <div className={styles.body}>
         <CopilotProgressPanel
@@ -2029,7 +2251,7 @@ export function OntologyCopilotDrawer({
               ) : null}
             </header>
             <div className={styles.messages} ref={messagesRef}>
-              {messages.length === 0 ? (
+              {messages.length === 0 && !draft ? (
                 <div className={styles.emptyState}>
                   <RobotOutlined className={styles.emptyIcon} />
                   <span className={styles.placeholder}>{t("knowledgeNetwork.copilotEmpty")}</span>
@@ -2122,6 +2344,27 @@ export function OntologyCopilotDrawer({
                     }}
                     size="small"
                     title={t("knowledgeNetwork.copilotSelfCheck")}
+                    type="text"
+                  />
+                  <AppButton
+                    aria-label={t("knowledgeNetwork.copilotGraphEdit")}
+                    icon={<EditOutlined />}
+                    onClick={() => {
+                      setDraftView("graph");
+                      setGraphFullscreen(true);
+                    }}
+                    size="small"
+                    title={t("knowledgeNetwork.copilotGraphEdit")}
+                    type="text"
+                  />
+                  <AppButton
+                    aria-label={t("knowledgeNetwork.copilotRunsOpen")}
+                    icon={<HistoryOutlined />}
+                    onClick={() => {
+                      setRunsOpen(true);
+                    }}
+                    size="small"
+                    title={t("knowledgeNetwork.copilotRunsOpen")}
                     type="text"
                   />{" "}
                   <Tag color={draftMode === "llm" ? "blue" : "default"}>
@@ -2289,6 +2532,40 @@ export function OntologyCopilotDrawer({
                       </ul>
                     </div>
                   ) : null}
+                </div>
+              ) : null}
+              {baseline ? (
+                <div className={styles.qualityBox}>
+                  <div className={styles.qualityHeader}>
+                    <span className={styles.qualityTitle}>
+                      {t("knowledgeNetwork.copilotQualityTitle")}
+                    </span>
+                  </div>
+                  <div className={styles.qualityMetrics}>
+                    {t("knowledgeNetwork.copilotQualityMetrics", {
+                      objects: Math.round(baseline.quality.objectCoverage * 100),
+                      relations: Math.round(baseline.quality.relationRecall * 100),
+                      properties: Math.round(baseline.quality.propertyCoverage * 100),
+                      ungrounded: Math.round(baseline.quality.ungroundedRatio * 100),
+                    })}
+                  </div>
+                  <div className={styles.qualityAdjust}>
+                    {t("knowledgeNetwork.copilotQualityAdjust", {
+                      extra: baseline.quality.extraObjects,
+                      demoted: baseline.quality.demotedTables,
+                      ignored: baseline.quality.ignoredTables,
+                    })}
+                  </div>
+                </div>
+              ) : null}
+              {chunkTrace ? (
+                <div className={styles.qualityBox}>
+                  <div className={styles.qualityHeader}>
+                    <span className={styles.qualityTitle}>
+                      {t("knowledgeNetwork.copilotChunkTitle")}
+                    </span>
+                  </div>
+                  <div className={styles.qualityChunks}>{chunkTraceLine}</div>
                 </div>
               ) : null}
               {masking && (masking.columns > 0 || masking.values > 0) ? (
@@ -2936,6 +3213,18 @@ export function OntologyCopilotDrawer({
               <span className={styles.hint}>{t("knowledgeNetwork.copilotFileHint")}</span>
             )}
           </div>
+          {focusedObject ? (
+            <div className={styles.focusChip}>
+              <span>{t("knowledgeNetwork.copilotFocusChip", { name: focusedObject.name })}</span>
+              <AppButton
+                aria-label={t("knowledgeNetwork.copilotFocusClear")}
+                icon={<CloseOutlined />}
+                onClick={() => onClearFocusedObject?.()}
+                size="small"
+                type="text"
+              />
+            </div>
+          ) : null}
           {files.some((item) => item.kind === "report") &&
           files.some((item) => item.kind === "data") ? (
             <span className={styles.bothReady}>{t("knowledgeNetwork.copilotBothReady")}</span>
@@ -2971,6 +3260,14 @@ export function OntologyCopilotDrawer({
         </section>
 
         <CopilotModelSettingsModal onClose={() => setSettingsOpen(false)} open={settingsOpen} />
+
+        <CopilotRunsModal
+          highlightRunId={runId ?? undefined}
+          onClose={() => {
+            setRunsOpen(false);
+          }}
+          open={runsOpen}
+        />
 
         <Modal
           destroyOnHidden
@@ -3015,11 +3312,26 @@ export function OntologyCopilotDrawer({
           footer={null}
           onCancel={() => setGraphFullscreen(false)}
           open={graphFullscreen}
-          style={{ top: 16 }}
+          style={{ top: 24 }}
           title={draft?.networkName ?? t("knowledgeNetwork.copilotViewGraph")}
-          width="94vw"
+          width="min(1180px, 96vw)"
         >
-          {draft ? <OntologyGraph height={700} ir={draft} width={1400} /> : null}
+          {draft ? (
+            <div className={styles.graphEditorBody}>
+              <OntologyGraphEditor
+                height={600}
+                ir={draft}
+                layout={graphLayout}
+                onChange={setDraft}
+                onEditProperties={(object) => {
+                  setGraphFullscreen(false);
+                  openPropertyEditor(object);
+                }}
+                onLayoutChange={setGraphLayout}
+                width={1160}
+              />
+            </div>
+          ) : null}
         </Modal>
 
         <Modal
@@ -3788,4 +4100,6 @@ export function OntologyCopilotDrawer({
       </div>
     </Drawer>
   );
-}
+});
+
+OntologyCopilotDrawer.displayName = "OntologyCopilotDrawer";
