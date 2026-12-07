@@ -34,6 +34,10 @@ vi.mock("@/modules/knowledge-network/components/data-import/DataImportWizard", (
   DataImportWizard: ({ open }: { open: boolean }) => (open ? <div>import-wizard</div> : null),
 }));
 
+vi.mock("@/framework/context/use-app-services", () => ({
+  useAppServices: () => ({ message: { error: vi.fn(), success: vi.fn() } }),
+}));
+
 vi.mock("@/modules/knowledge-network/services/object-type.service", () => ({
   listKnowledgeNetworkObjectTypes: vi.fn(() =>
     Promise.resolve([

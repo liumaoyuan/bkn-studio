@@ -261,6 +261,13 @@ export const networkPart = {
   mappingsRuleColumn: "映射规则",
   mappingsNoRule: "未配置",
   mappingsImport: "导入数据",
+  mappingsEdit: "编辑映射",
+  mappingsEditTitle: "字段映射",
+  mappingsSave: "保存映射",
+  mappingsCancel: "取消",
+  mappingsSaveSuccess: "映射已保存",
+  mappingsNoProperties: "该对象类还没有属性",
+  mappingsUnmapped: "未映射",
   mappingsEmpty: "网络里还没有对象类",
   instanceGraphDescription: "只读查看已绑定数据源的对象类实例与关系连线",
   instanceGraphSubtitle:

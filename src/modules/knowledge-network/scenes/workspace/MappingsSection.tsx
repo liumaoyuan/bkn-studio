@@ -6,23 +6,27 @@
  */
 
 import { ImportOutlined, LinkOutlined, ReloadOutlined } from "@ant-design/icons";
-import { Alert, Empty, Spin, Table, Tag } from "antd";
+import { Alert, Drawer, Empty, Select, Spin, Table, Tag } from "antd";
 import type { ColumnsType } from "antd/es/table";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useNavigate } from "react-router-dom";
 
+import { useAppServices } from "@/framework/context/use-app-services";
 import { AppButton } from "@/framework/ui/common/AppButton";
 
 import { DataImportWizard } from "@/modules/knowledge-network/components/data-import/DataImportWizard";
 import {
   getKnowledgeNetworkObjectTypeDetail,
   listKnowledgeNetworkObjectTypes,
+  updateKnowledgeNetworkObjectType,
 } from "@/modules/knowledge-network/services/object-type.service";
 import {
   getKnowledgeNetworkRelationTypeDetail,
   listKnowledgeNetworkRelationTypes,
 } from "@/modules/knowledge-network/services/relation-type.service";
+import type { ObjectTypeDetail } from "@/modules/knowledge-network/types/object-type";
+import { getCatalogResource } from "@/modules/data-catalog/services/resource.service";
 
 import styles from "./MappingsSection.module.css";
 
@@ -61,8 +65,15 @@ type LoadState =
 export function MappingsSection({ networkId }: Props) {
   const { t } = useTranslation();
   const navigate = useNavigate();
+  const { message } = useAppServices();
   const [state, setState] = useState<LoadState>({ status: "loading" });
   const [importOpen, setImportOpen] = useState(false);
+  const [editId, setEditId] = useState<string | null>(null);
+  const [editDetail, setEditDetail] = useState<ObjectTypeDetail | null>(null);
+  const [editColumns, setEditColumns] = useState<string[]>([]);
+  const [editDraft, setEditDraft] = useState<Record<string, string>>({});
+  const [editLoading, setEditLoading] = useState(false);
+  const [editSaving, setEditSaving] = useState(false);
 
   const load = useCallback(async () => {
     setState({ status: "loading" });
@@ -115,6 +126,77 @@ export function MappingsSection({ networkId }: Props) {
     void load();
   }, [load]);
 
+  const openEditor = useCallback(
+    async (row: ObjectRow) => {
+      setEditId(row.id);
+      setEditDetail(null);
+      setEditColumns([]);
+      setEditDraft({});
+      setEditLoading(true);
+      try {
+        const detail = await getKnowledgeNetworkObjectTypeDetail(networkId, row.id);
+        const resource = detail?.dataSource?.id
+          ? await getCatalogResource(detail.dataSource.id).catch(() => null)
+          : null;
+        const draft: Record<string, string> = {};
+        detail?.dataProperties.forEach((property) => {
+          if (property.mappedField?.name) {
+            draft[property.name] = property.mappedField.name;
+          }
+        });
+        setEditDetail(detail);
+        setEditColumns(
+          (resource?.schema ?? []).map((field) => field.originalName || field.name).filter(Boolean),
+        );
+        setEditDraft(draft);
+      } catch {
+        message.error(t("knowledgeNetwork.instanceGraphLoadFailed"));
+        setEditId(null);
+      } finally {
+        setEditLoading(false);
+      }
+    },
+    [message, networkId, t],
+  );
+
+  const saveEditing = useCallback(async () => {
+    if (!editDetail) {
+      return;
+    }
+    setEditSaving(true);
+    try {
+      await updateKnowledgeNetworkObjectType(networkId, editDetail.id, {
+        color: editDetail.color,
+        conceptGroupIds: editDetail.conceptGroupIds,
+        dataProperties: editDetail.dataProperties.map((property) => {
+          const column = editDraft[property.name];
+          const next = { ...property };
+          next.mappedField = column
+            ? {
+                displayName: property.mappedField?.displayName ?? column,
+                name: column,
+                type: property.mappedField?.type ?? property.type,
+              }
+            : undefined;
+          return next;
+        }),
+        dataSource: editDetail.dataSource,
+        description: editDetail.description,
+        icon: editDetail.icon,
+        logicProperties: editDetail.logicProperties,
+        name: editDetail.name,
+        tags: editDetail.tags,
+      });
+      message.success(t("knowledgeNetwork.mappingsSaveSuccess"));
+      setEditId(null);
+      await load();
+    } catch {
+      message.error(t("knowledgeNetwork.instanceGraphLoadFailed"));
+    } finally {
+      setEditSaving(false);
+    }
+  }, [editDetail, editDraft, load, message, networkId, t]);
+
   const stats = useMemo(() => {
     if (state.status !== "ready") {
       return null;
@@ -160,17 +242,24 @@ export function MappingsSection({ networkId }: Props) {
     {
       key: "action",
       title: "",
-      width: 120,
+      width: 170,
       render: (_, row) => (
-        <AppButton
-          size="small"
-          type="link"
-          onClick={() => {
-            void navigate(`/knowledge-network/workspace/${networkId}/object-types/${row.id}/edit`);
-          }}
-        >
-          {t("knowledgeNetwork.mappingsConfigure")}
-        </AppButton>
+        <div className={styles.rowActions}>
+          <AppButton size="small" type="link" onClick={() => void openEditor(row)}>
+            {t("knowledgeNetwork.mappingsEdit")}
+          </AppButton>
+          <AppButton
+            size="small"
+            type="link"
+            onClick={() => {
+              void navigate(
+                `/knowledge-network/workspace/${networkId}/object-types/${row.id}/edit`,
+              );
+            }}
+          >
+            {t("knowledgeNetwork.mappingsConfigure")}
+          </AppButton>
+        </div>
       ),
     },
   ];
@@ -291,6 +380,60 @@ export function MappingsSection({ networkId }: Props) {
           </section>
         </div>
       )}
+
+      <Drawer
+        destroyOnClose
+        open={Boolean(editId)}
+        title={`${editDetail?.name ?? ""} · ${t("knowledgeNetwork.mappingsEditTitle")}`}
+        width={520}
+        onClose={() => setEditId(null)}
+      >
+        {editLoading ? (
+          <div className={styles.center}>
+            <Spin />
+          </div>
+        ) : editDetail ? (
+          <div className={styles.editList}>
+            {editDetail.dataProperties.length === 0 ? (
+              <Empty description={t("knowledgeNetwork.mappingsNoProperties")} />
+            ) : (
+              editDetail.dataProperties.map((property) => (
+                <div className={styles.editRow} key={property.name}>
+                  <div>
+                    <div>{property.displayName || property.name}</div>
+                    <div className={styles.muted}>
+                      {property.name} · {property.type}
+                    </div>
+                  </div>
+                  <Select
+                    allowClear
+                    options={editColumns.map((column) => ({ label: column, value: column }))}
+                    placeholder={t("knowledgeNetwork.mappingsUnmapped")}
+                    style={{ width: 200 }}
+                    value={editDraft[property.name]}
+                    onChange={(value) =>
+                      setEditDraft((current) => ({ ...current, [property.name]: value ?? "" }))
+                    }
+                  />
+                </div>
+              ))
+            )}
+          </div>
+        ) : null}
+        <div className={styles.editFooter}>
+          <AppButton onClick={() => setEditId(null)}>
+            {t("knowledgeNetwork.mappingsCancel")}
+          </AppButton>
+          <AppButton
+            disabled={!editDetail || editLoading}
+            loading={editSaving}
+            type="primary"
+            onClick={() => void saveEditing()}
+          >
+            {t("knowledgeNetwork.mappingsSave")}
+          </AppButton>
+        </div>
+      </Drawer>
 
       <DataImportWizard
         networkId={networkId}

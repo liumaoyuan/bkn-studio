@@ -276,6 +276,13 @@ export const networkPart = {
   mappingsRuleColumn: "Mapping rules",
   mappingsNoRule: "Not configured",
   mappingsImport: "Import data",
+  mappingsEdit: "Edit mapping",
+  mappingsEditTitle: "Field mapping",
+  mappingsSave: "Save mapping",
+  mappingsCancel: "Cancel",
+  mappingsSaveSuccess: "Mapping saved",
+  mappingsNoProperties: "This object type has no properties",
+  mappingsUnmapped: "Unmapped",
   mappingsEmpty: "This network has no object types yet",
   instanceGraphDescription:
     "Read-only instances and relation links for object types that are bound to a data source",

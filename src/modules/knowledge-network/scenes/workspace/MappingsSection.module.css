@@ -91,3 +91,33 @@
 .muted {
   color: #64748b;
 }
+
+.rowActions {
+  display: flex;
+  gap: 4px;
+  flex-wrap: nowrap;
+}
+
+.editList {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.editRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 8px 0;
+  border-bottom: 1px solid #f1f5f9;
+}
+
+.editFooter {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  padding-top: 16px;
+  margin-top: 16px;
+  border-top: 1px solid #e2e8f0;
+}
