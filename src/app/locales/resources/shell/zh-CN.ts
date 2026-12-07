@@ -31,6 +31,7 @@ export const shellZhCN = {
       globalBusinessKnowledgeNetwork: "全局业务知识网络",
       domainKnowledgeNetwork: "领域知识网络",
       knowledgeNetworkManagement: "知识网络管理",
+      knowledgeNetworkCopilot: "智能构建",
       knowledgeNetworkIntegration: "知识网络对接",
       generalBusinessKnowledgeNetwork: "数据资源知识网络",
       dataConnection: "数据连接",

@@ -5,7 +5,12 @@
  * Conditions. See LICENSE for the full text.
  */
 
-import { ApiOutlined, DeploymentUnitOutlined, ShareAltOutlined } from "@ant-design/icons";
+import {
+  ApiOutlined,
+  DeploymentUnitOutlined,
+  RobotOutlined,
+  ShareAltOutlined,
+} from "@ant-design/icons";
 
 import type { ConsoleNavContribution } from "@/app/shell/navigation/types";
 
@@ -21,6 +26,12 @@ export const knowledgeNetworkNavigation: ConsoleNavContribution = {
           labelKey: "shell.items.knowledgeNetworkManagement",
           icon: <ShareAltOutlined />,
           path: "/knowledge-network",
+        },
+        {
+          key: "domain-knowledge-network-copilot",
+          labelKey: "shell.items.knowledgeNetworkCopilot",
+          icon: <RobotOutlined />,
+          path: "/knowledge-network/copilot",
         },
         {
           key: "domain-knowledge-network-integration",

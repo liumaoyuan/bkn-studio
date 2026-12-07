@@ -28,6 +28,11 @@ export const KnowledgeNetworkIntegrationPage = lazyNamedExport(
   "KnowledgeNetworkIntegrationPage",
 );
 
+export const CopilotWorkbenchPage = lazyNamedExport(
+  () => import("@/modules/knowledge-network/pages/CopilotWorkbenchPage"),
+  "CopilotWorkbenchPage",
+);
+
 export const KnowledgeNetworkWorkspaceStandalonePage = lazy(async () => {
   const module =
     await import("@/modules/knowledge-network/pages/KnowledgeNetworkWorkspaceStandalonePage");

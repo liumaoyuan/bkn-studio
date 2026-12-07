@@ -9,6 +9,7 @@ import type { RouteObject } from "react-router-dom";
 
 import type { AppRouteContribution } from "@/app/router/types";
 import {
+  CopilotWorkbenchPage,
   KnowledgeNetworkIntegrationPage,
   KnowledgeNetworkListPage,
 } from "@/modules/knowledge-network/routes/lazy-pages";
@@ -16,6 +17,15 @@ import { createKnowledgeNetworkRoute } from "@/modules/knowledge-network/routes/
 import { knowledgeNetworkStandaloneRoutes } from "@/modules/knowledge-network/routes/standalone-routes";
 
 export const knowledgeNetworkRoutes: RouteObject[] = [
+  createKnowledgeNetworkRoute(
+    "knowledge-network/copilot",
+    {
+      descriptionKey: "knowledgeNetwork.copilotWorkbenchHint",
+      menuKey: "domain-knowledge-network-copilot",
+      titleKey: "knowledgeNetwork.copilotWorkbenchTitle",
+    },
+    <CopilotWorkbenchPage />,
+  ),
   createKnowledgeNetworkRoute(
     "knowledge-network/integration",
     {
