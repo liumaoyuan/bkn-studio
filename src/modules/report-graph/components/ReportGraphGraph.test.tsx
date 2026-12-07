@@ -67,7 +67,14 @@ describe("ReportGraphGraph", () => {
 
     expect(screen.getByText("东海舰队")).toBeInTheDocument();
     expect(screen.getByText("指挥")).toBeInTheDocument();
-    fireEvent.click(screen.getByText("第3支队"));
+    const thirdFleet = screen.getByText("第3支队");
+    const graph = screen.getByLabelText("Report graph neighborhood");
+    fireEvent.pointerDown(thirdFleet, {
+      clientX: 100,
+      clientY: 100,
+      pointerId: 1,
+    });
+    fireEvent.pointerUp(graph, { pointerId: 1 });
     expect(onNodeSelect).toHaveBeenCalledWith(expect.objectContaining({ id: "entity-2" }));
     fireEvent.click(screen.getByLabelText("放大图谱"));
     expect(screen.getByText("120%")).toBeInTheDocument();
@@ -115,7 +122,6 @@ describe("ReportGraphGraph", () => {
       pointerId: 1,
     });
     fireEvent.pointerUp(graph, { pointerId: 1 });
-    fireEvent.click(node);
 
     expect(onNodeSelect).toHaveBeenCalledWith(
       expect.objectContaining({ id: "entity-1" }),

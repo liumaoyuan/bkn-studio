@@ -214,7 +214,6 @@ export function ReportGraphGraph({
 }: ReportGraphGraphProps) {
   const svgRef = useRef<SVGSVGElement | null>(null);
   const dragRef = useRef<DragState | null>(null);
-  const movedRef = useRef(false);
   const [positions, setPositions] = useState<Record<string, Position>>({});
   const [view, setView] = useState<ViewTransform>({ x: 0, y: 0, zoom: 1 });
   const [hoveredNodeId, setHoveredNodeId] = useState("");
@@ -318,7 +317,6 @@ export function ReportGraphGraph({
       startClientY: event.clientY,
       dragging: false,
     };
-    movedRef.current = false;
     svgRef.current?.setPointerCapture?.(event.pointerId);
   };
 
@@ -336,7 +334,6 @@ export function ReportGraphGraph({
       startClientY: event.clientY,
       dragging: false,
     };
-    movedRef.current = false;
     svgRef.current?.setPointerCapture?.(event.pointerId);
   };
 
@@ -355,7 +352,6 @@ export function ReportGraphGraph({
       return;
     }
     drag.dragging = true;
-    movedRef.current = true;
     if (drag.kind === "canvas") {
       setView((current) => ({
         ...current,
@@ -375,10 +371,17 @@ export function ReportGraphGraph({
   };
 
   const endPointer = (event: React.PointerEvent<SVGSVGElement>) => {
+    const drag = dragRef.current;
     if (svgRef.current?.hasPointerCapture?.(event.pointerId)) {
       svgRef.current.releasePointerCapture?.(event.pointerId);
     }
     dragRef.current = null;
+    if (drag?.kind === "node" && !drag.dragging) {
+      const node = nodes.find((item) => item.id === drag.nodeId);
+      if (node) {
+        onNodeSelect?.(node);
+      }
+    }
   };
 
   return (
@@ -541,11 +544,6 @@ export function ReportGraphGraph({
                   onPointerDown={(event) => beginNodeDrag(node, event)}
                   onPointerEnter={() => setHoveredNodeId(node.id)}
                   onPointerLeave={() => setHoveredNodeId("")}
-                  onClick={() => {
-                    if (!movedRef.current) {
-                      onNodeSelect?.(node);
-                    }
-                  }}
                   role="button"
                   tabIndex={0}
                   transform={`translate(${position.x}, ${position.y})`}
