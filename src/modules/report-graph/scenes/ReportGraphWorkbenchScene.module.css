@@ -33,23 +33,42 @@
 }
 
 .reviewWorkspace {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-  align-items: start;
-  gap: 16px;
+  display: flex;
+  flex-direction: column;
   width: 100%;
 }
 
-.reviewWorkspace > * {
-  grid-column: 1 / -1;
+.reviewWorkspace > :not(.reviewApprovalPane):not(.reviewAlignmentPane) {
+  margin-bottom: 16px;
 }
 
 .reviewApprovalPane {
-  grid-column: 1 !important;
+  order: 1;
 }
 
 .reviewAlignmentPane {
-  grid-column: 2 !important;
+  order: 2;
+}
+
+.reviewApprovalPane,
+.reviewAlignmentPane {
+  margin-top: -1px;
+  border-radius: 0;
+}
+
+.reviewApprovalPane.reviewSectionStart {
+  margin-top: 0;
+  border-radius: 8px 8px 0 0;
+}
+
+.reviewAlignmentPane.reviewSectionStart {
+  margin-top: 20px;
+  border-radius: 8px 8px 0 0;
+}
+
+.reviewApprovalPane.reviewSectionEnd,
+.reviewAlignmentPane.reviewSectionEnd {
+  border-radius: 0 0 8px 8px;
 }
 
 .batchReviewFailures {
@@ -86,14 +105,5 @@
 @media (max-width: 900px) {
   .intro {
     flex-direction: column;
-  }
-
-  .reviewWorkspace {
-    grid-template-columns: minmax(0, 1fr);
-  }
-
-  .reviewApprovalPane,
-  .reviewAlignmentPane {
-    grid-column: 1 !important;
   }
 }

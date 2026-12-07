@@ -2622,7 +2622,7 @@ export function ReportGraphWorkbenchScene() {
             />
           ) : null}
           <Card
-            className={styles.reviewApprovalPane}
+            className={`${styles.reviewApprovalPane} ${styles.reviewSectionStart}`}
             title={t("reportGraph.review.approvalBatchTitle")}
           >
             <Space wrap>
@@ -2670,7 +2670,7 @@ export function ReportGraphWorkbenchScene() {
             </Space>
           </Card>
           <Card
-            className={styles.reviewAlignmentPane}
+            className={`${styles.reviewAlignmentPane} ${styles.reviewSectionStart}`}
             title={t("reportGraph.review.alignmentBatchTitle")}
           >
             <Space wrap>
@@ -2879,7 +2879,7 @@ export function ReportGraphWorkbenchScene() {
             </Space>
           </Card>
           <Card
-            className={styles.reviewApprovalPane}
+            className={`${styles.reviewApprovalPane} ${styles.reviewSectionEnd}`}
             extra={
               <Checkbox
                 checked={allSelectedForType("event")}
@@ -2930,7 +2930,7 @@ export function ReportGraphWorkbenchScene() {
             </Space>
           </Card>
           <Card
-            className={styles.reviewAlignmentPane}
+            className={`${styles.reviewAlignmentPane} ${styles.reviewSectionEnd}`}
             extra={
               <Space>
                 <Checkbox

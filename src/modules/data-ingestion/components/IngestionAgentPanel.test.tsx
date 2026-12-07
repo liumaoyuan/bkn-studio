@@ -525,6 +525,48 @@ describe("IngestionAgentPanel", () => {
     ).toBeVisible();
   });
 
+  it("restores a running Agent session after unmounting and returning", async () => {
+    const runningSession = {
+      ...session,
+      status: "running",
+      title: "后台运行会话",
+    };
+    listAgentSessionsMock.mockResolvedValue([runningSession]);
+    getAgentSessionMock.mockResolvedValue({
+      ...sessionDetail,
+      ...runningSession,
+      approvals: [],
+    });
+
+    const firstRender = render(
+      <MemoryRouter initialEntries={["/report-graph/agent"]}>
+        <IngestionAgentPanel
+          acceptedFileTypes=".txt,.md,.docx,.pdf"
+          agentKey="marine-message-graph-agent"
+          showBatchPlans={false}
+          showCapabilityManagers={false}
+        />
+      </MemoryRouter>,
+    );
+
+    expect((await screen.findAllByText("执行中")).length).toBeGreaterThan(0);
+    firstRender.unmount();
+
+    render(
+      <MemoryRouter initialEntries={["/report-graph/agent"]}>
+        <IngestionAgentPanel
+          acceptedFileTypes=".txt,.md,.docx,.pdf"
+          agentKey="marine-message-graph-agent"
+          showBatchPlans={false}
+          showCapabilityManagers={false}
+        />
+      </MemoryRouter>,
+    );
+
+    await waitFor(() => expect(getAgentSessionMock).toHaveBeenCalledWith(runningSession.id));
+    expect((await screen.findAllByText("执行中")).length).toBeGreaterThan(0);
+  });
+
   it("filters orphan Excel Sheet datasets from Agent targets", () => {
     const datasets = [
       {
