@@ -100,9 +100,7 @@ export function ReportGraphAgentPage() {
   useEffect(() => {
     setStorageConfirmed(isStorageConfirmed(spaceId, graphId));
     setSelectedAgentRuleId(
-      spaceId && graphId
-        ? window.localStorage.getItem(agentRuleKey(spaceId, graphId)) || ""
-        : "",
+      spaceId && graphId ? window.localStorage.getItem(agentRuleKey(spaceId, graphId)) || "" : "",
     );
   }, [graphId, spaceId]);
 
@@ -150,9 +148,7 @@ export function ReportGraphAgentPage() {
   }
 
   const selectedSpace = spaces.find((item) => item.id === spaceId);
-  const selectedAgentRule = agentRuleProfiles.find(
-    (profile) => profile.id === selectedAgentRuleId,
-  );
+  const selectedAgentRule = agentRuleProfiles.find((profile) => profile.id === selectedAgentRuleId);
   const messageContext = selectedAgentRule
     ? [
         "[系统注入的本次入库规则]",

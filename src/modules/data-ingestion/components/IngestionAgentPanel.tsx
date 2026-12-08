@@ -609,8 +609,7 @@ export function IngestionAgentPanel({
     const attachments = pendingAttachments;
     const contextApplies = Boolean(
       messageContext.trim() &&
-        (attachments.length > 0 ||
-          /入库|抽取|提交|导入|ingest|extract/i.test(content)),
+      (attachments.length > 0 || /入库|抽取|提交|导入|ingest|extract/i.test(content)),
     );
     const contentWithContext = [contextApplies ? messageContext.trim() : "", content]
       .filter(Boolean)
@@ -688,14 +687,14 @@ export function IngestionAgentPanel({
           : attachments.length === 1
             ? await dataIngestionService.streamAgentMessageWithAttachment(
                 sessionId,
-              contentWithContext,
+                contentWithContext,
                 attachments[0],
                 handleEvent,
                 controller.signal,
               )
             : await dataIngestionService.streamAgentMessage(
                 sessionId,
-              contentWithContext,
+                contentWithContext,
                 handleEvent,
                 controller.signal,
               );

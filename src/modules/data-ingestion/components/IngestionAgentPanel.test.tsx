@@ -813,10 +813,9 @@ describe("IngestionAgentPanel", () => {
     );
 
     await screen.findAllByText("三管线入库验证");
-    fireEvent.change(
-      screen.getByPlaceholderText("描述报文、附件，以及希望抽取或核验的内容。"),
-      { target: { value: "请入库附件中的报文" } },
-    );
+    fireEvent.change(screen.getByPlaceholderText("描述报文、附件，以及希望抽取或核验的内容。"), {
+      target: { value: "请入库附件中的报文" },
+    });
     fireEvent.click(screen.getByRole("button", { name: /发送$/ }));
 
     await waitFor(() =>

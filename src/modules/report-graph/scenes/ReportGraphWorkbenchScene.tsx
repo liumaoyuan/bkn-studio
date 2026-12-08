@@ -302,9 +302,7 @@ export function ReportGraphWorkbenchScene() {
   const [graphPage, setGraphPage] = useState(1);
   const [graphPageSize, setGraphPageSize] = useState(GRAPH_OVERVIEW_PAGE_SIZE);
   const [graphMode, setGraphMode] = useState<"canonical" | "evidence">("canonical");
-  const [graphEvidenceDepth, setGraphEvidenceDepth] = useState<"summary" | "evidence">(
-    "summary",
-  );
+  const [graphEvidenceDepth, setGraphEvidenceDepth] = useState<"summary" | "evidence">("summary");
   const [graphIncludeUnreviewed, setGraphIncludeUnreviewed] = useState(false);
   const [graphRelationTypes, setGraphRelationTypes] = useState<string[]>([]);
   const [graphRange, setGraphRange] = useState<RangeValue>(null);
@@ -2062,10 +2060,7 @@ export function ReportGraphWorkbenchScene() {
                 (value) => ({ value, label: t(`reportGraph.status.${value}`) }),
               )}
             />
-            <Button
-              type="primary"
-              onClick={() => navigate("/report-graph/agent")}
-            >
+            <Button type="primary" onClick={() => navigate("/report-graph/agent")}>
               {t("reportGraph.reports.goToIngestAgent")}
             </Button>
             {reports.entries.some((record) =>
@@ -2320,9 +2315,7 @@ export function ReportGraphWorkbenchScene() {
               <Space>
                 <Switch
                   checked={graphEvidenceDepth === "evidence"}
-                  onChange={(checked) =>
-                    setGraphEvidenceDepth(checked ? "evidence" : "summary")
-                  }
+                  onChange={(checked) => setGraphEvidenceDepth(checked ? "evidence" : "summary")}
                 />
                 <span>{t("reportGraph.graph.expandEvidence")}</span>
               </Space>
@@ -2437,9 +2430,7 @@ export function ReportGraphWorkbenchScene() {
               <Pagination
                 current={graph.page ?? graphPage}
                 pageSize={graph.page_size ?? graphPageSize}
-                pageSizeOptions={
-                  graphScope === "overview" ? [50, 100, 200, 500] : [50, 100]
-                }
+                pageSizeOptions={graphScope === "overview" ? [50, 100, 200, 500] : [50, 100]}
                 showSizeChanger
                 total={graph.total_nodes ?? 0}
                 onChange={setGraphPage}
