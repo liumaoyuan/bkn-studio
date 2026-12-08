@@ -303,6 +303,9 @@ export function ReportGraphGraph({
   const [showAllLabels, setShowAllLabels] = useState(true);
   const evidenceExpandedGraph = nodes.some((node) => !["entity", "event"].includes(node.kind));
   const evidenceOverviewLayout = evidenceExpandedGraph && !rootEntityId;
+  const currentNodeIds = new Set(nodes.map((node) => node.id));
+  const edgeLayerKey = edges.map((edge) => edge.id).join("|");
+  const nodeLayerKey = nodes.map((node) => node.id).join("|");
 
   useEffect(() => {
     setPositions(
@@ -544,15 +547,17 @@ export function ReportGraphGraph({
               <text x={34} y={392}>实体与事件</text>
             </g>
           ) : null}
-          <g className={styles.edges}>
+          <g key={`edges:${edgeLayerKey}`} className={styles.edges}>
             {edges.map((edge) => {
               const source = positions[edge.source];
               const target = edge.target ? positions[edge.target] : null;
               if (
+                !currentNodeIds.has(edge.source) ||
+                !edge.target ||
+                !currentNodeIds.has(edge.target) ||
                 !source ||
                 !target ||
                 !viewportNodeIds.has(edge.source) ||
-                !edge.target ||
                 !viewportNodeIds.has(edge.target)
               ) {
                 return null;
@@ -631,7 +636,7 @@ export function ReportGraphGraph({
               );
             })}
           </g>
-          <g>
+          <g key={`nodes:${nodeLayerKey}`}>
             {viewportNodes.map((node, nodeIndex) => {
               const position = positions[node.id];
               if (!position) {

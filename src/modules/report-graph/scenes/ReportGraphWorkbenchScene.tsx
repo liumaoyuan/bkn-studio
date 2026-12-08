@@ -113,6 +113,7 @@ type TabKey =
 type GraphScope = "overview" | "entity";
 
 const GRAPH_OVERVIEW_PAGE_SIZE = 100;
+const GRAPH_EVIDENCE_PAGE_SIZE = 500;
 
 type EvidenceDetail = {
   evidence: EvidenceView;
@@ -307,6 +308,11 @@ export function ReportGraphWorkbenchScene() {
   const [graphIncludeUnreviewed, setGraphIncludeUnreviewed] = useState(false);
   const [graphRelationTypes, setGraphRelationTypes] = useState<string[]>([]);
   const [graphRange, setGraphRange] = useState<RangeValue>(null);
+  const graphEvidenceExpanded =
+    graphMode === "evidence" && graphEvidenceDepth === "evidence";
+  const graphRequestPageSize = graphEvidenceExpanded
+    ? GRAPH_EVIDENCE_PAGE_SIZE
+    : GRAPH_OVERVIEW_PAGE_SIZE;
   const [graphCollectionOpen, setGraphCollectionOpen] = useState(false);
   const [termOpen, setTermOpen] = useState(false);
   const [hardCaseOpen, setHardCaseOpen] = useState(false);
@@ -790,7 +796,7 @@ export function ReportGraphWorkbenchScene() {
         graphScope === "overview"
           ? reportGraphService.getGraphOverview({
               page: graphPage,
-              pageSize: GRAPH_OVERVIEW_PAGE_SIZE,
+              pageSize: graphRequestPageSize,
               mode: graphMode,
               evidenceDepth: graphEvidenceDepth,
               includeUnreviewed: graphIncludeUnreviewed,
@@ -801,7 +807,7 @@ export function ReportGraphWorkbenchScene() {
           : reportGraphService.getSubgraph(graphRootId, {
               hops: graphHops,
               page: graphPage,
-              pageSize: GRAPH_OVERVIEW_PAGE_SIZE,
+              pageSize: graphRequestPageSize,
               mode: graphMode,
               evidenceDepth: graphEvidenceDepth,
               includeUnreviewed: graphIncludeUnreviewed,
@@ -851,6 +857,7 @@ export function ReportGraphWorkbenchScene() {
     graphMode,
     graphRange,
     graphRefreshToken,
+    graphRequestPageSize,
     graphRelationTypes,
     graphRootId,
     graphScope,
@@ -2376,6 +2383,20 @@ export function ReportGraphWorkbenchScene() {
           ) : null}
           <Spin spinning={graphLoading}>
             <ReportGraphGraph
+              key={[
+                spaceId,
+                graphId,
+                graphScope,
+                graphRootId,
+                graphMode,
+                graphEvidenceDepth,
+                graphPage,
+                graphIncludeUnreviewed ? "unreviewed" : "published",
+                graphRelationTypes.join(","),
+                graphRange?.[0]?.valueOf() ?? "",
+                graphRange?.[1]?.valueOf() ?? "",
+                graphRefreshToken,
+              ].join("|")}
               edges={displayedGraph?.edges ?? []}
               emptyText={t(
                 graphScope === "overview"

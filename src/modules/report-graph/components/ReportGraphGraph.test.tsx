@@ -298,4 +298,43 @@ describe("ReportGraphGraph", () => {
     fireEvent.click(screen.getByRole("button", { name: "显示全部名称" }));
     expect(screen.getByText("原文证据")).toBeInTheDocument();
   });
+
+  it("does not draw relationships whose endpoints are absent from the current graph", () => {
+    const { container } = render(
+      <ReportGraphGraph
+        edges={[
+          {
+            id: "stale-evidence-edge",
+            source: "missing-report",
+            target: "missing-chunk",
+            label: "CONTAINS",
+            predicate_id: "",
+            assertion_id: "",
+            event_id: null,
+            kind: "direct",
+            occurred_at: null,
+            valid_from: null,
+            valid_to: null,
+            modality: "actual",
+            confidence: 1,
+            status: "source",
+          },
+        ]}
+        emptyText="empty"
+        nodes={[
+          {
+            id: "entity-1",
+            kind: "entity",
+            label: "当前实体",
+            entity_type: "Equipment",
+            status: "active",
+            confidence: 0.9,
+          },
+        ]}
+        rootEntityId=""
+      />,
+    );
+
+    expect(container.querySelectorAll('path[role="button"]')).toHaveLength(0);
+  });
 });
