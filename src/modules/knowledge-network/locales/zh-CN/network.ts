@@ -327,6 +327,9 @@ export const networkPart = {
   dataImportAutoCreateProperty: "自动补齐缺失的连接属性",
   dataImportAutoCreatePropertyHint:
     "保存映射时，如果对象类没有该属性会自动补一个字符串属性，便于生成关系边。",
+  dataImportRelationAutoFillHint:
+    "已根据数据自动推断 {{count}} 条关系的连接字段，导入前会自动保存。",
+  dataImportRelationAutoSaved: "已自动保存 {{count}} 条关系连接字段。",
   dataImportPropertyCreated: "已补充连接属性：{{properties}}",
   dataImportRelationSource: "源属性",
   dataImportRelationTarget: "目标属性",

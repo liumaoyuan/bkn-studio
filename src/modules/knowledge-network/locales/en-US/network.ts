@@ -345,6 +345,9 @@ export const networkPart = {
   dataImportAutoCreateProperty: "Create missing join properties automatically",
   dataImportAutoCreatePropertyHint:
     "When saving, missing properties are added to the object type as string fields so relation edges can be built.",
+  dataImportRelationAutoFillHint:
+    "Inferred join fields for {{count}} relations from the data; they are saved automatically before import.",
+  dataImportRelationAutoSaved: "Automatically saved join fields for {{count}} relations.",
   dataImportPropertyCreated: "Added join properties: {{properties}}",
   dataImportRelationSource: "Source property",
   dataImportRelationTarget: "Target property",

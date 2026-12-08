@@ -38,6 +38,7 @@ import {
   runDataFileImport,
   runDataImport,
   saveDataImportRelationMapping,
+  suggestRelationJoins,
   type DataImportConnection,
   type DataImportDataset,
   type DataImportSheet,
@@ -576,6 +577,40 @@ export function DataImportWizard({
     setImporting(true);
     setError("");
     try {
+      const objectIds = new Set(preview?.mapping.objects.map((item) => item.objectTypeId) ?? []);
+      const pendingRelationSaves = autoCreateRelationProperty
+        ? relationMappings.filter((relation) => {
+            if (
+              !objectIds.has(relation.sourceObjectTypeId) ||
+              !objectIds.has(relation.targetObjectTypeId)
+            ) {
+              return false;
+            }
+            const draft = relationDraft[relation.id];
+            if (!draft?.source || !draft.target) return false;
+            return (
+              draft.source !== relation.sourceProperty || draft.target !== relation.targetProperty
+            );
+          })
+        : [];
+      for (const relation of pendingRelationSaves) {
+        const draft = relationDraft[relation.id];
+        const saved = await saveDataImportRelationMapping({
+          networkId,
+          relationTypeId: relation.id,
+          sourceProperty: draft.source,
+          targetProperty: draft.target,
+          autoCreate: true,
+        });
+        setRelationMappings((current) =>
+          current.map((entry) => (entry.id === saved.item.id ? saved.item : entry)),
+        );
+      }
+      if (pendingRelationSaves.length > 0) {
+        setPropertyNotice(
+          t("knowledgeNetwork.dataImportRelationAutoSaved", { count: pendingRelationSaves.length }),
+        );
+      }
       const importedReport =
         sourceMode === "file" && file
           ? await runDataFileImport({ file, networkId, mapping, options })
@@ -644,6 +679,45 @@ export function DataImportWizard({
       (item) => objectIds.has(item.sourceObjectTypeId) && objectIds.has(item.targetObjectTypeId),
     );
   }, [relationMappings, preview]);
+
+  const relationSuggestions = useMemo(() => {
+    if (!preview || relationRows.length === 0)
+      return new Map<string, { source: string; target: string }>();
+    const suggestions = suggestRelationJoins({
+      relations: relationRows,
+      documents: preview.documents ?? {},
+      objectTypes: preview.objectTypes,
+    });
+    return new Map(
+      suggestions.map((item) => [
+        item.relationId,
+        { source: item.sourceProperty, target: item.targetProperty },
+      ]),
+    );
+  }, [preview, relationRows]);
+
+  useEffect(() => {
+    if (step !== 1 || relationSuggestions.size === 0) return;
+    setRelationDraft((current) => {
+      let changed = false;
+      const next = { ...current };
+      for (const relation of relationRows) {
+        const suggestion = relationSuggestions.get(relation.id);
+        if (!suggestion) continue;
+        const draft = next[relation.id] ?? {
+          source: relation.sourceProperty,
+          target: relation.targetProperty,
+        };
+        const untouched =
+          draft.source === relation.sourceProperty && draft.target === relation.targetProperty;
+        if (!untouched) continue;
+        if (draft.source === suggestion.source && draft.target === suggestion.target) continue;
+        next[relation.id] = suggestion;
+        changed = true;
+      }
+      return changed ? next : current;
+    });
+  }, [relationRows, relationSuggestions, step]);
 
   const propertyOptions = useCallback(
     (objectTypeId: string) => {
@@ -1215,6 +1289,18 @@ export function DataImportWizard({
               </div>
             ) : null}
           </div>
+          <span
+            data-autofill-count={relationSuggestions.size}
+            data-autofill-keys={Array.from(relationSuggestions.values())
+              .map((item) => item.source)
+              .join(",")}
+            data-preview-doc-count={Object.keys(preview?.documents ?? {}).length}
+            data-preview-doc-keys={Object.entries(preview?.documents ?? {})
+              .map(([key, rows]) => `${key}:${Object.keys(rows[0] ?? {}).join("|")}`)
+              .join(";")}
+            data-relation-rows={relationRows.length}
+            style={{ display: "none" }}
+          />
           {relationRows.length > 0 ? (
             <div style={{ marginBottom: 12 }}>
               <div>{t("knowledgeNetwork.dataImportRelationMapping")}</div>
@@ -1232,6 +1318,13 @@ export function DataImportWizard({
                   {t("knowledgeNetwork.dataImportAutoCreatePropertyHint")}
                 </span>
               </div>
+              {relationSuggestions.size > 0 ? (
+                <div style={{ color: "#1677ff", fontSize: 12, marginBottom: 8 }}>
+                  {t("knowledgeNetwork.dataImportRelationAutoFillHint", {
+                    count: relationSuggestions.size,
+                  })}
+                </div>
+              ) : null}
               {propertyNotice ? (
                 <Alert
                   className={styles.alert}
