@@ -90,6 +90,9 @@ export const dataIngestionEnUS = {
       initialize: "Create and enable",
       initialized: "Control database initialized. Data ingestion is now enabled.",
       initializeFailed: "Control database initialization failed: {{message}}",
+      autoInitializeFailed: "Automatic internal control database initialization failed",
+      autoInitializeFailedDescription:
+        "Check the internal MariaDB service and deployment logs. Standard deployments do not expose external control database setup.",
       catalogSyncWarning: "The control database is enabled, but catalog sync failed: {{message}}",
       change: "Change control database",
       readOnly: "Control database read-only",
@@ -132,8 +135,21 @@ export const dataIngestionEnUS = {
       defaultWorkingArea: "Default workspace",
       setDefault: "Set as default",
       setDefaultSuccess: '"{{name}}" is now the default workspace',
+      delete: "Delete data space",
+      deleteTitle: 'Delete data space "{{name}}"?',
+      deleteDescription:
+        "This only removes the data-space registration. The target database and its business data are not deleted.",
+      deleteConfirm: "Delete",
+      deleted: "Data space deleted; the target database was not removed",
       create: "Create data space",
       createAction: "Create data space",
+      testConnection: "Test connection",
+      testSuccess: "Connection, permissions, and schema checks passed: {{database}}",
+      testExistingSuccess: 'Connection and schema checks passed for "{{name}}"',
+      retest: "Test again",
+      unavailable: 'Data space "{{name}}" is currently unavailable',
+      unavailableHint:
+        "Test the database connection and DDL permissions again, or delete and recreate the data space.",
       required: "Create and select a data space first",
       emptyHint:
         "Each data space uses an independent MySQL/MariaDB or PostgreSQL database. Create a data space and enter the database server, database name, and account.",

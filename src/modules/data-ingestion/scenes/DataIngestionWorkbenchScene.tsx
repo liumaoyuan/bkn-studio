@@ -9,6 +9,7 @@ import {
   ApartmentOutlined,
   CloudUploadOutlined,
   DatabaseOutlined,
+  DeleteOutlined,
   DownloadOutlined,
   FileTextOutlined,
   LockOutlined,
@@ -60,7 +61,6 @@ import { useAppServices } from "@/framework/context/use-app-services";
 import { useRuntimeConfig } from "@/framework/context/use-runtime-config";
 import { formatDateTimeYmdHms as formatTime } from "@/framework/i18n/format";
 import { extractRequestErrorMessage } from "@/framework/request/error-message";
-import { ControlDatabaseSetup } from "@/modules/data-ingestion/components/ControlDatabaseSetup";
 import { DatabaseConnectionPicker } from "@/modules/data-ingestion/components/DatabaseConnectionPicker";
 import { DatasetProvenanceDrawer } from "@/modules/data-ingestion/components/DatasetProvenanceDrawer";
 import { IngestionAgentPanel } from "@/modules/data-ingestion/components/IngestionAgentPanel";
@@ -93,8 +93,8 @@ import {
 } from "@/modules/data-ingestion/lib/dataset-selection";
 import { mediaRuntimeStatus, mediaStatusColor } from "@/modules/data-ingestion/lib/media-status";
 import {
-  dataIngestionService,
   clearDataIngestionSpace,
+  dataIngestionService,
   setDataIngestionSpace,
 } from "@/modules/data-ingestion/services/data-ingestion.service";
 import type {
@@ -729,6 +729,9 @@ export function DataIngestionWorkbenchScene({
   const [spacesReady, setSpacesReady] = useState(false);
   const [spaceModalOpen, setSpaceModalOpen] = useState(false);
   const [creatingSpace, setCreatingSpace] = useState(false);
+  const [testingSpaceConnection, setTestingSpaceConnection] = useState(false);
+  const [testingActiveSpace, setTestingActiveSpace] = useState(false);
+  const [deletingSpace, setDeletingSpace] = useState(false);
   const [settingDefaultSpace, setSettingDefaultSpace] = useState(false);
   const [spaceForm] = Form.useForm<DataSpaceFormValues>();
   const spaceDatabaseType =
@@ -1663,19 +1666,56 @@ export function DataIngestionWorkbenchScene({
     setDrawerRun(null);
   }
 
+  function dataSpaceDatabaseUrl(values: DataSpaceFormValues) {
+    return buildControlDatabaseConnectionUrl(
+      {
+        databaseName: values.database_name,
+        host: values.host,
+        password: values.password || "",
+        port: values.port,
+        username: values.username,
+      },
+      values.database_type,
+    );
+  }
+
+  async function testSpaceConnectionBeforeCreate() {
+    setTestingSpaceConnection(true);
+    try {
+      const values = (await spaceForm.validateFields([
+        "database_type",
+        "database_name",
+        "host",
+        "password",
+        "port",
+        "username",
+      ])) as DataSpaceFormValues;
+      const result = await dataIngestionService.testDataSpaceConnection(
+        dataSpaceDatabaseUrl(values),
+      );
+      message.success(
+        t("dataIngestion.spaces.testSuccess", {
+          database: result.database_label,
+        }),
+      );
+    } catch (error) {
+      if (
+        typeof error === "object" &&
+        error !== null &&
+        "errorFields" in error
+      ) {
+        return;
+      }
+      message.error(extractRequestErrorMessage(error));
+    } finally {
+      setTestingSpaceConnection(false);
+    }
+  }
+
   async function saveDataSpace(values: DataSpaceFormValues) {
     setCreatingSpace(true);
     try {
-      const databaseUrl = buildControlDatabaseConnectionUrl(
-        {
-          databaseName: values.database_name,
-          host: values.host,
-          password: values.password || "",
-          port: values.port,
-          username: values.username,
-        },
-        values.database_type,
-      );
+      const databaseUrl = dataSpaceDatabaseUrl(values);
       const created = await dataIngestionService.createDataSpace({
         name: values.name.trim(),
         slug: createDataSpaceSlug(values.name, values.database_name),
@@ -1706,6 +1746,69 @@ export function DataIngestionWorkbenchScene({
     }
   }
 
+  async function deleteActiveSpace() {
+    if (!activeSpace) {
+      return;
+    }
+    setDeletingSpace(true);
+    try {
+      await dataIngestionService.deleteDataSpace(activeSpace.id);
+      let remaining = spaces.filter((space) => space.id !== activeSpace.id);
+      try {
+        remaining = await dataIngestionService.listDataSpaces();
+      } catch {
+        // The delete already succeeded; the local list remains usable if refresh fails.
+      }
+      setSpaces(remaining);
+      const nextSpace =
+        remaining.find((space) => space.is_default) ??
+        remaining.find((space) => space.status === "ready") ??
+        remaining[0];
+      if (nextSpace) {
+        changeSpace(nextSpace.id);
+      } else {
+        clearDataIngestionSpace();
+        changeSpace("");
+      }
+      message.success(t("dataIngestion.spaces.deleted"));
+    } catch (error) {
+      message.error(extractRequestErrorMessage(error));
+    } finally {
+      setDeletingSpace(false);
+    }
+  }
+
+  async function testActiveSpaceConnection() {
+    if (!activeSpace) {
+      return;
+    }
+    setTestingActiveSpace(true);
+    try {
+      const result = await dataIngestionService.testDataSpace(activeSpace.id);
+      setSpaces((current) =>
+        current.map((space) =>
+          space.id === activeSpace.id
+            ? { ...space, status: result.status, last_error: "" }
+            : space,
+        ),
+      );
+      message.success(
+        t("dataIngestion.spaces.testExistingSuccess", {
+          name: activeSpace.name,
+        }),
+      );
+    } catch (error) {
+      try {
+        setSpaces(await dataIngestionService.listDataSpaces());
+      } catch {
+        // Preserve the original connection error for the user.
+      }
+      message.error(extractRequestErrorMessage(error));
+    } finally {
+      setTestingActiveSpace(false);
+    }
+  }
+
   async function setActiveSpaceAsDefault() {
     if (!activeSpace || activeSpace.is_default) {
       return;
@@ -1728,43 +1831,6 @@ export function DataIngestionWorkbenchScene({
       message.error(extractRequestErrorMessage(error));
     } finally {
       setSettingDefaultSpace(false);
-    }
-  }
-
-  async function handleControlDatabaseInitialized(status: DataIngestionControlDatabaseStatus) {
-    setControlDatabaseStatus(status);
-    clearDataIngestionSpace();
-    setActiveSpaceId("");
-    setSpaces([]);
-    setSpacesReady(false);
-    setOverview(null);
-    setStorageInfo(null);
-    setSources([]);
-    setDatasets([]);
-    setTemplates([]);
-    setScanJobs([]);
-    setRecords([]);
-    setRecordsTotal(0);
-    setSelectedDatasetId("");
-    setSelectedCatalogDatasetId("");
-    setSelectedSourceId("");
-    setSourceIngestionSourceId("");
-    setSourceIngestionRun(null);
-    setSourceIngestionError("");
-    setUploadItems([]);
-    setActiveUploadId("");
-    setActiveSheetIndex(0);
-    uploadKeysRef.current.clear();
-    inspectedUploadCountRef.current = 0;
-    setDrawerRun(null);
-    try {
-      await loadDataSpaces();
-    } catch (error) {
-      const detail = t("dataIngestion.errors.load", {
-        message: extractRequestErrorMessage(error),
-      });
-      setControlDatabaseError(detail);
-      message.error(detail);
     }
   }
 
@@ -4740,11 +4806,22 @@ export function DataIngestionWorkbenchScene({
 
   if (!controlDatabaseStatus.initialized) {
     return (
-      <ControlDatabaseSetup
-        canManage={can("data_ingestion:task_manage")}
-        onInitialized={handleControlDatabaseInitialized}
-        status={controlDatabaseStatus}
-      />
+      <Card>
+        <Alert
+          action={
+            <Button onClick={() => window.location.reload()}>
+              {t("dataIngestion.actions.refresh")}
+            </Button>
+          }
+          description={
+            controlDatabaseError ||
+            t("dataIngestion.controlDatabase.autoInitializeFailedDescription")
+          }
+          message={t("dataIngestion.controlDatabase.autoInitializeFailed")}
+          showIcon
+          type="error"
+        />
+      </Card>
     );
   }
 
@@ -4797,6 +4874,37 @@ export function DataIngestionWorkbenchScene({
               {t("dataIngestion.spaces.setDefault")}
             </Button>
           ) : null}
+          {activeSpace ? (
+            <Button
+              disabled={!can("data_ingestion:task_manage")}
+              icon={<DatabaseOutlined />}
+              loading={testingActiveSpace}
+              onClick={() => void testActiveSpaceConnection()}
+            >
+              {t("dataIngestion.spaces.testConnection")}
+            </Button>
+          ) : null}
+          {activeSpace ? (
+            <Popconfirm
+              cancelText={t("dataIngestion.actions.cancel")}
+              description={t("dataIngestion.spaces.deleteDescription")}
+              okButtonProps={{ danger: true }}
+              okText={t("dataIngestion.spaces.deleteConfirm")}
+              onConfirm={() => void deleteActiveSpace()}
+              title={t("dataIngestion.spaces.deleteTitle", {
+                name: activeSpace.name,
+              })}
+            >
+              <Button
+                danger
+                disabled={!can("data_ingestion:delete")}
+                icon={<DeleteOutlined />}
+                loading={deletingSpace}
+              >
+                {t("dataIngestion.spaces.delete")}
+              </Button>
+            </Popconfirm>
+          ) : null}
           <Tag icon={<LockOutlined />}>{t("dataIngestion.controlDatabase.readOnly")}</Tag>
           <Tag icon={<RobotOutlined />} color="blue">
             MCP
@@ -4827,6 +4935,27 @@ export function DataIngestionWorkbenchScene({
           message={t("dataIngestion.spaces.required")}
           showIcon
           type="warning"
+        />
+      ) : null}
+      {activeSpace && activeSpace.status !== "ready" ? (
+        <Alert
+          action={
+            <Button
+              disabled={!can("data_ingestion:task_manage")}
+              loading={testingActiveSpace}
+              onClick={() => void testActiveSpaceConnection()}
+            >
+              {t("dataIngestion.spaces.retest")}
+            </Button>
+          }
+          description={
+            activeSpace.last_error || t("dataIngestion.spaces.unavailableHint")
+          }
+          message={t("dataIngestion.spaces.unavailable", {
+            name: activeSpace.name,
+          })}
+          showIcon
+          type="error"
         />
       ) : null}
       {controlDatabaseError ? (
@@ -5269,7 +5398,15 @@ export function DataIngestionWorkbenchScene({
             {t("dataIngestion.actions.cancel")}
           </Button>,
           <Button
+            key="test"
+            loading={testingSpaceConnection}
+            onClick={() => void testSpaceConnectionBeforeCreate()}
+          >
+            {t("dataIngestion.spaces.testConnection")}
+          </Button>,
+          <Button
             key="save"
+            disabled={testingSpaceConnection}
             loading={creatingSpace}
             onClick={() => spaceForm.submit()}
             type="primary"

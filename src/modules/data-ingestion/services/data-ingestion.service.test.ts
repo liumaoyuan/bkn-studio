@@ -45,6 +45,26 @@ describe("data-ingestion service", () => {
     });
   });
 
+  it("preflights and deletes data spaces through control-level endpoints", async () => {
+    http.post.mockResolvedValueOnce({
+      data: {
+        connected: true,
+        schema_initialized: true,
+        database_label: "mysql://db:3306/space",
+      },
+    });
+
+    await dataIngestionService.testDataSpaceConnection(
+      "mysql+pymysql://user:secret@db:3306/space",
+    );
+    await dataIngestionService.deleteDataSpace("space/1");
+
+    expect(http.post).toHaveBeenCalledWith("/data-ingestion/spaces/test-connection", {
+      database_url: "mysql+pymysql://user:secret@db:3306/space",
+    });
+    expect(http.delete).toHaveBeenCalledWith("/data-ingestion/spaces/space%2F1");
+  });
+
   it("falls back to the persisted data space after an in-memory reset", async () => {
     http.get.mockResolvedValue({
       data: { items: [], total: 0, page: 1, page_size: 200 },
