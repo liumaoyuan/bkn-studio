@@ -5,9 +5,15 @@
  * Conditions. See LICENSE for the full text.
  */
 
-import { AimOutlined, DownOutlined, ReloadOutlined, SearchOutlined } from "@ant-design/icons";
+import {
+  AimOutlined,
+  CloseOutlined,
+  DownOutlined,
+  ReloadOutlined,
+  SearchOutlined,
+} from "@ant-design/icons";
 import { Alert, Dropdown, Empty, Input, Select, Spin, Tag } from "antd";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useNavigate } from "react-router-dom";
 
@@ -79,6 +85,25 @@ export function InstanceGraphSection({ networkId, networkName }: Props) {
   const [typeFilters, setTypeFilters] = useState<string[]>([]);
   const [expanding, setExpanding] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
+  const graphWrapRef = useRef<HTMLDivElement | null>(null);
+  const [graphSize, setGraphSize] = useState({ width: GRAPH_WIDTH, height: GRAPH_HEIGHT });
+
+  useEffect(() => {
+    const element = graphWrapRef.current;
+    if (!element) return;
+    const update = () => {
+      const rect = element.getBoundingClientRect();
+      if (rect.width < 320 || rect.height < 240) return;
+      setGraphSize({
+        width: Math.round(rect.width),
+        height: Math.round(rect.height),
+      });
+    };
+    update();
+    const observer = new ResizeObserver(update);
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, [state.status]);
 
   const load = useCallback(async () => {
     setState({ status: "loading" });
@@ -406,71 +431,48 @@ export function InstanceGraphSection({ networkId, networkName }: Props) {
 
           <div className={styles.body}>
             <section className={styles.graphCard}>
-              {merged.nodes.length === 0 ? (
-                <Empty description={t("knowledgeNetwork.instanceGraphEmpty")} />
-              ) : ir.objectTypes.length === 0 ? (
-                <Empty description={t("knowledgeNetwork.instanceGraphNoMatch")} />
-              ) : (
-                <OntologyGraph
-                  dense
-                  height={GRAPH_HEIGHT}
-                  ir={ir}
-                  nodeInfo={nodeInfo}
-                  nodeMeta={nodeMeta}
-                  onSelectNode={(node) => {
-                    setSelectedId(node ? node.id : null);
-                    if (!node) {
-                      setFocusOnly(false);
-                    }
-                  }}
-                  width={GRAPH_WIDTH}
-                />
-              )}
+              <div className={styles.graphWrap} ref={graphWrapRef}>
+                {merged.nodes.length === 0 ? (
+                  <Empty description={t("knowledgeNetwork.instanceGraphEmpty")} />
+                ) : ir.objectTypes.length === 0 ? (
+                  <Empty description={t("knowledgeNetwork.instanceGraphNoMatch")} />
+                ) : (
+                  <OntologyGraph
+                    dense
+                    height={graphSize.height}
+                    ir={ir}
+                    nodeInfo={nodeInfo}
+                    nodeMeta={nodeMeta}
+                    onSelectNode={(node) => {
+                      setSelectedId(node ? node.id : null);
+                      if (!node) {
+                        setFocusOnly(false);
+                      }
+                    }}
+                    width={graphSize.width}
+                  />
+                )}
+              </div>
               {notice ? <p className={styles.notice}>{notice}</p> : null}
               <p className={styles.limitNote}>
                 {stats.truncatedInstances || stats.truncatedEdges
                   ? t("knowledgeNetwork.instanceGraphLimitNoteTruncated", { per: 100, total: 600 })
                   : t("knowledgeNetwork.instanceGraphLimitNote", { per: 100, total: 600 })}
               </p>
-            </section>
-
-            <aside className={styles.sideCard}>
-              <div className={styles.sideTitle}>{t("knowledgeNetwork.instanceGraphRelations")}</div>
-              {loadedRelations.length === 0 ? (
-                <p className={styles.hint}>{t("knowledgeNetwork.instanceGraphNoRelations")}</p>
-              ) : (
-                <ul className={styles.relationList}>
-                  {loadedRelations.map((relation) => (
-                    <li
-                      className={`${styles.relationItem} ${
-                        relation.edges === 0 ? styles.relationEmpty : ""
-                      }`}
-                      key={relation.id}
-                    >
-                      <div className={styles.relationName}>{relation.name}</div>
-                      <div className={styles.relationPath}>
-                        {relation.sourceObjectTypeName} → {relation.targetObjectTypeName}
-                      </div>
-                      <div className={styles.relationCount}>
-                        {relation.edges === 0 ? (
-                          <Tag>{t("knowledgeNetwork.instanceGraphEmptyTag")}</Tag>
-                        ) : (
-                          <span>
-                            {t("knowledgeNetwork.instanceGraphEdgeCount", {
-                              count: relation.edges,
-                            })}
-                          </span>
-                        )}
-                      </div>
-                    </li>
-                  ))}
-                </ul>
-              )}
-
               {selected ? (
-                <div className={styles.selectedCard}>
-                  <div className={styles.sideTitle}>
-                    {t("knowledgeNetwork.instanceGraphSelected")}
+                <div className={styles.selectionPanel}>
+                  <div className={styles.selectionHead}>
+                    <div className={styles.sideTitle}>
+                      {t("knowledgeNetwork.instanceGraphSelected")}
+                    </div>
+                    <button
+                      aria-label={t("knowledgeNetwork.instanceGraphClose")}
+                      className={styles.selectionClose}
+                      onClick={() => setSelectedId(null)}
+                      type="button"
+                    >
+                      <CloseOutlined />
+                    </button>
                   </div>
                   <div className={styles.relationName}>{selected.label}</div>
                   <div className={styles.relationPath}>{selected.objectTypeName}</div>
@@ -550,6 +552,40 @@ export function InstanceGraphSection({ networkId, networkName }: Props) {
                   )}
                 </div>
               ) : null}
+            </section>
+
+            <aside className={styles.sideCard}>
+              <div className={styles.sideTitle}>{t("knowledgeNetwork.instanceGraphRelations")}</div>
+              {loadedRelations.length === 0 ? (
+                <p className={styles.hint}>{t("knowledgeNetwork.instanceGraphNoRelations")}</p>
+              ) : (
+                <ul className={styles.relationList}>
+                  {loadedRelations.map((relation) => (
+                    <li
+                      className={`${styles.relationItem} ${
+                        relation.edges === 0 ? styles.relationEmpty : ""
+                      }`}
+                      key={relation.id}
+                    >
+                      <div className={styles.relationName}>{relation.name}</div>
+                      <div className={styles.relationPath}>
+                        {relation.sourceObjectTypeName} → {relation.targetObjectTypeName}
+                      </div>
+                      <div className={styles.relationCount}>
+                        {relation.edges === 0 ? (
+                          <Tag>{t("knowledgeNetwork.instanceGraphEmptyTag")}</Tag>
+                        ) : (
+                          <span>
+                            {t("knowledgeNetwork.instanceGraphEdgeCount", {
+                              count: relation.edges,
+                            })}
+                          </span>
+                        )}
+                      </div>
+                    </li>
+                  ))}
+                </ul>
+              )}
             </aside>
           </div>
         </>

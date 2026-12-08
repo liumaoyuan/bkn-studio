@@ -323,6 +323,7 @@ export const networkPart = {
   instanceGraphLimitNoteTruncated:
     "Truncated: at most {{per}} instances per type and {{total}} edges; narrow the view with filters",
   instanceGraphSelected: "Selected instance",
+  instanceGraphClose: "Close",
   workspaceConceptModel: "Concept model",
   workspaceOverview: "Overview",
   workspaceOverviewShort: "Overview",

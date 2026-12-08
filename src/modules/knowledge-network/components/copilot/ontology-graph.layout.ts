@@ -164,6 +164,18 @@ export function layout(
   };
 
   const verticalRoom = Math.max(120, height / 2 - maxRadius - pillHeight - 16);
+  if (dense && count > 30) {
+    // 大图改用向日葵排布：面积均匀、任意数量下相邻节点间距近似恒定，避免多环内圈互压。
+    const golden = Math.PI * (3 - Math.sqrt(5));
+    const diskRadius = Math.max(80, Math.min(width, height) / 2 - maxRadius - 12);
+    nodes.forEach((node, index) => {
+      const distance = Math.sqrt((index + 0.5) / count) * diskRadius;
+      const angle = index * golden;
+      node.x = centerX + Math.cos(angle) * distance;
+      node.y = centerY + Math.sin(angle) * distance;
+    });
+    return;
+  }
   if (count <= 14) {
     const radius = ringRadiusFor(count, maxRadius);
     placeRing(0, count, radius, Math.min(radius, Math.max(verticalRoom, radius * 0.72)), 0);
