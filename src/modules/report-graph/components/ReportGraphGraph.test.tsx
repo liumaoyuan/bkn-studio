@@ -150,4 +150,76 @@ describe("ReportGraphGraph", () => {
     fireEvent.click(screen.getAllByText(/一个名称非常长/)[0]);
     expect(onNodeSelect).toHaveBeenCalledWith(expect.objectContaining({ id: "entity-1" }));
   });
+
+  it("does not mark the first node as a root in overview mode", () => {
+    const { container } = render(
+      <ReportGraphGraph
+        edges={[]}
+        emptyText="empty"
+        nodes={[
+          {
+            id: "entity-1",
+            kind: "entity",
+            label: "第一个实体",
+            entity_type: "Organization",
+            status: "active",
+            confidence: 0.95,
+          },
+          {
+            id: "entity-2",
+            kind: "entity",
+            label: "第二个实体",
+            entity_type: "Equipment",
+            status: "active",
+            confidence: 0.9,
+          },
+        ]}
+        rootEntityId=""
+      />,
+    );
+
+    expect(container.querySelectorAll('[data-root="true"]')).toHaveLength(0);
+  });
+
+  it("shows key labels in dense graph mode and can reveal every label", () => {
+    const nodes = Array.from({ length: 21 }, (_, index) => ({
+      id: `entity-${index}`,
+      kind: "entity" as const,
+      label: `节点${index.toString().padStart(2, "0")}`,
+      entity_type: "Equipment",
+      status: "active",
+      confidence: 0.9,
+    }));
+    render(
+      <ReportGraphGraph
+        edges={[
+          {
+            id: "edge-1",
+            source: "entity-0",
+            target: "entity-1",
+            label: "关联",
+            predicate_id: "predicate-1",
+            assertion_id: "assertion-1",
+            event_id: null,
+            kind: "direct",
+            occurred_at: null,
+            valid_from: null,
+            valid_to: null,
+            modality: "actual",
+            confidence: 0.9,
+            status: "published",
+          },
+        ]}
+        emptyText="empty"
+        nodes={nodes}
+        rootEntityId=""
+      />,
+    );
+
+    expect(screen.queryByText("节点20")).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "显示全部名称" }));
+    expect(screen.getByText("节点20")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "隐藏次要名称" }));
+    expect(screen.queryByText("节点20")).not.toBeInTheDocument();
+  });
 });

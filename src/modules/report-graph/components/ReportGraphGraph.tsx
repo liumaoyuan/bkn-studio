@@ -73,11 +73,46 @@ type ReportGraphGraphProps = {
   rootEntityId: string;
 };
 
-function layoutNodes(nodes: GraphNode[], rootEntityId: string): Record<string, Position> {
-  const root =
-    nodes.find((node) => node.id === rootEntityId) ??
-    nodes.find((node) => node.kind === "entity") ??
-    nodes[0];
+function graphDegrees(nodes: GraphNode[], edges: GraphEdge[]) {
+  const degrees = new Map(nodes.map((node) => [node.id, 0]));
+  for (const edge of edges) {
+    if (degrees.has(edge.source)) {
+      degrees.set(edge.source, (degrees.get(edge.source) ?? 0) + 1);
+    }
+    if (edge.target && degrees.has(edge.target)) {
+      degrees.set(edge.target, (degrees.get(edge.target) ?? 0) + 1);
+    }
+  }
+  return degrees;
+}
+
+function selectLayoutRoot(
+  nodes: GraphNode[],
+  edges: GraphEdge[],
+  rootEntityId: string,
+) {
+  const explicit = rootEntityId
+    ? nodes.find((node) => node.id === rootEntityId)
+    : undefined;
+  if (explicit) {
+    return explicit;
+  }
+  const degrees = graphDegrees(nodes, edges);
+  return (
+    [...nodes].sort(
+      (left, right) =>
+        (degrees.get(right.id) ?? 0) - (degrees.get(left.id) ?? 0) ||
+        right.confidence - left.confidence,
+    )[0] ?? nodes[0]
+  );
+}
+
+function layoutNodes(
+  nodes: GraphNode[],
+  edges: GraphEdge[],
+  rootEntityId: string,
+): Record<string, Position> {
+  const root = selectLayoutRoot(nodes, edges, rootEntityId);
   if (!root) {
     return {};
   }
@@ -120,11 +155,8 @@ function organicLayout(
   edges: GraphEdge[],
   rootEntityId: string,
 ): Record<string, Position> {
-  const result = layoutNodes(nodes, rootEntityId);
-  const root =
-    nodes.find((node) => node.id === rootEntityId) ??
-    nodes.find((node) => node.kind === "entity") ??
-    nodes[0];
+  const result = layoutNodes(nodes, edges, rootEntityId);
+  const root = selectLayoutRoot(nodes, edges, rootEntityId);
   if (!root) {
     return result;
   }
@@ -205,11 +237,13 @@ export function ReportGraphGraph({
   const [positions, setPositions] = useState<Record<string, Position>>({});
   const [view, setView] = useState<ViewTransform>({ x: 0, y: 0, zoom: 1 });
   const [hoveredNodeId, setHoveredNodeId] = useState("");
+  const [showAllLabels, setShowAllLabels] = useState(false);
 
   useEffect(() => {
     setPositions(organicLayout(nodes, edges, rootEntityId));
     setView({ x: 0, y: 0, zoom: 1 });
     setHoveredNodeId("");
+    setShowAllLabels(false);
     pointerSelectedNodeRef.current = "";
   }, [edges, nodes, rootEntityId]);
 
@@ -217,18 +251,24 @@ export function ReportGraphGraph({
     return <EmptyStatePanel title={emptyText} />;
   }
 
-  const root =
-    nodes.find((node) => node.id === rootEntityId) ??
-    nodes.find((node) => node.kind === "entity") ??
-    nodes[0];
+  const layoutRoot = selectLayoutRoot(nodes, edges, rootEntityId) ?? nodes[0];
+  const visualRoot = rootEntityId
+    ? nodes.find((node) => node.id === rootEntityId)
+    : undefined;
   const denseGraph = nodes.length > 20 || edges.length > 18;
-  const nodeDegrees = new Map<string, number>();
-  for (const edge of edges) {
-    nodeDegrees.set(edge.source, (nodeDegrees.get(edge.source) ?? 0) + 1);
-    if (edge.target) {
-      nodeDegrees.set(edge.target, (nodeDegrees.get(edge.target) ?? 0) + 1);
-    }
-  }
+  const nodeDegrees = graphDegrees(nodes, edges);
+  const defaultLabelIds = new Set(
+    [...nodes]
+      .filter((node) => (nodeDegrees.get(node.id) ?? 0) > 0)
+      .sort(
+        (left, right) =>
+          (nodeDegrees.get(right.id) ?? 0) - (nodeDegrees.get(left.id) ?? 0) ||
+          right.confidence - left.confidence,
+      )
+      .slice(0, 10)
+      .map((node) => node.id),
+  );
+  const isolatedCount = nodes.filter((node) => (nodeDegrees.get(node.id) ?? 0) === 0).length;
   const highlightedNodeIds = new Set<string>();
   if (hoveredNodeId) {
     highlightedNodeIds.add(hoveredNodeId);
@@ -247,7 +287,7 @@ export function ReportGraphGraph({
   const viewportRight = (VIEW_WIDTH - view.x) / view.zoom + viewportPadding;
   const viewportBottom = (VIEW_HEIGHT - view.y) / view.zoom + viewportPadding;
   const viewportNodes = nodes.filter((node) => {
-    if (node.id === root.id) {
+    if (node.id === layoutRoot.id) {
       return true;
     }
     const position = positions[node.id];
@@ -385,6 +425,16 @@ export function ReportGraphGraph({
         <button aria-label="缩小图谱" type="button" onClick={() => zoomBy(1 / 1.2)}>
           −
         </button>
+        {denseGraph ? (
+          <button
+            aria-pressed={showAllLabels}
+            className={styles.labelToggle}
+            type="button"
+            onClick={() => setShowAllLabels((current) => !current)}
+          >
+            {showAllLabels ? "隐藏次要名称" : "显示全部名称"}
+          </button>
+        ) : null}
         <button
           className={styles.resetButton}
           type="button"
@@ -502,7 +552,7 @@ export function ReportGraphGraph({
                 return null;
               }
               const color = TYPE_COLORS[node.entity_type] ?? TYPE_COLORS.Other;
-              const isRoot = node.id === root.id;
+              const isRoot = node.id === visualRoot?.id;
               const labelLength = isRoot || hoveredNodeId === node.id ? 24 : 12;
               const displayLabel =
                 node.label.length > labelLength
@@ -512,12 +562,18 @@ export function ReportGraphGraph({
               const degree = nodeDegrees.get(node.id) ?? 0;
               const related = !hoveredNodeId || highlightedNodeIds.has(node.id);
               const labelAbove = nodeIndex % 2 === 1;
-              const showLabel = !denseGraph || isRoot || hoveredNodeId === node.id;
+              const showLabel =
+                !denseGraph ||
+                showAllLabels ||
+                isRoot ||
+                hoveredNodeId === node.id ||
+                defaultLabelIds.has(node.id);
               return (
                 <g
-                  className={`${styles.node} ${
+                  className={`${styles.node} ${degree === 0 ? styles.nodeIsolated : ""} ${
                     hoveredNodeId ? (related ? styles.nodeRelated : styles.nodeDimmed) : ""
                   }`}
+                  aria-label={`节点：${node.label}`}
                   data-root={isRoot || undefined}
                   key={node.id}
                   onPointerDown={(event) => beginNodeDrag(node, event)}
@@ -577,6 +633,8 @@ export function ReportGraphGraph({
       </svg>
       <div className={styles.graphHint}>
         拖动节点或空白区域 · 滚轮缩放 · 视口内显示 {viewportNodes.length}/{nodes.length} 个节点
+        {denseGraph ? " · 密集图默认显示关键名称" : ""}
+        {isolatedCount ? ` · 孤立节点 ${isolatedCount} 个` : ""}
       </div>
     </div>
   );

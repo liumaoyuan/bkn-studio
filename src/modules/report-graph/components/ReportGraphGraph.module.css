@@ -56,6 +56,18 @@
   font-size: 12px;
 }
 
+.graphToolbar .labelToggle {
+  min-width: auto;
+  padding: 0 10px;
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+.graphToolbar .labelToggle[aria-pressed="true"] {
+  background: var(--openbkn-color-primary-bg, #e6f4ff);
+  color: var(--openbkn-color-primary, #0958d9);
+}
+
 .graph {
   display: block;
   width: 100%;
@@ -169,6 +181,14 @@
 
 .nodeDimmed {
   opacity: 0.18;
+}
+
+.nodeIsolated .nodeCircle {
+  stroke-dasharray: 3 2;
+}
+
+.nodeIsolated .nodeLabelBackground {
+  stroke-dasharray: 3 2;
 }
 
 .rootHalo {
