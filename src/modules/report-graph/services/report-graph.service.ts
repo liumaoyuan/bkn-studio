@@ -38,6 +38,8 @@ const DATA_INGESTION_PREFIX = "/data-ingestion";
 const PREFIX = `${DATA_INGESTION_PREFIX}/report-graph`;
 const ACTIVE_SPACE_KEY = "report-graph.active-space";
 const ACTIVE_GRAPH_PREFIX = "report-graph.active-graph.";
+export const REPORT_GRAPH_COLLECTIONS_CHANGED_EVENT =
+  "report-graph:collections-changed";
 
 let activeSpaceId = "";
 let activeGraphId = "";
@@ -162,7 +164,12 @@ export const reportGraphService = {
   createGraphCollection: (payload: { name: string; description?: string }) =>
     scopedHttp
       .post<ReportGraphCollection>(`${PREFIX}/graph-collections`, payload)
-      .then((response) => response.data),
+      .then((response) => {
+        if (typeof window !== "undefined") {
+          window.dispatchEvent(new Event(REPORT_GRAPH_COLLECTIONS_CHANGED_EVENT));
+        }
+        return response.data;
+      }),
 
   capabilities: () =>
     scopedHttp

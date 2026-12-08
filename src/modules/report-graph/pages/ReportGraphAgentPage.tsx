@@ -5,7 +5,12 @@
  * Conditions. See LICENSE for the full text.
  */
 
-import { CheckCircleFilled, DatabaseOutlined, PlusOutlined } from "@ant-design/icons";
+import {
+  CheckCircleFilled,
+  DatabaseOutlined,
+  PlusOutlined,
+  ReloadOutlined,
+} from "@ant-design/icons";
 import {
   Alert,
   Button,
@@ -62,6 +67,7 @@ export function ReportGraphAgentPage() {
     selectSpace,
     selectGraph,
     addGraphCollection,
+    refreshGraphs,
     refreshSpaces,
   } = useWorkspaceScope();
   const [error, setError] = useState("");
@@ -231,6 +237,11 @@ export function ReportGraphAgentPage() {
                   <Button icon={<PlusOutlined />} onClick={() => setGraphCollectionOpen(true)}>
                     {t("reportGraph.graphCollection.create")}
                   </Button>
+                  <Button
+                    aria-label={t("reportGraph.graphCollection.refresh")}
+                    icon={<ReloadOutlined spin={loadingGraphs} />}
+                    onClick={refreshGraphs}
+                  />
                 </Space.Compact>
               </label>
               <div className={styles.databaseBox}>
