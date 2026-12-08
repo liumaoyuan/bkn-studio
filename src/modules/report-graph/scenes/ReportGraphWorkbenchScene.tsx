@@ -3782,13 +3782,21 @@ export function ReportGraphWorkbenchScene() {
           <Space direction="vertical" size="large" className={styles.fullWidth}>
             <Descriptions bordered column={2} size="small">
               <Descriptions.Item label={t("reportGraph.entities.columns.name")}>
-                {selectedEntity.canonical_name}
+                <Typography.Text
+                  className={styles.entityCanonicalName}
+                  copyable={{ text: selectedEntity.canonical_name }}
+                  strong
+                >
+                  {selectedEntity.canonical_name}
+                </Typography.Text>
               </Descriptions.Item>
               <Descriptions.Item label={t("reportGraph.entities.type")}>
                 <Tag>{selectedEntity.entity_type}</Tag>
               </Descriptions.Item>
               <Descriptions.Item label={t("reportGraph.entities.columns.aliases")} span={2}>
-                {selectedEntity.aliases.join("、") || "—"}
+                <span className={styles.entityAliases}>
+                  {selectedEntity.aliases.join("、") || "—"}
+                </span>
               </Descriptions.Item>
               <Descriptions.Item label={t("reportGraph.entities.status")}>
                 {statusTag(selectedEntity.status)}

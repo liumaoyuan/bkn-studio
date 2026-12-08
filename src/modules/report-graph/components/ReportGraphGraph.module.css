@@ -183,14 +183,6 @@
   opacity: 0.18;
 }
 
-.nodeIsolated .nodeCircle {
-  stroke-dasharray: 3 2;
-}
-
-.nodeIsolated .nodeLabelBackground {
-  stroke-dasharray: 3 2;
-}
-
 .rootHalo {
   fill: rgba(37, 99, 235, 0.08);
   stroke: rgba(37, 99, 235, 0.18);
@@ -201,14 +193,16 @@
   fill: var(--openbkn-color-text, #262626);
   font-size: 12px;
   font-weight: 550;
-  pointer-events: none;
+  cursor: pointer;
+  pointer-events: auto;
 }
 
 .nodeLabelBackground {
   fill: color-mix(in srgb, var(--openbkn-color-bg-container, #fff) 94%, transparent);
   stroke: color-mix(in srgb, var(--openbkn-color-border-secondary, #e7eaf0) 78%, transparent);
   stroke-width: 1;
-  pointer-events: none;
+  cursor: pointer;
+  pointer-events: auto;
 }
 
 .graphHint {

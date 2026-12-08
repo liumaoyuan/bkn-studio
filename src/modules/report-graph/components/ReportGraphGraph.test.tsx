@@ -181,7 +181,7 @@ describe("ReportGraphGraph", () => {
     expect(container.querySelectorAll('[data-root="true"]')).toHaveLength(0);
   });
 
-  it("shows key labels in dense graph mode and can reveal every label", () => {
+  it("shows every label in dense graph mode and can switch to key labels", () => {
     const nodes = Array.from({ length: 21 }, (_, index) => ({
       id: `entity-${index}`,
       kind: "entity" as const,
@@ -216,10 +216,35 @@ describe("ReportGraphGraph", () => {
       />,
     );
 
+    expect(screen.getByText("节点20")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "精简名称" }));
     expect(screen.queryByText("节点20")).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "显示全部名称" }));
     expect(screen.getByText("节点20")).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "隐藏次要名称" }));
-    expect(screen.queryByText("节点20")).not.toBeInTheDocument();
+  });
+
+  it("opens node details when the visible label is clicked", () => {
+    const onNodeSelect = vi.fn();
+    render(
+      <ReportGraphGraph
+        edges={[]}
+        emptyText="empty"
+        nodes={[
+          {
+            id: "entity-1",
+            kind: "entity",
+            label: "东岸甲训练港综合保障与联合演训指挥区域",
+            entity_type: "Facility",
+            status: "active",
+            confidence: 0.95,
+          },
+        ]}
+        onNodeSelect={onNodeSelect}
+        rootEntityId="entity-1"
+      />,
+    );
+
+    fireEvent.click(screen.getByText("东岸甲训练港综合保障与联合演训指挥区域"));
+    expect(onNodeSelect).toHaveBeenCalledWith(expect.objectContaining({ id: "entity-1" }));
   });
 });

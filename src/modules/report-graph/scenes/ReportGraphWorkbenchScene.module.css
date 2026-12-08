@@ -93,6 +93,19 @@
   white-space: pre-wrap;
 }
 
+.entityCanonicalName {
+  display: inline-block;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  white-space: normal;
+  word-break: break-word;
+}
+
+.entityAliases {
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+
 .sourceText {
   max-height: 62vh;
   margin: 0;

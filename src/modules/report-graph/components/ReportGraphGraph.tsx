@@ -107,6 +107,26 @@ function selectLayoutRoot(
   );
 }
 
+function splitLabelLines(label: string, maxCharacters: number) {
+  const characters = Array.from(label.trim());
+  if (characters.length === 0) {
+    return [""];
+  }
+  const lines: string[] = [];
+  for (let index = 0; index < characters.length; index += maxCharacters) {
+    lines.push(characters.slice(index, index + maxCharacters).join(""));
+  }
+  return lines;
+}
+
+function truncateLabel(label: string, maxCharacters: number) {
+  const characters = Array.from(label.trim());
+  if (characters.length <= maxCharacters) {
+    return label.trim();
+  }
+  return `${characters.slice(0, maxCharacters).join("")}…`;
+}
+
 function layoutNodes(
   nodes: GraphNode[],
   edges: GraphEdge[],
@@ -237,13 +257,13 @@ export function ReportGraphGraph({
   const [positions, setPositions] = useState<Record<string, Position>>({});
   const [view, setView] = useState<ViewTransform>({ x: 0, y: 0, zoom: 1 });
   const [hoveredNodeId, setHoveredNodeId] = useState("");
-  const [showAllLabels, setShowAllLabels] = useState(false);
+  const [showAllLabels, setShowAllLabels] = useState(true);
 
   useEffect(() => {
     setPositions(organicLayout(nodes, edges, rootEntityId));
     setView({ x: 0, y: 0, zoom: 1 });
     setHoveredNodeId("");
-    setShowAllLabels(false);
+    setShowAllLabels(true);
     pointerSelectedNodeRef.current = "";
   }, [edges, nodes, rootEntityId]);
 
@@ -265,7 +285,7 @@ export function ReportGraphGraph({
           (nodeDegrees.get(right.id) ?? 0) - (nodeDegrees.get(left.id) ?? 0) ||
           right.confidence - left.confidence,
       )
-      .slice(0, 10)
+      .slice(0, 16)
       .map((node) => node.id),
   );
   const isolatedCount = nodes.filter((node) => (nodeDegrees.get(node.id) ?? 0) === 0).length;
@@ -432,7 +452,7 @@ export function ReportGraphGraph({
             type="button"
             onClick={() => setShowAllLabels((current) => !current)}
           >
-            {showAllLabels ? "隐藏次要名称" : "显示全部名称"}
+            {showAllLabels ? "精简名称" : "显示全部名称"}
           </button>
         ) : null}
         <button
@@ -553,15 +573,23 @@ export function ReportGraphGraph({
               }
               const color = TYPE_COLORS[node.entity_type] ?? TYPE_COLORS.Other;
               const isRoot = node.id === visualRoot?.id;
-              const labelLength = isRoot || hoveredNodeId === node.id ? 24 : 12;
-              const displayLabel =
-                node.label.length > labelLength
-                  ? `${node.label.slice(0, labelLength)}…`
-                  : node.label;
-              const labelWidth = Math.max(54, Math.min(220, displayLabel.length * 12 + 16));
+              const expandedLabel = isRoot || hoveredNodeId === node.id;
+              const labelLines = expandedLabel
+                ? splitLabelLines(node.label, isRoot ? 20 : 24)
+                : [truncateLabel(node.label, denseGraph ? 10 : 18)];
+              const longestLine = Math.max(...labelLines.map((line) => line.length));
+              const labelWidth = Math.max(54, Math.min(340, longestLine * 12 + 20));
+              const labelHeight = labelLines.length * 15 + 6;
               const degree = nodeDegrees.get(node.id) ?? 0;
               const related = !hoveredNodeId || highlightedNodeIds.has(node.id);
-              const labelAbove = nodeIndex % 2 === 1;
+              const labelAbove =
+                nodeIndex % 3 === 0
+                  ? position.y >= VIEW_HEIGHT / 2
+                  : position.y < VIEW_HEIGHT / 2;
+              const labelOffset = degree > 20 ? 39 : 34;
+              const firstLineY =
+                (labelAbove ? -labelOffset : labelOffset + 2) -
+                (labelAbove ? (labelLines.length - 1) * 15 : 0);
               const showLabel =
                 !denseGraph ||
                 showAllLabels ||
@@ -607,18 +635,26 @@ export function ReportGraphGraph({
                     <>
                       <rect
                         className={styles.nodeLabelBackground}
-                        height={21}
+                        height={labelHeight}
                         rx={7}
                         width={labelWidth}
                         x={-labelWidth / 2}
-                        y={labelAbove ? -48 : 27}
+                        y={firstLineY - 14}
                       />
                       <text
                         className={styles.nodeLabel}
                         textAnchor="middle"
-                        y={labelAbove ? -34 : 36}
+                        y={firstLineY}
                       >
-                        {displayLabel}
+                        {labelLines.map((line, lineIndex) => (
+                          <tspan
+                            dy={lineIndex === 0 ? 0 : 15}
+                            key={`${node.id}-${lineIndex}`}
+                            x={0}
+                          >
+                            {line}
+                          </tspan>
+                        ))}
                       </text>
                     </>
                   ) : null}
@@ -632,8 +668,9 @@ export function ReportGraphGraph({
         </g>
       </svg>
       <div className={styles.graphHint}>
-        拖动节点或空白区域 · 滚轮缩放 · 视口内显示 {viewportNodes.length}/{nodes.length} 个节点
-        {denseGraph ? " · 密集图默认显示关键名称" : ""}
+        拖动节点或空白区域 · 滚轮缩放 · 点击名称或节点查看详情 · 视口内显示{" "}
+        {viewportNodes.length}/{nodes.length} 个节点
+        {denseGraph ? " · 悬停名称可展开完整内容" : ""}
         {isolatedCount ? ` · 孤立节点 ${isolatedCount} 个` : ""}
       </div>
     </div>
