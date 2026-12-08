@@ -645,6 +645,70 @@ export function DataImportWizard({
     }
   };
 
+  /** 批量导入全部数据集：逐数据集预览 → 自动映射 → 导入，结果按数据集汇总。 */
+  const handleBatchImportDatasets = async () => {
+    if (!spaceId || datasets.length === 0) {
+      return;
+    }
+    setBatchImporting(true);
+    setBatchResults([]);
+    setError("");
+    const results: {
+      sheet: string;
+      written: number;
+      failed: number;
+      objects: string[];
+      error?: string;
+    }[] = [];
+    try {
+      for (const dataset of datasets) {
+        try {
+          const datasetPreview = await previewDataImport({
+            spaceId,
+            datasetId: dataset.id,
+            networkId,
+          });
+          const mapping = buildDataImportMapping(datasetPreview, {}, {}, "system");
+          const mapped = mapping.objects.filter((item) => item.fields.length > 0);
+          if (mapped.length === 0) {
+            results.push({
+              sheet: dataset.name,
+              written: 0,
+              failed: dataset.recordCount,
+              objects: [],
+              error: "无字段可映射",
+            });
+          } else {
+            const report = await runDataImport({
+              spaceId,
+              datasetId: dataset.id,
+              networkId,
+              mapping: { ...mapping, objects: mapped },
+              options: { writeMode },
+            });
+            results.push({
+              sheet: dataset.name,
+              written: report.objects.reduce((sum, item) => sum + item.written, 0),
+              failed: report.objects.reduce((sum, item) => sum + item.failed, 0),
+              objects: report.objects.map((item) => item.objectTypeName),
+            });
+          }
+        } catch (batchError) {
+          results.push({
+            sheet: dataset.name,
+            written: 0,
+            failed: 0,
+            objects: [],
+            error: batchError instanceof Error ? batchError.message : String(batchError),
+          });
+        }
+        setBatchResults([...results]);
+      }
+    } finally {
+      setBatchImporting(false);
+    }
+  };
+
   /** 批量导入：逐个工作表预览 → 自动映射 → 导入，结果按表汇总。 */
   const handleBatchImport = async () => {
     if (!spaceId || !datasetId || sheets.length === 0) {
@@ -1292,6 +1356,18 @@ export function DataImportWizard({
             <AppButton onClick={onClose} size="small" type="text">
               {t("knowledgeNetwork.dataImportCancel")}
             </AppButton>
+            {sourceMode === "dataset" && sheets.length <= 1 && datasets.length > 1 ? (
+              <AppButton
+                disabled={!spaceId || batchImporting}
+                loading={batchImporting}
+                onClick={() => void handleBatchImportDatasets()}
+                size="small"
+              >
+                {batchImporting
+                  ? t("knowledgeNetwork.dataImportBatchRunning")
+                  : t("knowledgeNetwork.dataImportBatchDatasets", { count: datasets.length })}
+              </AppButton>
+            ) : null}
             {sourceMode === "dataset" && sheets.length > 1 ? (
               <AppButton
                 disabled={!datasetId || batchImporting}

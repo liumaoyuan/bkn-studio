@@ -363,6 +363,7 @@ export const networkPart = {
   dataImportSheetHint:
     "该数据集含 {{count}} 个工作表，一次导入一个；其余工作表请重复导入流程（每个工作表按各自表头分别映射对象类）。",
   dataImportBatchAll: "批量导入 {{count}} 个工作表",
+  dataImportBatchDatasets: "批量导入全部数据集（{{count}} 个）",
   dataImportBatchRunning: "批量导入中…",
   dataImportBatchDone: "批量导入完成（{{count}} 张表）",
   dataImportBatchItem: "写入 {{written}} 行，失败 {{failed}} 行",

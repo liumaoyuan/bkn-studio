@@ -382,6 +382,7 @@ export const networkPart = {
   dataImportSheetHint:
     "This dataset has {{count}} sheets; one sheet per import. Repeat the import for the other sheets and map each header to its object types.",
   dataImportBatchAll: "Import all {{count}} sheets",
+  dataImportBatchDatasets: "Import all {{count}} datasets",
   dataImportBatchRunning: "Importing all sheets…",
   dataImportBatchDone: "Batch import done ({{count}} sheets)",
   dataImportBatchItem: "{{written}} written, {{failed}} failed",
