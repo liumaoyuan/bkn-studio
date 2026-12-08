@@ -41,6 +41,7 @@ export const rulePart = {
   ruleActionKindExecuteOperation: "Execute operation",
   ruleActionKindUpdateProperty: "Update object properties",
   ruleActionKindPlaceholder: "Select an action type",
+  ruleActionKindColumnLabel: "Action type",
   ruleActionSummaryText: "Text: {{text}}",
   ruleActionSummaryCreateObject: "Create object: {{objectType}}",
   ruleActionSummaryExecuteActionType: "Run action type: {{actionType}}",

@@ -24,6 +24,14 @@
   font-weight: 500;
 }
 
+/* Long rule descriptions stay on one line; the full text remains available through the title. */
+.commentCell {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .monoCell {
   font-family: var(--font-family-code, monospace);
   font-size: 12px;

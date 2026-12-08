@@ -11,12 +11,14 @@ import {
   emptyRuleAction,
   isRuleActionValueEmpty,
   ruleActionSummary,
+  ruleBranchActionKinds,
   ruleBranchSubjects,
   validateRuleBranches,
 } from "@/modules/knowledge-network/lib/rule-action";
 import type {
   RuleAction,
   RuleBranch,
+  RuleBranchDraft,
   RuleCondition,
   RulePropertyOption,
 } from "@/modules/knowledge-network/types/rule";
@@ -233,5 +235,27 @@ describe("ruleBranchSubjects", () => {
         },
       ]),
     ).toEqual(["ot9"]);
+  });
+});
+
+describe("ruleBranchActionKinds", () => {
+  it("returns each kind once, in branch order", () => {
+    const branches = [
+      branch({ kind: "text", template: "ok" }),
+      branch({ kind: "update_property", properties: [], updateTargetTypeId: "ot1" }),
+      branch({ kind: "text", template: "still ok" }),
+    ];
+    expect(ruleBranchActionKinds(branches)).toEqual(["text", "update_property"]);
+  });
+
+  it("skips branches whose action is not configured yet", () => {
+    const draftBranches: RuleBranchDraft[] = [{ condition: root(), objectTypeId: "ot1" }];
+    expect(ruleBranchActionKinds(draftBranches)).toEqual([]);
+  });
+
+  it("returns nothing when the list payload omits branches", () => {
+    expect(ruleBranchActionKinds(undefined)).toEqual([]);
+    expect(ruleBranchActionKinds(null)).toEqual([]);
+    expect(ruleBranchActionKinds([])).toEqual([]);
   });
 });

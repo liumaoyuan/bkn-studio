@@ -39,6 +39,7 @@ export const rulePart = {
   ruleActionKindExecuteOperation: "执行操作",
   ruleActionKindUpdateProperty: "修改对象属性",
   ruleActionKindPlaceholder: "请选择动作类型",
+  ruleActionKindColumnLabel: "动作类型",
   ruleActionSummaryText: "返回文本：{{text}}",
   ruleActionSummaryCreateObject: "创建对象：{{objectType}}",
   ruleActionSummaryExecuteActionType: "执行行动类：{{actionType}}",

@@ -27,6 +27,22 @@ export const RULE_ACTION_KINDS: RuleActionKind[] = [
   "update_property",
 ];
 
+/** Locale key of each action kind's label, used wherever a kind is displayed. */
+export const RULE_ACTION_KIND_LABEL_KEYS: Record<RuleActionKind, string> = {
+  create_object: "knowledgeNetwork.ruleActionKindCreateObject",
+  execute_operation: "knowledgeNetwork.ruleActionKindExecuteOperation",
+  text: "knowledgeNetwork.ruleActionKindText",
+  update_property: "knowledgeNetwork.ruleActionKindUpdateProperty",
+};
+
+/** Tag colour per action kind. Writing kinds are coloured, the read-only text kind stays neutral. */
+export const RULE_ACTION_KIND_TAG_COLORS: Record<RuleActionKind, string> = {
+  create_object: "green",
+  execute_operation: "orange",
+  text: "default",
+  update_property: "blue",
+};
+
 /** Builds a blank action of the given kind, used when the user switches kinds or adds a branch. */
 export function emptyRuleAction(kind: RuleActionKind = "text"): RuleAction {
   switch (kind) {
@@ -109,6 +125,24 @@ export function ruleBranchObjectTypeIds(branches: RuleBranch[]): string[] {
     }
   }
   return ids;
+}
+
+/**
+ * Distinct action kinds the rule's branches produce, in branch order. A draft branch has no
+ * action yet, and the list API omits `branches` entirely for a rule without any, so both cases
+ * are tolerated and simply contribute nothing.
+ */
+export function ruleBranchActionKinds(
+  branches: ReadonlyArray<{ action?: RuleAction }> | null | undefined,
+): RuleActionKind[] {
+  const kinds: RuleActionKind[] = [];
+  for (const branch of branches ?? []) {
+    const kind = branch.action?.kind;
+    if (kind && !kinds.includes(kind)) {
+      kinds.push(kind);
+    }
+  }
+  return kinds;
 }
 
 /**

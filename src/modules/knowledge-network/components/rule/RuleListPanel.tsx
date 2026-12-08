@@ -17,7 +17,12 @@ import { extractRequestErrorMessage } from "@/framework/request/error-message";
 import { AppButton } from "@/framework/ui/common/AppButton";
 import { TablePaginationBar } from "@/framework/ui/common/TablePaginationBar";
 import listStyles from "@/modules/knowledge-network/components/shared/ResourceListPanel.module.css";
-import { ruleInvolvedObjectTypeIds } from "@/modules/knowledge-network/lib/rule-action";
+import {
+  RULE_ACTION_KIND_LABEL_KEYS,
+  RULE_ACTION_KIND_TAG_COLORS,
+  ruleBranchActionKinds,
+  ruleInvolvedObjectTypeIds,
+} from "@/modules/knowledge-network/lib/rule-action";
 import { getKnowledgeNetworkObjectType } from "@/modules/knowledge-network/services/object-type.service";
 import {
   deleteKnowledgeNetworkRules,
@@ -36,6 +41,60 @@ type RuleListPanelProps = {
   networkId: string;
   onRulesChanged?: () => void;
 };
+
+/**
+ * Tag colours for object type labels. The colour is derived from the object type id so one object
+ * type keeps the same colour across rows and reloads, and the palette uses antd presets that stay
+ * readable in both the light and dark themes.
+ */
+const OBJECT_TYPE_TAG_COLORS = [
+  "blue",
+  "geekblue",
+  "cyan",
+  "green",
+  "lime",
+  "gold",
+  "orange",
+  "volcano",
+  "magenta",
+  "purple",
+];
+
+function objectTypeTagColor(objectTypeId: string): string {
+  let hash = 0;
+  for (const char of objectTypeId) {
+    hash = (hash * 31 + (char.codePointAt(0) ?? 0)) % 1000003;
+  }
+  return OBJECT_TYPE_TAG_COLORS[hash % OBJECT_TYPE_TAG_COLORS.length];
+}
+
+/** CJK ideographs and full-width punctuation render at twice the width of Latin glyphs. */
+function isCjkCharacter(char: string): boolean {
+  const code = char.codePointAt(0) ?? 0;
+  return (
+    (code >= 0x3000 && code <= 0x303f) ||
+    (code >= 0x4e00 && code <= 0x9fff) ||
+    (code >= 0xff00 && code <= 0xffef)
+  );
+}
+
+/**
+ * Width that hugs the row actions in the active language. A single fixed width cannot do that:
+ * the English labels are about a quarter wider than the Chinese ones, so the column would leave a
+ * gap on one side in Chinese or crowd the buttons in English. CJK glyphs are counted at the 14px
+ * link-button font size and Latin ones at roughly half.
+ */
+function ruleActionsColumnWidth(labels: string[]): number {
+  let textWidth = 0;
+  for (const label of labels) {
+    for (const char of label) {
+      textWidth += isCjkCharacter(char) ? 14 : 7.5;
+    }
+  }
+  // 14px inline padding and a 1px transparent border per small link button, a 4px Space gap,
+  // and rounding slack.
+  return Math.ceil(textWidth + labels.length * 16 + (labels.length - 1) * 4 + 8);
+}
 
 export function RuleListPanel({ networkId, onRulesChanged }: RuleListPanelProps) {
   const { t } = useTranslation();
@@ -143,6 +202,42 @@ export function RuleListPanel({ networkId, onRulesChanged }: RuleListPanelProps)
         ),
       },
       {
+        key: "actionKinds",
+        title: t("knowledgeNetwork.ruleActionKindColumnLabel"),
+        width: 200,
+        render: (_value, record) => {
+          const kinds = ruleBranchActionKinds(record.branches);
+          if (kinds.length === 0) {
+            return "--";
+          }
+          return (
+            <Space size={[0, 4]} wrap>
+              {kinds.map((kind) => (
+                <Tag color={RULE_ACTION_KIND_TAG_COLORS[kind]} key={kind}>
+                  {t(RULE_ACTION_KIND_LABEL_KEYS[kind])}
+                </Tag>
+              ))}
+            </Space>
+          );
+        },
+      },
+      {
+        dataIndex: "comment",
+        key: "comment",
+        title: t("knowledgeNetwork.ruleDescriptionLabel"),
+        render: (value: string) => {
+          const comment = value?.trim();
+          if (!comment) {
+            return "--";
+          }
+          return (
+            <span className={styles.commentCell} title={comment}>
+              {comment}
+            </span>
+          );
+        },
+      },
+      {
         key: "objectTypes",
         title: t("knowledgeNetwork.ruleInvolvedObjectTypes"),
         width: 220,
@@ -154,7 +249,9 @@ export function RuleListPanel({ networkId, onRulesChanged }: RuleListPanelProps)
           return (
             <Space size={[0, 4]} wrap>
               {objectTypeIds.map((objectTypeId) => (
-                <Tag key={objectTypeId}>{objectTypeNames[objectTypeId] ?? objectTypeId}</Tag>
+                <Tag color={objectTypeTagColor(objectTypeId)} key={objectTypeId}>
+                  {objectTypeNames[objectTypeId] ?? objectTypeId}
+                </Tag>
               ))}
             </Space>
           );
@@ -170,7 +267,15 @@ export function RuleListPanel({ networkId, onRulesChanged }: RuleListPanelProps)
       {
         key: "actions",
         title: t("common.actions"),
-        width: 420,
+        // Left-aligned and sized to the buttons: the description column absorbs the remaining
+        // width, so the actions never leave a gap on either side of the cell.
+        width: ruleActionsColumnWidth([
+          t("knowledgeNetwork.ruleDetailAction"),
+          t("knowledgeNetwork.ruleEditAction"),
+          t("knowledgeNetwork.ruleRunTrialAction"),
+          t("knowledgeNetwork.ruleRunExecuteAction"),
+          t("knowledgeNetwork.ruleDeleteAction"),
+        ]),
         fixed: "right",
         render: (_value, record) => (
           <Space size={4}>
@@ -277,7 +382,7 @@ export function RuleListPanel({ networkId, onRulesChanged }: RuleListPanelProps)
           locale={{ emptyText: <Empty description={t("knowledgeNetwork.ruleListEmpty")} /> }}
           pagination={false}
           rowKey="id"
-          scroll={{ x: 1040 }}
+          scroll={{ x: 1470 }}
           size="middle"
         />
         {rulesTotal > 0 ? (
