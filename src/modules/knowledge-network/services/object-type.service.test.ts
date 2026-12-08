@@ -69,6 +69,34 @@ describe("object-type.service · getObjectTypeSampleData", () => {
     });
   });
 
+  it("pages the sample data by offset and reports the server total", async () => {
+    const rawResponse = JSON.stringify({
+      columns: [{ data_index: "order_id", title: "订单 ID" }],
+      entries: [{ order_id: 31 }],
+      name: "采购订单",
+      total_count: 137,
+    });
+    getMock.mockImplementation(
+      (_: string, config: { transformResponse?: (data: unknown) => unknown }) =>
+        Promise.resolve({ data: config.transformResponse?.(rawResponse) }),
+    );
+    const { getObjectTypeSampleData } =
+      await import("@/modules/knowledge-network/services/object-type.service");
+
+    const result = await getObjectTypeSampleData("kn-1", "purchase_order", {
+      limit: 30,
+      offset: 30,
+    });
+
+    expect(getMock).toHaveBeenCalledWith(
+      "/ontology-query/v1/knowledge-networks/kn-1/object-types/purchase_order/sample-data",
+      expect.objectContaining({
+        params: { limit: 30, need_total: true, offset: 30 },
+      }),
+    );
+    expect(result).toMatchObject({ rowTotalCount: 137, rows: [{ order_id: 31 }] });
+  });
+
   it("preserves unsafe integers from the raw sample-data response", async () => {
     const rawResponse =
       '{"columns":[{"data_index":"order_id"}],"entries":[{"order_id":110101199001152345,"signed":-9223372036854775808,"unsigned":18446744073709551615}],"total_count":1}';

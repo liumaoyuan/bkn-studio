@@ -283,17 +283,28 @@ export async function getKnowledgeNetworkObjectTypeDetail(networkId: string, obj
     : null;
 }
 
+export type ObjectTypeSampleDataQuery = {
+  limit?: number;
+  offset?: number;
+};
+
+const OBJECT_TYPE_SAMPLE_DATA_PAGE_SIZE = 20;
+
 export async function getObjectTypeSampleData(
   networkId: string,
   objectTypeId: string,
+  query: ObjectTypeSampleDataQuery = {},
 ): Promise<ObjectTypeResourcePreview | null> {
+  const limit = query.limit ?? OBJECT_TYPE_SAMPLE_DATA_PAGE_SIZE;
+  const offset = query.offset ?? 0;
+
   if (useMock) {
     const detail = buildMockObjectTypeDetail(networkId, objectTypeId);
     if (!detail) {
       return wait(null);
     }
 
-    const rows = detail.dataProperties.slice(0, 3).map((property, index) => ({
+    const allRows = detail.dataProperties.slice(0, 3).map((property, index) => ({
       [property.name]: `${property.displayName || property.name}-${index + 1}`,
     }));
 
@@ -303,8 +314,8 @@ export async function getObjectTypeSampleData(
         title: property.displayName || property.name,
       })),
       name: detail.name,
-      rowTotalCount: rows.length > 0 ? rows.length : 0,
-      rows,
+      rowTotalCount: allRows.length,
+      rows: allRows.slice(offset, offset + limit),
     });
   }
 
@@ -312,9 +323,9 @@ export async function getObjectTypeSampleData(
     `/ontology-query/v1/knowledge-networks/${networkId}/object-types/${objectTypeId}/sample-data`,
     {
       params: {
-        limit: 20,
+        limit,
         need_total: true,
-        offset: 0,
+        offset,
       },
       skipErrorToast: true,
       transformResponse: transformPrecisionSafeJSONResponse,

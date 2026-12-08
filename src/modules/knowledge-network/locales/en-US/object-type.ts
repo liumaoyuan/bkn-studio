@@ -71,10 +71,12 @@ export const objecttypePart = {
     "Name must start with a letter or number and may contain letters, numbers, underscores, and hyphens.",
   objectTypeDataPropertyRequired: "Add at least one valid data property.",
   objectTypeDataQueryDescription:
-    "Preview sample rows for this object type and filter them by keyword.",
-  objectTypeDataQueryMetaSummary: "{{name}} · {{count}} samples · Filter by keyword",
-  objectTypeDataQueryMetaSummary_one: "{{name}} · {{count}} sample · Filter by keyword",
-  objectTypeDataQueryMetaSummary_other: "{{name}} · {{count}} samples · Filter by keyword",
+    "Browse instances of this object type page by page; the keyword filters the current page only.",
+  objectTypeDataQueryMetaSummary: "{{name}} · {{count}} in total · Keyword filters this page",
+  objectTypeDataQueryMetaSummary_one:
+    "{{name}} · {{count}} in total · Keyword filters this page",
+  objectTypeDataQueryMetaSummary_other:
+    "{{name}} · {{count}} in total · Keyword filters this page",
   objectTypeDataQueryAction: "Query",
   objectTypeDataQueryCollapse: "Collapse",
   objectTypeDataQueryEmpty: "No sample data available.",

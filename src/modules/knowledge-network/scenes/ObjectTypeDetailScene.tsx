@@ -247,7 +247,9 @@ export function ObjectTypeDetailScene() {
   const [previewError, setPreviewError] = useState<ObjectTypeProxyReadFailure | null>(null);
   const [previewReloadToken, setPreviewReloadToken] = useState(0);
   const [previewKeyword, setPreviewKeyword] = useState("");
-  const [previewLoadedObjectTypeId, setPreviewLoadedObjectTypeId] = useState<string | null>(null);
+  // Identifies the page that is already in `preview`: object type, page window and reload
+  // token in one key, so a page change refetches while a re-render does not.
+  const [previewLoadedKey, setPreviewLoadedKey] = useState<string | null>(null);
   const [relatedRelations, setRelatedRelations] = useState<RelatedRelationRow[]>([]);
   const [relatedRelationsTotalCount, setRelatedRelationsTotalCount] = useState(0);
   const [relatedRelationsLoading, setRelatedRelationsLoading] = useState(false);
@@ -508,21 +510,22 @@ export function ObjectTypeDetailScene() {
       if (!objectTypeId || !detail?.dataSource?.id) {
         setPreview(null);
         setPreviewError(null);
-        setPreviewLoadedObjectTypeId(null);
+        setPreviewLoadedKey(null);
       }
       setPreviewLoading(false);
       setPreviewKeyword("");
       return;
     }
 
-    if (previewLoadedObjectTypeId === objectTypeId && preview) {
+    const requestKey = `${objectTypeId}:${previewPage}:${previewPageSize}:${previewReloadToken}`;
+
+    if (previewLoadedKey === requestKey) {
       return;
     }
 
-    if (previewLoadedObjectTypeId && previewLoadedObjectTypeId !== objectTypeId) {
+    if (previewLoadedKey && !previewLoadedKey.startsWith(`${objectTypeId}:`)) {
       setPreview(null);
       setPreviewError(null);
-      setPreviewLoadedObjectTypeId(null);
       setPreviewKeyword("");
     }
 
@@ -533,16 +536,33 @@ export function ObjectTypeDetailScene() {
       setPreviewError(null);
 
       try {
-        const result = await getObjectTypeSampleData(networkId, objectTypeId);
-        if (!cancelled) {
-          setPreview(result);
-          setPreviewLoadedObjectTypeId(objectTypeId);
+        const result = await getObjectTypeSampleData(networkId, objectTypeId, {
+          limit: previewPageSize,
+          offset: (previewPage - 1) * previewPageSize,
+        });
+        if (cancelled) {
+          return;
         }
+        // The table pages through the whole dataset, so the page number must stay inside
+        // what the server says exists — a deleted row can shrink the last page away.
+        const maxPage = Math.max(
+          1,
+          Math.ceil((result?.rowTotalCount ?? result?.rows.length ?? 0) / previewPageSize),
+        );
+        if (previewPage > maxPage) {
+          setPreview(result);
+          setPreviewPage(maxPage);
+          return;
+        }
+        setPreview(result);
+        setPreviewLoadedKey(requestKey);
       } catch (nextError) {
         if (!cancelled) {
           setPreview(null);
           setPreviewError(classifyObjectTypeProxyReadFailure(nextError));
-          setPreviewLoadedObjectTypeId(null);
+          // Record the failed window too: the retry button and a page change both move the
+          // key, while a re-render keeps it and must not hammer the proxy.
+          setPreviewLoadedKey(requestKey);
         }
       } finally {
         if (!cancelled) {
@@ -560,8 +580,9 @@ export function ObjectTypeDetailScene() {
     detail?.dataSource?.id,
     networkId,
     objectTypeId,
-    preview,
-    previewLoadedObjectTypeId,
+    previewLoadedKey,
+    previewPage,
+    previewPageSize,
     previewReloadToken,
     shouldLoadPreview,
   ]);
@@ -582,7 +603,7 @@ export function ObjectTypeDetailScene() {
     setPreview(null);
     setPreviewError(null);
     setPreviewKeyword("");
-    setPreviewLoadedObjectTypeId(null);
+    setPreviewLoadedKey(null);
     setPreviewPage(1);
     setRelatedRelations([]);
     setRelatedRelationsTotalCount(0);
@@ -851,10 +872,9 @@ export function ObjectTypeDetailScene() {
     return filteredLogicProperties.slice(start, start + logicPageSize);
   }, [filteredLogicProperties, logicPage, logicPageSize]);
 
-  const pagedPreviewRows = useMemo(() => {
-    const start = (previewPage - 1) * previewPageSize;
-    return filteredPreviewRows.slice(start, start + previewPageSize);
-  }, [filteredPreviewRows, previewPage, previewPageSize]);
+  // The instance grid pages on the server, so its footer counts every stored row the caller
+  // may read — not the handful the current response carried or the keyword kept.
+  const previewTotalCount = preview?.rowTotalCount ?? preview?.rows.length ?? 0;
 
   const pagedRelatedRelations = relatedRelations;
   const pagedRelatedMetrics = relatedMetrics;
@@ -872,7 +892,7 @@ export function ObjectTypeDetailScene() {
           Math.max(
             estimatePreviewTextWidth(column.title),
             estimatePreviewTextWidth(column.dataIndex),
-            ...pagedPreviewRows.map((row) => estimatePreviewTextWidth(row[column.dataIndex])),
+            ...filteredPreviewRows.map((row) => estimatePreviewTextWidth(row[column.dataIndex])),
           ),
         );
 
@@ -897,7 +917,7 @@ export function ObjectTypeDetailScene() {
           width,
         };
       }),
-    [pagedPreviewRows, preview?.columns],
+    [filteredPreviewRows, preview?.columns],
   );
 
   const previewTableScrollX = useMemo(
@@ -1609,7 +1629,7 @@ export function ObjectTypeDetailScene() {
   const dataSectionSubtitle =
     dataSection === "instance"
       ? t("knowledgeNetwork.objectTypeDataQueryMetaSummary", {
-          count: filteredPreviewRows.length,
+          count: previewTotalCount,
           name: preview?.name || detail.name,
         })
       : null;
@@ -1766,7 +1786,7 @@ export function ObjectTypeDetailScene() {
                 <Table<Record<string, string | number>>
                   className={styles.previewTable}
                   columns={previewColumns}
-                  dataSource={pagedPreviewRows.map((row, index) => {
+                  dataSource={filteredPreviewRows.map((row, index) => {
                     const rowIndex = (previewPage - 1) * previewPageSize + index;
                     return {
                       ...row,
@@ -1805,7 +1825,7 @@ export function ObjectTypeDetailScene() {
                   size="small"
                   tableLayout="fixed"
                 />
-                {filteredPreviewRows.length > 0 ? (
+                {previewTotalCount > 0 ? (
                   <div className={styles.paginationBar}>
                     <TablePaginationBar
                       current={previewPage}
@@ -1816,7 +1836,7 @@ export function ObjectTypeDetailScene() {
                       pageSize={previewPageSize}
                       showSizeChanger
                       showTotal={(total) => t("common.total", { total })}
-                      total={filteredPreviewRows.length}
+                      total={previewTotalCount}
                     />
                   </div>
                 ) : null}
