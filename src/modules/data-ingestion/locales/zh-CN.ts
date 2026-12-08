@@ -84,6 +84,9 @@ export const dataIngestionZhCN = {
       initialize: "创建并启用",
       initialized: "控制库初始化完成，数据入库功能已启用",
       initializeFailed: "控制库初始化失败：{{message}}",
+      autoInitializeFailed: "内部控制库自动初始化失败",
+      autoInitializeFailedDescription:
+        "请检查内部 MariaDB 服务和部署日志。标准部署不提供外部控制库配置入口。",
       catalogSyncWarning: "控制库已启用，但数据目录连接同步失败：{{message}}",
       change: "更改控制库",
       readOnly: "控制库只读",

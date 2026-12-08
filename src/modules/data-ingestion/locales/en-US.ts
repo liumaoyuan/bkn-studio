@@ -90,6 +90,9 @@ export const dataIngestionEnUS = {
       initialize: "Create and enable",
       initialized: "Control database initialized. Data ingestion is now enabled.",
       initializeFailed: "Control database initialization failed: {{message}}",
+      autoInitializeFailed: "Automatic internal control database initialization failed",
+      autoInitializeFailedDescription:
+        "Check the internal MariaDB service and deployment logs. Standard deployments do not expose external control database setup.",
       catalogSyncWarning: "The control database is enabled, but catalog sync failed: {{message}}",
       change: "Change control database",
       readOnly: "Control database read-only",

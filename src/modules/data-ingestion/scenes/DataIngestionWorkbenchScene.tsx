@@ -60,7 +60,6 @@ import { useAppServices } from "@/framework/context/use-app-services";
 import { useRuntimeConfig } from "@/framework/context/use-runtime-config";
 import { formatDateTimeYmdHms as formatTime } from "@/framework/i18n/format";
 import { extractRequestErrorMessage } from "@/framework/request/error-message";
-import { ControlDatabaseSetup } from "@/modules/data-ingestion/components/ControlDatabaseSetup";
 import { DatabaseConnectionPicker } from "@/modules/data-ingestion/components/DatabaseConnectionPicker";
 import { DatasetProvenanceDrawer } from "@/modules/data-ingestion/components/DatasetProvenanceDrawer";
 import { IngestionAgentPanel } from "@/modules/data-ingestion/components/IngestionAgentPanel";
@@ -94,7 +93,6 @@ import {
 import { mediaRuntimeStatus, mediaStatusColor } from "@/modules/data-ingestion/lib/media-status";
 import {
   dataIngestionService,
-  clearDataIngestionSpace,
   setDataIngestionSpace,
 } from "@/modules/data-ingestion/services/data-ingestion.service";
 import type {
@@ -1728,43 +1726,6 @@ export function DataIngestionWorkbenchScene({
       message.error(extractRequestErrorMessage(error));
     } finally {
       setSettingDefaultSpace(false);
-    }
-  }
-
-  async function handleControlDatabaseInitialized(status: DataIngestionControlDatabaseStatus) {
-    setControlDatabaseStatus(status);
-    clearDataIngestionSpace();
-    setActiveSpaceId("");
-    setSpaces([]);
-    setSpacesReady(false);
-    setOverview(null);
-    setStorageInfo(null);
-    setSources([]);
-    setDatasets([]);
-    setTemplates([]);
-    setScanJobs([]);
-    setRecords([]);
-    setRecordsTotal(0);
-    setSelectedDatasetId("");
-    setSelectedCatalogDatasetId("");
-    setSelectedSourceId("");
-    setSourceIngestionSourceId("");
-    setSourceIngestionRun(null);
-    setSourceIngestionError("");
-    setUploadItems([]);
-    setActiveUploadId("");
-    setActiveSheetIndex(0);
-    uploadKeysRef.current.clear();
-    inspectedUploadCountRef.current = 0;
-    setDrawerRun(null);
-    try {
-      await loadDataSpaces();
-    } catch (error) {
-      const detail = t("dataIngestion.errors.load", {
-        message: extractRequestErrorMessage(error),
-      });
-      setControlDatabaseError(detail);
-      message.error(detail);
     }
   }
 
@@ -4740,11 +4701,22 @@ export function DataIngestionWorkbenchScene({
 
   if (!controlDatabaseStatus.initialized) {
     return (
-      <ControlDatabaseSetup
-        canManage={can("data_ingestion:task_manage")}
-        onInitialized={handleControlDatabaseInitialized}
-        status={controlDatabaseStatus}
-      />
+      <Card>
+        <Alert
+          action={
+            <Button onClick={() => window.location.reload()}>
+              {t("dataIngestion.actions.refresh")}
+            </Button>
+          }
+          description={
+            controlDatabaseError ||
+            t("dataIngestion.controlDatabase.autoInitializeFailedDescription")
+          }
+          message={t("dataIngestion.controlDatabase.autoInitializeFailed")}
+          showIcon
+          type="error"
+        />
+      </Card>
     );
   }
 
