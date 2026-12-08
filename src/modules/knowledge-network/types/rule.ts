@@ -101,6 +101,12 @@ export type RuleBranch = {
   action: RuleAction;
 };
 
+/**
+ * A branch being edited. The action starts absent so the user has to choose one; the editor only
+ * turns a draft into a `RuleBranch` once validation has confirmed an action is configured.
+ */
+export type RuleBranchDraft = Omit<RuleBranch, "action"> & { action?: RuleAction };
+
 export type KnowledgeNetworkRule = {
   id: string;
   name: string;

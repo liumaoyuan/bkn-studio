@@ -16,6 +16,7 @@ import type {
   RuleActionKind,
   RuleActionValueSource,
   RuleBranch,
+  RuleBranchDraft,
   RulePropertyOption,
 } from "@/modules/knowledge-network/types/rule";
 
@@ -220,7 +221,7 @@ function valueSourceError(
 
 function updateActionError(
   action: Extract<RuleAction, { kind: "update_property" }>,
-  branch: RuleBranch,
+  branch: RuleBranchDraft,
   context: RuleBranchValidationContext,
 ): string | null {
   const { t } = context;
@@ -272,9 +273,12 @@ function updateActionError(
   return null;
 }
 
-function actionError(branch: RuleBranch, context: RuleBranchValidationContext): string | null {
+function actionError(branch: RuleBranchDraft, context: RuleBranchValidationContext): string | null {
   const { t } = context;
   const action = branch.action;
+  if (!action) {
+    return t("knowledgeNetwork.ruleActionRequired");
+  }
   const branchProperties = context.propertiesOf(branch.objectTypeId);
   switch (action.kind) {
     case "text": {
@@ -340,7 +344,7 @@ function actionError(branch: RuleBranch, context: RuleBranchValidationContext): 
 
 /** Returns the first user-facing problem with the branch list, or null when it can be saved. */
 export function validateRuleBranches(
-  branches: RuleBranch[],
+  branches: RuleBranchDraft[],
   context: RuleBranchValidationContext,
 ): string | null {
   const { t } = context;

@@ -30,7 +30,7 @@ import {
 } from "@/modules/knowledge-network/lib/rule-condition";
 import type { RuleRelationScopeSource } from "@/modules/knowledge-network/lib/rule-condition";
 import type {
-  RuleBranch,
+  RuleBranchDraft,
   RuleCondition,
   RulePropertyOption,
 } from "@/modules/knowledge-network/types/rule";
@@ -43,16 +43,17 @@ type Props = {
   functions: RuleActionFunctionOption[];
   networkId: string;
   objectTypes: RuleActionOption[];
-  onChange?: (branches: RuleBranch[]) => void;
+  onChange?: (branches: RuleBranchDraft[]) => void;
   propertiesByObjectType: Record<string, RulePropertyOption[]>;
   /** Direct relations offered as condition scopes; non-direct relations are ignored. */
   relations?: RuleRelationScopeSource[];
-  value?: RuleBranch[];
+  value?: RuleBranchDraft[];
 };
 
-function emptyBranch(): RuleBranch {
+// A new branch has no action yet: the user must choose one, and validation refuses to save
+// without it, so a branch can never reach the backend with a silently defaulted action.
+function emptyBranch(): RuleBranchDraft {
   return {
-    action: emptyRuleAction("text"),
     condition: { operation: "and", sub_conditions: [] },
     objectTypeId: "",
   };
@@ -72,12 +73,12 @@ export function RuleBranchActionEditor({
   const { t } = useTranslation();
   const branches = value ?? [];
 
-  const emit = (next: RuleBranch[]) => onChange?.(next);
+  const emit = (next: RuleBranchDraft[]) => onChange?.(next);
 
   const objectTypeLabel = (objectTypeId: string) =>
     objectTypes.find((item) => item.value === objectTypeId)?.label ?? objectTypeId;
 
-  const updateBranch = (index: number, patch: Partial<RuleBranch>) => {
+  const updateBranch = (index: number, patch: Partial<RuleBranchDraft>) => {
     emit(
       branches.map((branch, branchIndex) =>
         branchIndex === index ? { ...branch, ...patch } : branch,
@@ -101,7 +102,7 @@ export function RuleBranchActionEditor({
             branches.map((item, branchIndex) =>
               branchIndex === index
                 ? {
-                    action: emptyRuleAction(item.action.kind),
+                    action: item.action ? emptyRuleAction(item.action.kind) : undefined,
                     condition: { operation: "and", sub_conditions: first ? [first] : [] },
                     objectTypeId: nextSubject,
                   }

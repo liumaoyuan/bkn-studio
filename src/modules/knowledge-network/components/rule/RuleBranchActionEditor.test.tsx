@@ -5,7 +5,7 @@
  * Conditions. See LICENSE for the full text.
  */
 
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { Form } from "antd";
 import { useState } from "react";
 import { beforeAll, describe, expect, it, vi } from "vitest";
@@ -13,7 +13,8 @@ import { beforeAll, describe, expect, it, vi } from "vitest";
 import { RuleBranchActionEditor } from "@/modules/knowledge-network/components/rule/RuleBranchActionEditor";
 import type { RuleRelationScopeSource } from "@/modules/knowledge-network/lib/rule-condition";
 import { validateRuleBranches } from "@/modules/knowledge-network/lib/rule-action";
-import type { RuleBranch } from "@/modules/knowledge-network/types/rule";
+import { getKnowledgeNetworkObjectTypeDetail } from "@/modules/knowledge-network/services/object-type.service";
+import type { RuleBranch, RuleBranchDraft } from "@/modules/knowledge-network/types/rule";
 
 vi.mock("react-i18next", () => ({
   useTranslation: () => ({ t: (key: string) => key }),
@@ -54,8 +55,8 @@ function ControlledEditor({
   propertiesByObjectType = { "object-order": PROPERTIES },
   relations = [],
 }: {
-  initial: RuleBranch[];
-  onChange: (value: RuleBranch[]) => void;
+  initial: RuleBranchDraft[];
+  onChange: (value: RuleBranchDraft[]) => void;
   propertiesByObjectType?: Record<string, typeof PROPERTIES>;
   relations?: RuleRelationScopeSource[];
 }) {
@@ -95,16 +96,99 @@ beforeAll(() => {
 });
 
 describe("RuleBranchActionEditor", () => {
-  it("adds a branch with an empty condition and a text action", () => {
+  it("adds a branch with an empty condition and no action", () => {
     const onChange = vi.fn();
     render(<ControlledEditor initial={[]} onChange={onChange} />);
 
     fireEvent.click(screen.getByText("knowledgeNetwork.ruleBranchAdd"));
 
-    const latest = onChange.mock.calls.at(-1)?.[0] as RuleBranch[];
+    const latest = onChange.mock.calls.at(-1)?.[0] as RuleBranchDraft[];
     expect(latest).toHaveLength(1);
     expect(latest[0].objectTypeId).toBe("");
-    expect(latest[0].action.kind).toBe("text");
+    expect(latest[0].action).toBeUndefined();
+  });
+
+  it("asks the user to choose an action instead of defaulting to one", () => {
+    render(
+      <ControlledEditor
+        initial={[
+          { condition: { operation: "and", sub_conditions: [] }, objectTypeId: "object-order" },
+        ]}
+        onChange={vi.fn()}
+      />,
+    );
+
+    expect(screen.getByText("knowledgeNetwork.ruleActionKindPlaceholder")).toBeTruthy();
+    expect(screen.queryByText("knowledgeNetwork.ruleActionKindText")).toBeNull();
+  });
+
+  it("edits create-object properties in a dialog and requires primary keys", async () => {
+    vi.mocked(getKnowledgeNetworkObjectTypeDetail).mockResolvedValueOnce({
+      dataProperties: [
+        {
+          displayKey: false,
+          displayName: "单据号",
+          incrementalKey: false,
+          name: "id",
+          primaryKey: true,
+          type: "string",
+        },
+        {
+          displayKey: false,
+          displayName: "金额",
+          incrementalKey: false,
+          name: "amount",
+          primaryKey: false,
+          type: "double",
+        },
+      ],
+    } as unknown as Awaited<ReturnType<typeof getKnowledgeNetworkObjectTypeDetail>>);
+    const onChange = vi.fn();
+    render(
+      <ControlledEditor
+        initial={[
+          {
+            action: { kind: "create_object", objectTypeId: "object-order", properties: [] },
+            condition: CONDITION,
+            objectTypeId: "object-order",
+          },
+        ]}
+        onChange={onChange}
+      />,
+    );
+
+    const editButton = screen.getByRole("button", {
+      name: /ruleActionCreateObjectEditProperties/,
+    });
+    await waitFor(() => expect(editButton).toBeEnabled());
+    fireEvent.click(editButton);
+
+    // Only the primary key is required; the dialog names it.
+    expect(screen.getByText("knowledgeNetwork.ruleActionCreateObjectRequired")).toBeTruthy();
+    // Values are constants only; the property-reference toggle is gone.
+    expect(screen.queryByText("knowledgeNetwork.ruleActionValueInstanceProperty")).toBeNull();
+
+    // Confirming with the primary key empty refuses to close or emit.
+    fireEvent.click(screen.getByText("common.confirm"));
+    expect(screen.getByText("knowledgeNetwork.ruleActionCreateObjectRequiredMissing")).toBeTruthy();
+    expect(onChange).not.toHaveBeenCalled();
+
+    // Fill the primary key: the confirmed action maps it and drops the untouched optional property.
+    const [primaryKeyInput] = screen.getAllByPlaceholderText(
+      "knowledgeNetwork.ruleActionValueConstPlaceholder",
+    );
+    if (!primaryKeyInput) {
+      throw new Error("primary key input is missing");
+    }
+    fireEvent.change(primaryKeyInput, { target: { value: "SO-1" } });
+    fireEvent.click(screen.getByText("common.confirm"));
+
+    const latest = onChange.mock.calls.at(-1)?.[0] as RuleBranchDraft[];
+    expect(latest[0]?.action).toEqual({
+      kind: "create_object",
+      objectTypeId: "object-order",
+      properties: [{ property: "id", value: { kind: "const", value: "SO-1" } }],
+    });
   });
 
   it("adds a condition to an existing branch", () => {

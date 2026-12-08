@@ -5,8 +5,8 @@
  * Conditions. See LICENSE for the full text.
  */
 
-import { DeleteOutlined, PlusOutlined } from "@ant-design/icons";
-import { Button, Input, Radio, Select, Space } from "antd";
+import { DeleteOutlined, EditOutlined, PlusOutlined } from "@ant-design/icons";
+import { Alert, Button, Input, Modal, Radio, Select, Space, Tag } from "antd";
 import { type ReactNode, useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 
@@ -14,6 +14,7 @@ import { getToolDetail } from "@/modules/execution-factory/services/tool.service
 import {
   emptyRuleAction,
   emptyRuleActionValue,
+  isRuleActionValueEmpty,
   RULE_ACTION_KINDS,
 } from "@/modules/knowledge-network/lib/rule-action";
 import { ruleScopeKey } from "@/modules/knowledge-network/lib/rule-condition";
@@ -22,6 +23,7 @@ import { getKnowledgeNetworkObjectTypeDetail } from "@/modules/knowledge-network
 import type {
   RuleAction,
   RuleActionKind,
+  RuleActionPropertyValue,
   RuleActionValueSource,
   RulePropertyOption,
   RuleRelationDirection,
@@ -137,24 +139,32 @@ export function RuleActionEditor({
   value,
 }: Props) {
   const { t } = useTranslation();
-  const action = value ?? emptyRuleAction();
+  // The action is absent until the user picks one, so every draft starts without a default.
+  const action = value;
   const [targetProperties, setTargetProperties] = useState<RulePropertyOption[]>([]);
+  // The object type the loaded properties belong to. Switching types keeps the previous list for a
+  // render, and the dialog must not open with properties from the type the user just left.
+  const [targetPropertiesObjectTypeId, setTargetPropertiesObjectTypeId] = useState("");
   const [actionTypeParameters, setActionTypeParameters] = useState<string[]>([]);
   const [functionParameters, setFunctionParameters] = useState<string[]>([]);
+  const [createPropertyEditorOpen, setCreatePropertyEditorOpen] = useState(false);
+  const [createPropertyDraft, setCreatePropertyDraft] = useState<RuleActionPropertyValue[]>([]);
+  const [createPropertyError, setCreatePropertyError] = useState<string | null>(null);
 
   const emit = (next: RuleAction) => onChange?.(next);
 
   // Both create_object and update_property pick from the target object type's properties; only the
   // latter forbids primary keys, because updating one would change the instance identity.
   const targetObjectTypeId =
-    action.kind === "create_object"
+    action?.kind === "create_object"
       ? action.objectTypeId
-      : action.kind === "update_property"
+      : action?.kind === "update_property"
         ? action.updateTargetTypeId
         : "";
   useEffect(() => {
     if (!targetObjectTypeId) {
       setTargetProperties([]);
+      setTargetPropertiesObjectTypeId("");
       return;
     }
     let cancelled = false;
@@ -169,11 +179,13 @@ export function RuleActionEditor({
               type: property.type,
             })),
           );
+          setTargetPropertiesObjectTypeId(targetObjectTypeId);
         }
       })
       .catch(() => {
         if (!cancelled) {
           setTargetProperties([]);
+          setTargetPropertiesObjectTypeId(targetObjectTypeId);
         }
       });
     return () => {
@@ -181,7 +193,7 @@ export function RuleActionEditor({
     };
   }, [networkId, targetObjectTypeId]);
 
-  const actionTypeId = action.kind === "execute_operation" ? action.actionTypeId : undefined;
+  const actionTypeId = action?.kind === "execute_operation" ? action.actionTypeId : undefined;
   useEffect(() => {
     if (!actionTypeId) {
       setActionTypeParameters([]);
@@ -209,7 +221,7 @@ export function RuleActionEditor({
   }, [actionTypeId, networkId]);
 
   const functionRef =
-    action.kind === "execute_operation" && action.targetType === "function"
+    action?.kind === "execute_operation" && action.targetType === "function"
       ? action.function
       : undefined;
   useEffect(() => {
@@ -246,18 +258,18 @@ export function RuleActionEditor({
   );
 
   const parameterNames =
-    action.kind === "execute_operation"
+    action?.kind === "execute_operation"
       ? action.targetType === "function"
         ? functionParameters
         : actionTypeParameters
       : [];
 
   const updateTargetKey = ruleScopeKey(
-    action.kind === "update_property" ? action.updateTargetRelationTypeId : undefined,
-    action.kind === "update_property" ? action.updateTargetRelationDirection : undefined,
+    action?.kind === "update_property" ? action.updateTargetRelationTypeId : undefined,
+    action?.kind === "update_property" ? action.updateTargetRelationDirection : undefined,
   );
   const updateTargetValid =
-    action.kind === "update_property" &&
+    action?.kind === "update_property" &&
     Boolean(action.updateTargetTypeId) &&
     updateTargetOptions.some(
       (option) =>
@@ -265,20 +277,79 @@ export function RuleActionEditor({
     );
   const updateProperties = targetProperties.filter((property) => !property.primaryKey);
 
+  const createObjectTypeLabel =
+    action?.kind === "create_object"
+      ? (objectTypes.find((option) => option.value === action.objectTypeId)?.label ??
+        action.objectTypeId)
+      : "";
+
+  // The create dialog edits one row per data property of the chosen object type. Rows are keyed by
+  // property name, and a primary key is the only property the store refuses to create without.
+  const openCreatePropertyEditor = () => {
+    if (action?.kind !== "create_object" || targetPropertiesObjectTypeId !== action.objectTypeId) {
+      return;
+    }
+    setCreatePropertyDraft(
+      targetProperties.map((property) => {
+        const configured = action.properties.find(
+          (entry) => entry.property === property.name,
+        )?.value;
+        return {
+          property: property.name,
+          // The dialog edits constants only; a previously configured property reference starts blank.
+          value: configured?.kind === "const" ? configured : emptyRuleActionValue(),
+        };
+      }),
+    );
+    setCreatePropertyError(null);
+    setCreatePropertyEditorOpen(true);
+  };
+
+  const confirmCreatePropertyEditor = () => {
+    if (action?.kind !== "create_object") {
+      return;
+    }
+    const propertyName = (entry: RuleActionPropertyValue) =>
+      targetProperties.find((property) => property.name === entry.property)?.displayName ||
+      entry.property;
+    const missing = createPropertyDraft.filter((entry) => {
+      const property = targetProperties.find((item) => item.name === entry.property);
+      return property?.primaryKey === true && isRuleActionValueEmpty(entry.value);
+    });
+    if (missing.length > 0) {
+      setCreatePropertyError(
+        t("knowledgeNetwork.ruleActionCreateObjectRequiredMissing", {
+          properties: missing.map(propertyName).join(", "),
+        }),
+      );
+      return;
+    }
+    // Optional properties left empty are simply not created; the store fills its own defaults.
+    emit({
+      ...action,
+      properties: createPropertyDraft.filter((entry) => !isRuleActionValueEmpty(entry.value)),
+    });
+    setCreatePropertyEditorOpen(false);
+  };
+
   return (
     <div className={styles.editor}>
       <Select
         className={styles.kindSelect}
         disabled={disabled}
-        onChange={(kind: RuleActionKind) => emit(emptyRuleAction(kind))}
+        onChange={(kind: RuleActionKind) => {
+          setCreatePropertyEditorOpen(false);
+          emit(emptyRuleAction(kind));
+        }}
         options={RULE_ACTION_KINDS.map((kind) => ({
           label: t(`knowledgeNetwork.${ACTION_KIND_LABEL_KEY[kind]}`),
           value: kind,
         }))}
-        value={action.kind}
+        placeholder={t("knowledgeNetwork.ruleActionKindPlaceholder")}
+        value={action?.kind}
       />
 
-      {action.kind === "text" ? (
+      {action?.kind === "text" ? (
         <div className={styles.section}>
           <Input.TextArea
             autoSize={{ maxRows: 4, minRows: 2 }}
@@ -291,84 +362,53 @@ export function RuleActionEditor({
         </div>
       ) : null}
 
-      {action.kind === "create_object" ? (
+      {action?.kind === "create_object" ? (
         <div className={styles.section}>
           <Select
             disabled={disabled}
-            onChange={(objectTypeId) => emit({ ...action, objectTypeId, properties: [] })}
+            onChange={(objectTypeId) => {
+              setCreatePropertyEditorOpen(false);
+              emit({ ...action, objectTypeId, properties: [] });
+            }}
             options={objectTypes}
             placeholder={t("knowledgeNetwork.ruleActionCreateObjectTypePlaceholder")}
             showSearch
             optionFilterProp="label"
             value={action.objectTypeId || undefined}
           />
-          {action.properties.map((entry, index) => (
-            <Space align="start" className={styles.mappingRow} key={index} wrap>
-              <Select
-                disabled={disabled}
-                onChange={(property) =>
-                  emit({
-                    ...action,
-                    properties: action.properties.map((item, itemIndex) =>
-                      itemIndex === index ? { ...item, property } : item,
-                    ),
-                  })
-                }
-                options={targetProperties.map((property) => ({
-                  label: property.displayName || property.name,
-                  value: property.name,
-                }))}
-                placeholder={t("knowledgeNetwork.ruleActionCreateObjectPropertyLabel")}
-                showSearch
-                optionFilterProp="label"
-                value={entry.property || undefined}
-              />
-              <ActionValueEditor
-                disabled={disabled}
-                onChange={(nextValue) =>
-                  emit({
-                    ...action,
-                    properties: action.properties.map((item, itemIndex) =>
-                      itemIndex === index ? { ...item, value: nextValue } : item,
-                    ),
-                  })
-                }
-                subjectProperties={branchProperties}
-                value={entry.value}
-              />
-              <Button
-                danger
-                disabled={disabled}
-                icon={<DeleteOutlined />}
-                onClick={() =>
-                  emit({
-                    ...action,
-                    properties: action.properties.filter((_, itemIndex) => itemIndex !== index),
-                  })
-                }
-                size="small"
-                type="text"
-              />
-            </Space>
-          ))}
-          <Button
-            disabled={disabled}
-            icon={<PlusOutlined />}
-            onClick={() =>
-              emit({
-                ...action,
-                properties: [...action.properties, { property: "", value: emptyRuleActionValue() }],
-              })
-            }
-            size="small"
-            type="link"
-          >
-            {t("knowledgeNetwork.ruleActionCreateObjectAddProperty")}
-          </Button>
+          <Space align="center" wrap>
+            <Button
+              disabled={
+                disabled ||
+                !action.objectTypeId ||
+                targetProperties.length === 0 ||
+                targetPropertiesObjectTypeId !== action.objectTypeId
+              }
+              icon={<EditOutlined />}
+              onClick={openCreatePropertyEditor}
+              size="small"
+            >
+              {t("knowledgeNetwork.ruleActionCreateObjectEditProperties")}
+            </Button>
+            {action.properties.length > 0 ? (
+              <Space size={4} wrap>
+                {action.properties.map((entry) => (
+                  <Tag key={entry.property}>
+                    {targetProperties.find((property) => property.name === entry.property)
+                      ?.displayName || entry.property}
+                  </Tag>
+                ))}
+              </Space>
+            ) : (
+              <span className={styles.hint}>
+                {t("knowledgeNetwork.ruleActionCreateObjectPropertiesEmpty")}
+              </span>
+            )}
+          </Space>
         </div>
       ) : null}
 
-      {action.kind === "update_property" ? (
+      {action?.kind === "update_property" ? (
         <div className={styles.section}>
           <Select
             disabled={disabled}
@@ -471,7 +511,7 @@ export function RuleActionEditor({
         </div>
       ) : null}
 
-      {action.kind === "execute_operation" ? (
+      {action?.kind === "execute_operation" ? (
         <div className={styles.section}>
           <Radio.Group
             disabled={disabled}
@@ -588,6 +628,65 @@ export function RuleActionEditor({
           </Button>
         </div>
       ) : null}
+
+      <Modal
+        cancelText={t("common.cancel")}
+        okText={t("common.confirm")}
+        onCancel={() => setCreatePropertyEditorOpen(false)}
+        onOk={confirmCreatePropertyEditor}
+        open={createPropertyEditorOpen && action?.kind === "create_object"}
+        title={t("knowledgeNetwork.ruleActionCreateObjectPropertiesTitle", {
+          objectType: createObjectTypeLabel,
+        })}
+        width={720}
+      >
+        {createPropertyError ? (
+          <Alert
+            className={styles.modalAlert}
+            message={createPropertyError}
+            showIcon
+            type="error"
+          />
+        ) : null}
+        <div className={styles.propertyList}>
+          {createPropertyDraft.map((entry, index) => {
+            const property = targetProperties.find((item) => item.name === entry.property);
+            return (
+              <div className={styles.propertyRow} key={entry.property}>
+                <span className={styles.propertyLabel}>
+                  <span>{property?.displayName || entry.property}</span>
+                  {property?.primaryKey ? (
+                    <span className={styles.requiredMark}>
+                      {t("knowledgeNetwork.ruleActionCreateObjectRequired")}
+                    </span>
+                  ) : null}
+                </span>
+                <Input
+                  disabled={disabled}
+                  onChange={(event) =>
+                    setCreatePropertyDraft((current) =>
+                      current.map((item, itemIndex) =>
+                        itemIndex === index
+                          ? {
+                              ...item,
+                              value: { kind: "const", value: event.target.value },
+                            }
+                          : item,
+                      ),
+                    )
+                  }
+                  placeholder={t("knowledgeNetwork.ruleActionValueConstPlaceholder")}
+                  value={
+                    entry.value.kind === "const" && entry.value.value != null
+                      ? String(entry.value.value)
+                      : ""
+                  }
+                />
+              </div>
+            );
+          })}
+        </div>
+      </Modal>
     </div>
   );
 }

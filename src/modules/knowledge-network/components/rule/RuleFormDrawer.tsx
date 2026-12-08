@@ -16,7 +16,7 @@ import type {
   RuleActionFunctionOption,
   RuleActionOption,
 } from "@/modules/knowledge-network/components/rule/RuleActionEditor";
-import { emptyRuleAction, validateRuleBranches } from "@/modules/knowledge-network/lib/rule-action";
+import { validateRuleBranches } from "@/modules/knowledge-network/lib/rule-action";
 import {
   collectRuleConditionObjectTypeIds,
   type RuleRelationScopeSource,
@@ -35,6 +35,7 @@ import {
 import type {
   KnowledgeNetworkRule,
   RuleBranch,
+  RuleBranchDraft,
   RuleMutationPayload,
   RulePropertyOption,
 } from "@/modules/knowledge-network/types/rule";
@@ -44,7 +45,7 @@ import styles from "./RuleFormDrawer.module.css";
 type RuleFormValues = {
   name: string;
   comment: string;
-  branches: RuleBranch[];
+  branches: RuleBranchDraft[];
 };
 
 type RuleFormDrawerProps = {
@@ -55,8 +56,8 @@ type RuleFormDrawerProps = {
   onSaved: () => void;
 };
 
-const EMPTY_BRANCH: RuleBranch = {
-  action: emptyRuleAction("text"),
+// No action by default: the user picks one, and validation blocks saving until they do.
+const EMPTY_BRANCH: RuleBranchDraft = {
   condition: { operation: "and", sub_conditions: [] },
   objectTypeId: "",
 };
@@ -210,14 +211,24 @@ export function RuleFormDrawer({ networkId, rule, open, onClose, onSaved }: Rule
       return;
     }
 
-    const branchList = values.branches ?? [];
+    const branchDrafts = values.branches ?? [];
     const translate = (key: string, options?: Record<string, unknown>) => t(key, options);
-    const validationError = validateRuleBranches(branchList, {
+    const validationError = validateRuleBranches(branchDrafts, {
       propertiesOf: (objectTypeId) => propertiesByObjectType[objectTypeId] ?? [],
       t: translate,
     });
     if (validationError) {
       setFormError(validationError);
+      return;
+    }
+
+    // Validation guarantees every draft carries an action; the guard is here so a future change to
+    // validation cannot silently drop a branch from the payload.
+    const branchList: RuleBranch[] = branchDrafts.filter(
+      (branch): branch is RuleBranch => branch.action !== undefined,
+    );
+    if (branchList.length !== branchDrafts.length) {
+      setFormError(t("knowledgeNetwork.ruleActionRequired"));
       return;
     }
 
