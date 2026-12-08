@@ -302,3 +302,52 @@ export type RuleListResult = {
   entries: KnowledgeNetworkRule[];
   totalCount: number;
 };
+
+/** The instance write that fired an automatic rule run. Deleting an instance does not trigger. */
+export type RuleRunLogTriggerEvent = "create" | "update";
+
+/**
+ * A run log state. `running`, `unmatched` and `error` are not execution outcomes: the rule is
+ * still evaluating, the written instance matched no branch, or the execution could not start.
+ */
+export type RuleRunLogStatus =
+  "running" | "unmatched" | "succeeded" | "partial" | "failed" | "skipped" | "accepted" | "error";
+
+/** One automatic rule execution against one instance, produced by an instance create or update. */
+export type RuleRunLog = {
+  id: string;
+  knId: string;
+  branch: string;
+  triggerId: string;
+  ruleId: string;
+  ruleName: string;
+  ruleVersion: number;
+  triggerSource: string;
+  triggerEvent: RuleRunLogTriggerEvent;
+  objectTypeId: string;
+  instanceId: string;
+  instanceDisplay: string;
+  status: RuleRunLogStatus;
+  matched: boolean;
+  branchIndex: number;
+  actionKind?: RuleActionKind;
+  error?: string;
+  /** The full backend execution result; its shape is versioned with the rule engine. */
+  result?: unknown;
+  accountId?: string;
+  accountType?: string;
+  createTime: number;
+  updateTime: number;
+};
+
+export type RuleRunLogQuery = {
+  page?: number;
+  pageSize?: number;
+  triggerEvent?: RuleRunLogTriggerEvent;
+  status?: RuleRunLogStatus;
+};
+
+export type RuleRunLogListResult = {
+  entries: RuleRunLog[];
+  totalCount: number;
+};

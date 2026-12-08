@@ -27,6 +27,7 @@ import { formatTimestamp } from "@/modules/knowledge-network/services/shared/run
 import type { KnowledgeNetworkRule } from "@/modules/knowledge-network/types/rule";
 
 import styles from "./RuleListPanel.module.css";
+import { RuleDetailModal } from "./RuleDetailModal";
 import { RuleFormDrawer } from "./RuleFormDrawer";
 import type { RuleRunMode } from "./RuleRunModal";
 import { RuleRunModal } from "./RuleRunModal";
@@ -49,6 +50,7 @@ export function RuleListPanel({ networkId, onRulesChanged }: RuleListPanelProps)
   const [refreshVersion, setRefreshVersion] = useState(0);
   const [objectTypeNames, setObjectTypeNames] = useState<Record<string, string>>({});
   const [runTarget, setRunTarget] = useState<{ mode: RuleRunMode; rule: KnowledgeNetworkRule }>();
+  const [detailRule, setDetailRule] = useState<KnowledgeNetworkRule | null>(null);
   const [formOpen, setFormOpen] = useState(false);
   const [editingRule, setEditingRule] = useState<KnowledgeNetworkRule | null>(null);
   const objectTypeNameRequests = useRef(new Set<string>());
@@ -168,10 +170,13 @@ export function RuleListPanel({ networkId, onRulesChanged }: RuleListPanelProps)
       {
         key: "actions",
         title: t("common.actions"),
-        width: 340,
+        width: 420,
         fixed: "right",
         render: (_value, record) => (
           <Space size={4}>
+            <Button onClick={() => setDetailRule(record)} size="small" type="link">
+              {t("knowledgeNetwork.ruleDetailAction")}
+            </Button>
             <Button
               onClick={() => {
                 setEditingRule(record);
@@ -272,7 +277,7 @@ export function RuleListPanel({ networkId, onRulesChanged }: RuleListPanelProps)
           locale={{ emptyText: <Empty description={t("knowledgeNetwork.ruleListEmpty")} /> }}
           pagination={false}
           rowKey="id"
-          scroll={{ x: 960 }}
+          scroll={{ x: 1040 }}
           size="middle"
         />
         {rulesTotal > 0 ? (
@@ -289,6 +294,13 @@ export function RuleListPanel({ networkId, onRulesChanged }: RuleListPanelProps)
           />
         ) : null}
       </div>
+
+      <RuleDetailModal
+        networkId={networkId}
+        onClose={() => setDetailRule(null)}
+        open={Boolean(detailRule)}
+        rule={detailRule}
+      />
 
       {runTarget ? (
         <RuleRunModal

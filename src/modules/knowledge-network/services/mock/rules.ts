@@ -22,6 +22,8 @@ import type {
   RuleInstanceIdentity,
   RuleListQuery,
   RuleMutationPayload,
+  RuleRunLogListResult,
+  RuleRunLogQuery,
   RuleRunRequest,
   RuleRunResult,
 } from "@/modules/knowledge-network/types/rule";
@@ -502,4 +504,16 @@ export function executeMockRule(
     ...counts,
     results,
   };
+}
+
+/**
+ * The mock has no background worker, so there are no automatic runs to list. Returning an empty
+ * page keeps the panel honest instead of showing fabricated history.
+ */
+export function listMockRuleRunLogs(
+  _networkId: string,
+  _ruleId: string,
+  _query: RuleRunLogQuery,
+): RuleRunLogListResult {
+  return { entries: [], totalCount: 0 };
 }

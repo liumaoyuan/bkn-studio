@@ -25,6 +25,10 @@ import type {
   RuleListResult,
   RuleMutationPayload,
   RuleRelationDirection,
+  RuleRunLog,
+  RuleRunLogListResult,
+  RuleRunLogQuery,
+  RuleRunLogStatus,
   RuleRunRequest,
   RuleRunResult,
   RuleStatus,
@@ -34,6 +38,7 @@ import {
   deleteMockRule,
   executeMockRule,
   getMockRules,
+  listMockRuleRunLogs,
   listMockRules,
   runMockRule,
   updateMockRule,
@@ -181,6 +186,31 @@ type BackendExecuteInstanceResult = {
   object_type_id?: string;
   branch_index?: number;
   action?: BackendActionExecution | null;
+};
+
+type BackendRuleRunLog = {
+  id?: string;
+  kn_id?: string;
+  branch?: string;
+  trigger_id?: string;
+  rule_id?: string;
+  rule_name?: string;
+  rule_version?: number;
+  trigger_source?: string;
+  trigger_event?: string;
+  object_type_id?: string;
+  instance_id?: string;
+  instance_display?: string;
+  status?: string;
+  matched?: boolean;
+  branch_index?: number;
+  action_kind?: string;
+  error?: string;
+  result?: unknown;
+  account_id?: string;
+  account_type?: string;
+  create_time?: number;
+  update_time?: number;
 };
 
 type BackendExecuteResult = {
@@ -384,6 +414,62 @@ function mapExecuteStatus(status: string | undefined): RuleExecuteStatus {
   return RULE_EXECUTE_STATUSES.includes(status as RuleExecuteStatus)
     ? (status as RuleExecuteStatus)
     : "failed";
+}
+
+const RULE_RUN_LOG_STATUSES: RuleRunLogStatus[] = [
+  "running",
+  "unmatched",
+  "succeeded",
+  "partial",
+  "failed",
+  "skipped",
+  "accepted",
+  "error",
+];
+
+/** Unknown log states are reported as `error`: an unreadable outcome is not a success. */
+function mapRunLogStatus(status: string | undefined): RuleRunLogStatus {
+  return RULE_RUN_LOG_STATUSES.includes(status as RuleRunLogStatus)
+    ? (status as RuleRunLogStatus)
+    : "error";
+}
+
+const RULE_ACTION_KINDS: RuleActionKind[] = [
+  "text",
+  "create_object",
+  "execute_operation",
+  "update_property",
+];
+
+function mapActionKind(kind: string | undefined): RuleActionKind | undefined {
+  return RULE_ACTION_KINDS.includes(kind as RuleActionKind) ? (kind as RuleActionKind) : undefined;
+}
+
+function mapRunLog(record: BackendRuleRunLog): RuleRunLog {
+  return {
+    id: record.id ?? "",
+    knId: record.kn_id ?? "",
+    branch: record.branch ?? "main",
+    triggerId: record.trigger_id ?? "",
+    ruleId: record.rule_id ?? "",
+    ruleName: record.rule_name ?? "",
+    ruleVersion: record.rule_version ?? 0,
+    triggerSource: record.trigger_source ?? "",
+    triggerEvent: record.trigger_event === "update" ? "update" : "create",
+    objectTypeId: record.object_type_id ?? "",
+    instanceId: record.instance_id ?? "",
+    instanceDisplay: record.instance_display ?? "",
+    status: mapRunLogStatus(record.status),
+    matched: Boolean(record.matched),
+    branchIndex: record.branch_index ?? -1,
+    actionKind: mapActionKind(record.action_kind),
+    error: record.error,
+    result: record.result,
+    accountId: record.account_id,
+    accountType: record.account_type,
+    createTime: record.create_time ?? 0,
+    updateTime: record.update_time ?? 0,
+  };
 }
 
 function mapActionExecutionUpdate(update: BackendActionExecutionUpdate): RuleActionExecutionUpdate {
@@ -684,4 +770,42 @@ export async function executeKnowledgeNetworkRule(
     { skipErrorToast: options.skipErrorToast },
   );
   return mapExecuteResult(response.data, ruleId);
+}
+
+/**
+ * Lists the runs an instance create or update triggered automatically. Unlike `execute`, these
+ * runs happen in the background, so this is the only way to see their outcome.
+ */
+export async function listKnowledgeNetworkRuleRunLogs(
+  networkId: string,
+  ruleId: string,
+  query: RuleRunLogQuery = {},
+  options: RuleServiceOptions = {},
+): Promise<RuleRunLogListResult> {
+  if (useMock) {
+    return wait(listMockRuleRunLogs(networkId, ruleId, query));
+  }
+
+  const page = query.page ?? 1;
+  const pageSize = query.pageSize ?? 10;
+  const response = await http.get<BackendListResponse<BackendRuleRunLog>>(
+    `/bkn-backend/v1/knowledge-networks/${networkId}/rule-run-logs`,
+    {
+      params: {
+        direction: "desc",
+        limit: pageSize,
+        offset: (page - 1) * pageSize,
+        rule_id: ruleId,
+        sort: "create_time",
+        status: query.status || undefined,
+        trigger_event: query.triggerEvent || undefined,
+      },
+      skipErrorToast: options.skipErrorToast,
+    },
+  );
+
+  return {
+    entries: (response.data.entries ?? []).map(mapRunLog),
+    totalCount: response.data.total_count ?? 0,
+  };
 }

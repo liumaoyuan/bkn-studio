@@ -5,24 +5,18 @@
  * Conditions. See LICENSE for the full text.
  */
 
-import { Alert, Button, Descriptions, Space, Spin } from "antd";
+import { Alert, Button, Space, Spin, Tabs } from "antd";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useLocation, useNavigate, useParams } from "react-router-dom";
 
 import { extractRequestErrorMessage } from "@/framework/request/error-message";
-import { KnowledgeNetworkResourceConfigShell } from "@/modules/knowledge-network/components/shared/KnowledgeNetworkResourceConfigShell";
+import { RuleOverviewPanel } from "@/modules/knowledge-network/components/rule/RuleOverviewPanel";
+import { RuleRunLogsPanel } from "@/modules/knowledge-network/components/rule/RuleRunLogsPanel";
 import type { RuleRunMode } from "@/modules/knowledge-network/components/rule/RuleRunModal";
 import { RuleRunModal } from "@/modules/knowledge-network/components/rule/RuleRunModal";
-import { ruleActionSummary, ruleBranchSubjects } from "@/modules/knowledge-network/lib/rule-action";
-import {
-  collectRuleConditionObjectTypeIds,
-  ruleConditionToText,
-} from "@/modules/knowledge-network/lib/rule-condition";
+import { KnowledgeNetworkResourceConfigShell } from "@/modules/knowledge-network/components/shared/KnowledgeNetworkResourceConfigShell";
 import { knowledgeNetworkReturnPath } from "@/modules/knowledge-network/lib/knowledge-network-navigation";
-import { getKnowledgeNetworkObjectType } from "@/modules/knowledge-network/services/object-type.service";
-import { listKnowledgeNetworkRelationTypes } from "@/modules/knowledge-network/services/relation-type.service";
-import { formatTimestamp } from "@/modules/knowledge-network/services/shared/runtime";
 import { getKnowledgeNetworkRule } from "@/modules/knowledge-network/services/rule.service";
 import type { KnowledgeNetworkRule } from "@/modules/knowledge-network/types/rule";
 
@@ -34,8 +28,6 @@ export function RuleDetailScene() {
   const location = useLocation();
   const { networkId = "", ruleId = "" } = useParams<{ networkId: string; ruleId: string }>();
   const [rule, setRule] = useState<KnowledgeNetworkRule | null>(null);
-  const [objectTypeNames, setObjectTypeNames] = useState<Record<string, string>>({});
-  const [relationNames, setRelationNames] = useState<Record<string, string>>({});
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [runMode, setRunMode] = useState<RuleRunMode | null>(null);
@@ -69,50 +61,6 @@ export function RuleDetailScene() {
     };
   }, [networkId, ruleId]);
 
-  useEffect(() => {
-    if (!rule) {
-      return;
-    }
-    const objectTypeIds = [
-      ...ruleBranchSubjects(rule.branches),
-      ...rule.branches.flatMap((branch) => collectRuleConditionObjectTypeIds(branch.condition)),
-    ].filter(Boolean);
-    const uniqueObjectTypeIds = [...new Set(objectTypeIds)];
-    if (uniqueObjectTypeIds.length === 0) {
-      return;
-    }
-    let cancelled = false;
-    for (const objectTypeId of uniqueObjectTypeIds) {
-      void getKnowledgeNetworkObjectType(networkId, objectTypeId)
-        .then((record) => {
-          if (!cancelled && record) {
-            setObjectTypeNames((current) => ({ ...current, [objectTypeId]: record.name }));
-          }
-        })
-        .catch(() => undefined);
-    }
-    return () => {
-      cancelled = true;
-    };
-  }, [networkId, rule]);
-
-  useEffect(() => {
-    if (!networkId || !rule) {
-      return;
-    }
-    let cancelled = false;
-    void listKnowledgeNetworkRelationTypes(networkId)
-      .then((records) => {
-        if (!cancelled) {
-          setRelationNames(Object.fromEntries(records.map((record) => [record.id, record.name])));
-        }
-      })
-      .catch(() => undefined);
-    return () => {
-      cancelled = true;
-    };
-  }, [networkId, rule]);
-
   if (loading) {
     return (
       <div className={styles.loadingState}>
@@ -126,61 +74,6 @@ export function RuleDetailScene() {
   }
 
   const enabled = rule.status === "enabled";
-  const objectTypeName = (objectTypeId: string) => objectTypeNames[objectTypeId] || objectTypeId;
-  const relationName = (relationTypeId: string) => relationNames[relationTypeId] || relationTypeId;
-  const overviewPanel = (
-    <div className={styles.panel}>
-      <section className={styles.section}>
-        <h3 className={styles.sectionTitle}>{t("knowledgeNetwork.ruleDetailOverviewTitle")}</h3>
-        <Descriptions
-          column={2}
-          items={[
-            { key: "id", label: t("common.id"), children: rule.id },
-            {
-              key: "creator",
-              label: t("knowledgeNetwork.ruleCreatorLabel"),
-              children: rule.creatorName || "--",
-            },
-            {
-              key: "updateTime",
-              label: t("knowledgeNetwork.ruleUpdateTimeLabel"),
-              children: formatTimestamp(rule.updateTime),
-            },
-            {
-              key: "comment",
-              label: t("knowledgeNetwork.ruleDescriptionLabel"),
-              children: rule.comment || "--",
-              span: 2,
-            },
-          ]}
-        />
-      </section>
-      <section className={styles.section}>
-        <h3 className={styles.sectionTitle}>{t("knowledgeNetwork.ruleDetailBranchesTitle")}</h3>
-        <div className={styles.branchList}>
-          {rule.branches.map((branch, index) => (
-            <div className={styles.branchItem} key={index}>
-              <span className={styles.branchIndex}>{index + 1}</span>
-              <div className={styles.branchContent}>
-                <span className={styles.branchObjectType}>
-                  {t("knowledgeNetwork.ruleBranchSubjectLabel")}：
-                  {objectTypeName(branch.objectTypeId)}
-                </span>
-                <code className={styles.expressionInline}>
-                  {ruleConditionToText(branch.condition, { relationName }) || "--"}
-                </code>
-                <span className={styles.branchAction}>
-                  {ruleActionSummary(branch.action, (key, options) => t(key, options), {
-                    objectTypeName,
-                  })}
-                </span>
-              </div>
-            </div>
-          ))}
-        </div>
-      </section>
-    </div>
-  );
 
   return (
     <>
@@ -201,7 +94,22 @@ export function RuleDetailScene() {
         subtitle={rule.id}
         title={rule.name}
       >
-        {overviewPanel}
+        <div className={styles.panel}>
+          <Tabs
+            items={[
+              {
+                children: <RuleOverviewPanel networkId={networkId} rule={rule} />,
+                key: "overview",
+                label: t("knowledgeNetwork.ruleDetailTabOverview"),
+              },
+              {
+                children: <RuleRunLogsPanel networkId={networkId} ruleId={rule.id} />,
+                key: "runLogs",
+                label: t("knowledgeNetwork.ruleRunLogsTab"),
+              },
+            ]}
+          />
+        </div>
       </KnowledgeNetworkResourceConfigShell>
 
       {runMode ? (
