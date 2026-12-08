@@ -5,8 +5,8 @@
  * Conditions. See LICENSE for the full text.
  */
 
-import { ReloadOutlined } from "@ant-design/icons";
-import { Alert, Empty, Spin, Tag } from "antd";
+import { AimOutlined, DownOutlined, ReloadOutlined, SearchOutlined } from "@ant-design/icons";
+import { Alert, Dropdown, Empty, Input, Select, Spin, Tag } from "antd";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useNavigate } from "react-router-dom";
@@ -16,8 +16,11 @@ import { AppButton } from "@/framework/ui/common/AppButton";
 import { OntologyGraph } from "@/modules/knowledge-network/components/copilot/OntologyGraph";
 import type { CopilotIr } from "@/modules/knowledge-network/services/ontology-copilot.service";
 import {
+  expandInstanceNeighbors,
+  filterInstanceNodes,
   loadInstanceGraph,
   type InstanceGraphData,
+  type InstanceGraphEdge,
   type InstanceGraphNode,
 } from "@/modules/knowledge-network/services/instance-graph.service";
 
@@ -36,18 +39,55 @@ type LoadState =
   | { status: "error"; message: string }
   | { status: "ready"; data: InstanceGraphData };
 
+type ExtraGraph = {
+  edges: InstanceGraphEdge[];
+  nodes: InstanceGraphNode[];
+};
+
+const EMPTY_EXTRA: ExtraGraph = { edges: [], nodes: [] };
+
+function mergeGraph(data: InstanceGraphData, extra: ExtraGraph): InstanceGraphData {
+  const seenNodes = new Set(data.nodes.map((node) => node.id));
+  const seenEdges = new Set(data.edges.map((edge) => edge.id));
+  const nodes = [...data.nodes, ...extra.nodes.filter((node) => !seenNodes.has(node.id))];
+  const edges = [...data.edges, ...extra.edges.filter((edge) => !seenEdges.has(edge.id))];
+  return {
+    ...data,
+    nodes,
+    edges,
+    stats: { ...data.stats, edges: edges.length, instances: nodes.length },
+  };
+}
+
+function isHiddenColumn(key: string): boolean {
+  return key.startsWith("_");
+}
+
 /**
- * 只读实例图谱：已绑定对象类的实例按关系映射 join 出边，复用本体图谱渲染。
+ * Read-only instance graph: joins bound object-type instances through relation
+ * property mappings on the client. M2 adds "expand neighbors" (on-demand
+ * server query by mapped value), a node detail panel and a local-only view.
  */
 export function InstanceGraphSection({ networkId, networkName }: Props) {
   const { t } = useTranslation();
   const navigate = useNavigate();
   const [state, setState] = useState<LoadState>({ status: "loading" });
-  const [selected, setSelected] = useState<InstanceGraphNode | null>(null);
+  const [extra, setExtra] = useState<ExtraGraph>(EMPTY_EXTRA);
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [focusOnly, setFocusOnly] = useState(false);
+  const [query, setQuery] = useState("");
+  const [typeFilters, setTypeFilters] = useState<string[]>([]);
+  const [expanding, setExpanding] = useState(false);
+  const [notice, setNotice] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     setState({ status: "loading" });
-    setSelected(null);
+    setExtra(EMPTY_EXTRA);
+    setSelectedId(null);
+    setFocusOnly(false);
+    setQuery("");
+    setTypeFilters([]);
+    setNotice(null);
     try {
       const data = await loadInstanceGraph(networkId);
       setState({ status: "ready", data });
@@ -65,49 +105,168 @@ export function InstanceGraphSection({ networkId, networkName }: Props) {
 
   const data = state.status === "ready" ? state.data : null;
 
+  const merged = useMemo(() => (data ? mergeGraph(data, extra) : null), [data, extra]);
+
+  const selected = useMemo(
+    () => (selectedId ? (merged?.nodes.find((node) => node.id === selectedId) ?? null) : null),
+    [merged, selectedId],
+  );
+
+  const neighborIds = useMemo(() => {
+    if (!merged || !selectedId) {
+      return new Set<string>();
+    }
+    const ids = new Set<string>([selectedId]);
+    merged.edges.forEach((edge) => {
+      if (edge.source === selectedId) {
+        ids.add(edge.target);
+      } else if (edge.target === selectedId) {
+        ids.add(edge.source);
+      }
+    });
+    return ids;
+  }, [merged, selectedId]);
+
+  const filteredNodes = useMemo(
+    () => filterInstanceNodes(merged?.nodes ?? [], { objectTypeIds: typeFilters, query }),
+    [merged, query, typeFilters],
+  );
+
   const ir = useMemo<CopilotIr>(() => {
-    if (!data) {
+    if (!merged) {
       return { networkId, networkName, objectTypes: [], relations: [] };
     }
-    const typeNameById = new Map(data.objectTypes.map((item) => [item.id, item.name]));
+    const typeNameById = new Map(merged.objectTypes.map((item) => [item.id, item.name]));
+    const visibleNodeIds = new Set(filteredNodes.map((node) => node.id));
+    if (focusOnly && selectedId) {
+      visibleNodeIds.forEach((id) => {
+        if (!neighborIds.has(id)) {
+          visibleNodeIds.delete(id);
+        }
+      });
+    }
+    const nodes = merged.nodes.filter((node) => visibleNodeIds.has(node.id));
+    const edges = merged.edges.filter(
+      (edge) => visibleNodeIds.has(edge.source) && visibleNodeIds.has(edge.target),
+    );
     return {
       networkId,
       networkName,
       description: t("knowledgeNetwork.instanceGraphSubtitle"),
-      objectTypes: data.nodes.map((node) => ({
+      objectTypes: nodes.map((node) => ({
         id: node.id,
         name: node.label,
         sourceTable: typeNameById.get(node.objectTypeId) ?? node.objectTypeName,
         properties: [],
       })),
-      relations: data.edges.map((edge) => ({
+      relations: edges.map((edge) => ({
         id: edge.id,
         name: edge.name,
         source: edge.source,
         target: edge.target,
       })),
     };
-  }, [data, networkId, networkName, t]);
+  }, [filteredNodes, merged, focusOnly, neighborIds, networkId, networkName, selectedId, t]);
 
   const nodeMeta = useCallback(
-    (node: { id: string; name: string }) => {
-      const instance = data?.nodes.find((item) => item.id === node.id);
-      return instance?.objectTypeName ?? "";
-    },
-    [data],
+    (node: { id: string; name: string }) =>
+      merged?.nodes.find((item) => item.id === node.id)?.objectTypeName ?? "",
+    [merged],
   );
 
   const nodeInfo = useCallback(
     (node: { id: string; name: string }) =>
       t("knowledgeNetwork.instanceGraphNodeInfo", {
         name: node.name,
-        type: data?.nodes.find((item) => item.id === node.id)?.objectTypeName ?? "",
+        type: merged?.nodes.find((item) => item.id === node.id)?.objectTypeName ?? "",
       }),
-    [data, t],
+    [merged, t],
   );
 
-  const stats = data?.stats;
-  const loadedRelations = data?.relations.filter((item) => item.loaded) ?? [];
+  const expand = useCallback(
+    async (depth: 1 | 2 = 1) => {
+      if (!data || !merged || !selected || expanding) {
+        return;
+      }
+      setExpanding(true);
+      setNotice(null);
+      try {
+        const result = await expandInstanceNeighbors(
+          networkId,
+          selected,
+          data.relations.map((relation) => ({
+            id: relation.id,
+            name: relation.name,
+            sourceObjectTypeId: relation.sourceObjectTypeId,
+            targetObjectTypeId: relation.targetObjectTypeId,
+            sourceObjectTypeName: relation.sourceObjectTypeName,
+            targetObjectTypeName: relation.targetObjectTypeName,
+          })),
+          merged.nodes.map((node) => node.id),
+          merged.edges.map((edge) => edge.id),
+          { depth },
+        );
+        if (result.nodes.length > 0 || result.edges.length > 0) {
+          setExtra((prev) => ({
+            edges: [...prev.edges, ...result.edges],
+            nodes: [...prev.nodes, ...result.nodes],
+          }));
+          setNotice(
+            result.truncated
+              ? t("knowledgeNetwork.instanceGraphExpandTruncated", {
+                  count: result.nodes.length,
+                })
+              : t("knowledgeNetwork.instanceGraphExpanded", { count: result.nodes.length }),
+          );
+        } else {
+          const existing = result.perRelation.reduce((total, item) => total + item.matched, 0);
+          setNotice(
+            existing > 0
+              ? t("knowledgeNetwork.instanceGraphNeighborsExist", { count: existing })
+              : t("knowledgeNetwork.instanceGraphExpandEmpty"),
+          );
+        }
+      } catch (error) {
+        setNotice(error instanceof Error ? error.message : String(error));
+      } finally {
+        setExpanding(false);
+      }
+    },
+    [data, expanding, merged, networkId, selected, t],
+  );
+
+  const selectedEdgeList = useMemo(() => {
+    if (!merged || !selectedId) {
+      return [];
+    }
+    return merged.edges
+      .filter((edge) => edge.source === selectedId || edge.target === selectedId)
+      .slice(0, 30)
+      .map((edge) => {
+        const outgoing = edge.source === selectedId;
+        const otherId = outgoing ? edge.target : edge.source;
+        const other = merged.nodes.find((node) => node.id === otherId);
+        return {
+          id: edge.id,
+          name: edge.name,
+          direction: outgoing ? "out" : "in",
+          otherLabel: other?.label ?? otherId,
+          otherType: other?.objectTypeName ?? "",
+        };
+      });
+  }, [merged, selectedId]);
+
+  const selectedProperties = useMemo(() => {
+    if (!selected) {
+      return [];
+    }
+    return Object.entries(selected.row)
+      .filter(([key]) => !isHiddenColumn(key))
+      .slice(0, 14);
+  }, [selected]);
+
+  const stats = merged?.stats;
+  const loadedRelations = merged?.relations.filter((item) => item.loaded) ?? [];
   const emptyRelations = loadedRelations.filter((item) => item.edges === 0);
 
   return (
@@ -190,12 +349,67 @@ export function InstanceGraphSection({ networkId, networkName }: Props) {
                 {t("knowledgeNetwork.instanceGraphTruncated", { count: stats.objectTypes })}
               </Tag>
             ) : null}
+            {stats.truncatedInstances ? (
+              <Tag color="orange">
+                {t("knowledgeNetwork.instanceGraphTruncatedInstances", { per: 100 })}
+              </Tag>
+            ) : null}
+            {stats.truncatedEdges ? (
+              <Tag color="orange">
+                {t("knowledgeNetwork.instanceGraphTruncatedEdges", { max: 600 })}
+              </Tag>
+            ) : null}
+          </div>
+
+          <div className={styles.toolbar}>
+            <Input
+              allowClear
+              className={styles.search}
+              onChange={(event) => setQuery(event.target.value)}
+              placeholder={t("knowledgeNetwork.instanceGraphSearch")}
+              prefix={<SearchOutlined />}
+              size="small"
+              value={query}
+            />
+            <Select
+              allowClear
+              className={styles.typeFilter}
+              mode="multiple"
+              onChange={(value: string[]) => setTypeFilters(value)}
+              options={merged.objectTypes
+                .filter((item) => item.loaded)
+                .map((item) => ({
+                  label: `${item.name} (${item.instanceCount})`,
+                  value: item.id,
+                }))}
+              placeholder={t("knowledgeNetwork.instanceGraphTypeFilter")}
+              size="small"
+              value={typeFilters}
+            />
+            <AppButton
+              onClick={() => {
+                setQuery("");
+                setTypeFilters([]);
+                setFocusOnly(false);
+              }}
+              size="small"
+            >
+              {t("knowledgeNetwork.instanceGraphShowAll")}
+            </AppButton>
+            <span className={styles.showing}>
+              {t("knowledgeNetwork.instanceGraphShowing", {
+                total: merged.nodes.length,
+                visible: ir.objectTypes.length,
+              })}
+            </span>
           </div>
 
           <div className={styles.body}>
             <section className={styles.graphCard}>
-              {data.nodes.length === 0 ? (
+              {merged.nodes.length === 0 ? (
                 <Empty description={t("knowledgeNetwork.instanceGraphEmpty")} />
+              ) : ir.objectTypes.length === 0 ? (
+                <Empty description={t("knowledgeNetwork.instanceGraphNoMatch")} />
               ) : (
                 <OntologyGraph
                   dense
@@ -203,16 +417,20 @@ export function InstanceGraphSection({ networkId, networkName }: Props) {
                   ir={ir}
                   nodeInfo={nodeInfo}
                   nodeMeta={nodeMeta}
-                  onSelectNode={(node) =>
-                    setSelected(
-                      node ? (data.nodes.find((item) => item.id === node.id) ?? null) : null,
-                    )
-                  }
+                  onSelectNode={(node) => {
+                    setSelectedId(node ? node.id : null);
+                    if (!node) {
+                      setFocusOnly(false);
+                    }
+                  }}
                   width={GRAPH_WIDTH}
                 />
               )}
+              {notice ? <p className={styles.notice}>{notice}</p> : null}
               <p className={styles.limitNote}>
-                {t("knowledgeNetwork.instanceGraphLimitNote", { per: 100, total: 600 })}
+                {stats.truncatedInstances || stats.truncatedEdges
+                  ? t("knowledgeNetwork.instanceGraphLimitNoteTruncated", { per: 100, total: 600 })
+                  : t("knowledgeNetwork.instanceGraphLimitNote", { per: 100, total: 600 })}
               </p>
             </section>
 
@@ -248,6 +466,7 @@ export function InstanceGraphSection({ networkId, networkName }: Props) {
                   ))}
                 </ul>
               )}
+
               {selected ? (
                 <div className={styles.selectedCard}>
                   <div className={styles.sideTitle}>
@@ -256,6 +475,79 @@ export function InstanceGraphSection({ networkId, networkName }: Props) {
                   <div className={styles.relationName}>{selected.label}</div>
                   <div className={styles.relationPath}>{selected.objectTypeName}</div>
                   <code className={styles.instanceId}>{selected.id}</code>
+
+                  <div className={styles.detailActions}>
+                    <Dropdown.Button
+                      icon={<DownOutlined />}
+                      loading={expanding}
+                      menu={{
+                        items: [
+                          {
+                            key: "1",
+                            label: t("knowledgeNetwork.instanceGraphExpandOneHop"),
+                          },
+                          {
+                            key: "2",
+                            label: t("knowledgeNetwork.instanceGraphExpandTwoHop"),
+                          },
+                        ],
+                        onClick: ({ key }) => void expand(key === "2" ? 2 : 1),
+                      }}
+                      onClick={() => void expand(1)}
+                      size="small"
+                      type="primary"
+                    >
+                      {expanding
+                        ? t("knowledgeNetwork.instanceGraphExpanding")
+                        : t("knowledgeNetwork.instanceGraphExpand")}
+                    </Dropdown.Button>
+                    <AppButton
+                      icon={<AimOutlined />}
+                      onClick={() => setFocusOnly((prev) => !prev)}
+                      size="small"
+                    >
+                      {focusOnly
+                        ? t("knowledgeNetwork.instanceGraphFocusAll")
+                        : t("knowledgeNetwork.instanceGraphFocusOnly")}
+                    </AppButton>
+                  </div>
+
+                  <div className={styles.detailTitle}>
+                    {t("knowledgeNetwork.instanceGraphProperties")}
+                  </div>
+                  {selectedProperties.length === 0 ? (
+                    <p className={styles.hint}>{t("knowledgeNetwork.instanceGraphNoProperties")}</p>
+                  ) : (
+                    <dl className={styles.propTable}>
+                      {selectedProperties.map(([key, value]) => (
+                        <div className={styles.propRow} key={key}>
+                          <dt>{key}</dt>
+                          <dd>{String(value)}</dd>
+                        </div>
+                      ))}
+                    </dl>
+                  )}
+
+                  <div className={styles.detailTitle}>
+                    {t("knowledgeNetwork.instanceGraphConnections")}
+                  </div>
+                  {selectedEdgeList.length === 0 ? (
+                    <p className={styles.hint}>
+                      {t("knowledgeNetwork.instanceGraphNoConnections")}
+                    </p>
+                  ) : (
+                    <ul className={styles.connectionList}>
+                      {selectedEdgeList.map((item) => (
+                        <li className={styles.connectionItem} key={item.id}>
+                          <span className={styles.connectionName}>{item.name}</span>
+                          <span className={styles.connectionDirection}>
+                            {item.direction === "out" ? "→" : "←"} {item.otherLabel}
+                          </span>
+                          <span className={styles.connectionType}>{item.otherType}</span>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
                 </div>
               ) : null}
             </aside>

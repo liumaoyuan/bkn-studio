@@ -191,3 +191,115 @@
   font-size: 11px;
   overflow-wrap: anywhere;
 }
+
+.notice {
+  background: #eff6ff;
+  border: 1px solid #dbeafe;
+  border-radius: 6px;
+  color: #1d4ed8;
+  font-size: 12px;
+  margin: 8px 0 0;
+  padding: 4px 8px;
+}
+
+.detailActions {
+  display: flex;
+  gap: 8px;
+  margin-top: 6px;
+}
+
+.detailTitle {
+  color: #0f172a;
+  font-size: 12px;
+  font-weight: 600;
+  margin-top: 10px;
+}
+
+.propTable {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 4px 0 0;
+  max-height: 220px;
+  overflow: auto;
+}
+
+.propRow {
+  display: grid;
+  gap: 8px;
+  grid-template-columns: 96px minmax(0, 1fr);
+}
+
+.propRow dt {
+  color: #64748b;
+  font-size: 11px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.propRow dd {
+  color: #0f172a;
+  font-size: 11px;
+  margin: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.connectionList {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  list-style: none;
+  margin: 4px 0 0;
+  padding: 0;
+}
+
+.connectionItem {
+  align-items: baseline;
+  background: #f8fafc;
+  border-radius: 6px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 4px 8px;
+}
+
+.connectionName {
+  color: #0f172a;
+  font-size: 12px;
+  font-weight: 500;
+}
+
+.connectionDirection {
+  color: #2563eb;
+  font-size: 11px;
+}
+
+.connectionType {
+  color: #94a3b8;
+  font-size: 11px;
+}
+
+.toolbar {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+
+.search {
+  max-width: 260px;
+}
+
+.typeFilter {
+  min-width: 220px;
+}
+
+.showing {
+  color: #667085;
+  font-size: 12px;
+  margin-left: auto;
+}
