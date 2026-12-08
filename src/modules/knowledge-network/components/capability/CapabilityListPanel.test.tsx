@@ -12,6 +12,7 @@ import type { CapabilityBindingListResult } from "@/modules/knowledge-network/ty
 
 const mocks = vi.hoisted(() => ({
   navigate: vi.fn(),
+  openFunction: vi.fn(),
   permissions: { current: [] as string[] },
 }));
 
@@ -73,6 +74,7 @@ afterAll(() => {
 afterEach(() => {
   cleanup();
   mocks.navigate.mockReset();
+  mocks.openFunction.mockReset();
   mocks.permissions.current = [];
 });
 
@@ -89,10 +91,10 @@ function renderPanel(
       canModify={canModify}
       data={data}
       kind={kind}
-      networkId="kn-1"
       onCreateFunction={onCreateFunction}
       onDetach={vi.fn()}
       onMount={vi.fn()}
+      onOpenFunction={mocks.openFunction}
       onRefresh={vi.fn()}
     />,
   );
@@ -205,12 +207,41 @@ describe("CapabilityListPanel restricted empty state", () => {
     expect(screen.getByText("knowledgeNetwork.capabilityManageInFactory")).not.toBeNull();
   });
 
+  it("keeps function names plain and edits from the row action", () => {
+    renderPanel("function", false, dataFor("function"));
+    expect(screen.queryByRole("button", { name: "Visible capability" })).toBeNull();
+    expect(screen.getByText("Visible capability").tagName).toBe("SPAN");
+    cleanup();
+
+    // Viewing a function no longer turns its name into a link.
+    mocks.permissions.current = ["execution-factory:function:view"];
+    renderPanel("function", false, dataFor("function"));
+    expect(screen.queryByRole("button", { name: "Visible capability" })).toBeNull();
+    cleanup();
+
+    mocks.permissions.current = ["execution-factory:function:edit"];
+    renderPanel("function", false, dataFor("function"));
+    fireEvent.click(
+      screen.getByRole("button", { name: "knowledgeNetwork.capabilityEditFunctionAction" }),
+    );
+
+    expect(mocks.openFunction).toHaveBeenCalledWith(
+      expect.objectContaining({ boxId: "box-1", capabilityId: "capability-1" }),
+    );
+    expect(mocks.navigate).not.toHaveBeenCalled();
+  });
+
+  it("disables the function edit action without the edit grant", () => {
+    renderPanel("function", false, dataFor("function"));
+
+    const button = screen.getByRole<HTMLButtonElement>("button", {
+      name: "knowledgeNetwork.capabilityEditFunctionAction",
+    });
+
+    expect(button.disabled).toBe(true);
+  });
+
   it.each([
-    [
-      "function",
-      "execution-factory:function:view",
-      "/knowledge-network/workspace/kn-1/functions/box-1/capability-1",
-    ],
     [
       "api",
       "execution-factory:toolbox:view",

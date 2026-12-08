@@ -5,17 +5,11 @@
  * Conditions. See LICENSE for the full text.
  */
 
-import {
-  PlusOutlined,
-  QuestionCircleOutlined,
-  ReloadOutlined,
-  SearchOutlined,
-} from "@ant-design/icons";
+import { PlusOutlined, ReloadOutlined, SearchOutlined } from "@ant-design/icons";
 import { Button, Empty, Input, Space, Table, Tag, Tooltip } from "antd";
 import type { TableProps } from "antd";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { useNavigate } from "react-router-dom";
 
 import { useAppServices } from "@/framework/context/use-app-services";
 import { useDebouncedValue } from "@/framework/hooks/use-debounced-value";
@@ -44,7 +38,6 @@ type RuleListPanelProps = {
 
 export function RuleListPanel({ networkId, onRulesChanged }: RuleListPanelProps) {
   const { t } = useTranslation();
-  const navigate = useNavigate();
   const { message, modal } = useAppServices();
   const [keyword, setKeyword] = useState("");
   const debouncedKeyword = useDebouncedValue(keyword.trim(), 250);
@@ -59,7 +52,6 @@ export function RuleListPanel({ networkId, onRulesChanged }: RuleListPanelProps)
   const [formOpen, setFormOpen] = useState(false);
   const [editingRule, setEditingRule] = useState<KnowledgeNetworkRule | null>(null);
   const objectTypeNameRequests = useRef(new Set<string>());
-  const listPath = `/knowledge-network/workspace/${networkId}/rules`;
 
   const refresh = useCallback(() => setRefreshVersion((current) => current + 1), []);
 
@@ -143,17 +135,9 @@ export function RuleListPanel({ networkId, onRulesChanged }: RuleListPanelProps)
         title: t("knowledgeNetwork.ruleNameLabel"),
         width: 260,
         render: (value: string, record) => (
-          <Button
-            className={styles.nameCell}
-            onClick={() =>
-              void navigate(`${listPath}/${record.id}/detail`, {
-                state: { knowledgeNetworkReturnTo: listPath },
-              })
-            }
-            type="link"
-          >
+          <span className={styles.nameCell} title={value || record.id}>
             {value || record.id}
-          </Button>
+          </span>
         ),
       },
       {
@@ -234,7 +218,7 @@ export function RuleListPanel({ networkId, onRulesChanged }: RuleListPanelProps)
         ),
       },
     ],
-    [confirmDelete, listPath, navigate, objectTypeNames, t],
+    [confirmDelete, objectTypeNames, t],
   );
 
   return (
@@ -242,12 +226,6 @@ export function RuleListPanel({ networkId, onRulesChanged }: RuleListPanelProps)
       <div className={styles.header}>
         <h2 className={`${listStyles.title} ${styles.titleRow}`}>
           {t("knowledgeNetwork.workspaceRules")}
-          <Tooltip title={t("knowledgeNetwork.ruleListDescription")}>
-            <QuestionCircleOutlined
-              aria-label={t("knowledgeNetwork.ruleUsageTipLabel")}
-              className={styles.usageTip}
-            />
-          </Tooltip>
         </h2>
       </div>
 

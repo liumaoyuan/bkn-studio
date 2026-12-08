@@ -129,11 +129,6 @@ export const RuleDetailPage = lazyNamedExport(
   "RuleDetailPage",
 );
 
-export const FunctionWorkbenchPage = lazyNamedExport(
-  () => import("@/modules/knowledge-network/pages/FunctionWorkbenchPage"),
-  "FunctionWorkbenchPage",
-);
-
 export function workspaceSectionPage(section: KnowledgeNetworkWorkspaceSection) {
   return <KnowledgeNetworkWorkspaceStandalonePage section={section} />;
 }

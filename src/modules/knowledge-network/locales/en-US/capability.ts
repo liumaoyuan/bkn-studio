@@ -36,6 +36,12 @@ export const capabilityPart = {
     'This request comes from knowledge network "{{name}}" (ID: {{id}}), and the generated function targets that network. When the function needs to access the network, use `from bkn_osdk import kn` and add a `kn_id: str = "{{id}}"` parameter as the default so callers can pass another network ID to override it. Do not call `bkn_osdk.configure()`.',
   capabilityFunctionCreateSubmit: "Create",
   capabilityFunctionCreateSuccess: "Function created and mounted",
+  capabilityFunctionEditTitle: "Edit function",
+  capabilityFunctionEditSuccess: "Function saved",
+  capabilityFunctionEditLoadFailed: "Failed to load the function",
+  capabilityEditFunctionAction: "Edit",
+  capabilityEditFunctionNoPermission:
+    "You do not have permission to edit functions. Ask an administrator to grant it.",
   capabilityFunctionMountRetrySuccess: "Function mounted",
   capabilityFunctionMountFailedTitle: "Function created, but mounting failed",
   capabilityFunctionMountFailedContent:
@@ -76,7 +82,7 @@ export const capabilityPart = {
   capabilityDeleteFunctionKeptByReference:
     "The manual mount is gone; the function stays listed because an object type or an action type still references it.",
   capabilityColumnComment: "Comment",
-  capabilityColumnMountTime: "Mounted at",
+  capabilityColumnCreateTime: "Created at",
   capabilityStatusMissing: "Missing",
   capabilityStatusEnabled: "Enabled",
   capabilityStatusDisabled: "Disabled",

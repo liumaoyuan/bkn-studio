@@ -191,15 +191,12 @@ type FunctionWorkbenchSceneProps = {
   onBack?: () => void;
   /** A linked capability may name a specific persisted Function in this toolbox. */
   targetToolId?: string;
-  /** Host-owned title; the knowledge network hides the internal toolbox name behind "Functions". */
-  titleOverride?: string;
 };
 
 export function FunctionWorkbenchScene({
   boxId,
   onBack,
   targetToolId,
-  titleOverride,
 }: FunctionWorkbenchSceneProps) {
   const { t } = useTranslation();
   const { message, modal, runtimeConfig } = useAppServices();
@@ -1173,9 +1170,7 @@ export function FunctionWorkbenchScene({
         </span>
         <div className={styles.titleMain}>
           {/* 工具箱改名统一走工具箱编辑表单（卡片菜单「编辑」入口），工作台标题只读。 */}
-          <h1 className={styles.titleEditable}>
-            {titleOverride || boxName || t("executionFactory.toolboxName")}
-          </h1>
+          <h1 className={styles.titleEditable}>{boxName || t("executionFactory.toolboxName")}</h1>
           <div className={styles.titleMeta}>
             {/*
               不放「函数」「Python」标签：前者与页头 Code 图标、工作台本身重复，

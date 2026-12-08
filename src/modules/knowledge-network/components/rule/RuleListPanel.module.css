@@ -20,14 +20,6 @@
   gap: 6px;
 }
 
-/* The description is a usage hint behind the title's question mark, not a paragraph that would
-   push the toolbar down and leave this page taller than the other list pages. */
-.usageTip {
-  color: var(--color-text-muted);
-  font-size: 14px;
-  cursor: help;
-}
-
 .nameCell {
   font-weight: 500;
 }

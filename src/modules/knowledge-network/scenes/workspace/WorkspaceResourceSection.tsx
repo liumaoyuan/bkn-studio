@@ -13,6 +13,7 @@ import type { KnowledgeNetworkWorkspaceSection } from "@/modules/knowledge-netwo
 import { ActionTypeListPanel } from "@/modules/knowledge-network/components/action-type/ActionTypeListPanel";
 import { CapabilityListPanel } from "@/modules/knowledge-network/components/capability/CapabilityListPanel";
 import { FunctionCreateDrawer } from "@/modules/knowledge-network/components/capability/FunctionCreateDrawer";
+import { FunctionEditDrawer } from "@/modules/knowledge-network/components/capability/FunctionEditDrawer";
 import { ConceptGroupListPanel } from "@/modules/knowledge-network/components/concept-group/ConceptGroupListPanel";
 import { ObjectMetricListPanel } from "@/modules/knowledge-network/components/object-metric/ObjectMetricListPanel";
 import { ObjectTypeListPanel } from "@/modules/knowledge-network/components/object-type/ObjectTypeListPanel";
@@ -68,6 +69,10 @@ export function WorkspaceResourceSection({
   const { t } = useTranslation();
   const { message } = useAppServices();
   const [createFunctionOpen, setCreateFunctionOpen] = useState(false);
+  const [editingFunction, setEditingFunction] = useState<{
+    boxId: string;
+    toolId: string;
+  } | null>(null);
 
   switch (section) {
     case "concept-groups":
@@ -173,9 +178,11 @@ export function WorkspaceResourceSection({
             data={sectionData}
             kind={kind}
             loading={data.sectionLoading}
-            networkId={networkId}
             onCreateFunction={
               section === "functions" ? () => setCreateFunctionOpen(true) : undefined
+            }
+            onOpenFunction={(record) =>
+              setEditingFunction({ boxId: record.boxId, toolId: record.capabilityId })
             }
             onDetach={async (bindingIds) => {
               await detachKnowledgeNetworkCapabilities(networkId, bindingIds);
@@ -191,15 +198,28 @@ export function WorkspaceResourceSection({
             }}
           />
           {section === "functions" ? (
-            <FunctionCreateDrawer
-              networkId={networkId}
-              networkName={networkName}
-              onClose={() => setCreateFunctionOpen(false)}
-              onCreated={async () => {
-                await data.reloadCapabilities("function");
-              }}
-              open={createFunctionOpen}
-            />
+            <>
+              <FunctionCreateDrawer
+                networkId={networkId}
+                networkName={networkName}
+                onClose={() => setCreateFunctionOpen(false)}
+                onCreated={async () => {
+                  await data.reloadCapabilities("function");
+                }}
+                open={createFunctionOpen}
+              />
+              <FunctionEditDrawer
+                boxId={editingFunction?.boxId ?? ""}
+                networkId={networkId}
+                networkName={networkName}
+                onClose={() => setEditingFunction(null)}
+                onSaved={async () => {
+                  await data.reloadCapabilities("function");
+                }}
+                open={editingFunction !== null}
+                toolId={editingFunction?.toolId ?? ""}
+              />
+            </>
           ) : null}
         </>
       );

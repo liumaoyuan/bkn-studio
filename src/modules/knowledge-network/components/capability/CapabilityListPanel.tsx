@@ -10,13 +10,12 @@ import {
   DeleteOutlined,
   ExportOutlined,
   PlusOutlined,
-  QuestionCircleOutlined,
   ReloadOutlined,
   SearchOutlined,
 } from "@ant-design/icons";
-import { Alert, Empty, Input, Table, Tag, Tooltip } from "antd";
+import { Alert, Empty, Input, Space, Table, Tag, Tooltip } from "antd";
 import type { TableProps } from "antd";
-import { useMemo, useState } from "react";
+import { useMemo, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { useLocation, useNavigate } from "react-router-dom";
 
@@ -52,11 +51,12 @@ type CapabilityListPanelProps = {
   data: CapabilityBindingListResult;
   kind: CapabilitySectionKind;
   loading?: boolean;
-  networkId: string;
   /** Only the function section owns function creation; other sections pass nothing. */
   onCreateFunction?: () => void;
   onDetach: (bindingIds: string[]) => Promise<void>;
   onMount: (inputs: AttachCapabilityInput[]) => Promise<number>;
+  /** Function rows open an in-place editor instead of navigating away from the network. */
+  onOpenFunction?: (record: CapabilityBindingRecord) => void;
   onRefresh: () => Promise<void>;
 };
 
@@ -68,7 +68,10 @@ const TITLE_KEY = {
   skill: "Skills",
 } as const;
 
-/** A Function row opens its parent workbench, which supports read-only Function viewers. */
+/**
+ * A Function row is edited in place from the action column; other capabilities link their name to
+ * the execution-factory detail.
+ */
 const DETAIL_LINK_PERMISSION: Record<CapabilitySectionKind, string> = {
   api: "execution-factory:toolbox:view",
   function: "execution-factory:function:view",
@@ -139,17 +142,7 @@ function referencingSources(record: CapabilityBindingRecord): CapabilitySource[]
  * Where the asset itself lives; a binding is only a reference to it. An MCP tool has no page of its
  * own — it is addressed by name inside its Server — so it points at the Server.
  */
-function capabilityDetailPath(
-  record: CapabilityBindingRecord,
-  kind: CapabilitySectionKind,
-  networkId: string,
-) {
-  if (kind === "function") {
-    // Functions live in this network's internal toolbox; their workbench is hosted inside the
-    // knowledge network so the user never lands in the execution factory.
-    return `/knowledge-network/workspace/${networkId}/functions/${record.boxId}/${record.capabilityId}`;
-  }
-
+function executionFactoryPath(record: CapabilityBindingRecord) {
   switch (record.capabilityType) {
     case "skill":
       return `/execution-factory/skills/${record.capabilityId}`;
@@ -166,10 +159,10 @@ export function CapabilityListPanel({
   data,
   kind,
   loading,
-  networkId,
   onCreateFunction,
   onDetach,
   onMount,
+  onOpenFunction,
   onRefresh,
 }: CapabilityListPanelProps) {
   const { t } = useTranslation();
@@ -204,6 +197,10 @@ export function CapabilityListPanel({
   const canCreateFunction = hasPermissions({
     currentPermissions: runtimeConfig.currentUser.permissions,
     requiredPermissions: "execution-factory:function:create",
+  });
+  const canEditFunction = hasPermissions({
+    currentPermissions: runtimeConfig.currentUser.permissions,
+    requiredPermissions: "execution-factory:function:edit",
   });
   // The function section is self-contained: the execution-factory menu is hidden, so it offers
   // neither the "manage in factory" link nor the "mount function" action.
@@ -324,17 +321,22 @@ export function CapabilityListPanel({
       key: "name",
       ellipsis: true,
       title: t("knowledgeNetwork.capabilityColumnName"),
-      // The id is shown only when it is all there is: a name plus its id underneath is noise. The
-      // asset becomes a link only when the matching execution-factory detail route is accessible.
+      // The id is shown only when it is all there is: a name plus its id underneath is noise.
+      // Function rows are edited in place from the action column, so their name stays plain text;
+      // other assets link to their detail only when the matching route is accessible.
       render: (_: string, record) => {
         const label = record.name || record.capabilityId;
 
-        return canViewCapabilityDetail ? (
+        if (kind === "function" || !canViewCapabilityDetail) {
+          return <span title={label}>{label}</span>;
+        }
+
+        return (
           <AppButton
             className={panelStyles.nameLink}
             onClick={() => {
               // The detail scene's back button returns here rather than to its own list page.
-              void navigate(capabilityDetailPath(record, kind, networkId), {
+              void navigate(executionFactoryPath(record), {
                 state: buildReturnToState(location),
               });
             }}
@@ -343,8 +345,6 @@ export function CapabilityListPanel({
           >
             <span className={panelStyles.nameText}>{label}</span>
           </AppButton>
-        ) : (
-          <span title={label}>{label}</span>
         );
       },
     },
@@ -402,33 +402,58 @@ export function CapabilityListPanel({
     {
       dataIndex: "createTime",
       key: "createTime",
-      title: t("knowledgeNetwork.capabilityColumnMountTime"),
+      title: t("knowledgeNetwork.capabilityColumnCreateTime"),
       width: 180,
       onCell: () => ({ style: { whiteSpace: "nowrap" } }),
     },
     {
       key: "actions",
       title: t("common.actions"),
-      width: 120,
+      width: kind === "function" ? 168 : 120,
       render: (_: unknown, record) => {
-        if (!canDelete) {
+        const isFunctionRow = kind === "function" && Boolean(onOpenFunction);
+
+        if (!isFunctionRow && !canDelete) {
           return null;
         }
 
-        if (isReleasable(record)) {
-          return (
+        let editAction: ReactNode = null;
+        if (isFunctionRow) {
+          editAction = canEditFunction ? (
+            <AppButton onClick={() => onOpenFunction?.(record)} type="link">
+              {t("knowledgeNetwork.capabilityEditFunctionAction")}
+            </AppButton>
+          ) : (
+            <Tooltip title={t("knowledgeNetwork.capabilityEditFunctionNoPermission")}>
+              <span>
+                <AppButton disabled type="link">
+                  {t("knowledgeNetwork.capabilityEditFunctionAction")}
+                </AppButton>
+              </span>
+            </Tooltip>
+          );
+        }
+
+        let deleteAction: ReactNode = null;
+        if (canDelete) {
+          deleteAction = isReleasable(record) ? (
             <AppButton danger onClick={() => confirmDetach([record.id])} type="link">
               {t(releaseCopy.action)}
             </AppButton>
+          ) : (
+            <Tooltip title={t(releaseCopy.blockedHint)}>
+              <AppButton danger disabled type="link">
+                {t(releaseCopy.action)}
+              </AppButton>
+            </Tooltip>
           );
         }
 
         return (
-          <Tooltip title={t(releaseCopy.blockedHint)}>
-            <AppButton danger disabled type="link">
-              {t(releaseCopy.action)}
-            </AppButton>
-          </Tooltip>
+          <Space size={4}>
+            {editAction}
+            {deleteAction}
+          </Space>
         );
       },
     },
@@ -444,12 +469,6 @@ export function CapabilityListPanel({
         <div className={panelStyles.header}>
           <h2 className={`${styles.title} ${panelStyles.titleRow}`}>
             {t(`knowledgeNetwork.capability${TITLE_KEY[kind]}Title`)}
-            <Tooltip title={t(`knowledgeNetwork.capabilityUsageTip${TITLE_KEY[kind]}`)}>
-              <QuestionCircleOutlined
-                aria-label={t("knowledgeNetwork.capabilityUsageTipLabel")}
-                className={panelStyles.usageTip}
-              />
-            </Tooltip>
           </h2>
           {canViewExecutionFactory && showFactoryEntry ? (
             <AppButton

@@ -34,6 +34,11 @@ export const capabilityPart = {
     '当前需求来自知识网络「{{name}}」（ID：{{id}}），生成的函数面向该知识网络。函数需要访问知识网络时，请使用 `from bkn_osdk import kn`，并增加形参 `kn_id: str = "{{id}}"` 作为默认值，调用方可以传入其他网络 ID 覆盖；不要调用 `bkn_osdk.configure()`。',
   capabilityFunctionCreateSubmit: "创建",
   capabilityFunctionCreateSuccess: "函数已创建并挂载",
+  capabilityFunctionEditTitle: "编辑函数",
+  capabilityFunctionEditSuccess: "函数已保存",
+  capabilityFunctionEditLoadFailed: "函数详情加载失败",
+  capabilityEditFunctionAction: "编辑",
+  capabilityEditFunctionNoPermission: "没有编辑函数的权限，请联系管理员开通。",
   capabilityFunctionMountRetrySuccess: "函数已挂载",
   capabilityFunctionMountFailedTitle: "函数已创建，但挂载失败",
   capabilityFunctionMountFailedContent:
@@ -72,7 +77,7 @@ export const capabilityPart = {
   capabilityDeleteFunctionKeptByReference:
     "已取消手动挂载；该函数仍被对象类或行动类引用，继续留在列表中。",
   capabilityColumnComment: "备注",
-  capabilityColumnMountTime: "挂载时间",
+  capabilityColumnCreateTime: "创建时间",
   capabilityStatusMissing: "已失效",
   capabilityStatusEnabled: "已启用",
   capabilityStatusDisabled: "已停用",

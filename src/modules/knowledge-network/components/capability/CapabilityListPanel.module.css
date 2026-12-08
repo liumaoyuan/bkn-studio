@@ -21,17 +21,6 @@
   gap: 6px;
 }
 
-/*
- * A mounted capability is only half the story: the asset itself is still created, edited and
- * published in the execution factory. The hint sits behind the title's question mark rather than
- * as a paragraph, so the page opens at the same height as every other list page.
- */
-.usageTip {
-  color: var(--color-text-muted);
-  font-size: 14px;
-  cursor: help;
-}
-
 .status {
   display: inline-flex;
   align-items: center;
