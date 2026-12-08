@@ -262,7 +262,8 @@ export const objecttypePart = {
   objectTypeLogicAttributeTypeMetric: "指标",
   objectTypeLogicAttributeTypeTool: "函数",
   objectTypeLogicResultPath: "结果路径",
-  objectTypeLogicResultPathHint: "可选 JSONPath；未填写时返回完整工具响应。",
+  objectTypeLogicResultPathHint:
+    "可从工具响应结构中选择，也可手动填写 JSONPath；未填写时返回完整工具响应。",
   objectTypeLogicToolSelect: "选择函数",
   objectTypeLogicAttributeUngrouped: "未分组",
   objectTypeLogicEmptyPrefix: "点击",

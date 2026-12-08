@@ -5,7 +5,17 @@
  * Conditions. See LICENSE for the full text.
  */
 
-import { Col, Drawer, Form, Input, Row, Select, Table, type TableColumnProps } from "antd";
+import {
+  AutoComplete,
+  Col,
+  Drawer,
+  Form,
+  Input,
+  Row,
+  Select,
+  Table,
+  type TableColumnProps,
+} from "antd";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
@@ -13,9 +23,10 @@ import { useAppServices } from "@/framework/context/use-app-services";
 import { AppButton } from "@/framework/ui/common/AppButton";
 import { ActionTypeToolSelectModal } from "@/modules/knowledge-network/components/action-type/ActionTypeToolSelectModal";
 import {
-  resolveActionTypeToolInputSchema,
+  resolveActionTypeToolSchemaBundle,
   type ActionTypeCatalogSelection,
 } from "@/modules/knowledge-network/services/action-type-tool.service";
+import type { ToolResultPathOption } from "@/modules/knowledge-network/utils/tool-result-paths";
 import {
   IDENTIFIER_PATTERN,
   LOGIC_RESULT_PATH_PLACEHOLDER,
@@ -81,6 +92,7 @@ export function ObjectTypeLogicAttributeEditDrawer({
   const [form] = Form.useForm<LogicAttributeFormValues>();
   const [settingList, setSettingList] = useState<SettingItem[]>([]);
   const [toolSelectorOpen, setToolSelectorOpen] = useState(false);
+  const [resultPathOptions, setResultPathOptions] = useState<ToolResultPathOption[]>([]);
   const type = Form.useWatch("type", form);
   const isDisplayNameManuallyEdited = useRef(false);
   const isAddMode = !attrInfo?.name;
@@ -94,6 +106,24 @@ export function ObjectTypeLogicAttributeEditDrawer({
         value: item.value,
       })),
     [t],
+  );
+
+  const resultPathAutoCompleteOptions = useMemo(
+    () =>
+      resultPathOptions.map((option) => ({
+        label: (
+          <div className={styles.resultPathOption}>
+            <span className={styles.resultPathOptionValue}>{option.value}</span>
+            {option.description ? (
+              <span className={styles.description}>{option.description}</span>
+            ) : null}
+          </div>
+        ),
+        description: option.description,
+        type: option.type,
+        value: option.value,
+      })),
+    [resultPathOptions],
   );
 
   const objectTypePropertyOptions = useMemo(
@@ -128,11 +158,13 @@ export function ObjectTypeLogicAttributeEditDrawer({
     if (!open) {
       form.resetFields();
       setSettingList([]);
+      setResultPathOptions([]);
       return;
     }
 
     let cancelled = false;
     isDisplayNameManuallyEdited.current = false;
+    setResultPathOptions([]);
 
     if (attrInfo?.dataSource?.type === "tool") {
       form.setFieldsValue({
@@ -154,17 +186,18 @@ export function ObjectTypeLogicAttributeEditDrawer({
           toolName: attrInfo.dataSource.name ?? "",
           type: "tool" as const,
         };
-        void resolveActionTypeToolInputSchema(source).then((inputParams) => {
+        void resolveActionTypeToolSchemaBundle(source).then((bundle) => {
           if (cancelled) {
             return;
           }
           setSettingList(
             buildToolLogicParameterSettings(
-              inputParams,
+              bundle.inputParams,
               attrInfo.parameters ?? [],
               createParameterId,
             ),
           );
+          setResultPathOptions(bundle.resultPathOptions);
         });
       } else {
         setSettingList(attrInfo.parameters ?? []);
@@ -215,8 +248,9 @@ export function ObjectTypeLogicAttributeEditDrawer({
       toolName: selection.tool.toolName,
       type: "tool" as const,
     };
-    const inputParams = await resolveActionTypeToolInputSchema(source);
-    setSettingList(buildToolLogicParameterSettings(inputParams, [], createParameterId));
+    const bundle = await resolveActionTypeToolSchemaBundle(source);
+    setSettingList(buildToolLogicParameterSettings(bundle.inputParams, [], createParameterId));
+    setResultPathOptions(bundle.resultPathOptions);
     form.setFieldsValue({
       boxId: selection.boxId,
       resourceName: selection.tool.toolName,
@@ -504,7 +538,22 @@ export function ObjectTypeLogicAttributeEditDrawer({
                 label={t("knowledgeNetwork.objectTypeLogicResultPath")}
                 name="resultPath"
               >
-                <Input placeholder={LOGIC_RESULT_PATH_PLACEHOLDER} />
+                <AutoComplete
+                  allowClear
+                  filterOption={(inputValue, option) => {
+                    const keyword = inputValue.toLowerCase();
+                    return (
+                      String(option?.value ?? "")
+                        .toLowerCase()
+                        .includes(keyword) ||
+                      String(option?.description ?? "")
+                        .toLowerCase()
+                        .includes(keyword)
+                    );
+                  }}
+                  options={resultPathAutoCompleteOptions}
+                  placeholder={LOGIC_RESULT_PATH_PLACEHOLDER}
+                />
               </Form.Item>
             </Col>
           </Row>

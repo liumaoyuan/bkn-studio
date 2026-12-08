@@ -289,7 +289,7 @@ export const objecttypePart = {
   objectTypeLogicAttributeTypeTool: "Function",
   objectTypeLogicResultPath: "Result path",
   objectTypeLogicResultPathHint:
-    "Optional JSONPath. The full tool response is returned when empty.",
+    "Pick a path from the tool response structure or type a custom JSONPath. The full tool response is returned when empty.",
   objectTypeLogicToolSelect: "Select function",
   objectTypeLogicAttributeUngrouped: "Ungrouped",
   objectTypeLogicEmptyPrefix: "Click ",

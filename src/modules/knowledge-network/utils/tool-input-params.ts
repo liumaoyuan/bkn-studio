@@ -25,7 +25,10 @@ function capitalizeSource(value?: string) {
   return value.charAt(0).toUpperCase() + value.slice(1).toLowerCase();
 }
 
-function resolveRef(obj: unknown, apiSpec: Record<string, unknown>): Record<string, unknown> {
+export function resolveToolApiSpecRef(
+  obj: unknown,
+  apiSpec: Record<string, unknown>,
+): Record<string, unknown> {
   if (!obj || typeof obj !== "object" || !("$ref" in obj)) {
     return (obj as Record<string, unknown>) ?? {};
   }
@@ -45,7 +48,7 @@ function resolveRef(obj: unknown, apiSpec: Record<string, unknown>): Record<stri
     current = (current as Record<string, unknown>)[key];
   }
 
-  return resolveRef(current, apiSpec);
+  return resolveToolApiSpecRef(current, apiSpec);
 }
 
 function processNestedProperties(
@@ -63,7 +66,7 @@ function processNestedProperties(
     .sort((left, right) => left.localeCompare(right))
     .map((name) => {
       const property = properties[name];
-      const resolvedProperty = resolveRef(property, apiSpec);
+      const resolvedProperty = resolveToolApiSpecRef(property, apiSpec);
       const key = parentKey ? `${parentKey}.${name}` : name;
 
       return {
@@ -101,7 +104,7 @@ export function getInputParamsFromToolOpenAPISpec(apiSpec: unknown): ActionTypeT
         continue;
       }
 
-      const resolvedParam = resolveRef(param, spec);
+      const resolvedParam = resolveToolApiSpecRef(param, spec);
       const name = typeof resolvedParam.name === "string" ? resolvedParam.name : "";
       if (!name) {
         continue;
@@ -140,7 +143,7 @@ export function getInputParamsFromToolOpenAPISpec(apiSpec: unknown): ActionTypeT
     | undefined;
   const bodySchema = requestBody?.content?.["application/json"]?.schema;
   if (bodySchema) {
-    const resolvedSchema = resolveRef(bodySchema, spec);
+    const resolvedSchema = resolveToolApiSpecRef(bodySchema, spec);
     const bodyInputs = processNestedProperties(
       resolvedSchema.properties as Record<string, unknown> | undefined,
       (resolvedSchema.required as string[] | undefined) ?? [],

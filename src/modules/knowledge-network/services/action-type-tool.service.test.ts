@@ -207,6 +207,58 @@ describe("resolveActionTypeActionSourceDisplay", () => {
     ).resolves.toEqual([]);
   });
 
+  it("returns input parameters and result-path suggestions from one tool detail lookup", async () => {
+    vi.resetModules();
+    vi.stubEnv("VITE_USE_MOCK", "false");
+    executionFactoryMocks.getToolDetail.mockResolvedValue({
+      apiSpec: {
+        request_body: {
+          content: {
+            "application/json": {
+              schema: { properties: { event_id: { type: "string" } }, type: "object" },
+            },
+          },
+        },
+        responses: [
+          {
+            content: {
+              "application/json": {
+                schema: {
+                  properties: {
+                    result: {
+                      description: "Function return value",
+                      properties: { duration_seconds: { type: "number" } },
+                      type: "object",
+                    },
+                  },
+                  type: "object",
+                },
+              },
+            },
+            status_code: "200",
+          },
+        ],
+      },
+      name: "calculate_event_duration",
+      toolId: "calculate_event_duration",
+    });
+
+    const { resolveActionTypeToolSchemaBundle } = await import("./action-type-tool.service");
+
+    const bundle = await resolveActionTypeToolSchemaBundle({
+      boxId: "box-event",
+      toolId: "calculate_event_duration",
+      type: "tool",
+    });
+
+    expect(bundle.inputParams.map((item) => item.name)).toEqual(["event_id"]);
+    expect(bundle.resultPathOptions.map((option) => option.value)).toEqual([
+      "$.result",
+      "$.result.duration_seconds",
+    ]);
+    expect(executionFactoryMocks.getToolDetail).toHaveBeenCalledTimes(1);
+  });
+
   it("keeps a function set returned by tool-name search after metadata filtering", async () => {
     vi.resetModules();
     vi.stubEnv("VITE_USE_MOCK", "false");
