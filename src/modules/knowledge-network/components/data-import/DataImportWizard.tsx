@@ -882,6 +882,7 @@ export function DataImportWizard({
             dataSource={sourceFields}
             pagination={false}
             rowKey="name"
+            scroll={{ x: "max-content" }}
             size="small"
           />
         ),
@@ -1020,6 +1021,14 @@ export function DataImportWizard({
       footer={null}
       onCancel={onClose}
       open={open}
+      styles={{
+        body: {
+          // 数据量、字段多时内容会超出视口；限制高度并在弹窗内部滚动，
+          // 避免整页被撑高、底部操作按钮被裁掉。
+          maxHeight: "calc(100vh - 220px)",
+          overflow: "auto",
+        },
+      }}
       title={t("knowledgeNetwork.dataImportTitle")}
       width={860}
     >
@@ -1525,6 +1534,7 @@ export function DataImportWizard({
             dataSource={report.objects}
             pagination={false}
             rowKey={(item) => item.objectTypeId}
+            scroll={{ x: "max-content" }}
             size="small"
             style={{ marginTop: 16 }}
           />
@@ -1552,6 +1562,7 @@ export function DataImportWizard({
               dataSource={report.relations}
               pagination={false}
               rowKey={(item) => item.relationTypeId}
+              scroll={{ x: "max-content" }}
               size="small"
               style={{ marginTop: 16 }}
               title={() => t("knowledgeNetwork.dataImportRelations")}

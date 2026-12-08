@@ -9,10 +9,14 @@ import {
   AimOutlined,
   CloseOutlined,
   DownOutlined,
+  EditOutlined,
+  NodeIndexOutlined,
+  PlusOutlined,
   ReloadOutlined,
   SearchOutlined,
+  UndoOutlined,
 } from "@ant-design/icons";
-import { Alert, Dropdown, Empty, Input, Select, Spin, Tag } from "antd";
+import { Alert, Dropdown, Empty, Input, Popover, Select, Spin, Tag } from "antd";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useNavigate } from "react-router-dom";
@@ -29,8 +33,17 @@ import {
   type InstanceGraphEdge,
   type InstanceGraphNode,
 } from "@/modules/knowledge-network/services/instance-graph.service";
+import { paletteFor } from "@/modules/knowledge-network/components/copilot/ontology-graph.palette";
 
 import styles from "./InstanceGraphSection.module.css";
+import { InstanceEditorModal } from "./InstanceEditorModal";
+import {
+  clearLayoutStore,
+  DEFAULT_VIEW,
+  loadLayoutStore,
+  saveLayoutStore,
+  type InstanceGraphLayoutStore,
+} from "./instance-graph.layout-storage";
 
 const GRAPH_WIDTH = 1040;
 const GRAPH_HEIGHT = 640;
@@ -87,6 +100,67 @@ export function InstanceGraphSection({ networkId, networkName }: Props) {
   const [notice, setNotice] = useState<string | null>(null);
   const graphWrapRef = useRef<HTMLDivElement | null>(null);
   const [graphSize, setGraphSize] = useState({ width: GRAPH_WIDTH, height: GRAPH_HEIGHT });
+  const [layoutStore, setLayoutStore] = useState<InstanceGraphLayoutStore>(() =>
+    loadLayoutStore(networkId),
+  );
+  const [resetToken, setResetToken] = useState(0);
+  const [editor, setEditor] = useState<
+    | { mode: "create"; objectTypeId: string; objectTypeName: string }
+    | { mode: "edit"; node: InstanceGraphNode }
+    | null
+  >(null);
+  const [relationEdit, setRelationEdit] = useState<{
+    relationTypeId: string;
+    node: InstanceGraphNode;
+  } | null>(null);
+  const layoutRef = useRef(layoutStore);
+  const saveTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    const next = loadLayoutStore(networkId);
+    layoutRef.current = next;
+    setLayoutStore(next);
+  }, [networkId]);
+
+  const persistLayout = useCallback(
+    (patch: Partial<InstanceGraphLayoutStore>) => {
+      const next = { ...layoutRef.current, ...patch };
+      layoutRef.current = next;
+      setLayoutStore(next);
+      if (saveTimerRef.current !== null) {
+        window.clearTimeout(saveTimerRef.current);
+      }
+      saveTimerRef.current = window.setTimeout(() => {
+        saveLayoutStore(networkId, next);
+      }, 200);
+    },
+    [networkId],
+  );
+
+  const handleOffsetsChange = useCallback(
+    (offsets: Record<string, { x: number; y: number }>) => {
+      persistLayout({ offsets });
+    },
+    [persistLayout],
+  );
+
+  const handleViewChange = useCallback(
+    (view: { zoom: number; pan: { x: number; y: number } }) => {
+      persistLayout({ view });
+    },
+    [persistLayout],
+  );
+
+  const resetLayout = useCallback(() => {
+    if (saveTimerRef.current !== null) {
+      window.clearTimeout(saveTimerRef.current);
+    }
+    const next: InstanceGraphLayoutStore = { offsets: {}, view: DEFAULT_VIEW };
+    layoutRef.current = next;
+    setLayoutStore(next);
+    clearLayoutStore(networkId);
+    setResetToken((current) => current + 1);
+  }, [networkId]);
 
   useEffect(() => {
     const element = graphWrapRef.current;
@@ -293,6 +367,13 @@ export function InstanceGraphSection({ networkId, networkName }: Props) {
   const stats = merged?.stats;
   const loadedRelations = merged?.relations.filter((item) => item.loaded) ?? [];
   const emptyRelations = loadedRelations.filter((item) => item.edges === 0);
+  const linkableRelations = selected
+    ? loadedRelations.filter(
+        (item) =>
+          item.sourceObjectTypeId === selected.objectTypeId ||
+          item.targetObjectTypeId === selected.objectTypeId,
+      )
+    : [];
 
   return (
     <div className={styles.page}>
@@ -301,9 +382,56 @@ export function InstanceGraphSection({ networkId, networkName }: Props) {
           <h2 className={styles.title}>{t("knowledgeNetwork.workspaceInstanceGraph")}</h2>
           <p className={styles.subtitle}>{t("knowledgeNetwork.instanceGraphSubtitle")}</p>
         </div>
-        <AppButton icon={<ReloadOutlined />} onClick={() => void load()} size="small">
-          {t("knowledgeNetwork.instanceGraphRefresh")}
-        </AppButton>
+        <div className={styles.headerActions}>
+          <Popover
+            content={
+              <div className={styles.sideCard}>
+                {loadedRelations.length === 0 ? (
+                  <p className={styles.hint}>{t("knowledgeNetwork.instanceGraphNoRelations")}</p>
+                ) : (
+                  <ul className={styles.relationList}>
+                    {loadedRelations.map((relation) => (
+                      <li
+                        className={`${styles.relationItem} ${
+                          relation.edges === 0 ? styles.relationEmpty : ""
+                        }`}
+                        key={relation.id}
+                      >
+                        <div className={styles.relationName}>{relation.name}</div>
+                        <div className={styles.relationPath}>
+                          {relation.sourceObjectTypeName} → {relation.targetObjectTypeName}
+                        </div>
+                        <div className={styles.relationCount}>
+                          {relation.edges === 0 ? (
+                            <Tag>{t("knowledgeNetwork.instanceGraphEmptyTag")}</Tag>
+                          ) : (
+                            <span>
+                              {t("knowledgeNetwork.instanceGraphEdgeCount", {
+                                count: relation.edges,
+                              })}
+                            </span>
+                          )}
+                        </div>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </div>
+            }
+            placement="bottomRight"
+            trigger="click"
+          >
+            <AppButton icon={<NodeIndexOutlined />} size="small">
+              {t("knowledgeNetwork.instanceGraphRelations")} ({loadedRelations.length})
+            </AppButton>
+          </Popover>
+          <AppButton icon={<UndoOutlined />} onClick={resetLayout} size="small">
+            {t("knowledgeNetwork.instanceGraphResetLayout")}
+          </AppButton>
+          <AppButton icon={<ReloadOutlined />} onClick={() => void load()} size="small">
+            {t("knowledgeNetwork.instanceGraphRefresh")}
+          </AppButton>
+        </div>
       </header>
 
       {state.status === "loading" ? (
@@ -416,6 +544,7 @@ export function InstanceGraphSection({ networkId, networkName }: Props) {
                 setQuery("");
                 setTypeFilters([]);
                 setFocusOnly(false);
+                setSelectedId(null);
               }}
               size="small"
             >
@@ -427,10 +556,62 @@ export function InstanceGraphSection({ networkId, networkName }: Props) {
                 visible: ir.objectTypes.length,
               })}
             </span>
+            <Dropdown
+              menu={{
+                items: merged.objectTypes
+                  .filter((item) => item.loaded)
+                  .map((item) => ({ key: item.id, label: item.name })),
+                onClick: ({ key }) => {
+                  const target = merged.objectTypes.find((item) => item.id === key);
+                  if (target) {
+                    setEditor({
+                      mode: "create",
+                      objectTypeId: target.id,
+                      objectTypeName: target.name,
+                    });
+                  }
+                },
+              }}
+            >
+              <AppButton icon={<PlusOutlined />} size="small">
+                {t("knowledgeNetwork.instanceEditorCreate")}
+              </AppButton>
+            </Dropdown>
           </div>
 
+          {focusOnly && selected ? (
+            <div className={styles.focusBar}>
+              <span className={styles.focusText}>
+                {t("knowledgeNetwork.instanceGraphFocusBar", { name: selected.label })}
+              </span>
+              <AppButton
+                onClick={() => {
+                  setFocusOnly(false);
+                  setSelectedId(null);
+                }}
+                size="small"
+              >
+                {t("knowledgeNetwork.instanceGraphShowAll")}
+              </AppButton>
+            </div>
+          ) : null}
+
           <div className={styles.body}>
-            <section className={styles.graphCard}>
+            <section className={`${styles.graphCard} ${selected ? styles.withPanel : ""}`}>
+              <div className={styles.legend}>
+                {merged?.objectTypes
+                  .filter((type) => type.loaded)
+                  .map((type) => (
+                    <span className={styles.legendItem} key={type.id}>
+                      <i
+                        className={styles.legendDot}
+                        style={{ background: paletteFor(type.name).dot }}
+                      />
+                      {type.name}
+                      <span className={styles.legendCount}>({type.instanceCount})</span>
+                    </span>
+                  ))}
+              </div>
               <div className={styles.graphWrap} ref={graphWrapRef}>
                 {merged.nodes.length === 0 ? (
                   <Empty description={t("knowledgeNetwork.instanceGraphEmpty")} />
@@ -438,22 +619,44 @@ export function InstanceGraphSection({ networkId, networkName }: Props) {
                   <Empty description={t("knowledgeNetwork.instanceGraphNoMatch")} />
                 ) : (
                   <OntologyGraph
+                    centerId={focusOnly ? (selectedId ?? undefined) : undefined}
                     dense
                     height={graphSize.height}
+                    initialOffsets={layoutStore.offsets}
+                    initialView={layoutStore.view}
                     ir={ir}
+                    key={networkId}
                     nodeInfo={nodeInfo}
                     nodeMeta={nodeMeta}
+                    onOffsetsChange={handleOffsetsChange}
                     onSelectNode={(node) => {
                       setSelectedId(node ? node.id : null);
-                      if (!node) {
-                        setFocusOnly(false);
-                      }
+                      const related =
+                        node && merged
+                          ? merged.edges.some(
+                              (edge) => edge.source === node.id || edge.target === node.id,
+                            )
+                          : false;
+                      setFocusOnly(Boolean(node) && related);
                     }}
+                    onViewChange={handleViewChange}
+                    resetToken={resetToken}
                     width={graphSize.width}
                   />
                 )}
               </div>
               {notice ? <p className={styles.notice}>{notice}</p> : null}
+              {focusOnly && selected && ir.objectTypes.length <= 1 ? (
+                <p className={styles.hint}>{t("knowledgeNetwork.instanceGraphFocusEmpty")}</p>
+              ) : null}
+              {!focusOnly &&
+              selected &&
+              merged &&
+              !merged.edges.some(
+                (edge) => edge.source === selected.id || edge.target === selected.id,
+              ) ? (
+                <p className={styles.hint}>{t("knowledgeNetwork.instanceGraphFocusEmpty")}</p>
+              ) : null}
               <p className={styles.limitNote}>
                 {stats.truncatedInstances || stats.truncatedEdges
                   ? t("knowledgeNetwork.instanceGraphLimitNoteTruncated", { per: 100, total: 600 })
@@ -512,6 +715,13 @@ export function InstanceGraphSection({ networkId, networkName }: Props) {
                         ? t("knowledgeNetwork.instanceGraphFocusAll")
                         : t("knowledgeNetwork.instanceGraphFocusOnly")}
                     </AppButton>
+                    <AppButton
+                      icon={<EditOutlined />}
+                      onClick={() => setEditor({ mode: "edit", node: selected })}
+                      size="small"
+                    >
+                      {t("knowledgeNetwork.instanceEditorEdit")}
+                    </AppButton>
                   </div>
 
                   <div className={styles.detailTitle}>
@@ -550,46 +760,54 @@ export function InstanceGraphSection({ networkId, networkName }: Props) {
                       ))}
                     </ul>
                   )}
+
+                  <div className={styles.detailTitle}>
+                    {t("knowledgeNetwork.instanceEditorLinkSection")}
+                  </div>
+                  {linkableRelations.length === 0 ? (
+                    <p className={styles.hint}>
+                      {t("knowledgeNetwork.instanceEditorLinkUnmapped")}
+                    </p>
+                  ) : (
+                    <ul className={styles.connectionList}>
+                      {linkableRelations.map((item) => (
+                        <li className={styles.connectionItem} key={item.id}>
+                          <span className={styles.connectionName}>{item.name}</span>
+                          <AppButton
+                            icon={<PlusOutlined />}
+                            size="small"
+                            type="text"
+                            onClick={() =>
+                              setRelationEdit({
+                                relationTypeId: item.id,
+                                node: selected,
+                              })
+                            }
+                          >
+                            {t("knowledgeNetwork.instanceEditorLinkAdd")}
+                          </AppButton>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
                 </div>
               ) : null}
             </section>
-
-            <aside className={styles.sideCard}>
-              <div className={styles.sideTitle}>{t("knowledgeNetwork.instanceGraphRelations")}</div>
-              {loadedRelations.length === 0 ? (
-                <p className={styles.hint}>{t("knowledgeNetwork.instanceGraphNoRelations")}</p>
-              ) : (
-                <ul className={styles.relationList}>
-                  {loadedRelations.map((relation) => (
-                    <li
-                      className={`${styles.relationItem} ${
-                        relation.edges === 0 ? styles.relationEmpty : ""
-                      }`}
-                      key={relation.id}
-                    >
-                      <div className={styles.relationName}>{relation.name}</div>
-                      <div className={styles.relationPath}>
-                        {relation.sourceObjectTypeName} → {relation.targetObjectTypeName}
-                      </div>
-                      <div className={styles.relationCount}>
-                        {relation.edges === 0 ? (
-                          <Tag>{t("knowledgeNetwork.instanceGraphEmptyTag")}</Tag>
-                        ) : (
-                          <span>
-                            {t("knowledgeNetwork.instanceGraphEdgeCount", {
-                              count: relation.edges,
-                            })}
-                          </span>
-                        )}
-                      </div>
-                    </li>
-                  ))}
-                </ul>
-              )}
-            </aside>
           </div>
         </>
       )}
+      <InstanceEditorModal
+        networkId={networkId}
+        onClose={() => {
+          setEditor(null);
+          setRelationEdit(null);
+        }}
+        onSaved={() => {
+          void load();
+        }}
+        relation={relationEdit}
+        state={editor}
+      />
     </div>
   );
 }

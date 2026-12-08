@@ -27,6 +27,7 @@ import {
   type GraphEdge,
   type GraphNode,
 } from "./ontology-graph.layout";
+import { OG_PALETTE, paletteIndexFor } from "./ontology-graph.palette";
 
 const MIN_ZOOM = 0.5;
 const MAX_ZOOM = 2.4;
@@ -56,6 +57,18 @@ type OntologyGraphProps = {
   nodeInfo?: (node: { id: string; name: string; properties: number; evidence: number }) => string;
   /** 大图模式：节点更小、字号更紧，适合实例级图谱。 */
   dense?: boolean;
+  /** 聚焦模式：该节点固定在画布中心，其余节点绕成一环。 */
+  centerId?: string;
+  /** 初始节点位置（实例图从本地存储恢复）。 */
+  initialOffsets?: Record<string, { x: number; y: number }>;
+  /** 初始缩放/平移视图。 */
+  initialView?: { zoom: number; pan: { x: number; y: number } };
+  /** 节点位置变化回调（用于持久化）。 */
+  onOffsetsChange?: (offsets: Record<string, { x: number; y: number }>) => void;
+  /** 缩放/平移变化回调（用于持久化）。 */
+  onViewChange?: (view: { zoom: number; pan: { x: number; y: number } }) => void;
+  /** 变化时重置节点位置与视图（重置布局按钮）。 */
+  resetToken?: number;
 };
 
 /**
@@ -71,19 +84,28 @@ export function OntologyGraph({
   nodeMeta,
   nodeInfo,
   dense = false,
+  centerId,
+  initialOffsets,
+  initialView,
+  onOffsetsChange,
+  onViewChange,
+  resetToken,
 }: OntologyGraphProps) {
   const { t } = useTranslation();
   const rawId = useId();
   const gradientId = `og-${rawId.replace(/[^a-zA-Z0-9_-]/g, "")}`;
-  const [zoom, setZoom] = useState(1);
-  const [pan, setPan] = useState({ x: 0, y: 0 });
+  const [zoom, setZoom] = useState(initialView?.zoom ?? 1);
+  const [pan, setPan] = useState(initialView?.pan ?? { x: 0, y: 0 });
   const [selectedNode, setSelectedNode] = useState<string | null>(null);
   const [selectedEdge, setSelectedEdge] = useState<string | null>(null);
   const [group, setGroup] = useState("all");
   const svgRef = useRef<SVGSVGElement | null>(null);
   const dragRef = useRef<{ x: number; y: number; panX: number; panY: number } | null>(null);
-  const [offsets, setOffsets] = useState<Record<string, { x: number; y: number }>>({});
+  const [offsets, setOffsets] = useState<Record<string, { x: number; y: number }>>(
+    initialOffsets ?? {},
+  );
   const suppressClickRef = useRef(false);
+  const resetSeenRef = useRef(resetToken);
   const nodeDragRef = useRef<{
     id: string;
     startX: number;
@@ -94,6 +116,24 @@ export function OntologyGraph({
   } | null>(null);
   const metrics = useMemo(() => nodeMetrics(width, dense), [width, dense]);
   const groups = useMemo(() => ir.conceptGroups ?? [], [ir.conceptGroups]);
+
+  useEffect(() => {
+    onOffsetsChange?.(offsets);
+  }, [offsets, onOffsetsChange]);
+
+  useEffect(() => {
+    onViewChange?.({ zoom, pan });
+  }, [zoom, pan, onViewChange]);
+
+  useEffect(() => {
+    if (resetToken === undefined || resetToken === resetSeenRef.current) {
+      return;
+    }
+    resetSeenRef.current = resetToken;
+    setOffsets({});
+    setZoom(1);
+    setPan({ x: 0, y: 0 });
+  }, [resetToken]);
 
   const visibleIds = useMemo(() => {
     if (group === "all") {
@@ -112,6 +152,7 @@ export function OntologyGraph({
           name: object.name,
           properties: object.properties.length,
           evidence: object.evidence?.length ?? 0,
+          groupId: object.sourceTable ?? object.name,
           x: 0,
           y: 0,
         })),
@@ -128,7 +169,7 @@ export function OntologyGraph({
       new Map(
         nodes.map((node) => [
           node.id,
-          radiusFor(node.name, metrics, dense ? (nodes.length > 60 ? 22 : 27) : 58),
+          radiusFor(node.name, metrics, dense ? (nodes.length > 60 ? 26 : 34) : 58),
         ]),
       ),
     [metrics, nodes, dense],
@@ -140,10 +181,10 @@ export function OntologyGraph({
 
   const positioned = useMemo(() => {
     const copies = nodes.map((node) => ({ ...node }));
-    layout(copies, edges, width, height, dense);
+    layout(copies, edges, width, height, dense, centerId);
     fitToCanvas(copies, width, height, maxRadius * 2, maxRadius * 2 + metrics.pillHeight);
     return copies;
-  }, [nodes, edges, width, height, maxRadius, metrics.pillHeight, dense]);
+  }, [nodes, edges, width, height, maxRadius, metrics.pillHeight, dense, centerId]);
 
   const plotted = useMemo(
     () =>
@@ -381,6 +422,21 @@ export function OntologyGraph({
               <stop offset="0" stopColor="#77a4f8" />
               <stop offset="1" stopColor="#2a5ce6" />
             </linearGradient>
+            {dense
+              ? OG_PALETTE.map((entry, index) => (
+                  <linearGradient
+                    id={`${gradientId}-p${index}`}
+                    key={entry.dot}
+                    x1="0"
+                    x2="0.92"
+                    y1="0"
+                    y2="1"
+                  >
+                    <stop offset="0" stopColor={entry.from} />
+                    <stop offset="1" stopColor={entry.to} />
+                  </linearGradient>
+                ))
+              : null}
             <marker
               id="og-arrow"
               markerHeight="7"
@@ -418,7 +474,9 @@ export function OntologyGraph({
               const labelHeight = metrics.edgeFont + 10;
               return (
                 <g
-                  className={active ? `${styles.edge} ${styles.edgeActive}` : styles.edge}
+                  className={`${styles.edge} ${dense ? styles.edgeCompact : ""} ${
+                    active ? styles.edgeActive : ""
+                  }`}
                   data-graph-edge
                   key={edge.id}
                   onClick={() => {
@@ -426,29 +484,32 @@ export function OntologyGraph({
                     setSelectedNode(null);
                   }}
                 >
+                  <path className={styles.edgeHit} d={shape.d} fill="none" />
                   <path
                     d={shape.d}
                     fill="none"
                     markerEnd={active ? "url(#og-arrow-active)" : "url(#og-arrow)"}
                   />
-                  <rect
-                    className={styles.edgeLabelBg}
-                    height={labelHeight}
-                    rx={labelHeight / 2}
-                    width={labelWidth}
-                    x={shape.labelX - labelWidth / 2}
-                    y={shape.labelY - labelHeight / 2}
-                  />
-                  <text
-                    className={styles.edgeLabel}
-                    style={{ fontSize: metrics.edgeFont }}
-                    dominantBaseline="central"
-                    textAnchor="middle"
-                    x={shape.labelX}
-                    y={shape.labelY}
-                  >
-                    {label}
-                  </text>
+                  <g className={styles.edgeLabelGroup}>
+                    <rect
+                      className={styles.edgeLabelBg}
+                      height={labelHeight}
+                      rx={labelHeight / 2}
+                      width={labelWidth}
+                      x={shape.labelX - labelWidth / 2}
+                      y={shape.labelY - labelHeight / 2}
+                    />
+                    <text
+                      className={styles.edgeLabel}
+                      style={{ fontSize: metrics.edgeFont }}
+                      dominantBaseline="central"
+                      textAnchor="middle"
+                      x={shape.labelX}
+                      y={shape.labelY}
+                    >
+                      {label}
+                    </text>
+                  </g>
                 </g>
               );
             })}
@@ -493,7 +554,11 @@ export function OntologyGraph({
                     className={styles.nodeCircle}
                     cx={node.x}
                     cy={node.y}
-                    fill={`url(#${gradientId})`}
+                    fill={
+                      dense
+                        ? `url(#${gradientId}-p${paletteIndexFor(node.groupId ?? node.name)})`
+                        : `url(#${gradientId})`
+                    }
                     r={radius}
                   />
                   <circle
@@ -510,7 +575,11 @@ export function OntologyGraph({
                     x={node.x}
                     y={node.y}
                   >
-                    {ellipsis(node.name, 9)}
+                    {ellipsis(
+                      node.name,
+                      Math.max(4, Math.floor((radius * 1.62) / metrics.nameFont)),
+                    )}
+                    <title>{node.name}</title>
                   </text>
                   <g transform={`translate(${node.x} ${node.y + radius + metrics.pillGap})`}>
                     <rect

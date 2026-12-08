@@ -88,7 +88,7 @@
   display: grid;
   flex: 1;
   gap: 16px;
-  grid-template-columns: minmax(0, 1fr) 300px;
+  grid-template-columns: minmax(0, 1fr);
   min-height: 0;
 }
 
@@ -111,6 +111,32 @@
   color: #94a3b8;
   font-size: 12px;
   margin: 8px 0 0;
+}
+
+.legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 14px;
+  padding: 8px 4px 2px;
+}
+
+.legendItem {
+  align-items: center;
+  color: #475569;
+  display: inline-flex;
+  font-size: 12px;
+  gap: 6px;
+}
+
+.legendDot {
+  border-radius: 50%;
+  display: inline-block;
+  height: 10px;
+  width: 10px;
+}
+
+.legendCount {
+  color: #94a3b8;
 }
 
 .sideCard {
@@ -304,14 +330,39 @@
   margin-left: auto;
 }
 
+.focusBar {
+  align-items: center;
+  background: #eef4ff;
+  border: 1px solid #c7d7fe;
+  border-radius: 8px;
+  display: flex;
+  gap: 10px;
+  margin-bottom: 10px;
+  padding: 6px 10px;
+}
+
+.focusText {
+  color: #1d4ed8;
+  font-size: 13px;
+}
+
 .graphCard {
   position: relative;
+}
+
+.headerActions {
+  display: flex;
+  gap: 8px;
 }
 
 .graphWrap {
   flex: 1;
   min-height: 560px;
   position: relative;
+}
+
+.withPanel .graphWrap {
+  margin-right: 376px;
 }
 
 .selectionPanel {

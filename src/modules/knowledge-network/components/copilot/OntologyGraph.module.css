@@ -130,6 +130,16 @@
   cursor: pointer;
 }
 
+.edgeHit {
+  stroke: transparent !important;
+  stroke-width: 18 !important;
+  cursor: pointer;
+}
+
+.edgeLabelGroup {
+  transition: opacity 140ms ease;
+}
+
 .edgeLabelBg {
   fill: #ffffff;
   stroke: #e2e8f0;

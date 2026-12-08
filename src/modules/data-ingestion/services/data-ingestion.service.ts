@@ -81,6 +81,24 @@ async function loadAllDatasetPages<T>(
   }
 }
 
+function isDatasetPageUnsupported(error: unknown): boolean {
+  const status = (error as { response?: { status?: number } } | null)?.response?.status;
+  return status === 404 || status === 405;
+}
+
+async function loadLegacyDatasets(
+  q: string,
+  options: { targetableOnly?: boolean },
+): Promise<DataIngestionDataset[]> {
+  const response = await scopedHttp.get<DataIngestionDataset[]>(`${PREFIX}/datasets`, {
+    params: {
+      q: q || undefined,
+      ...(options.targetableOnly ? { targetable: true } : {}),
+    },
+  });
+  return response.data;
+}
+
 function readableMessage(value: unknown): string {
   if (typeof value === "string") {
     return value;
@@ -427,14 +445,22 @@ export const dataIngestionService = {
       })
       .then((r) => r.data),
 
-  listDatasets: (q = "", options: { targetableOnly?: boolean } = {}) =>
-    loadAllDatasetPages((page, pageSize) =>
-      dataIngestionService.listDatasetsPage(q, {
-        ...options,
-        page,
-        pageSize,
-      }),
-    ),
+  listDatasets: async (q = "", options: { targetableOnly?: boolean } = {}) => {
+    try {
+      return await loadAllDatasetPages((page, pageSize) =>
+        dataIngestionService.listDatasetsPage(q, {
+          ...options,
+          page,
+          pageSize,
+        }),
+      );
+    } catch (error) {
+      if (!isDatasetPageUnsupported(error)) {
+        throw error;
+      }
+      return loadLegacyDatasets(q, options);
+    }
+  },
 
   findDatasetByName: (datasetRef: string, options: { targetableOnly?: boolean } = {}) =>
     scopedHttp

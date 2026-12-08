@@ -91,6 +91,20 @@ describe("data-ingestion service", () => {
     });
   });
 
+  it("falls back to the legacy dataset list when pagination is unavailable", async () => {
+    http.get
+      .mockRejectedValueOnce(Object.assign(new Error("not found"), { response: { status: 404 } }))
+      .mockResolvedValueOnce({ data: [{ id: "legacy-1" }] });
+
+    await expect(dataIngestionService.listDatasets("", { targetableOnly: true })).resolves.toEqual([
+      { id: "legacy-1" },
+    ]);
+    expect(http.get).toHaveBeenLastCalledWith("/data-ingestion/datasets", {
+      headers: { "x-data-ingestion-space": "default" },
+      params: { targetable: true },
+    });
+  });
+
   it("collects every dataset page using the backend's 200 item limit", async () => {
     http.get
       .mockResolvedValueOnce({
