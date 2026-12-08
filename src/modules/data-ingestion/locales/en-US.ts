@@ -534,6 +534,8 @@ export const dataIngestionEnUS = {
       previewConfirmOk: "Ingest anyway",
       pipelineUnsupportedFiles:
         "The selected pipeline cannot process every file. Adjust the files or choose another pipeline.",
+      reportGraphAgentOnly:
+        "Report extraction is handled by Report Ingestion Agent. Open that page to import reports.",
       uploadStatus: {
         inspecting: "Inspecting",
         ready: "Ready to preview",
@@ -597,6 +599,8 @@ export const dataIngestionEnUS = {
       editTitle: "Edit data pipeline",
       steps: "Steps",
       useTemplate: "Use this Pipeline",
+      goToReportAgent: "Open Report Ingestion Agent",
+      reportGraphAgentOnly: "Available only through Report Ingestion Agent",
       create: "Create User Pipeline",
       created: "User pipeline created",
       updated: "User pipeline updated",

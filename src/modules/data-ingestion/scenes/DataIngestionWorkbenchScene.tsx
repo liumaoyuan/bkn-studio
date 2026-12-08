@@ -54,7 +54,7 @@ import {
 import type { ColumnsType } from "antd/es/table";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { useSearchParams } from "react-router-dom";
+import { useNavigate, useSearchParams } from "react-router-dom";
 
 import { useAppServices } from "@/framework/context/use-app-services";
 import { useRuntimeConfig } from "@/framework/context/use-runtime-config";
@@ -129,6 +129,7 @@ const { Paragraph, Text, Title } = Typography;
 const DEFAULT_PAGE_SIZE = 20;
 const DATABASE_NAME_PATTERN = /^[^\s/?#]+$/;
 const UPLOAD_INSPECTION_CONCURRENCY = 3;
+const REPORT_GRAPH_PIPELINE_CODE = "report_graph_standard";
 
 interface DataSpaceFormValues {
   database_name: string;
@@ -695,6 +696,7 @@ export function DataIngestionWorkbenchScene({
   onOpenCatalogResource,
 }: DataIngestionWorkbenchSceneProps) {
   const { t } = useTranslation();
+  const navigate = useNavigate();
   const { message } = useAppServices();
   const runtimeConfig = useRuntimeConfig();
   const [searchParams] = useSearchParams();
@@ -854,7 +856,12 @@ export function DataIngestionWorkbenchScene({
   const selectedIngestionSource = ingestionSources.find(
     (source) => source.id === sourceIngestionSourceId,
   );
-  const selectedTemplate = templates.find((template) => template.code === selectedTemplateCode);
+  const dataIngestionTemplates = templates.filter(
+    (template) => template.code !== REPORT_GRAPH_PIPELINE_CODE,
+  );
+  const selectedTemplate = dataIngestionTemplates.find(
+    (template) => template.code === selectedTemplateCode,
+  );
   const uploadInspections = uploadItems.map((item) => item.inspection);
   const requiredUploadDatasetType = useMemo(
     () => requiredDatasetTypeForInspections(uploadInspections),
@@ -1961,7 +1968,12 @@ export function DataIngestionWorkbenchScene({
         );
       }
       if (inspectedUploadCountRef.current === 0) {
-        setSelectedTemplateCode(inspectionResult.recommended_pipeline);
+        if (inspectionResult.recommended_pipeline === REPORT_GRAPH_PIPELINE_CODE) {
+          setSelectedTemplateCode("");
+          message.info(t("dataIngestion.import.reportGraphAgentOnly"));
+        } else {
+          setSelectedTemplateCode(inspectionResult.recommended_pipeline);
+        }
         const recommendedType = {
           tabular_standard: "tabular",
           document_standard: "document",
@@ -3604,7 +3616,7 @@ export function DataIngestionWorkbenchScene({
                       )
                     }
                     onChange={setSelectedTemplateCode}
-                    options={templates.map((item) => ({
+                    options={dataIngestionTemplates.map((item) => ({
                       label: item.name,
                       value: item.code,
                       disabled:
@@ -4345,21 +4357,34 @@ export function DataIngestionWorkbenchScene({
                             </Button>
                           </Popconfirm>,
                         ]
-                      : [
-                          <Button
-                            key="use"
-                            onClick={() => {
-                              setSelectedTemplateCode(template.code);
-                              onViewChange("import");
-                            }}
-                            type="link"
-                          >
-                            {t("dataIngestion.pipelines.useTemplate")}
-                          </Button>,
-                          <Tag key="builtin" color="gold">
-                            {t("dataIngestion.pipelines.builtInLocked")}
-                          </Tag>,
-                        ]),
+                      : template.code === REPORT_GRAPH_PIPELINE_CODE
+                        ? [
+                            <Button
+                              key="agent"
+                              onClick={() => navigate("/report-graph/agent")}
+                              type="link"
+                            >
+                              {t("dataIngestion.pipelines.goToReportAgent")}
+                            </Button>,
+                            <Tag key="agent-only" color="blue">
+                              {t("dataIngestion.pipelines.reportGraphAgentOnly")}
+                            </Tag>,
+                          ]
+                        : [
+                            <Button
+                              key="use"
+                              onClick={() => {
+                                setSelectedTemplateCode(template.code);
+                                onViewChange("import");
+                              }}
+                              type="link"
+                            >
+                              {t("dataIngestion.pipelines.useTemplate")}
+                            </Button>,
+                            <Tag key="builtin" color="gold">
+                              {t("dataIngestion.pipelines.builtInLocked")}
+                            </Tag>,
+                          ]),
                   ]}
                   size="small"
                 >
@@ -6182,7 +6207,7 @@ export function DataIngestionWorkbenchScene({
                   value: "auto",
                   label: t("dataIngestion.autoScan.autoTemplate"),
                 },
-                ...templates.map((template) => ({
+                ...dataIngestionTemplates.map((template) => ({
                   value: template.code,
                   label: template.name,
                 })),

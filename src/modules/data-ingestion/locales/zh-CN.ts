@@ -509,6 +509,7 @@ export const dataIngestionZhCN = {
       previewConfirmContent: "文件还没有完成预览，是否确认直接入库？",
       previewConfirmOk: "确认入库",
       pipelineUnsupportedFiles: "当前入库管线不能处理全部已选文件，请调整文件或更换管线。",
+      reportGraphAgentOnly: "报文抽取已统一由“报文入库 Agent”处理，请前往该页面导入报文。",
       uploadStatus: {
         inspecting: "正在解析",
         ready: "可以预览",
@@ -569,6 +570,8 @@ export const dataIngestionZhCN = {
       editTitle: "编辑数据管线",
       steps: "步骤",
       useTemplate: "使用此管线",
+      goToReportAgent: "前往报文入库 Agent",
+      reportGraphAgentOnly: "仅由报文入库 Agent 调用",
       create: "新增用户管线",
       created: "用户管线已创建",
       updated: "用户管线已更新",
