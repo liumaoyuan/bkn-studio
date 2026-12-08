@@ -1,0 +1,337 @@
+/**
+ * Copyright (c) 2026 OpenBKN
+ * SPDX-License-Identifier: LicenseRef-OpenBKN
+ * Licensed under the OpenBKN License, a modified Apache 2.0 with Additional
+ * Conditions. See LICENSE for the full text.
+ */
+
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+const mocks = vi.hoisted(() => ({
+  listSpaces: vi.fn(),
+  listGraphCollections: vi.fn(),
+  rememberedGraphId: vi.fn(),
+  setActiveSpace: vi.fn(),
+  setActiveGraph: vi.fn(),
+  setDataIngestionSpace: vi.fn(),
+  setDataIngestionGraph: vi.fn(),
+  rulesMounts: 0,
+  rulesUnmounts: 0,
+}));
+
+vi.mock("@/modules/report-graph/services/report-graph.service", () => ({
+  reportGraphService: {
+    listSpaces: mocks.listSpaces,
+    listGraphCollections: mocks.listGraphCollections,
+    rememberedGraphId: mocks.rememberedGraphId,
+    setActiveSpace: mocks.setActiveSpace,
+    setActiveGraph: mocks.setActiveGraph,
+  },
+}));
+
+vi.mock("@/modules/data-ingestion/services/data-ingestion.service", () => ({
+  setDataIngestionSpace: mocks.setDataIngestionSpace,
+  setDataIngestionGraph: mocks.setDataIngestionGraph,
+}));
+
+vi.mock("@/modules/data-ingestion", () => ({
+  AgentWorkbenchScene: ({
+    interactionDisabled,
+    messageContext,
+  }: {
+    interactionDisabled?: boolean;
+    messageContext?: string;
+  }) => (
+    <div
+      data-interaction-disabled={interactionDisabled ? "true" : "false"}
+      data-message-context={messageContext}
+      data-testid="agent-workbench"
+    />
+  ),
+}));
+
+vi.mock("@/modules/report-graph/components/ReportExtractionRulesPanel", async () => {
+  const { useEffect } = await import("react");
+  return {
+    ReportExtractionRulesPanel: ({
+      spaceId,
+      onCatalogLoaded,
+    }: {
+      spaceId?: string;
+      onCatalogLoaded?: (catalog: {
+        precedence: string[];
+        effective: Record<string, unknown>;
+        default: Record<string, unknown>;
+        user_profiles: Array<Record<string, unknown>>;
+      }) => void;
+    }) => {
+      useEffect(() => {
+        mocks.rulesMounts += 1;
+        onCatalogLoaded?.({
+          precedence: ["explicit_user", "default", "builtin_fallback"],
+          effective: {},
+          default: {},
+          user_profiles: [
+            {
+              id: "rule-1",
+              name: "舰船规则",
+              file_name: "ships.md",
+            },
+          ],
+        });
+        return () => {
+          mocks.rulesUnmounts += 1;
+        };
+      }, [onCatalogLoaded]);
+      return <div data-space-id={spaceId} data-testid="extraction-rules" />;
+    },
+  };
+});
+
+import { ReportGraphAgentPage } from "@/modules/report-graph/pages/ReportGraphAgentPage";
+import { WorkspaceScopeProvider } from "@/modules/report-graph/context/WorkspaceScopeProvider";
+
+function renderPage() {
+  return render(
+    <WorkspaceScopeProvider>
+      <ReportGraphAgentPage />
+    </WorkspaceScopeProvider>,
+  );
+}
+
+describe("ReportGraphAgentPage", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mocks.rulesMounts = 0;
+    mocks.rulesUnmounts = 0;
+    window.localStorage.clear();
+    mocks.listSpaces.mockResolvedValue([
+      {
+        id: "space-test",
+        name: "test",
+        slug: "test",
+        database_label: "mysql://test",
+        is_default: true,
+        status: "ready",
+        last_error: "",
+        created_at: "2026-12-04T00:00:00Z",
+      },
+    ]);
+    mocks.listGraphCollections.mockResolvedValue([
+      {
+        id: "graph-test",
+        space_id: "space-test",
+        name: "test graph",
+        description: "",
+        status: "active",
+        is_default: true,
+        report_count: 1,
+        created_by: "admin",
+        created_at: "2026-12-04T00:00:00Z",
+        updated_at: "2026-12-04T00:00:00Z",
+      },
+    ]);
+    mocks.rememberedGraphId.mockReturnValue("graph-test");
+  });
+
+  it("binds the selected space to both report graph and Agent services", async () => {
+    renderPage();
+
+    await waitFor(() => {
+      expect(mocks.setActiveSpace).toHaveBeenCalledWith("space-test");
+      expect(mocks.setDataIngestionSpace).toHaveBeenCalledWith("space-test");
+      expect(mocks.setActiveGraph).toHaveBeenCalledWith("graph-test");
+      expect(mocks.setDataIngestionGraph).toHaveBeenCalledWith("graph-test");
+    });
+    expect(screen.getByTestId("agent-workbench")).toHaveAttribute(
+      "data-interaction-disabled",
+      "true",
+    );
+    expect(screen.queryByTestId("extraction-rules")).not.toBeInTheDocument();
+    fireEvent.click(screen.getByTestId("confirm-storage-location"));
+    expect(screen.getByTestId("agent-workbench")).toHaveAttribute(
+      "data-interaction-disabled",
+      "false",
+    );
+    expect(screen.getByTestId("extraction-rules")).toBeInTheDocument();
+  });
+
+  it("reloads extraction rules when the data space changes", async () => {
+    mocks.listSpaces.mockResolvedValue([
+      {
+        id: "space-a",
+        name: "space-a",
+        slug: "space-a",
+        database_label: "mysql://a",
+        is_default: true,
+        status: "ready",
+        last_error: "",
+        created_at: "2026-12-04T00:00:00Z",
+      },
+      {
+        id: "space-b",
+        name: "space-b",
+        slug: "space-b",
+        database_label: "mysql://b",
+        is_default: false,
+        status: "ready",
+        last_error: "",
+        created_at: "2026-12-04T00:00:00Z",
+      },
+    ]);
+    renderPage();
+
+    const confirm = await screen.findByTestId("confirm-storage-location");
+    await waitFor(() => expect(confirm).toBeEnabled());
+    fireEvent.click(confirm);
+    await waitFor(() => {
+      expect(mocks.rulesMounts).toBe(1);
+    });
+    fireEvent.mouseDown(screen.getAllByRole("combobox")[0]);
+    fireEvent.click((await screen.findAllByText("space-b")).at(-1)!);
+
+    await waitFor(() => {
+      expect(mocks.setActiveSpace).toHaveBeenLastCalledWith("space-b");
+      expect(screen.getByTestId("agent-workbench")).toHaveAttribute(
+        "data-interaction-disabled",
+        "true",
+      );
+    });
+    const confirmNext = await screen.findByTestId("confirm-storage-location");
+    await waitFor(() => expect(confirmNext).toBeEnabled());
+    fireEvent.click(confirmNext);
+    await waitFor(() => {
+      expect(screen.getByTestId("extraction-rules")).toHaveAttribute("data-space-id", "space-b");
+    });
+  });
+
+  it("restores a previously confirmed storage location and opens history directly", async () => {
+    window.localStorage.setItem(
+      "report-graph.storage-confirmation:space-test:graph-test",
+      "confirmed",
+    );
+
+    renderPage();
+
+    await waitFor(() => {
+      expect(screen.getByTestId("agent-workbench")).toHaveAttribute(
+        "data-interaction-disabled",
+        "false",
+      );
+    });
+    expect(screen.getByTestId("extraction-rules")).toBeInTheDocument();
+  });
+
+  it("shows a loading state instead of the empty-space notice while spaces load", () => {
+    mocks.listSpaces.mockReturnValue(new Promise(() => undefined));
+
+    renderPage();
+
+    expect(screen.getByTestId("space-loading")).toBeInTheDocument();
+    expect(screen.queryByText("请选择数据空间")).not.toBeInTheDocument();
+  });
+
+  it("restores the remembered space immediately when returning during extraction", async () => {
+    window.localStorage.setItem("report-graph.active-space", "space-test");
+    mocks.listSpaces.mockReturnValue(new Promise(() => undefined));
+
+    renderPage();
+
+    await waitFor(() => {
+      expect(mocks.setActiveSpace).toHaveBeenCalledWith("space-test");
+      expect(mocks.setDataIngestionSpace).toHaveBeenCalledWith("space-test");
+    });
+    expect(screen.getByTestId("storage-space-select")).toBeInTheDocument();
+    expect(screen.queryByTestId("space-loading")).not.toBeInTheDocument();
+  });
+
+  it("keeps the shared ingestion context when navigating away", async () => {
+    const view = renderPage();
+
+    await waitFor(() => {
+      expect(mocks.setDataIngestionSpace).toHaveBeenCalledWith("space-test");
+      expect(mocks.setDataIngestionGraph).toHaveBeenCalledWith("graph-test");
+    });
+    view.unmount();
+
+    expect(mocks.setDataIngestionSpace).not.toHaveBeenCalledWith("");
+    expect(mocks.setDataIngestionGraph).not.toHaveBeenCalledWith("");
+  });
+
+  it("uses the unified storage selectors to change location and requires confirmation", async () => {
+    mocks.listGraphCollections.mockResolvedValue([
+      {
+        id: "graph-test",
+        space_id: "space-test",
+        name: "test graph",
+        description: "",
+        status: "active",
+        is_default: true,
+        report_count: 1,
+        created_by: "admin",
+        created_at: "2026-12-04T00:00:00Z",
+        updated_at: "2026-12-04T00:00:00Z",
+      },
+      {
+        id: "graph-next",
+        space_id: "space-test",
+        name: "next graph",
+        description: "",
+        status: "active",
+        is_default: false,
+        report_count: 3,
+        created_by: "admin",
+        created_at: "2026-12-04T00:00:00Z",
+        updated_at: "2026-12-04T00:00:00Z",
+      },
+    ]);
+    window.localStorage.setItem(
+      "report-graph.storage-confirmation:space-test:graph-test",
+      "confirmed",
+    );
+
+    renderPage();
+
+    await waitFor(() => {
+      expect(screen.getByTestId("agent-workbench")).toHaveAttribute(
+        "data-interaction-disabled",
+        "false",
+      );
+    });
+    const graphCombobox = screen
+      .getByTestId("storage-graph-select")
+      .querySelector("input[role='combobox']");
+    expect(graphCombobox).not.toBeNull();
+    fireEvent.mouseDown(graphCombobox!);
+    fireEvent.click((await screen.findAllByText("next graph")).at(-1)!);
+
+    await waitFor(() => {
+      expect(mocks.setActiveGraph).toHaveBeenLastCalledWith("graph-next");
+      expect(screen.getByTestId("agent-workbench")).toHaveAttribute(
+        "data-interaction-disabled",
+        "true",
+      );
+      expect(screen.getByTestId("confirm-storage-location")).toBeInTheDocument();
+    });
+  });
+
+  it("passes the selected user rule to the Agent request context", async () => {
+    window.localStorage.setItem(
+      "report-graph.storage-confirmation:space-test:graph-test",
+      "confirmed",
+    );
+    renderPage();
+
+    const ruleSelect = await screen.findByTestId("agent-rule-select");
+    fireEvent.mouseDown(ruleSelect.querySelector(".ant-select-selector") ?? ruleSelect);
+    fireEvent.click(await screen.findByText("舰船规则 · ships.md"));
+
+    await waitFor(() => {
+      expect(screen.getByTestId("agent-workbench")).toHaveAttribute(
+        "data-message-context",
+        expect.stringContaining("rule_profile_id=rule-1"),
+      );
+    });
+  });
+});

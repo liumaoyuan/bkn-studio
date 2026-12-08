@@ -17,12 +17,15 @@ export type OntologyCopilotEntryButtonProps = {
   className?: string;
   /** 导入知识网络成功后回调，用于刷新列表。 */
   onImported?: () => void;
+  /** 导入成功后打开该知识网络详情页。 */
+  onOpenNetwork?: (networkId: string) => void;
 };
 
 /** 知识网络列表页的「智能构建」入口：按钮 + 抽屉，不改变已有按钮行为。 */
 export function OntologyCopilotEntryButton({
   className,
   onImported,
+  onOpenNetwork,
 }: OntologyCopilotEntryButtonProps) {
   const { t } = useTranslation();
   const [open, setOpen] = useState(false);
@@ -32,7 +35,12 @@ export function OntologyCopilotEntryButton({
       <AppButton className={className} icon={<RobotOutlined />} onClick={() => setOpen(true)}>
         {t("knowledgeNetwork.copilotEntry")}
       </AppButton>
-      <OntologyCopilotDrawer onClose={() => setOpen(false)} onImported={onImported} open={open} />
+      <OntologyCopilotDrawer
+        onClose={() => setOpen(false)}
+        onImported={onImported}
+        onOpenNetwork={onOpenNetwork}
+        open={open}
+      />
     </>
   );
 }

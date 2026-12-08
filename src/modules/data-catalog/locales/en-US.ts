@@ -140,6 +140,8 @@ export const dataCatalogEnUS = {
         notApplied: "Not applied",
       },
       moreFilters: "More filters",
+      showUnavailable: "Show disabled/stale resources",
+      hideUnavailable: "Hide disabled/stale resources",
       moreFiltersWithCount: "More filters ({{count}})",
       clearAdvancedFilters: "Clear more filters",
       semanticStatus: {

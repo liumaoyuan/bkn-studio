@@ -43,18 +43,23 @@ describe("OntologyGraph", () => {
     render(<OntologyGraph ir={ir} />);
 
     expect(screen.getByTestId("ontology-graph")).toBeInTheDocument();
-    expect(screen.getByText("设备")).toBeInTheDocument();
-    expect(screen.getByText("部件")).toBeInTheDocument();
+    expect(screen.getByText("设备", { selector: "text" })).toBeInTheDocument();
+    expect(screen.getByText("部件", { selector: "text" })).toBeInTheDocument();
     expect(screen.getByText("包含部件")).toBeInTheDocument();
     expect(
-      screen.getByText(i18n.t("knowledgeNetwork.copilotGraphNodeMeta", { count: 2 })),
+      screen.getByText(
+        `${i18n.t("knowledgeNetwork.copilotGraphNodeMeta", { count: 2 })} · ${i18n.t(
+          "knowledgeNetwork.copilotGraphNodeEvidence",
+          { count: 1 },
+        )}`,
+      ),
     ).toBeInTheDocument();
   });
 
   it("shows node detail when a node is clicked", () => {
     render(<OntologyGraph ir={ir} />);
 
-    fireEvent.click(screen.getByText("设备"));
+    fireEvent.click(screen.getByText("设备", { selector: "text" }));
 
     expect(
       screen.getByText(

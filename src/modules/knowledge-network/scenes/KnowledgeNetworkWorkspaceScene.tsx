@@ -1,4 +1,4 @@
-/**
+﻿/**
  * Copyright (c) 2026 OpenBKN
  * SPDX-License-Identifier: LicenseRef-OpenBKN
  * Licensed under the OpenBKN License, a modified Apache 2.0 with Additional
@@ -11,6 +11,7 @@ import {
   ApartmentOutlined,
   CodeOutlined,
   DatabaseOutlined,
+  DeploymentUnitOutlined,
   FileTextOutlined,
   ForkOutlined,
   LineChartOutlined,
@@ -18,6 +19,7 @@ import {
   MenuUnfoldOutlined,
   MessageOutlined,
   NodeIndexOutlined,
+  PartitionOutlined,
   ThunderboltOutlined,
 } from "@ant-design/icons";
 import { Alert } from "antd";
@@ -40,6 +42,8 @@ import { KnowledgeNetworkFormModal } from "@/modules/knowledge-network/component
 import { KNOWLEDGE_NETWORK_FEATURE_VISIBILITY } from "@/modules/knowledge-network/feature-visibility";
 import { useWorkspaceData } from "@/modules/knowledge-network/scenes/workspace/useWorkspaceData";
 import { ExperienceScene } from "@/modules/knowledge-network/scenes/ExperienceScene";
+import { InstanceGraphSection } from "@/modules/knowledge-network/scenes/workspace/InstanceGraphSection";
+import { MappingsSection } from "@/modules/knowledge-network/scenes/workspace/MappingsSection";
 import { WorkspaceExtensionNavItems } from "@/modules/knowledge-network/scenes/workspace/WorkspaceExtensionNavItems";
 import { WorkspaceOverviewSection } from "@/modules/knowledge-network/scenes/workspace/WorkspaceOverviewSection";
 import { WorkspaceResourceSection } from "@/modules/knowledge-network/scenes/workspace/WorkspaceResourceSection";
@@ -160,6 +164,18 @@ export function KnowledgeNetworkWorkspaceScene({
         count: detail?.statistics.actionTypesTotal ?? 0,
       },
       {
+        key: "instance-graph",
+        label: t("knowledgeNetwork.workspaceInstanceGraph"),
+        icon: <DeploymentUnitOutlined />,
+        path: `/knowledge-network/workspace/${activeNetworkId}/instance-graph`,
+      },
+      {
+        key: "mappings",
+        label: t("knowledgeNetwork.workspaceMappings"),
+        icon: <PartitionOutlined />,
+        path: `/knowledge-network/workspace/${activeNetworkId}/mappings`,
+      },
+      {
         key: "metrics",
         label: t("knowledgeNetwork.workspaceMetrics"),
         icon: <LineChartOutlined />,
@@ -205,6 +221,7 @@ export function KnowledgeNetworkWorkspaceScene({
       item.key === "concept-groups" ||
       item.key === "object-types" ||
       item.key === "relation-types" ||
+      item.key === "instance-graph" ||
       item.key === "action-types",
   );
   // Metrics, rules and functions are one group: they are what the network can compute and call,
@@ -266,6 +283,7 @@ export function KnowledgeNetworkWorkspaceScene({
           loadRecentObjects={loadRecentObjects}
           networkId={activeNetworkId}
           canModify={canModify}
+          onDataImported={loadWorkspaceData}
           onEdit={() => setNetworkFormOpen(true)}
           recentLoading={recentLoading}
           recentObjects={recentObjects}
@@ -291,6 +309,19 @@ export function KnowledgeNetworkWorkspaceScene({
           />
         </Suspense>
       ) : null;
+    }
+
+    if (section === "mappings") {
+      return <MappingsSection networkId={activeNetworkId} />;
+    }
+
+    if (section === "instance-graph") {
+      return (
+        <InstanceGraphSection
+          networkId={activeNetworkId}
+          networkName={detail?.name ?? activeNetworkId}
+        />
+      );
     }
 
     return (

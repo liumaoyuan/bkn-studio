@@ -10,4 +10,6 @@ export { dataIngestionNavigation } from "@/modules/data-ingestion/navigation";
 export { dataIngestionRouteContribution } from "@/modules/data-ingestion/routes";
 export { DataIngestionWorkbenchScene } from "@/modules/data-ingestion/scenes/DataIngestionWorkbenchScene";
 export type { DataIngestionWorkbenchSceneProps } from "@/modules/data-ingestion/contracts/scenes";
+export { AgentWorkbenchScene } from "@/modules/data-ingestion/scenes/AgentWorkbenchScene";
+export type { AgentWorkbenchSceneProps } from "@/modules/data-ingestion/scenes/AgentWorkbenchScene";
 export type * from "@/modules/data-ingestion/types/data-ingestion";

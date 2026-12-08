@@ -121,6 +121,7 @@ describe("filterNavByPermission — 系统管理按功能独立授权", () => {
     expect(group).toBeDefined();
     expect(keys(group!.children ?? [])).toEqual([
       "domain-knowledge-network-management",
+      "domain-knowledge-network-copilot",
       "domain-knowledge-network-integration",
     ]);
   });

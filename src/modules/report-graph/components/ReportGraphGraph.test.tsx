@@ -1,0 +1,340 @@
+/**
+ * Copyright (c) 2026 OpenBKN
+ * SPDX-License-Identifier: LicenseRef-OpenBKN
+ * Licensed under the OpenBKN License, a modified Apache 2.0 with Additional
+ * Conditions. See LICENSE for the full text.
+ */
+
+import { fireEvent, render, screen } from "@testing-library/react";
+import { describe, expect, it, vi } from "vitest";
+
+import { ReportGraphGraph } from "@/modules/report-graph/components/ReportGraphGraph";
+
+describe("ReportGraphGraph", () => {
+  it("renders a bounded neighborhood and reports node selection", () => {
+    const onNodeSelect = vi.fn();
+    render(
+      <ReportGraphGraph
+        edges={[
+          {
+            id: "assertion-1",
+            source: "entity-1",
+            target: "entity-2",
+            label: "指挥",
+            predicate_id: "predicate-1",
+            assertion_id: "assertion-1",
+            event_id: null,
+            kind: "direct",
+            occurred_at: null,
+            valid_from: null,
+            valid_to: null,
+            modality: "actual",
+            confidence: 0.95,
+            status: "published",
+          },
+        ]}
+        emptyText="empty"
+        nodes={[
+          {
+            id: "entity-1",
+            kind: "entity",
+            label: "东海舰队",
+            entity_type: "Organization",
+            status: "active",
+            confidence: 0.95,
+          },
+          {
+            id: "entity-2",
+            kind: "entity",
+            label: "第3支队",
+            entity_type: "Organization",
+            status: "active",
+            confidence: 0.95,
+          },
+          {
+            id: "entity-3",
+            kind: "entity",
+            label: "第4支队",
+            entity_type: "Organization",
+            status: "active",
+            confidence: 0.95,
+          },
+        ]}
+        onNodeSelect={onNodeSelect}
+        rootEntityId="entity-1"
+      />,
+    );
+
+    expect(screen.getByText("东海舰队")).toBeInTheDocument();
+    expect(screen.getByText("指挥")).toBeInTheDocument();
+    const thirdFleet = screen.getByText("第3支队");
+    const graph = screen.getByLabelText("Report graph neighborhood");
+    fireEvent.pointerDown(thirdFleet, {
+      clientX: 100,
+      clientY: 100,
+      pointerId: 1,
+    });
+    fireEvent.pointerUp(graph, { pointerId: 1 });
+    expect(onNodeSelect).toHaveBeenCalledWith(expect.objectContaining({ id: "entity-2" }));
+    fireEvent.click(screen.getByLabelText("放大图谱"));
+    expect(screen.getByText("120%")).toBeInTheDocument();
+    fireEvent.click(screen.getByText("重置布局"));
+    expect(screen.getByText("100%")).toBeInTheDocument();
+    for (let index = 0; index < 12; index += 1) {
+      fireEvent.click(screen.getByLabelText("放大图谱"));
+    }
+    expect(screen.getByText("250%")).toBeInTheDocument();
+    expect(screen.getByText("东海舰队")).toBeInTheDocument();
+    expect(screen.getByText("第4支队")).toBeInTheDocument();
+  });
+
+  it("treats small pointer jitter as a node click", () => {
+    const onNodeSelect = vi.fn();
+    render(
+      <ReportGraphGraph
+        edges={[]}
+        emptyText="empty"
+        nodes={[
+          {
+            id: "entity-1",
+            kind: "entity",
+            label: "东海舰队",
+            entity_type: "Organization",
+            status: "active",
+            confidence: 0.95,
+          },
+        ]}
+        onNodeSelect={onNodeSelect}
+        rootEntityId="entity-1"
+      />,
+    );
+
+    const node = screen.getByText("东海舰队");
+    const graph = screen.getByLabelText("Report graph neighborhood");
+    fireEvent.pointerDown(node, {
+      clientX: 100,
+      clientY: 100,
+      pointerId: 1,
+    });
+    fireEvent.pointerMove(graph, {
+      clientX: 101,
+      clientY: 101,
+      pointerId: 1,
+    });
+    fireEvent.pointerUp(graph, { pointerId: 1 });
+
+    expect(onNodeSelect).toHaveBeenCalledWith(expect.objectContaining({ id: "entity-1" }));
+  });
+
+  it("opens node details from a regular click", () => {
+    const onNodeSelect = vi.fn();
+    render(
+      <ReportGraphGraph
+        edges={[]}
+        emptyText="empty"
+        nodes={[
+          {
+            id: "entity-1",
+            kind: "entity",
+            label: "一个名称非常长的实体，用于验证悬停和点击详情",
+            entity_type: "Organization",
+            status: "active",
+            confidence: 0.95,
+          },
+        ]}
+        onNodeSelect={onNodeSelect}
+        rootEntityId="entity-1"
+      />,
+    );
+
+    fireEvent.click(screen.getAllByText(/一个名称非常长/)[0]);
+    expect(onNodeSelect).toHaveBeenCalledWith(expect.objectContaining({ id: "entity-1" }));
+  });
+
+  it("does not mark the first node as a root in overview mode", () => {
+    const { container } = render(
+      <ReportGraphGraph
+        edges={[]}
+        emptyText="empty"
+        nodes={[
+          {
+            id: "entity-1",
+            kind: "entity",
+            label: "第一个实体",
+            entity_type: "Organization",
+            status: "active",
+            confidence: 0.95,
+          },
+          {
+            id: "entity-2",
+            kind: "entity",
+            label: "第二个实体",
+            entity_type: "Equipment",
+            status: "active",
+            confidence: 0.9,
+          },
+        ]}
+        rootEntityId=""
+      />,
+    );
+
+    expect(container.querySelectorAll('[data-root="true"]')).toHaveLength(0);
+  });
+
+  it("shows every label in dense graph mode and can switch to key labels", () => {
+    const nodes = Array.from({ length: 21 }, (_, index) => ({
+      id: `entity-${index}`,
+      kind: "entity" as const,
+      label: `节点${index.toString().padStart(2, "0")}`,
+      entity_type: "Equipment",
+      status: "active",
+      confidence: 0.9,
+    }));
+    render(
+      <ReportGraphGraph
+        edges={[
+          {
+            id: "edge-1",
+            source: "entity-0",
+            target: "entity-1",
+            label: "关联",
+            predicate_id: "predicate-1",
+            assertion_id: "assertion-1",
+            event_id: null,
+            kind: "direct",
+            occurred_at: null,
+            valid_from: null,
+            valid_to: null,
+            modality: "actual",
+            confidence: 0.9,
+            status: "published",
+          },
+        ]}
+        emptyText="empty"
+        nodes={nodes}
+        rootEntityId=""
+      />,
+    );
+
+    expect(screen.getByText("节点20")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "精简名称" }));
+    expect(screen.queryByText("节点20")).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "显示全部名称" }));
+    expect(screen.getByText("节点20")).toBeInTheDocument();
+  });
+
+  it("opens node details when the visible label is clicked", () => {
+    const onNodeSelect = vi.fn();
+    render(
+      <ReportGraphGraph
+        edges={[]}
+        emptyText="empty"
+        nodes={[
+          {
+            id: "entity-1",
+            kind: "entity",
+            label: "东岸甲训练港综合保障与联合演训指挥区域",
+            entity_type: "Facility",
+            status: "active",
+            confidence: 0.95,
+          },
+        ]}
+        onNodeSelect={onNodeSelect}
+        rootEntityId="entity-1"
+      />,
+    );
+
+    fireEvent.click(screen.getByText("东岸甲训练港综合保障与联合演训指挥区域"));
+    expect(onNodeSelect).toHaveBeenCalledWith(expect.objectContaining({ id: "entity-1" }));
+  });
+
+  it("uses evidence lanes and keeps secondary evidence labels compact", () => {
+    const semanticNodes = Array.from({ length: 18 }, (_, index) => ({
+      id: `entity-${index}`,
+      kind: "entity" as const,
+      label: `实体${index}`,
+      entity_type: "Equipment",
+      status: "active",
+      confidence: 0.9,
+    }));
+    render(
+      <ReportGraphGraph
+        edges={[]}
+        emptyText="empty"
+        nodes={[
+          ...semanticNodes,
+          {
+            id: "assertion-1",
+            kind: "assertion",
+            label: "关系事实",
+            entity_type: "Assertion",
+            status: "published",
+            confidence: 0.9,
+          },
+          {
+            id: "evidence-1",
+            kind: "evidence",
+            label: "原文证据",
+            entity_type: "Evidence",
+            status: "source",
+            confidence: 1,
+          },
+        ]}
+        rootEntityId=""
+      />,
+    );
+
+    const evidenceNode = screen.getByLabelText("节点：原文证据");
+    const assertionNode = screen.getByLabelText("节点：关系事实");
+    const entityNode = screen.getByLabelText("节点：实体0");
+    const yFromTransform = (element: HTMLElement) => {
+      const match = element.getAttribute("transform")?.match(/translate\([^,]+,\s*([^)]+)\)/);
+      return Number(match?.[1]);
+    };
+
+    expect(yFromTransform(evidenceNode)).toBeLessThan(yFromTransform(assertionNode));
+    expect(yFromTransform(assertionNode)).toBeLessThan(yFromTransform(entityNode));
+    expect(screen.queryByText("原文证据")).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "显示全部名称" }));
+    expect(screen.getByText("原文证据")).toBeInTheDocument();
+  });
+
+  it("does not draw relationships whose endpoints are absent from the current graph", () => {
+    const { container } = render(
+      <ReportGraphGraph
+        edges={[
+          {
+            id: "stale-evidence-edge",
+            source: "missing-report",
+            target: "missing-chunk",
+            label: "CONTAINS",
+            predicate_id: "",
+            assertion_id: "",
+            event_id: null,
+            kind: "direct",
+            occurred_at: null,
+            valid_from: null,
+            valid_to: null,
+            modality: "actual",
+            confidence: 1,
+            status: "source",
+          },
+        ]}
+        emptyText="empty"
+        nodes={[
+          {
+            id: "entity-1",
+            kind: "entity",
+            label: "当前实体",
+            entity_type: "Equipment",
+            status: "active",
+            confidence: 0.9,
+          },
+        ]}
+        rootEntityId=""
+      />,
+    );
+
+    expect(container.querySelectorAll('path[role="button"]')).toHaveLength(0);
+  });
+});

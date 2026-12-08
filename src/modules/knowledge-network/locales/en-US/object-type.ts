@@ -78,6 +78,14 @@ export const objecttypePart = {
   objectTypeDataQueryAction: "Query",
   objectTypeDataQueryCollapse: "Collapse",
   objectTypeDataQueryEmpty: "No sample data available.",
+  objectTypeInstanceDeleteConfirm:
+    "Delete this object instance? Its manual mounts will also be removed; the source ingestion records will be retained.",
+  objectTypeInstanceDeleted: "Object instance deleted",
+  objectTypeGeneratedInstanceId: "System instance ID (generated)",
+  objectTypeInstanceDeletedMediaWarning:
+    "The object instance was deleted, but some media evidence could not be cleaned up: {{error}}",
+  objectTypeInstanceDeleteUnavailable:
+    "This instance lacks deletion identity information or a data resource",
   objectTypeDataQueryResourceName: "Object type",
   objectTypeDataQuerySampleCount: "{{count}} sample rows",
   objectTypeDataQuerySampleCount_one: "{{count}} sample row",
@@ -175,6 +183,14 @@ export const objecttypePart = {
   objectTypeGraphEmpty: "No related resources in this category",
   objectTypeGraphResourceDetail: "Related resource details",
   objectTypeGraphObjectDetail: "Object type details",
+  objectTypeGraphBoundDataTitle: "Bound instance preview",
+  objectTypeGraphBoundDataCount_one: "1 record",
+  objectTypeGraphBoundDataCount_other: "{{count}} records",
+  objectTypeGraphBoundDataNoResource: "No data resource is bound to this object type.",
+  objectTypeGraphBoundDataForbidden:
+    "Your account cannot preview instance data for this object type.",
+  objectTypeGraphBoundDataLoadFailed: "Failed to load instance data preview",
+  objectTypeGraphBoundDataEmpty: "A resource is bound, but no instances are currently available.",
   objectTypeGraphRelationDetail: "Relation type details",
   objectTypeGraphMetricDetail: "Metric details",
   objectTypeGraphActionDetail: "Action type details",
@@ -345,6 +361,12 @@ export const objecttypePart = {
   objectTypePropertySearchEmpty: "No matching properties found.",
   objectTypePropertyType: "Property type",
   objectTypePropertyTypeMismatch: "Property type does not match the resource field type.",
+  objectTypeMappedPropertyChanged:
+    "The mapped property's display name or type changed. Its field mapping was cleared; reconnect the matching source field.",
+  objectTypeDataSourceRebindRequired: "Object type properties changed; rebind the data source",
+  objectTypeDataSourceRebindDescription:
+    "The bound resource may no longer match the updated property structure. Select the data source again and verify field mappings, otherwise instance data may not display.",
+  objectTypeDataSourceRebindAction: "Rebind data",
   objectTypePropertyMappedField: "Mapped field",
   objectTypePropertyIndexFeatures: "Data features",
   objectTypePropertyPrimaryKey: "Primary key",

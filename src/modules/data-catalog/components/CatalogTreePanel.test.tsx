@@ -149,6 +149,28 @@ function makeCatalog(
 }
 
 describe("CatalogTreePanel", () => {
+  it("omits schema nodes whose visible resource count is zero", () => {
+    const { container } = render(
+      <CatalogTreePanel
+        catalogs={[
+          {
+            ...makeCatalog("catalog-1", "bkn", "physical"),
+            schemas: ["bkn", "test"],
+          },
+        ]}
+        discoveringCatalogIds={[]}
+        onRefresh={vi.fn()}
+        onSelectCatalog={vi.fn()}
+        resourceCount={1}
+        schemaCounts={{ "catalog-1": { bkn: 1, test: 0 } }}
+        selection={null}
+      />,
+    );
+
+    expect(container.querySelector('[title="bkn"]')).not.toBeNull();
+    expect(container.querySelector('[title="test"]')).toBeNull();
+  });
+
   it("hides creation and duplicate data-connect entry points", () => {
     render(
       <CatalogTreePanel

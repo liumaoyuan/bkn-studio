@@ -1,0 +1,400 @@
+﻿/**
+ * Copyright (c) 2026 OpenBKN
+ * SPDX-License-Identifier: LicenseRef-OpenBKN
+ * Licensed under the OpenBKN License, a modified Apache 2.0 with Additional
+ * Conditions. See LICENSE for the full text.
+ */
+
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+import type { InstanceGraphNode } from "@/modules/knowledge-network/services/instance-graph.service";
+
+const listObjectTypesMock = vi.hoisted(() => vi.fn());
+const listInstancesMock = vi.hoisted(() => vi.fn());
+const listRelationsMock = vi.hoisted(() => vi.fn());
+const getRelationDetailMock = vi.hoisted(() => vi.fn());
+
+vi.mock("@/modules/knowledge-network/services/object-type.service", () => ({
+  getKnowledgeNetworkObjectTypeDetail: vi.fn(() => Promise.resolve(null)),
+  listKnowledgeNetworkObjectTypes: listObjectTypesMock,
+  listObjectTypeInstancesForMount: listInstancesMock,
+}));
+
+vi.mock("@/modules/knowledge-network/services/relation-type.service", () => ({
+  listKnowledgeNetworkRelationTypes: listRelationsMock,
+  getKnowledgeNetworkRelationTypeDetail: getRelationDetailMock,
+}));
+
+describe("instance-graph.service - loadInstanceGraph", () => {
+  beforeEach(() => {
+    listObjectTypesMock.mockReset();
+    listInstancesMock.mockReset();
+    listRelationsMock.mockReset();
+    getRelationDetailMock.mockReset();
+  });
+
+  it("只拉取已绑定对象类，并按属性映射 join 出实例边", async () => {
+    listObjectTypesMock.mockResolvedValue([
+      { id: "fleet", name: "舰队", dataSource: { id: "res-1", name: "fleet", type: "resource" } },
+      { id: "port", name: "军港", dataSource: { id: "res-2", name: "port", type: "resource" } },
+      { id: "council", name: "议会", dataSource: null },
+    ]);
+    listInstancesMock.mockImplementation((_networkId: string, objectTypeId: string) => {
+      if (objectTypeId === "fleet") {
+        return Promise.resolve({
+          rows: [
+            { _instance_id: "fleet_1", _display: "第一舰队", home_port: "P1" },
+            { _instance_id: "fleet_2", _display: "第二舰队", home_port: "P2" },
+            { _instance_id: "fleet_3", _display: "第三舰队", home_port: "P9" },
+          ],
+          total: 3,
+        });
+      }
+      return Promise.resolve({
+        rows: [
+          { _instance_id: "port_1", _display: "旅顺港", port_code: "P1" },
+          { _instance_id: "port_2", _display: "青岛港", port_code: "P2" },
+        ],
+        total: 2,
+      });
+    });
+    listRelationsMock.mockResolvedValue([
+      {
+        id: "dock",
+        name: "停靠",
+        sourceObjectTypeId: "fleet",
+        targetObjectTypeId: "port",
+        sourceObjectTypeName: "舰队",
+        targetObjectTypeName: "军港",
+      },
+      {
+        id: "meet",
+        name: "会晤",
+        sourceObjectTypeId: "council",
+        targetObjectTypeId: "fleet",
+      },
+    ]);
+    getRelationDetailMock.mockResolvedValue({
+      propertyMappings: [{ sourcePropertyName: "home_port", targetPropertyName: "port_code" }],
+    });
+
+    const { loadInstanceGraph } =
+      await import("@/modules/knowledge-network/services/instance-graph.service");
+    const data = await loadInstanceGraph("kn-1");
+
+    expect(listInstancesMock).toHaveBeenCalledTimes(2);
+    expect(data.nodes.map((node) => node.id).sort()).toEqual([
+      "fleet_1",
+      "fleet_2",
+      "fleet_3",
+      "port_1",
+      "port_2",
+    ]);
+    expect(data.edges.map((edge) => `${edge.source}->${edge.target}`).sort()).toEqual([
+      "fleet_1->port_1",
+      "fleet_2->port_2",
+    ]);
+    expect(data.stats).toMatchObject({
+      boundObjectTypes: 2,
+      connectableRelations: 1,
+      edges: 2,
+      instances: 5,
+      objectTypes: 3,
+      relations: 2,
+    });
+    // 「会晤」一端对象类未绑定，不应计入空边。
+    expect(data.relations.find((item) => item.id === "meet")?.loaded).toBe(false);
+  });
+
+  it("无匹配值时保留关系但计为空边", async () => {
+    listObjectTypesMock.mockResolvedValue([
+      { id: "equipment", name: "设备", dataSource: { id: "res-e", type: "resource" } },
+      { id: "fault", name: "故障", dataSource: { id: "res-f", type: "resource" } },
+    ]);
+    listInstancesMock.mockImplementation((_networkId: string, objectTypeId: string) =>
+      Promise.resolve({
+        rows: [
+          {
+            _instance_id: `${objectTypeId}_1`,
+            _display: objectTypeId,
+            code: objectTypeId === "equipment" ? "E1" : "F2",
+          },
+        ],
+        total: 1,
+      }),
+    );
+    listRelationsMock.mockResolvedValue([
+      {
+        id: "has-fault",
+        name: "发生故障",
+        sourceObjectTypeId: "equipment",
+        targetObjectTypeId: "fault",
+      },
+    ]);
+    getRelationDetailMock.mockResolvedValue({
+      propertyMappings: [{ sourcePropertyName: "code", targetPropertyName: "code" }],
+    });
+
+    const { loadInstanceGraph } =
+      await import("@/modules/knowledge-network/services/instance-graph.service");
+    const data = await loadInstanceGraph("kn-1");
+
+    expect(data.edges).toHaveLength(0);
+    expect(data.stats.emptyRelations).toBe(1);
+    expect(data.stats.connectableRelations).toBe(0);
+  });
+});
+
+describe("instance-graph.service - expandInstanceNeighbors", () => {
+  beforeEach(() => {
+    listInstancesMock.mockReset();
+    getRelationDetailMock.mockReset();
+  });
+
+  const node = {
+    id: "fleet_1",
+    label: "第一舰队",
+    objectTypeId: "fleet",
+    objectTypeName: "舰队",
+    row: { _instance_id: "fleet_1", _display: "第一舰队", home_port: "P1" },
+  };
+
+  it("按映射值精确查询对端实例，生成出边", async () => {
+    getRelationDetailMock.mockResolvedValue({
+      propertyMappings: [{ sourcePropertyName: "home_port", targetPropertyName: "port_code" }],
+    });
+    listInstancesMock.mockResolvedValue({
+      rows: [{ _instance_id: "port_1", _display: "旅顺港", port_code: "P1" }],
+      total: 1,
+    });
+
+    const { expandInstanceNeighbors } =
+      await import("@/modules/knowledge-network/services/instance-graph.service");
+    const result = await expandInstanceNeighbors(
+      "kn-1",
+      node,
+      [
+        {
+          id: "dock",
+          name: "停靠",
+          sourceObjectTypeId: "fleet",
+          targetObjectTypeId: "port",
+          sourceObjectTypeName: "舰队",
+          targetObjectTypeName: "军港",
+        },
+      ],
+      ["fleet_1"],
+      [],
+    );
+
+    expect(listInstancesMock).toHaveBeenCalledWith("kn-1", "port", {
+      limit: 20,
+      equals: { port_code: "P1" },
+    });
+    expect(result.nodes.map((item) => item.id)).toEqual(["port_1"]);
+    expect(result.nodes[0].objectTypeName).toBe("军港");
+    expect(result.edges.map((edge) => `${edge.source}->${edge.target}`)).toEqual([
+      "fleet_1->port_1",
+    ]);
+    expect(result.perRelation).toEqual([
+      { added: 1, matched: 1, relationId: "dock", relationName: "停靠" },
+    ]);
+  });
+
+  it("节点在关系目标端时生成入边，并跳过已存在的节点与边", async () => {
+    getRelationDetailMock.mockResolvedValue({
+      propertyMappings: [{ sourcePropertyName: "home_port", targetPropertyName: "port_code" }],
+    });
+    listInstancesMock.mockResolvedValue({
+      rows: [
+        { _instance_id: "fleet_1", _display: "第一舰队", home_port: "P1" },
+        { _instance_id: "fleet_2", _display: "第二舰队", home_port: "P1" },
+      ],
+      total: 2,
+    });
+
+    const { expandInstanceNeighbors } =
+      await import("@/modules/knowledge-network/services/instance-graph.service");
+    const result = await expandInstanceNeighbors(
+      "kn-1",
+      {
+        id: "port_1",
+        label: "旅顺港",
+        objectTypeId: "port",
+        objectTypeName: "军港",
+        row: { _instance_id: "port_1", _display: "旅顺港", port_code: "P1" },
+      },
+      [
+        {
+          id: "dock",
+          name: "停靠",
+          sourceObjectTypeId: "fleet",
+          targetObjectTypeId: "port",
+        },
+      ],
+      ["port_1", "fleet_1"],
+      ["dock:fleet_1->port_1"],
+    );
+
+    expect(listInstancesMock).toHaveBeenCalledWith("kn-1", "fleet", {
+      limit: 20,
+      equals: { home_port: "P1" },
+    });
+    expect(result.nodes.map((item) => item.id)).toEqual(["fleet_2"]);
+    expect(result.edges.map((edge) => edge.id)).toEqual(["dock:fleet_2->port_1"]);
+  });
+});
+
+describe("instance-graph.service - 截断标记", () => {
+  it("单类实例总数超过返回行数时标记 truncatedInstances", async () => {
+    listObjectTypesMock.mockResolvedValue([
+      { id: "fleet", name: "舰队", dataSource: { id: "res-1", type: "resource" } },
+    ]);
+    listInstancesMock.mockResolvedValue({
+      rows: [{ _instance_id: "fleet_1", _display: "第一舰队" }],
+      total: 120,
+    });
+    listRelationsMock.mockResolvedValue([]);
+
+    const { loadInstanceGraph } =
+      await import("@/modules/knowledge-network/services/instance-graph.service");
+    const data = await loadInstanceGraph("kn-1");
+
+    expect(data.stats.truncatedInstances).toBe(true);
+    expect(data.stats.truncatedEdges).toBe(false);
+  });
+});
+
+describe("instance-graph.service - 两跳展开", () => {
+  beforeEach(() => {
+    listObjectTypesMock.mockReset();
+    listInstancesMock.mockReset();
+    listRelationsMock.mockReset();
+    getRelationDetailMock.mockReset();
+  });
+
+  it("depth=2 会从第一跳新增实例继续展开一跳", async () => {
+    listInstancesMock.mockImplementation(
+      (_networkId: string, objectTypeId: string, options?: { equals?: Record<string, string> }) => {
+        const equals = options?.equals ?? {};
+        if (objectTypeId === "port" && equals.port_code === "P1") {
+          return Promise.resolve({
+            rows: [{ _instance_id: "port_1", _display: "旅顺港", port_code: "P1" }],
+            total: 1,
+          });
+        }
+        if (objectTypeId === "port" && equals.port_code === "P2") {
+          return Promise.resolve({
+            rows: [{ _instance_id: "port_2", _display: "青岛港", port_code: "P2" }],
+            total: 1,
+          });
+        }
+        if (objectTypeId === "fleet" && equals.home_port === "P1") {
+          return Promise.resolve({
+            rows: [
+              { _instance_id: "fleet_1", _display: "第一舰队", home_port: "P1" },
+              { _instance_id: "fleet_2", _display: "第二舰队", home_port: "P2" },
+            ],
+            total: 2,
+          });
+        }
+        return Promise.resolve({ rows: [], total: 0 });
+      },
+    );
+    getRelationDetailMock.mockResolvedValue({
+      propertyMappings: [{ sourcePropertyName: "home_port", targetPropertyName: "port_code" }],
+    });
+
+    const { expandInstanceNeighbors } =
+      await import("@/modules/knowledge-network/services/instance-graph.service");
+    const result = await expandInstanceNeighbors(
+      "kn-1",
+      {
+        id: "port_1",
+        label: "旅顺港",
+        objectTypeId: "port",
+        objectTypeName: "军港",
+        row: { _instance_id: "port_1", _display: "旅顺港", port_code: "P1" },
+      },
+      [
+        {
+          id: "dock",
+          name: "停靠",
+          sourceObjectTypeId: "fleet",
+          targetObjectTypeId: "port",
+        },
+      ],
+      ["port_1"],
+      [],
+      { depth: 2 },
+    );
+
+    expect(result.depth).toBe(2);
+    expect(result.nodes.map((node) => node.id).sort()).toEqual(["fleet_1", "fleet_2", "port_2"]);
+    expect(result.edges.map((edge) => edge.id).sort()).toEqual([
+      "dock:fleet_1->port_1",
+      "dock:fleet_2->port_1",
+      "dock:fleet_2->port_2",
+    ]);
+  });
+});
+
+describe("instance-graph.service - filterInstanceNodes", () => {
+  const nodes: InstanceGraphNode[] = [
+    {
+      id: "fleet_1",
+      label: "第一舰队",
+      objectTypeId: "fleet",
+      objectTypeName: "舰队",
+      row: { _instance_id: "fleet_1", _display: "第一舰队", home_port: "P1" },
+    },
+    {
+      id: "fleet_2",
+      label: "第二舰队",
+      objectTypeId: "fleet",
+      objectTypeName: "舰队",
+      row: { _instance_id: "fleet_2", _display: "第二舰队", home_port: "P2" },
+    },
+    {
+      id: "port_1",
+      label: "旅顺港",
+      objectTypeId: "port",
+      objectTypeName: "军港",
+      row: { _instance_id: "port_1", _display: "旅顺港", port_code: "P1" },
+    },
+  ];
+
+  it("空查询与空类型筛选返回全部实例", async () => {
+    const { filterInstanceNodes } =
+      await import("@/modules/knowledge-network/services/instance-graph.service");
+    expect(filterInstanceNodes(nodes, {})).toHaveLength(3);
+    expect(filterInstanceNodes(nodes, { objectTypeIds: [], query: "" })).toHaveLength(3);
+  });
+
+  it("按对象类筛选", async () => {
+    const { filterInstanceNodes } =
+      await import("@/modules/knowledge-network/services/instance-graph.service");
+    expect(filterInstanceNodes(nodes, { objectTypeIds: ["port"] }).map((node) => node.id)).toEqual([
+      "port_1",
+    ]);
+  });
+
+  it("搜索名称、ID 或行内字段值", async () => {
+    const { filterInstanceNodes } =
+      await import("@/modules/knowledge-network/services/instance-graph.service");
+    expect(filterInstanceNodes(nodes, { query: "第二" }).map((node) => node.id)).toEqual([
+      "fleet_2",
+    ]);
+    expect(filterInstanceNodes(nodes, { query: "fleet_1" }).map((node) => node.id)).toEqual([
+      "fleet_1",
+    ]);
+    expect(filterInstanceNodes(nodes, { query: "p2" }).map((node) => node.id)).toEqual(["fleet_2"]);
+    expect(filterInstanceNodes(nodes, { query: "不存在" })).toHaveLength(0);
+  });
+
+  it("类型筛选与搜索同时生效", async () => {
+    const { filterInstanceNodes } =
+      await import("@/modules/knowledge-network/services/instance-graph.service");
+    expect(filterInstanceNodes(nodes, { objectTypeIds: ["fleet"], query: "港" })).toHaveLength(0);
+  });
+});

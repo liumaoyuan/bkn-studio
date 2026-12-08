@@ -1,0 +1,282 @@
+/**
+ * Copyright (c) 2026 OpenBKN
+ * SPDX-License-Identifier: LicenseRef-OpenBKN
+ * Licensed under the OpenBKN License, a modified Apache 2.0 with Additional
+ * Conditions. See LICENSE for the full text.
+ */
+
+/* 仿 DeepSeek 网页版：左历史、中对话、右预览，平铺分栏、细边框、无卡片堆叠。 */
+
+.page {
+  background: var(--color-bg-container);
+  border: 1px solid var(--color-border-secondary);
+  border-radius: 12px;
+  display: flex;
+  height: calc(100vh - 164px);
+  margin: 12px;
+  min-height: 560px;
+  overflow: hidden;
+  position: relative;
+}
+
+/* ---------- 左：会话历史 ---------- */
+
+.history {
+  background: var(--color-bg-layout);
+  border-right: 1px solid var(--color-border-secondary);
+  display: flex;
+  flex: 0 0 264px;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.historyHead {
+  align-items: center;
+  display: flex;
+  gap: 4px;
+  padding: 12px 10px 6px 12px;
+}
+
+.newChat {
+  flex: 1;
+  justify-content: center;
+}
+
+.sessionScroll {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 2px 8px 16px;
+}
+
+.group + .group {
+  margin-top: 6px;
+}
+
+.groupLabel {
+  color: var(--color-text-tertiary);
+  font-size: 11px;
+  font-weight: 600;
+  padding: 10px 8px 4px;
+}
+
+.sessionList {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.session,
+.sessionActive {
+  align-items: center;
+  border-radius: 8px;
+  display: flex;
+  gap: 2px;
+  padding: 0 4px 0 0;
+}
+
+.session:hover {
+  background: var(--color-fill-quaternary);
+}
+
+.sessionActive {
+  background: var(--color-bg-container);
+  box-shadow: 0 1px 2px rgb(0 0 0 / 6%);
+}
+
+.sessionMain {
+  background: transparent;
+  border: 0;
+  cursor: pointer;
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  padding: 8px 8px 8px 10px;
+  text-align: left;
+}
+
+.sessionTitle {
+  color: var(--color-text-primary);
+  font-size: 13px;
+  font-weight: 500;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.sessionMeta {
+  color: var(--color-text-tertiary);
+  font-size: 11px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.sessionTag {
+  align-self: flex-start;
+  font-size: 10px;
+  line-height: 16px;
+  margin-inline-end: 0;
+  padding: 0 6px;
+}
+
+.sessionDelete {
+  flex: 0 0 auto;
+  opacity: 0;
+}
+
+.session:hover .sessionDelete,
+.sessionActive .sessionDelete {
+  opacity: 1;
+}
+
+/* 预览打开时隐藏对话里的草案卡片：图谱在右侧预览，对话只留聊天 */
+.previewOn section[data-collapsed] {
+  display: none;
+}
+
+/* 收起后的窄条 */
+.historyRail {
+  align-items: center;
+  background: var(--color-bg-layout);
+  border-right: 1px solid var(--color-border-secondary);
+  display: flex;
+  flex: 0 0 44px;
+  flex-direction: column;
+  gap: 6px;
+  padding-top: 12px;
+}
+
+/* ---------- 中：对话 ---------- */
+
+.chat {
+  background: var(--color-bg-container);
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  position: relative;
+}
+
+/* 预览收起后的浮起按钮（只保留聊天主区） */
+.previewFab {
+  align-items: center;
+  background: var(--color-bg-container);
+  border: 1px solid var(--color-border-secondary);
+  border-radius: 18px;
+  box-shadow: 0 4px 12px rgb(15 23 42 / 12%);
+  color: var(--color-text-primary);
+  cursor: pointer;
+  display: flex;
+  font-size: 12px;
+  gap: 4px;
+  height: 32px;
+  justify-content: center;
+  padding: 0 12px;
+  position: absolute;
+  right: 12px;
+  top: 10px;
+  transition: all 0.2s ease;
+  z-index: 1100;
+}
+
+.previewFab:hover {
+  border-color: var(--color-primary);
+  color: var(--color-primary);
+}
+
+/* ---------- 右：预览 ---------- */
+
+.preview {
+  background: var(--color-bg-container);
+  border-left: 1px solid var(--color-border-secondary);
+  display: flex;
+  flex: 0 0 420px;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.previewHead {
+  align-items: center;
+  border-bottom: 1px solid var(--color-border-secondary);
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 8px;
+  min-height: 44px;
+  padding: 6px 8px 6px 16px;
+}
+
+.previewTitle {
+  color: var(--color-text-primary);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.previewCounts {
+  color: var(--color-text-tertiary);
+  font-size: 12px;
+  margin-inline-end: auto;
+}
+
+.previewBody {
+  align-items: center;
+  display: flex;
+  flex: 1;
+  justify-content: center;
+  min-height: 0;
+  overflow: auto;
+  padding: 16px;
+}
+
+.previewEmpty {
+  color: var(--color-text-tertiary);
+  font-size: 13px;
+  line-height: 22px;
+  max-width: 260px;
+  text-align: center;
+}
+
+.previewRail {
+  border-left: 1px solid var(--color-border-secondary);
+}
+
+.versions {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-width: 320px;
+}
+
+.versionsEmpty {
+  color: var(--color-text-tertiary);
+  font-size: 12px;
+}
+
+.versionList {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  list-style: none;
+  margin: 0;
+  max-height: 240px;
+  overflow: auto;
+  padding: 0;
+}
+
+.versionItem {
+  align-items: center;
+  display: flex;
+  gap: 2px;
+}
+
+.versionMeta {
+  color: var(--color-text-secondary);
+  flex: 1;
+  font-size: 12px;
+  white-space: nowrap;
+}

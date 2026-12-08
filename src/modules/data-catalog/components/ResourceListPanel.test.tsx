@@ -68,6 +68,7 @@ vi.mock("@/modules/data-catalog/services/resource.service", () => ({
   listCatalogResourcePage: listCatalogResourcePageMock,
   deleteCatalogResource: deleteCatalogResourceMock,
   getCatalogResource: getCatalogResourceMock,
+  getInternalTableNames: vi.fn().mockResolvedValue([]),
 }));
 
 vi.mock("@/modules/system-admin/components/ObjectAuthorizeDrawer", () => ({
@@ -107,7 +108,7 @@ const catalog: CatalogRecord = {
 function renderPanel(
   record: CatalogRecord,
   onOpenResource = vi.fn(),
-  initialEntry = "/",
+  initialEntry = "/?showHidden=true",
   onResourceDeleted = vi.fn(),
 ) {
   const view = render(

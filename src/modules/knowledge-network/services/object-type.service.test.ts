@@ -186,6 +186,78 @@ describe("object-type.service · getObjectTypeSampleData", () => {
     );
   });
 
+  it("loads mount candidates through the object-instance query endpoint", async () => {
+    const rawResponse = JSON.stringify({
+      datas: [{ device_code: "EQ-001", device_name: "一号设备" }],
+      total_count: 1,
+    });
+    postMock.mockImplementation(
+      (_url: string, _body: unknown, config: { transformResponse?: (data: unknown) => unknown }) =>
+        Promise.resolve({ data: config.transformResponse?.(rawResponse) }),
+    );
+    const { listObjectTypeInstancesForMount } =
+      await import("@/modules/knowledge-network/services/object-type.service");
+
+    await expect(
+      listObjectTypeInstancesForMount("kn-1", "device", { limit: 100 }),
+    ).resolves.toEqual({
+      rows: [{ device_code: "EQ-001", device_name: "一号设备" }],
+      total: 1,
+    });
+    expect(postMock).toHaveBeenCalledWith(
+      "/ontology-query/v1/knowledge-networks/kn-1/object-types/device",
+      { limit: 100, offset: 0, need_total: true },
+      expect.objectContaining({
+        headers: { "X-HTTP-Method-Override": "GET" },
+        skipErrorToast: true,
+      }),
+    );
+  });
+
+  it("searches mount candidates on the server across all instance pages", async () => {
+    const rawResponse = JSON.stringify({
+      datas: [{ device_code: "EQ-101", device_name: "目标设备" }],
+      total_count: 1,
+    });
+    postMock.mockImplementation(
+      (_url: string, _body: unknown, config: { transformResponse?: (data: unknown) => unknown }) =>
+        Promise.resolve({ data: config.transformResponse?.(rawResponse) }),
+    );
+    const { listObjectTypeInstancesForMount } =
+      await import("@/modules/knowledge-network/services/object-type.service");
+
+    await listObjectTypeInstancesForMount("kn-1", "device", {
+      limit: 20,
+      offset: 100,
+      keyword: "EQ-101",
+      searchProperties: ["device_code", "device_name"],
+      searchFieldTypes: {
+        device_code: "string",
+        device_name: "string",
+      },
+    });
+
+    expect(postMock).toHaveBeenCalledWith(
+      "/ontology-query/v1/knowledge-networks/kn-1/object-types/device",
+      {
+        limit: 20,
+        offset: 100,
+        need_total: true,
+        condition: {
+          operation: "or",
+          sub_conditions: [
+            { field: "device_code", operation: "like", value: "%EQ-101%" },
+            { field: "device_name", operation: "like", value: "%EQ-101%" },
+          ],
+        },
+      },
+      expect.objectContaining({
+        headers: { "X-HTTP-Method-Override": "GET" },
+        skipErrorToast: true,
+      }),
+    );
+  });
+
   it("loads requested lookup pages concurrently while preserving server order", async () => {
     const pending = new Map<number, (response: unknown) => void>();
     const page = (offset: number, length: number) => ({

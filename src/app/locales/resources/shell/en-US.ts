@@ -31,6 +31,7 @@ export const shellEnUS = {
       globalBusinessKnowledgeNetwork: "Global Business Knowledge Network",
       domainKnowledgeNetwork: "Domain Knowledge Network",
       knowledgeNetworkManagement: "Knowledge Networks",
+      knowledgeNetworkCopilot: "Smart Build",
       knowledgeNetworkIntegration: "Knowledge Network Integration",
       generalBusinessKnowledgeNetwork: "Data Resource Knowledge Network",
       dataConnection: "Data Connections",

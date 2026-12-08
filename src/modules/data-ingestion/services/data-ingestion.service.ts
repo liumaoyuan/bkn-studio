@@ -14,6 +14,7 @@ import {
   triggerBrowserDownload,
 } from "@/framework/download/file-download";
 import type {
+  DataIngestionAgentApprovalBatchResult,
   DataIngestionAgentManifest,
   DataIngestionAgentSession,
   DataIngestionAgentSessionDetail,
@@ -21,7 +22,9 @@ import type {
   DataIngestionAgentStreamResult,
   DataIngestionAgentSkill,
   DataIngestionAgentStatus,
+  DataIngestionAttachmentInspection,
   DataIngestionAutoScanJob,
+  DataIngestionBatchPlan,
   DataIngestionControlDatabaseRequest,
   DataIngestionControlDatabaseStatus,
   DataIngestionControlDatabaseTestResult,
@@ -34,6 +37,7 @@ import type {
   DataIngestionDatasetPublication,
   DataIngestionDatasetRecord,
   DataIngestionDatasetSchema,
+  DataIngestionExcelSheetRunItem,
   DataIngestionQualityReport,
   DataIngestionInspection,
   DataIngestionOverview,
@@ -44,12 +48,38 @@ import type {
   DataIngestionQualityCheck,
   DataIngestionRun,
   DataIngestionRunListItem,
+  DataIngestionScanRun,
+  DataIngestionScanSchedulerStatus,
+  DataIngestionSheetParsePlan,
   DataIngestionSpace,
+  DataIngestionSourceRoute,
+  DataIngestionSourceRoutePlan,
+  DataIngestionSourceRouteSpec,
   DataIngestionStorageInfo,
+  JsonObject,
 } from "@/modules/data-ingestion/types/data-ingestion";
 
 const PREFIX = "/data-ingestion";
+const DATASET_PAGE_SIZE = 200;
+const ACTIVE_SPACE_STORAGE_KEY = "data-ingestion.active-space";
 let activeDataSpaceId = "";
+let activeDataGraphId = "";
+let allowStoredSpaceFallback = true;
+
+async function loadAllDatasetPages<T>(
+  loadPage: (page: number, pageSize: number) => Promise<{ items: T[]; total: number }>,
+): Promise<T[]> {
+  const items: T[] = [];
+  let page = 1;
+  while (true) {
+    const result = await loadPage(page, DATASET_PAGE_SIZE);
+    items.push(...result.items);
+    if (!result.items.length || items.length >= result.total) {
+      return items;
+    }
+    page += 1;
+  }
+}
 
 function readableMessage(value: unknown): string {
   if (typeof value === "string") {
@@ -70,19 +100,58 @@ function readableMessage(value: unknown): string {
 
 export function setDataIngestionSpace(spaceId: string) {
   activeDataSpaceId = spaceId.trim();
+  activeDataGraphId = "";
+  if (activeDataSpaceId) {
+    allowStoredSpaceFallback = true;
+  }
+  if (typeof window !== "undefined" && activeDataSpaceId) {
+    window.localStorage.setItem(ACTIVE_SPACE_STORAGE_KEY, activeDataSpaceId);
+  }
+}
+
+export function clearDataIngestionSpace() {
+  activeDataSpaceId = "";
+  activeDataGraphId = "";
+  allowStoredSpaceFallback = false;
+  if (typeof window !== "undefined") {
+    window.localStorage.removeItem(ACTIVE_SPACE_STORAGE_KEY);
+  }
+}
+
+export function setDataIngestionGraph(graphId: string) {
+  activeDataGraphId = graphId.trim();
 }
 
 function scopedConfig(config: AxiosRequestConfig = {}): AxiosRequestConfig {
-  if (!activeDataSpaceId) {
+  const spaceId =
+    activeDataSpaceId ||
+    (allowStoredSpaceFallback && typeof window !== "undefined"
+      ? window.localStorage.getItem(ACTIVE_SPACE_STORAGE_KEY) || ""
+      : "");
+  if (!spaceId) {
     throw new Error("请选择数据空间");
   }
   return {
     ...config,
     headers: {
       ...config.headers,
-      "x-data-ingestion-space": activeDataSpaceId,
+      "x-data-ingestion-space": spaceId,
+      ...(activeDataGraphId ? { "x-data-ingestion-graph": activeDataGraphId } : {}),
     },
   };
+}
+
+function agentSessionConfig(
+  sessionId: string,
+  config: AxiosRequestConfig = {},
+): AxiosRequestConfig {
+  return scopedConfig({
+    ...config,
+    headers: {
+      ...config.headers,
+      "x-data-ingestion-agent-session-id": sessionId,
+    },
+  });
 }
 
 const scopedHttp = {
@@ -96,7 +165,12 @@ const scopedHttp = {
 };
 
 async function openAgentStream(path: string, init: RequestInit, retry = true): Promise<Response> {
-  if (!activeDataSpaceId) {
+  const spaceId =
+    activeDataSpaceId ||
+    (allowStoredSpaceFallback && typeof window !== "undefined"
+      ? window.localStorage.getItem(ACTIVE_SPACE_STORAGE_KEY) || ""
+      : "");
+  if (!spaceId) {
     throw new Error("请选择数据空间");
   }
   const runtimeConfig = getRuntimeConfig();
@@ -105,7 +179,10 @@ async function openAgentStream(path: string, init: RequestInit, retry = true): P
   const headers = new Headers(init.headers);
   headers.set("Accept", "text/event-stream");
   headers.set("Accept-Language", runtimeConfig.locale);
-  headers.set("x-data-ingestion-space", activeDataSpaceId);
+  headers.set("x-data-ingestion-space", spaceId);
+  if (activeDataGraphId) {
+    headers.set("x-data-ingestion-graph", activeDataGraphId);
+  }
   if (token) {
     headers.set("Authorization", `Bearer ${token}`);
   }
@@ -225,6 +302,11 @@ export const dataIngestionService = {
   createDataSpace: (payload: { name: string; slug: string; database_url: string }) =>
     http.post<DataIngestionSpace>(`${PREFIX}/spaces`, payload).then((r) => r.data),
 
+  setDefaultDataSpace: (spaceId: string) =>
+    http
+      .put<DataIngestionSpace>(`${PREFIX}/spaces/${encodeURIComponent(spaceId)}/default`)
+      .then((r) => r.data),
+
   testDataSpace: (spaceId: string) =>
     http
       .post<{ id: string; status: string; database_label: string }>(
@@ -275,13 +357,112 @@ export const dataIngestionService = {
       .post<DataIngestionDatabaseCatalog>(`${PREFIX}/sources/database-catalog`, payload)
       .then((r) => r.data),
 
+  getSource: (sourceId: string) =>
+    scopedHttp
+      .get<DataIngestionDataSource>(`${PREFIX}/sources/${encodeURIComponent(sourceId)}`)
+      .then((r) => r.data),
+
+  getSourceCatalog: (sourceId: string) =>
+    scopedHttp
+      .get<Record<string, unknown>>(`${PREFIX}/sources/${encodeURIComponent(sourceId)}/catalog`)
+      .then((r) => r.data),
+
+  listSourceRoutes: (sourceId: string) =>
+    scopedHttp
+      .get<DataIngestionSourceRoute[]>(`${PREFIX}/source-routes`, {
+        params: { source_id: sourceId },
+      })
+      .then((r) => r.data),
+
+  planSourceRoutes: (sourceId: string, routes: DataIngestionSourceRouteSpec[]) =>
+    scopedHttp
+      .post<DataIngestionSourceRoutePlan>(`${PREFIX}/source-routes/plan`, {
+        source_id: sourceId,
+        routes,
+      })
+      .then((r) => r.data),
+
+  createSourceRoutes: (sourceId: string, routes: DataIngestionSourceRouteSpec[]) =>
+    scopedHttp
+      .post<DataIngestionSourceRoute[]>(`${PREFIX}/source-routes`, {
+        source_id: sourceId,
+        routes,
+      })
+      .then((r) => r.data),
+
+  deleteSourceRoute: (routeId: string) =>
+    scopedHttp.delete(`${PREFIX}/source-routes/${encodeURIComponent(routeId)}`),
+
+  planSourceIngestion: (sourceId: string) =>
+    scopedHttp
+      .post<Record<string, unknown>>(
+        `${PREFIX}/sources/${encodeURIComponent(sourceId)}/ingestion-plan`,
+      )
+      .then((r) => r.data),
+
   deleteSource: (sourceId: string) =>
     scopedHttp.delete(`${PREFIX}/sources/${encodeURIComponent(sourceId)}`),
 
-  listDatasets: (q = "") =>
+  listDatasetsPage: (
+    q = "",
+    options: {
+      targetableOnly?: boolean;
+      page?: number;
+      pageSize?: number;
+    } = {},
+  ) =>
     scopedHttp
-      .get<DataIngestionDataset[]>(`${PREFIX}/datasets`, {
-        params: { q: q || undefined },
+      .get<{
+        items: DataIngestionDataset[];
+        total: number;
+        page: number;
+        page_size: number;
+      }>(`${PREFIX}/datasets/page`, {
+        params: {
+          q: q || undefined,
+          page: options.page ?? 1,
+          page_size: Math.min(Math.max(1, options.pageSize ?? 100), DATASET_PAGE_SIZE),
+          ...(options.targetableOnly ? { targetable: true } : {}),
+        },
+      })
+      .then((r) => r.data),
+
+  listDatasets: (q = "", options: { targetableOnly?: boolean } = {}) =>
+    loadAllDatasetPages((page, pageSize) =>
+      dataIngestionService.listDatasetsPage(q, {
+        ...options,
+        page,
+        pageSize,
+      }),
+    ),
+
+  findDatasetByName: (datasetRef: string, options: { targetableOnly?: boolean } = {}) =>
+    scopedHttp
+      .get<{
+        status: string;
+        match: string;
+        reason: string;
+        dataset: DataIngestionDataset | null;
+        candidates: DataIngestionDataset[];
+      }>(`${PREFIX}/datasets/resolve`, {
+        params: {
+          ref: datasetRef,
+          ...(options.targetableOnly ? { targetable: true } : {}),
+        },
+      })
+      .then((r) => r.data),
+
+  validateDatasetName: (name: string, datasetId = "") =>
+    scopedHttp
+      .get<{
+        name: string;
+        normalized_name: string;
+        valid: boolean;
+        available: boolean;
+        conflict_dataset_id: string | null;
+        conflict_dataset_name: string;
+      }>(`${PREFIX}/datasets/validate-name`, {
+        params: { name, dataset_id: datasetId || undefined },
       })
       .then((r) => r.data),
 
@@ -492,9 +673,12 @@ export const dataIngestionService = {
   getStorageInfo: () =>
     scopedHttp.get<DataIngestionStorageInfo>(`${PREFIX}/storage/info`).then((r) => r.data),
 
-  inspectUpload: (file: File) => {
+  inspectUpload: (file: File, sheetPlans?: DataIngestionSheetParsePlan[]) => {
     const body = new FormData();
     body.append("file", file);
+    if (sheetPlans?.length) {
+      body.append("sheet_plans", JSON.stringify(sheetPlans));
+    }
     return scopedHttp
       .post<DataIngestionInspection>(`${PREFIX}/uploads/inspect`, body)
       .then((r) => r.data);
@@ -505,6 +689,7 @@ export const dataIngestionService = {
     datasetId: string;
     templateCode: string;
     sourceId?: string;
+    parsePlan?: DataIngestionSheetParsePlan;
   }) => {
     const body = new FormData();
     body.append("file", payload.file);
@@ -513,7 +698,34 @@ export const dataIngestionService = {
     if (payload.sourceId) {
       body.append("source_id", payload.sourceId);
     }
+    if (payload.parsePlan) {
+      body.append("parse_plan", JSON.stringify(payload.parsePlan));
+    }
     return scopedHttp.post<DataIngestionRun>(`${PREFIX}/runs`, body).then((r) => r.data);
+  },
+
+  createExcelSheetRuns: (payload: {
+    file: File;
+    datasetId: string;
+    templateCode: string;
+    sourceId?: string;
+    sheetNames: string[];
+    sheetPlans?: DataIngestionSheetParsePlan[];
+  }) => {
+    const body = new FormData();
+    body.append("file", payload.file);
+    body.append("dataset_id", payload.datasetId);
+    body.append("template_code", payload.templateCode);
+    body.append("sheet_names", JSON.stringify(payload.sheetNames));
+    if (payload.sheetPlans?.length) {
+      body.append("sheet_plans", JSON.stringify(payload.sheetPlans));
+    }
+    if (payload.sourceId) {
+      body.append("source_id", payload.sourceId);
+    }
+    return scopedHttp
+      .post<{ items: DataIngestionExcelSheetRunItem[] }>(`${PREFIX}/runs/excel-sheets`, body)
+      .then((r) => r.data.items);
   },
 
   listRuns: (params?: { status?: string; datasetId?: string; limit?: number }) =>
@@ -589,11 +801,18 @@ export const dataIngestionService = {
   },
 
   listDatasetsForSpace: (spaceId: string) =>
-    http
-      .get<DataIngestionDataset[]>(`${PREFIX}/datasets`, {
+    loadAllDatasetPages(async (page, pageSize) => {
+      const result = await http.get<{
+        items: DataIngestionDataset[];
+        total: number;
+        page: number;
+        page_size: number;
+      }>(`${PREFIX}/datasets/page`, {
         headers: { "x-data-ingestion-space": spaceId },
-      })
-      .then((r) => r.data),
+        params: { page, page_size: pageSize },
+      });
+      return result.data;
+    }),
 
   getRunForSpace: (spaceId: string, runId: string) =>
     http
@@ -615,6 +834,11 @@ export const dataIngestionService = {
   retryRun: (runId: string) =>
     scopedHttp.post<DataIngestionRun>(`${PREFIX}/runs/${runId}/retry`).then((r) => r.data),
 
+  cancelRun: (runId: string) =>
+    scopedHttp
+      .post<DataIngestionRun>(`${PREFIX}/runs/${encodeURIComponent(runId)}/cancel`)
+      .then((r) => r.data),
+
   downloadRunAsset: (runId: string, filename: string) =>
     scopedHttp
       .get<Blob>(`${PREFIX}/runs/${runId}/asset`, { responseType: "blob" })
@@ -630,6 +854,13 @@ export const dataIngestionService = {
   getRunAssetPreview: (runId: string) =>
     scopedHttp
       .get<Blob>(`${PREFIX}/runs/${encodeURIComponent(runId)}/asset/preview`, {
+        responseType: "blob",
+      })
+      .then((response) => response.data),
+
+  getRunVideoPreview: (runId: string) =>
+    scopedHttp
+      .get<Blob>(`${PREFIX}/runs/${encodeURIComponent(runId)}/asset/stream`, {
         responseType: "blob",
       })
       .then((response) => response.data),
@@ -650,12 +881,84 @@ export const dataIngestionService = {
       })
       .then((r) => r.data),
 
+  listRecordsForSpace: (
+    spaceId: string,
+    datasetId: string,
+    params?: { page?: number; pageSize?: number; query?: string; runId?: string },
+  ) =>
+    http
+      .get<{
+        total: number;
+        page: number;
+        page_size: number;
+        items: DataIngestionDatasetRecord[];
+      }>(`${PREFIX}/datasets/${encodeURIComponent(datasetId)}/records`, {
+        headers: { "x-data-ingestion-space": spaceId },
+        params: {
+          page: params?.page ?? 1,
+          page_size: params?.pageSize ?? 20,
+          q: params?.query || undefined,
+          ...(params?.runId ? { run_id: params.runId } : {}),
+        },
+      })
+      .then((r) => r.data),
+
   listScanJobs: () =>
     scopedHttp.get<DataIngestionAutoScanJob[]>(`${PREFIX}/auto-scan/jobs`).then((r) => r.data),
+
+  getScanStatus: () =>
+    scopedHttp
+      .get<DataIngestionScanSchedulerStatus>(`${PREFIX}/auto-scan/status`)
+      .then((r) => r.data),
+
+  updateScanConcurrency: (maxConcurrency: number) =>
+    scopedHttp
+      .put<{ max_concurrency: number; active_jobs: number }>(`${PREFIX}/auto-scan/concurrency`, {
+        max_concurrency: maxConcurrency,
+      })
+      .then((r) => r.data),
 
   createScanJob: (payload: Record<string, unknown>) =>
     scopedHttp
       .post<DataIngestionAutoScanJob>(`${PREFIX}/auto-scan/jobs`, payload)
+      .then((r) => r.data),
+
+  listScanRuns: (params?: { jobId?: string; status?: string; limit?: number }) =>
+    scopedHttp
+      .get<DataIngestionScanRun[]>(`${PREFIX}/auto-scan/runs`, {
+        params: {
+          job_id: params?.jobId || undefined,
+          status: params?.status || undefined,
+          limit: params?.limit ?? 100,
+        },
+      })
+      .then((r) => r.data),
+
+  getScanRun: (scanRunId: string) =>
+    scopedHttp
+      .get<DataIngestionScanRun>(`${PREFIX}/auto-scan/runs/${encodeURIComponent(scanRunId)}`)
+      .then((r) => r.data),
+
+  listScanRunsForSpace: (
+    spaceId: string,
+    params?: { jobId?: string; status?: string; limit?: number },
+  ) =>
+    http
+      .get<DataIngestionScanRun[]>(`${PREFIX}/auto-scan/runs`, {
+        headers: { "x-data-ingestion-space": spaceId },
+        params: {
+          job_id: params?.jobId || undefined,
+          status: params?.status || undefined,
+          limit: params?.limit ?? 100,
+        },
+      })
+      .then((r) => r.data),
+
+  getScanRunForSpace: (spaceId: string, scanRunId: string) =>
+    http
+      .get<DataIngestionScanRun>(`${PREFIX}/auto-scan/runs/${encodeURIComponent(scanRunId)}`, {
+        headers: { "x-data-ingestion-space": spaceId },
+      })
       .then((r) => r.data),
 
   updateScanJob: (jobId: string, payload: Record<string, unknown>) =>
@@ -666,6 +969,47 @@ export const dataIngestionService = {
   runScanJob: (jobId: string) =>
     scopedHttp
       .post<DataIngestionAutoScanJob>(`${PREFIX}/auto-scan/jobs/${jobId}/run?wait=false`)
+      .then((r) => r.data),
+
+  pauseScanJob: (jobId: string) =>
+    scopedHttp
+      .post<{ id: string; status: string }>(
+        `${PREFIX}/auto-scan/jobs/${encodeURIComponent(jobId)}/pause`,
+      )
+      .then((r) => r.data),
+
+  resumeScanJob: (jobId: string) =>
+    scopedHttp
+      .post<{ id: string; status: string; next_scan_at: string }>(
+        `${PREFIX}/auto-scan/jobs/${encodeURIComponent(jobId)}/resume`,
+      )
+      .then((r) => r.data),
+
+  retryScanEvent: (
+    scanRunId: string,
+    eventId: string,
+    payload?: {
+      parse_plan?: DataIngestionSheetParsePlan;
+      sheet_plans?: Record<string, DataIngestionSheetParsePlan>;
+    },
+  ) =>
+    scopedHttp
+      .post<{
+        event: {
+          id: string;
+          status: string;
+          message: string;
+          ingestion_run_id: string | null;
+          details: JsonObject;
+        };
+        job_status: string;
+        scan_state: JsonObject;
+      }>(
+        `${PREFIX}/auto-scan/runs/${encodeURIComponent(scanRunId)}/events/${encodeURIComponent(
+          eventId,
+        )}/retry`,
+        payload ?? {},
+      )
       .then((r) => r.data),
 
   runSourceIngestion: async (payload: {
@@ -718,11 +1062,19 @@ export const dataIngestionService = {
   deleteScanJob: (jobId: string) =>
     scopedHttp.delete<{ deleted: boolean }>(`${PREFIX}/auto-scan/jobs/${jobId}`),
 
-  getAgentManifest: () =>
-    scopedHttp.get<DataIngestionAgentManifest>(`${PREFIX}/agent/manifest`).then((r) => r.data),
+  getAgentManifest: (agentKey = "marine-data-ingestion-agent") =>
+    scopedHttp
+      .get<DataIngestionAgentManifest>(`${PREFIX}/agent/manifest`, {
+        params: { agent_key: agentKey },
+      })
+      .then((r) => r.data),
 
-  getAgentSkill: () =>
-    scopedHttp.get<DataIngestionAgentSkill>(`${PREFIX}/agent/skill`).then((r) => r.data),
+  getAgentSkill: (agentKey = "marine-data-ingestion-agent") =>
+    scopedHttp
+      .get<DataIngestionAgentSkill>(`${PREFIX}/agent/skill`, {
+        params: { agent_key: agentKey },
+      })
+      .then((r) => r.data),
 
   listCustomMcpTools: () =>
     scopedHttp
@@ -800,12 +1152,19 @@ export const dataIngestionService = {
   getAgentStatus: () =>
     scopedHttp.get<DataIngestionAgentStatus>(`${PREFIX}/agent/status`).then((r) => r.data),
 
-  listAgentSessions: () =>
-    scopedHttp.get<DataIngestionAgentSession[]>(`${PREFIX}/agent/sessions`).then((r) => r.data),
-
-  createAgentSession: (title = "") =>
+  listAgentSessions: (agentKey = "marine-data-ingestion-agent") =>
     scopedHttp
-      .post<DataIngestionAgentSession>(`${PREFIX}/agent/sessions`, { title })
+      .get<DataIngestionAgentSession[]>(`${PREFIX}/agent/sessions`, {
+        params: { agent_key: agentKey },
+      })
+      .then((r) => r.data),
+
+  createAgentSession: (title = "", agentKey = "marine-data-ingestion-agent") =>
+    scopedHttp
+      .post<DataIngestionAgentSession>(`${PREFIX}/agent/sessions`, {
+        title,
+        agent_key: agentKey,
+      })
       .then((r) => r.data),
 
   getAgentSession: (sessionId: string) =>
@@ -813,8 +1172,124 @@ export const dataIngestionService = {
       .get<DataIngestionAgentSessionDetail>(`${PREFIX}/agent/sessions/${sessionId}`)
       .then((r) => r.data),
 
-  deleteAgentSession: (sessionId: string) =>
-    scopedHttp.delete(`${PREFIX}/agent/sessions/${sessionId}`),
+  listAgentBatchPlans: (sessionId: string) =>
+    scopedHttp
+      .get<DataIngestionBatchPlan[]>(`${PREFIX}/agent/batches`, {
+        headers: { "x-data-ingestion-agent-session-id": sessionId },
+      })
+      .then((r) => r.data),
+
+  inspectAgentAttachments: (sessionId: string, attachmentIds: string[]) =>
+    scopedHttp
+      .post<DataIngestionAttachmentInspection>(
+        `${PREFIX}/agent/batches/inspect`,
+        { attachment_ids: attachmentIds },
+        agentSessionConfig(sessionId),
+      )
+      .then((r) => r.data),
+
+  createAgentBatchPlan: (
+    sessionId: string,
+    payload: {
+      data_space_id?: string;
+      attachment_ids: string[];
+      groups: Array<{
+        data_type_group: string;
+        template_code: string;
+        attachment_ids: string[];
+        dataset_ref?: string;
+        target_dataset_id?: string;
+        target_dataset_name?: string;
+        dataset_action?: string;
+        dataset_create_spec?: Record<string, unknown>;
+      }>;
+    },
+  ) =>
+    scopedHttp
+      .post<DataIngestionBatchPlan>(
+        `${PREFIX}/agent/batches`,
+        payload,
+        agentSessionConfig(sessionId),
+      )
+      .then((r) => r.data),
+
+  updateAgentBatchPlan: (
+    sessionId: string,
+    planId: string,
+    groups: Array<{
+      group_id: string;
+      dataset_ref?: string;
+      target_dataset_id?: string;
+      target_dataset_name?: string;
+      dataset_action?: string;
+      dataset_create_spec?: Record<string, unknown>;
+    }>,
+  ) =>
+    scopedHttp
+      .put<DataIngestionBatchPlan>(
+        `${PREFIX}/agent/batches/${encodeURIComponent(planId)}`,
+        { groups },
+        agentSessionConfig(sessionId),
+      )
+      .then((r) => r.data),
+
+  approveAgentBatchPlan: (sessionId: string, planId: string) =>
+    scopedHttp
+      .post<DataIngestionBatchPlan>(
+        `${PREFIX}/agent/batches/${encodeURIComponent(planId)}/approve`,
+        {},
+        agentSessionConfig(sessionId),
+      )
+      .then((r) => r.data),
+
+  createAgentBatchDatasets: (sessionId: string, planId: string) =>
+    scopedHttp
+      .post<DataIngestionBatchPlan>(
+        `${PREFIX}/agent/batches/${encodeURIComponent(planId)}/datasets`,
+        {},
+        agentSessionConfig(sessionId),
+      )
+      .then((r) => r.data),
+
+  executeAgentBatch: (sessionId: string, planId: string) =>
+    scopedHttp
+      .post<DataIngestionBatchPlan>(
+        `${PREFIX}/agent/batches/${encodeURIComponent(planId)}/execute`,
+        {},
+        agentSessionConfig(sessionId),
+      )
+      .then((r) => r.data),
+
+  getAgentBatchStatus: (sessionId: string, planId: string) =>
+    scopedHttp
+      .get<DataIngestionBatchPlan>(
+        `${PREFIX}/agent/batches/${encodeURIComponent(planId)}/status`,
+        agentSessionConfig(sessionId),
+      )
+      .then((r) => r.data),
+
+  retryAgentBatch: (sessionId: string, planId: string, itemIds: string[] = []) =>
+    scopedHttp
+      .post<DataIngestionBatchPlan>(
+        `${PREFIX}/agent/batches/${encodeURIComponent(planId)}/retry`,
+        { item_ids: itemIds },
+        agentSessionConfig(sessionId),
+      )
+      .then((r) => r.data),
+
+  cancelAgentBatch: (sessionId: string, planId: string) =>
+    scopedHttp
+      .post<DataIngestionBatchPlan>(
+        `${PREFIX}/agent/batches/${encodeURIComponent(planId)}/cancel`,
+        {},
+        agentSessionConfig(sessionId),
+      )
+      .then((r) => r.data),
+
+  deleteAgentSession: (sessionId: string, force = false) =>
+    scopedHttp.delete(`${PREFIX}/agent/sessions/${sessionId}`, {
+      params: force ? { force: true } : undefined,
+    }),
 
   sendAgentMessage: (sessionId: string, content: string) =>
     scopedHttp
@@ -827,11 +1302,13 @@ export const dataIngestionService = {
     sessionId: string,
     content: string,
     onEvent: (event: DataIngestionAgentStreamEvent) => void,
+    signal?: AbortSignal,
   ) => {
     const response = await openAgentStream(`/agent/sessions/${sessionId}/messages/stream`, {
       body: JSON.stringify({ content }),
       headers: { "Content-Type": "application/json" },
       method: "POST",
+      signal,
     });
     return consumeAgentStream(response, onEvent);
   },
@@ -853,6 +1330,7 @@ export const dataIngestionService = {
     content: string,
     file: File,
     onEvent: (event: DataIngestionAgentStreamEvent) => void,
+    signal?: AbortSignal,
   ) => {
     const body = new FormData();
     body.append("content", content);
@@ -862,6 +1340,28 @@ export const dataIngestionService = {
       {
         body,
         method: "POST",
+        signal,
+      },
+    );
+    return consumeAgentStream(response, onEvent);
+  },
+
+  streamAgentMessageWithAttachments: async (
+    sessionId: string,
+    content: string,
+    files: File[],
+    onEvent: (event: DataIngestionAgentStreamEvent) => void,
+    signal?: AbortSignal,
+  ) => {
+    const body = new FormData();
+    body.append("content", content);
+    files.forEach((file) => body.append("files", file));
+    const response = await openAgentStream(
+      `/agent/sessions/${sessionId}/messages/attachments/stream`,
+      {
+        body,
+        method: "POST",
+        signal,
       },
     );
     return consumeAgentStream(response, onEvent);
@@ -872,6 +1372,14 @@ export const dataIngestionService = {
       .post<DataIngestionAgentSessionDetail>(
         `${PREFIX}/agent/sessions/${sessionId}/approvals/${approvalId}/approve`,
         { reason },
+      )
+      .then((r) => r.data),
+
+  approveAgentToolsBatch: (sessionId: string, approvalIds: string[], reason: string) =>
+    scopedHttp
+      .post<DataIngestionAgentApprovalBatchResult>(
+        `${PREFIX}/agent/sessions/${sessionId}/approvals/approve-batch`,
+        { approval_ids: approvalIds, reason },
       )
       .then((r) => r.data),
 
