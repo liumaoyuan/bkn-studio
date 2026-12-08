@@ -306,6 +306,7 @@ export const networkPart = {
   instanceGraphLimitNoteTruncated:
     "已截断：每类最多 {{per}} 个实例、整图最多 {{total}} 条边；可用筛选或只看相关缩小范围",
   instanceGraphSelected: "选中实例",
+  instanceGraphClose: "关闭",
   workspaceConceptModel: "概念模型",
   workspaceOverview: "概览",
   workspaceOverviewShort: "概述",

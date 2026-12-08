@@ -82,6 +82,16 @@ export function OntologyGraph({
   const [group, setGroup] = useState("all");
   const svgRef = useRef<SVGSVGElement | null>(null);
   const dragRef = useRef<{ x: number; y: number; panX: number; panY: number } | null>(null);
+  const [offsets, setOffsets] = useState<Record<string, { x: number; y: number }>>({});
+  const suppressClickRef = useRef(false);
+  const nodeDragRef = useRef<{
+    id: string;
+    startX: number;
+    startY: number;
+    originX: number;
+    originY: number;
+    moved: boolean;
+  } | null>(null);
   const metrics = useMemo(() => nodeMetrics(width, dense), [width, dense]);
   const groups = useMemo(() => ir.conceptGroups ?? [], [ir.conceptGroups]);
 
@@ -114,7 +124,13 @@ export function OntologyGraph({
   );
 
   const radiusById = useMemo(
-    () => new Map(nodes.map((node) => [node.id, radiusFor(node.name, metrics, dense ? 34 : 58)])),
+    () =>
+      new Map(
+        nodes.map((node) => [
+          node.id,
+          radiusFor(node.name, metrics, dense ? (nodes.length > 60 ? 22 : 27) : 58),
+        ]),
+      ),
     [metrics, nodes, dense],
   );
   const maxRadius = useMemo(
@@ -129,7 +145,71 @@ export function OntologyGraph({
     return copies;
   }, [nodes, edges, width, height, maxRadius, metrics.pillHeight, dense]);
 
-  const nodeById = useMemo(() => new Map(positioned.map((node) => [node.id, node])), [positioned]);
+  const plotted = useMemo(
+    () =>
+      positioned.map((node) => {
+        const offset = offsets[node.id];
+        return offset ? { ...node, x: offset.x, y: offset.y } : node;
+      }),
+    [offsets, positioned],
+  );
+
+  const startNodeDrag = (
+    node: { id: string; x: number; y: number },
+    event: ReactPointerEvent<SVGGElement>,
+  ) => {
+    event.stopPropagation();
+    nodeDragRef.current = {
+      id: node.id,
+      startX: event.clientX,
+      startY: event.clientY,
+      originX: node.x,
+      originY: node.y,
+      moved: false,
+    };
+    event.currentTarget.setPointerCapture(event.pointerId);
+  };
+
+  const moveNodeDrag = (event: ReactPointerEvent<SVGGElement>) => {
+    const drag = nodeDragRef.current;
+    if (!drag) {
+      return;
+    }
+    const rect = svgRef.current?.getBoundingClientRect();
+    if (!rect || rect.width === 0) {
+      return;
+    }
+    const ratio = width / rect.width;
+    const deltaX = (event.clientX - drag.startX) * ratio;
+    const deltaY = (event.clientY - drag.startY) * ratio;
+    if (Math.abs(deltaX) > 2 || Math.abs(deltaY) > 2) {
+      drag.moved = true;
+    }
+    if (!drag.moved) {
+      return;
+    }
+    setOffsets((current) => ({
+      ...current,
+      [drag.id]: {
+        x: Math.max(40, Math.min(width - 40, drag.originX + deltaX)),
+        y: Math.max(40, Math.min(height - 40, drag.originY + deltaY)),
+      },
+    }));
+  };
+
+  const endNodeDrag = (event: ReactPointerEvent<SVGGElement>) => {
+    const drag = nodeDragRef.current;
+    if (drag && drag.moved) {
+      event.stopPropagation();
+      suppressClickRef.current = true;
+      window.setTimeout(() => {
+        suppressClickRef.current = false;
+      }, 0);
+    }
+    nodeDragRef.current = null;
+  };
+
+  const nodeById = useMemo(() => new Map(plotted.map((node) => [node.id, node])), [plotted]);
 
   const shapes = useMemo(
     () =>
@@ -372,7 +452,7 @@ export function OntologyGraph({
                 </g>
               );
             })}
-            {positioned.map((node) => {
+            {plotted.map((node) => {
               const active = selectedNode === node.id;
               const highlighted = highlightIds?.includes(node.id) ?? false;
               const radius = radiusById.get(node.id) ?? metrics.radius;
@@ -398,10 +478,16 @@ export function OntologyGraph({
                   data-graph-node
                   key={node.id}
                   onClick={() => {
+                    if (suppressClickRef.current) {
+                      return;
+                    }
                     setSelectedNode(node.id);
                     setSelectedEdge(null);
                     onSelectNode?.({ id: node.id, name: node.name });
                   }}
+                  onPointerDown={(event) => startNodeDrag(node, event)}
+                  onPointerMove={moveNodeDrag}
+                  onPointerUp={endNodeDrag}
                 >
                   <circle
                     className={styles.nodeCircle}
