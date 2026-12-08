@@ -15,6 +15,8 @@ export type GraphNode = {
   evidence: number;
   x: number;
   y: number;
+  /** 分组键：实例图里是对象类名，用于按类配色与图例。 */
+  groupId?: string;
 };
 
 /** 画布上的边（关系类型）。 */
@@ -113,6 +115,7 @@ export function layout(
   width: number,
   height: number,
   dense = false,
+  centerId?: string,
 ): void {
   const count = nodes.length;
   if (count === 0) {
@@ -133,7 +136,8 @@ export function layout(
     return;
   }
   if (count === 2) {
-    const dx = Math.min(width * 0.42, maxRadius * 2 + 130);
+    // 两个对象时拉开到画布 40% 宽（上限 560），避免缩在中间。
+    const dx = Math.max(maxRadius * 2 + 90, Math.min(width * 0.4, 560));
     nodes[0].x = centerX - dx / 2;
     nodes[0].y = centerY;
     nodes[1].x = centerX + dx / 2;
@@ -163,6 +167,49 @@ export function layout(
     }
   };
 
+  const centerIndex = centerId ? nodes.findIndex((node) => node.id === centerId) : -1;
+
+  // 横向铺满：画布通常远宽于高，圆形/环状排布会把节点挤在中间。
+  // 在保持纵向不变的前提下把 x 方向拉开（上限 2.2 倍），让两侧留白被利用起来。
+  const availX = Math.max(120, width / 2 - maxRadius - 16);
+  const availY = Math.max(120, height / 2 - maxRadius - pillHeight - 16);
+  const stretch = Math.min(2.2, Math.max(1, availX / availY));
+  const stretchToCanvas = () => {
+    if (stretch <= 1.001) {
+      return;
+    }
+    nodes.forEach((node) => {
+      const dx = node.x - centerX;
+      const scaled = Math.min(availX, Math.abs(dx) * stretch) * Math.sign(dx);
+      node.x = centerX + scaled;
+    });
+  };
+
+  if (centerIndex >= 0) {
+    // 聚焦模式：中心节点居中，其余节点绕成一环（等距、按画布半径收拢）。
+    nodes[centerIndex].x = centerX;
+    nodes[centerIndex].y = centerY;
+    const ringCount = count - 1;
+    if (ringCount > 0) {
+      const ringRadius = Math.min(
+        Math.max(ringRadiusFor(ringCount, maxRadius), 120),
+        Math.min(width, height) / 2 - maxRadius - 12,
+      );
+      let slot = 0;
+      nodes.forEach((node, index) => {
+        if (index === centerIndex) {
+          return;
+        }
+        const angle = (slot / ringCount) * Math.PI * 2 - Math.PI / 2;
+        node.x = centerX + Math.cos(angle) * ringRadius;
+        node.y = centerY + Math.sin(angle) * ringRadius * 0.86;
+        slot += 1;
+      });
+      stretchToCanvas();
+    }
+    return;
+  }
+
   const verticalRoom = Math.max(120, height / 2 - maxRadius - pillHeight - 16);
   if (dense && count > 30) {
     // 大图改用向日葵排布：面积均匀、任意数量下相邻节点间距近似恒定，避免多环内圈互压。
@@ -174,11 +221,13 @@ export function layout(
       node.x = centerX + Math.cos(angle) * distance;
       node.y = centerY + Math.sin(angle) * distance;
     });
+    stretchToCanvas();
     return;
   }
   if (count <= 14) {
     const radius = ringRadiusFor(count, maxRadius);
     placeRing(0, count, radius, Math.min(radius, Math.max(verticalRoom, radius * 0.72)), 0);
+    stretchToCanvas();
     return;
   }
 
@@ -210,6 +259,7 @@ export function layout(
     );
     placed += ringCount2;
   });
+  stretchToCanvas();
 }
 
 /**
@@ -278,7 +328,8 @@ export function fitToCanvas(
   const padY = 26 + nodeHeight / 2;
   const availableX = Math.max(80, width - padX * 2);
   const availableY = Math.max(60, height - padY * 2);
-  const scale = Math.min(1.3, Math.min(availableX / spanX, availableY / spanY));
+  const maxScale = nodes.length <= 6 ? 2.4 : 1.3;
+  const scale = Math.min(maxScale, Math.min(availableX / spanX, availableY / spanY));
   if (!Number.isFinite(scale) || scale <= 0) {
     return;
   }
