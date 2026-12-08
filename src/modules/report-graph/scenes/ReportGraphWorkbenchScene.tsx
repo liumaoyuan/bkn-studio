@@ -1412,7 +1412,9 @@ export function ReportGraphWorkbenchScene() {
             })}
           </Tag>
         ) : null}
-        {warnings.length > 0 && !modelFallback ? (
+        {warnings.length > 0 &&
+        !modelFallback &&
+        record.parse_status === "success" ? (
           <Tag title={warningText}>{t("reportGraph.reports.warningResolved")}</Tag>
         ) : null}
       </Space>
@@ -2083,7 +2085,7 @@ export function ReportGraphWorkbenchScene() {
               placeholder={t("reportGraph.reports.columns.parse")}
               value={reportStatus || undefined}
               onChange={(value) => setReportStatus(value ?? "")}
-              options={["queued", "running", "success", "success_with_warnings", "failed"].map(
+              options={["queued", "parsing", "warning", "success", "failed"].map(
                 (value) => ({ value, label: t(`reportGraph.status.${value}`) }),
               )}
             />

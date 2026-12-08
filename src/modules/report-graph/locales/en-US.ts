@@ -478,10 +478,11 @@ export const reportGraphEnUS = {
     status: {
       queued: "Queued",
       running: "Running",
+      parsing: "Processing",
       success: "Completed",
       success_with_warnings: "Completed · warnings",
       failed: "Failed",
-      warning: "Warning",
+      warning: "Completed · warnings",
       active: "Active",
       candidate: "Candidate",
       review: "Awaiting review",
