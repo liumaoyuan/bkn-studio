@@ -1412,11 +1412,6 @@ export function ReportGraphWorkbenchScene() {
             })}
           </Tag>
         ) : null}
-        {warnings.length > 0 &&
-        !modelFallback &&
-        record.parse_status === "success" ? (
-          <Tag title={warningText}>{t("reportGraph.reports.warningResolved")}</Tag>
-        ) : null}
       </Space>
     );
   };
