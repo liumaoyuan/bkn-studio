@@ -73,10 +73,8 @@ export const objecttypePart = {
   objectTypeDataQueryDescription:
     "Browse instances of this object type page by page; the keyword filters the current page only.",
   objectTypeDataQueryMetaSummary: "{{name}} · {{count}} in total · Keyword filters this page",
-  objectTypeDataQueryMetaSummary_one:
-    "{{name}} · {{count}} in total · Keyword filters this page",
-  objectTypeDataQueryMetaSummary_other:
-    "{{name}} · {{count}} in total · Keyword filters this page",
+  objectTypeDataQueryMetaSummary_one: "{{name}} · {{count}} in total · Keyword filters this page",
+  objectTypeDataQueryMetaSummary_other: "{{name}} · {{count}} in total · Keyword filters this page",
   objectTypeDataQueryAction: "Query",
   objectTypeDataQueryCollapse: "Collapse",
   objectTypeDataQueryEmpty: "No sample data available.",
