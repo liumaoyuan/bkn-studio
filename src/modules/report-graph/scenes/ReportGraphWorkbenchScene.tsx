@@ -220,6 +220,7 @@ export function ReportGraphWorkbenchScene() {
   const [reports, setReports] = useState<PageResult<ReportSummary>>(emptyPage());
   const [reportQuery, setReportQuery] = useState("");
   const [reportStatus, setReportStatus] = useState("");
+  const lastReportFilterRef = useRef({ query: "", status: "" });
   const [entities, setEntities] = useState<PageResult<EntityView>>(emptyPage());
   const [entityQuery, setEntityQuery] = useState("");
   const [entityType, setEntityType] = useState("");
@@ -351,6 +352,28 @@ export function ReportGraphWorkbenchScene() {
     [reportQuery, reportStatus],
   );
   const hasActiveReports = shouldPollReports(reports.entries);
+
+  useEffect(() => {
+    if (!spaceId || !graphId) {
+      return;
+    }
+    if (
+      lastReportFilterRef.current.query === reportQuery &&
+      lastReportFilterRef.current.status === reportStatus
+    ) {
+      return;
+    }
+    lastReportFilterRef.current = {
+      query: reportQuery,
+      status: reportStatus,
+    };
+    const timer = window.setTimeout(() => {
+      void loadReports(1).catch((error) => {
+        showError("reportGraph.errors.load", error);
+      });
+    }, 300);
+    return () => window.clearTimeout(timer);
+  }, [graphId, loadReports, reportQuery, reportStatus, showError, spaceId]);
 
   useEffect(() => {
     if (!hasActiveReports) {
@@ -1374,26 +1397,26 @@ export function ReportGraphWorkbenchScene() {
         warning.code === "model_rule_fallback" || warning.code === "model_extraction_fallback",
     );
     const warningText = warnings.map((warning) => warning.message).join("\n");
-    if (modelFallback) {
-      return (
-        <Tag color="orange" title={warningText}>
-          {t("reportGraph.reports.modelFallback")}
-        </Tag>
-      );
-    }
-    if (record.pending_review_count > 0) {
-      return (
-        <Tag color="gold" title={warningText}>
-          {t("reportGraph.reports.pendingReviewCount", {
-            count: record.pending_review_count,
-          })}
-        </Tag>
-      );
-    }
-    if (warnings.length > 0) {
-      return <Tag title={warningText}>{t("reportGraph.reports.warningResolved")}</Tag>;
-    }
-    return statusTag(record.parse_status);
+    return (
+      <Space size={4} wrap>
+        {statusTag(record.parse_status)}
+        {modelFallback ? (
+          <Tag color="orange" title={warningText}>
+            {t("reportGraph.reports.modelFallback")}
+          </Tag>
+        ) : null}
+        {record.pending_review_count > 0 ? (
+          <Tag color="gold" title={warningText}>
+            {t("reportGraph.reports.pendingReviewCount", {
+              count: record.pending_review_count,
+            })}
+          </Tag>
+        ) : null}
+        {warnings.length > 0 && !modelFallback ? (
+          <Tag title={warningText}>{t("reportGraph.reports.warningResolved")}</Tag>
+        ) : null}
+      </Space>
+    );
   };
 
   const requestDeleteReport = (record: ReportSummary) => {
@@ -2055,6 +2078,8 @@ export function ReportGraphWorkbenchScene() {
             />
             <Select
               allowClear
+              style={{ minWidth: 150 }}
+              popupMatchSelectWidth={false}
               placeholder={t("reportGraph.reports.columns.parse")}
               value={reportStatus || undefined}
               onChange={(value) => setReportStatus(value ?? "")}

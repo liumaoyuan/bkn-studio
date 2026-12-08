@@ -469,7 +469,7 @@ export const reportGraphZhCN = {
       queued: "排队中",
       running: "处理中",
       success: "完成",
-      success_with_warnings: "完成（有警告）",
+      success_with_warnings: "完成 · 有警告",
       failed: "失败",
       warning: "有警告",
       active: "已启用",
