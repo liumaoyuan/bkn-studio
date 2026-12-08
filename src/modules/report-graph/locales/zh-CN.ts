@@ -35,6 +35,7 @@ export const reportGraphZhCN = {
       placeholder: "选择图谱库",
       required: "请选择图谱库",
       create: "新建图谱库",
+      refresh: "刷新图谱库",
       createTitle: "新建图谱库",
       name: "名称",
       nameRequired: "请输入图谱库名称",

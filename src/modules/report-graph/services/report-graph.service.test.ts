@@ -18,7 +18,10 @@ vi.mock("@/framework/request/http", () => ({
   http: mocks,
 }));
 
-import { reportGraphService } from "@/modules/report-graph/services/report-graph.service";
+import {
+  REPORT_GRAPH_COLLECTIONS_CHANGED_EVENT,
+  reportGraphService,
+} from "@/modules/report-graph/services/report-graph.service";
 
 describe("report graph service", () => {
   beforeEach(() => {
@@ -276,6 +279,20 @@ describe("report graph service", () => {
       },
       graphHeaders,
     );
+  });
+
+  it("notifies every visible workspace when a graph library is created", async () => {
+    reportGraphService.setActiveSpace("space-a");
+    const listener = vi.fn();
+    window.addEventListener(REPORT_GRAPH_COLLECTIONS_CHANGED_EVENT, listener);
+
+    await reportGraphService.createGraphCollection({
+      name: "Maritime",
+      description: "Maritime reports",
+    });
+
+    expect(listener).toHaveBeenCalledTimes(1);
+    window.removeEventListener(REPORT_GRAPH_COLLECTIONS_CHANGED_EVENT, listener);
   });
 
   it("defaults graph results to published-only and uses server pagination", async () => {

@@ -21,6 +21,7 @@ const mocks = vi.hoisted(() => ({
 }));
 
 vi.mock("@/modules/report-graph/services/report-graph.service", () => ({
+  REPORT_GRAPH_COLLECTIONS_CHANGED_EVENT: "report-graph:collections-changed",
   reportGraphService: {
     listSpaces: mocks.listSpaces,
     listGraphCollections: mocks.listGraphCollections,
@@ -314,6 +315,66 @@ describe("ReportGraphAgentPage", () => {
       );
       expect(screen.getByTestId("confirm-storage-location")).toBeInTheDocument();
     });
+  });
+
+  it("reloads graph libraries when another page creates one", async () => {
+    mocks.listGraphCollections
+      .mockResolvedValueOnce([
+        {
+          id: "graph-test",
+          space_id: "space-test",
+          name: "test graph",
+          description: "",
+          status: "active",
+          is_default: true,
+          report_count: 0,
+          created_by: "admin",
+          created_at: "2026-12-04T00:00:00Z",
+          updated_at: "2026-12-04T00:00:00Z",
+        },
+      ])
+      .mockResolvedValueOnce([
+        {
+          id: "graph-test",
+          space_id: "space-test",
+          name: "test graph",
+          description: "",
+          status: "active",
+          is_default: true,
+          report_count: 0,
+          created_by: "admin",
+          created_at: "2026-12-04T00:00:00Z",
+          updated_at: "2026-12-04T00:00:00Z",
+        },
+        {
+          id: "graph-new",
+          space_id: "space-test",
+          name: "new graph",
+          description: "",
+          status: "active",
+          is_default: false,
+          report_count: 0,
+          created_by: "admin",
+          created_at: "2026-12-04T01:00:00Z",
+          updated_at: "2026-12-04T01:00:00Z",
+        },
+      ]);
+
+    renderPage();
+    await waitFor(() => {
+      expect(mocks.listGraphCollections).toHaveBeenCalledTimes(1);
+    });
+
+    window.dispatchEvent(new Event("report-graph:collections-changed"));
+
+    await waitFor(() => {
+      expect(mocks.listGraphCollections).toHaveBeenCalledTimes(2);
+    });
+    const graphCombobox = screen
+      .getByTestId("storage-graph-select")
+      .querySelector("input[role='combobox']");
+    fireEvent.mouseDown(graphCombobox!);
+    expect(await screen.findByText("new graph")).toBeInTheDocument();
   });
 
   it("passes the selected user rule to the Agent request context", async () => {

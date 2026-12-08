@@ -48,7 +48,10 @@ import { EvidenceSourceActions } from "@/modules/report-graph/components/Evidenc
 import { EntityAlignmentReviewList } from "@/modules/report-graph/components/EntityAlignmentReviewList";
 import { ReportGraphGraph } from "@/modules/report-graph/components/ReportGraphGraph";
 import { ReportExtractionRulesPanel } from "@/modules/report-graph/components/ReportExtractionRulesPanel";
-import { reportGraphService } from "@/modules/report-graph/services/report-graph.service";
+import {
+  REPORT_GRAPH_COLLECTIONS_CHANGED_EVENT,
+  reportGraphService,
+} from "@/modules/report-graph/services/report-graph.service";
 import {
   graphSyncStatusDescriptor,
   shouldDrainProjection,
@@ -629,6 +632,16 @@ export function ReportGraphWorkbenchScene() {
       cancelled = true;
     };
   }, [loadGraphCollections, showError, spaceId]);
+
+  useEffect(() => {
+    const reloadCollections = () => {
+      void loadGraphCollections().catch((error) => showError("reportGraph.errors.load", error));
+    };
+    window.addEventListener(REPORT_GRAPH_COLLECTIONS_CHANGED_EVENT, reloadCollections);
+    return () => {
+      window.removeEventListener(REPORT_GRAPH_COLLECTIONS_CHANGED_EVENT, reloadCollections);
+    };
+  }, [loadGraphCollections, showError]);
 
   useEffect(() => {
     if (!spaceId || !graphId) {

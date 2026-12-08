@@ -35,6 +35,7 @@ export const reportGraphEnUS = {
       placeholder: "Select a graph library",
       required: "Select a graph library.",
       create: "New graph library",
+      refresh: "Refresh graph libraries",
       createTitle: "Create graph library",
       name: "Name",
       nameRequired: "Enter a graph library name",

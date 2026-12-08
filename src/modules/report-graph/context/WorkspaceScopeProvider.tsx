@@ -12,7 +12,10 @@ import {
   setDataIngestionGraph,
   setDataIngestionSpace,
 } from "@/modules/data-ingestion/services/data-ingestion.service";
-import { reportGraphService } from "@/modules/report-graph/services/report-graph.service";
+import {
+  REPORT_GRAPH_COLLECTIONS_CHANGED_EVENT,
+  reportGraphService,
+} from "@/modules/report-graph/services/report-graph.service";
 import type {
   ReportGraphCollection,
   ReportGraphSpace,
@@ -77,6 +80,24 @@ export function WorkspaceScopeProvider({ children }: PropsWithChildren) {
   const refreshGraphs = useCallback(() => {
     setGraphsReloadToken((current) => current + 1);
   }, []);
+
+  useEffect(() => {
+    const handleCollectionsChanged = () => refreshGraphs();
+    const handleWindowFocus = () => refreshGraphs();
+    const handleVisibilityChange = () => {
+      if (document.visibilityState === "visible") {
+        refreshGraphs();
+      }
+    };
+    window.addEventListener(REPORT_GRAPH_COLLECTIONS_CHANGED_EVENT, handleCollectionsChanged);
+    window.addEventListener("focus", handleWindowFocus);
+    document.addEventListener("visibilitychange", handleVisibilityChange);
+    return () => {
+      window.removeEventListener(REPORT_GRAPH_COLLECTIONS_CHANGED_EVENT, handleCollectionsChanged);
+      window.removeEventListener("focus", handleWindowFocus);
+      document.removeEventListener("visibilitychange", handleVisibilityChange);
+    };
+  }, [refreshGraphs]);
 
   useEffect(() => {
     let cancelled = false;
