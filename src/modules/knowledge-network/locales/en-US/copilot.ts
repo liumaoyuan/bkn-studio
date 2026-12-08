@@ -143,6 +143,8 @@ export const copilotPart = {
     "Pre-flight check found {{count}} issues; fix them before importing:",
   copilotPreflightFailed: "Pre-flight check failed: {{error}}",
   copilotImportFailed: "Import failed: {{error}}",
+  copilotImportBlockedDegraded:
+    "Extraction did not finish successfully (model error or degraded run). Import is disabled until you retry.",
   copilotSchemaTitle: "Database schema: {{dialect}} · {{tables}} tables / {{columns}} columns",
   copilotSchemaCommented:
     "Comments: {{commentedTables}}/{{tables}} tables, {{foreignKeys}} foreign keys",

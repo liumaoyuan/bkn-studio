@@ -135,6 +135,8 @@ export const copilotPart = {
   copilotPreflightBlocked_other: "导入前检查发现 {{count}} 处问题，请先修复后再导入：",
   copilotPreflightFailed: "导入前检查失败：{{error}}",
   copilotImportFailed: "导入失败：{{error}}",
+  copilotImportBlockedDegraded:
+    "抽取未成功（模型失败或降级），当前草案可能缺少关系，已禁用导入；请先重试生成。",
   copilotSchemaTitle: "数据库结构：{{dialect}} · {{tables}} 张表 / {{columns}} 个字段",
   copilotSchemaCommented: "带注释：{{commentedTables}}/{{tables}} 张表，外键 {{foreignKeys}} 个",
   copilotSchemaNoComment: "无表/列注释：当前按命名规范推断，部分对象置信度偏低，建议确认下面的问题",

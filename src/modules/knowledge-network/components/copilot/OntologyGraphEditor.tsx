@@ -120,7 +120,8 @@ export function OntologyGraphEditor({
   const [size, setSize] = useState({ width: widthProp, height: heightProp });
   const width = size.width;
   const height = size.height;
-  const metrics = useMemo(() => nodeMetrics(width), [width]);
+  const dense = ir.objectTypes.length > 14 || width < 560;
+  const metrics = useMemo(() => nodeMetrics(width, dense), [dense, width]);
   const [positions, setPositions] = useState<GraphLayout>({});
   const [selectedNodeId, setSelectedNodeId] = useState<string | null>(null);
   /** 紧凑模式下真正打开详情浮层的节点：拖动不打开，只有单击（未移动）才打开。 */
@@ -252,8 +253,14 @@ export function OntologyGraphEditor({
   );
 
   const radiusById = useMemo(
-    () => new Map(graphNodes.map((node) => [node.id, radiusFor(node.name, metrics)])),
-    [graphNodes, metrics],
+    () =>
+      new Map(
+        graphNodes.map((node) => [
+          node.id,
+          radiusFor(node.name, metrics, dense ? (graphNodes.length > 60 ? 26 : 34) : 58),
+        ]),
+      ),
+    [dense, graphNodes, metrics],
   );
   const maxRadius = useMemo(
     () => Math.max(metrics.radius, ...Array.from(radiusById.values())),
