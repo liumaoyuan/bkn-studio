@@ -1686,6 +1686,7 @@ export function DataIngestionWorkbenchScene({
         "database_type",
         "database_name",
         "host",
+        "password",
         "port",
         "username",
       ])) as DataSpaceFormValues;
