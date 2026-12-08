@@ -133,7 +133,8 @@ function organicLayout(
     (edge) =>
       nodeIds.has(edge.source) && Boolean(edge.target) && nodeIds.has(edge.target as string),
   );
-  for (let iteration = 0; iteration < 72; iteration += 1) {
+  const iterations = nodes.length > 60 ? 24 : nodes.length > 28 ? 42 : 72;
+  for (let iteration = 0; iteration < iterations; iteration += 1) {
     const forces = Object.fromEntries(nodes.map((node) => [node.id, { x: 0, y: 0 }])) as Record<
       string,
       Position
@@ -200,6 +201,7 @@ export function ReportGraphGraph({
 }: ReportGraphGraphProps) {
   const svgRef = useRef<SVGSVGElement | null>(null);
   const dragRef = useRef<DragState | null>(null);
+  const pointerSelectedNodeRef = useRef("");
   const [positions, setPositions] = useState<Record<string, Position>>({});
   const [view, setView] = useState<ViewTransform>({ x: 0, y: 0, zoom: 1 });
   const [hoveredNodeId, setHoveredNodeId] = useState("");
@@ -208,6 +210,7 @@ export function ReportGraphGraph({
     setPositions(organicLayout(nodes, edges, rootEntityId));
     setView({ x: 0, y: 0, zoom: 1 });
     setHoveredNodeId("");
+    pointerSelectedNodeRef.current = "";
   }, [edges, nodes, rootEntityId]);
 
   if (nodes.length === 0) {
@@ -359,10 +362,15 @@ export function ReportGraphGraph({
       svgRef.current.releasePointerCapture?.(event.pointerId);
     }
     dragRef.current = null;
-    if (drag?.kind === "node" && !drag.dragging) {
-      const node = nodes.find((item) => item.id === drag.nodeId);
-      if (node) {
-        onNodeSelect?.(node);
+    if (drag?.kind === "node") {
+      if (drag.dragging) {
+        pointerSelectedNodeRef.current = drag.nodeId;
+      } else {
+        const node = nodes.find((item) => item.id === drag.nodeId);
+        if (node) {
+          pointerSelectedNodeRef.current = node.id;
+          onNodeSelect?.(node);
+        }
       }
     }
   };
@@ -442,6 +450,10 @@ export function ReportGraphGraph({
               const edgeHighlighted =
                 Boolean(hoveredNodeId) &&
                 (edge.source === hoveredNodeId || edge.target === hoveredNodeId);
+              const edgeLabel =
+                (edge.support_count ?? 1) > 1
+                  ? `${edge.label} ×${edge.support_count}`
+                  : edge.label;
               return (
                 <g key={edge.id}>
                   <path
@@ -464,7 +476,7 @@ export function ReportGraphGraph({
                     }}
                   >
                     <title>
-                      {edge.label} · {edge.confidence.toFixed(2)} · {edge.modality} ·{" "}
+                      {edgeLabel} · {edge.confidence.toFixed(2)} · {edge.modality} ·{" "}
                       {edge.occurred_at
                         ? new Date(edge.occurred_at).toLocaleString()
                         : edge.valid_from
@@ -476,7 +488,7 @@ export function ReportGraphGraph({
                   </path>
                   {denseGraph && !edgeHighlighted ? null : (
                     <text className={styles.edgeLabel} x={labelPoint.x} y={labelPoint.y - 6}>
-                      {edge.label}
+                      {edgeLabel}
                     </text>
                   )}
                 </g>
@@ -500,6 +512,7 @@ export function ReportGraphGraph({
               const degree = nodeDegrees.get(node.id) ?? 0;
               const related = !hoveredNodeId || highlightedNodeIds.has(node.id);
               const labelAbove = nodeIndex % 2 === 1;
+              const showLabel = !denseGraph || isRoot || hoveredNodeId === node.id;
               return (
                 <g
                   className={`${styles.node} ${
@@ -510,6 +523,15 @@ export function ReportGraphGraph({
                   onPointerDown={(event) => beginNodeDrag(node, event)}
                   onPointerEnter={() => setHoveredNodeId(node.id)}
                   onPointerLeave={() => setHoveredNodeId("")}
+                  onClick={(event) => {
+                    event.stopPropagation();
+                    if (pointerSelectedNodeRef.current === node.id) {
+                      pointerSelectedNodeRef.current = "";
+                      return;
+                    }
+                    pointerSelectedNodeRef.current = "";
+                    onNodeSelect?.(node);
+                  }}
                   role="button"
                   tabIndex={0}
                   transform={`translate(${position.x}, ${position.y})`}
@@ -525,17 +547,25 @@ export function ReportGraphGraph({
                     fill={color}
                     r={isRoot ? 25 : Math.min(22, 14 + degree * 1.4)}
                   />
-                  <rect
-                    className={styles.nodeLabelBackground}
-                    height={21}
-                    rx={7}
-                    width={labelWidth}
-                    x={-labelWidth / 2}
-                    y={labelAbove ? -48 : 27}
-                  />
-                  <text className={styles.nodeLabel} textAnchor="middle" y={labelAbove ? -34 : 36}>
-                    {displayLabel}
-                  </text>
+                  {showLabel ? (
+                    <>
+                      <rect
+                        className={styles.nodeLabelBackground}
+                        height={21}
+                        rx={7}
+                        width={labelWidth}
+                        x={-labelWidth / 2}
+                        y={labelAbove ? -48 : 27}
+                      />
+                      <text
+                        className={styles.nodeLabel}
+                        textAnchor="middle"
+                        y={labelAbove ? -34 : 36}
+                      >
+                        {displayLabel}
+                      </text>
+                    </>
+                  ) : null}
                   <title>
                     {node.label} · {node.entity_type} · {node.status}
                   </title>

@@ -20,7 +20,7 @@ import {
   Typography,
   message,
 } from "antd";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { AgentWorkbenchScene } from "@/modules/data-ingestion";
@@ -28,9 +28,11 @@ import { ReportExtractionRulesPanel } from "@/modules/report-graph/components/Re
 import { useWorkspaceScope } from "@/modules/report-graph/context/useWorkspaceScope";
 import styles from "@/modules/report-graph/pages/ReportGraphAgentPage.module.css";
 import { reportGraphService } from "@/modules/report-graph/services/report-graph.service";
+import type { ReportGraphRuleProfile } from "@/modules/report-graph/types/report-graph";
 
 const { Paragraph, Title } = Typography;
 const STORAGE_CONFIRMATION_PREFIX = "report-graph.storage-confirmation";
+const AGENT_RULE_PREFIX = "report-graph.agent-rule";
 
 function storageConfirmationKey(spaceId: string, graphId: string) {
   return `${STORAGE_CONFIRMATION_PREFIX}:${spaceId}:${graphId}`;
@@ -41,6 +43,10 @@ function isStorageConfirmed(spaceId: string, graphId: string) {
     Boolean(spaceId && graphId) &&
     window.localStorage.getItem(storageConfirmationKey(spaceId, graphId)) === "confirmed"
   );
+}
+
+function agentRuleKey(spaceId: string, graphId: string) {
+  return `${AGENT_RULE_PREFIX}:${spaceId}:${graphId}`;
 }
 
 export function ReportGraphAgentPage() {
@@ -59,6 +65,8 @@ export function ReportGraphAgentPage() {
     refreshSpaces,
   } = useWorkspaceScope();
   const [error, setError] = useState("");
+  const [agentRuleProfiles, setAgentRuleProfiles] = useState<ReportGraphRuleProfile[]>([]);
+  const [selectedAgentRuleId, setSelectedAgentRuleId] = useState("");
   const [storageConfirmed, setStorageConfirmed] = useState(false);
   const [graphCollectionOpen, setGraphCollectionOpen] = useState(false);
   const [graphCollectionForm] = Form.useForm<{
@@ -69,10 +77,33 @@ export function ReportGraphAgentPage() {
   function changeSpace(next: string) {
     selectSpace(next);
     setStorageConfirmed(false);
+    setAgentRuleProfiles([]);
+    setSelectedAgentRuleId("");
   }
+
+  const handleRuleCatalogLoaded = useCallback(
+    (catalog: Awaited<ReturnType<typeof reportGraphService.getRules>>) => {
+      setAgentRuleProfiles(catalog.user_profiles);
+      setSelectedAgentRuleId((current) => {
+        if (catalog.user_profiles.some((profile) => profile.id === current)) {
+          return current;
+        }
+        if (spaceId && graphId) {
+          window.localStorage.removeItem(agentRuleKey(spaceId, graphId));
+        }
+        return "";
+      });
+    },
+    [graphId, spaceId],
+  );
 
   useEffect(() => {
     setStorageConfirmed(isStorageConfirmed(spaceId, graphId));
+    setSelectedAgentRuleId(
+      spaceId && graphId
+        ? window.localStorage.getItem(agentRuleKey(spaceId, graphId)) || ""
+        : "",
+    );
   }, [graphId, spaceId]);
 
   function changeGraph(next: string) {
@@ -85,6 +116,19 @@ export function ReportGraphAgentPage() {
     }
     window.localStorage.setItem(storageConfirmationKey(spaceId, graphId), "confirmed");
     setStorageConfirmed(true);
+  }
+
+  function changeAgentRule(next: string) {
+    setSelectedAgentRuleId(next);
+    if (!spaceId || !graphId) {
+      return;
+    }
+    const key = agentRuleKey(spaceId, graphId);
+    if (next) {
+      window.localStorage.setItem(key, next);
+    } else {
+      window.localStorage.removeItem(key);
+    }
   }
 
   async function createGraphCollection() {
@@ -106,6 +150,17 @@ export function ReportGraphAgentPage() {
   }
 
   const selectedSpace = spaces.find((item) => item.id === spaceId);
+  const selectedAgentRule = agentRuleProfiles.find(
+    (profile) => profile.id === selectedAgentRuleId,
+  );
+  const messageContext = selectedAgentRule
+    ? [
+        "[系统注入的本次入库规则]",
+        `本次入库必须使用用户规则“${selectedAgentRule.name}”`,
+        `rule_profile_id=${selectedAgentRule.id}`,
+        "不得改用平台默认规则或其他用户规则；规则不可用时直接报告失败。",
+      ].join("\n")
+    : "";
   return (
     <Space direction="vertical" size={16} style={{ width: "100%" }}>
       <div className={styles.pageHeading}>
@@ -207,12 +262,42 @@ export function ReportGraphAgentPage() {
               {t("reportGraph.storageLocation.logicalIsolation")}
             </Typography.Text>
           </Card>
-          {storageConfirmed ? <ReportExtractionRulesPanel compact spaceId={spaceId} /> : null}
+          {storageConfirmed ? (
+            <ReportExtractionRulesPanel
+              compact
+              spaceId={spaceId}
+              onCatalogLoaded={handleRuleCatalogLoaded}
+            />
+          ) : null}
+          {storageConfirmed ? (
+            <Card size="small" title={t("reportGraph.agent.ruleContextTitle")}>
+              <Space direction="vertical" size={6} style={{ width: "100%" }}>
+                <Select
+                  allowClear
+                  data-testid="agent-rule-select"
+                  optionFilterProp="label"
+                  options={agentRuleProfiles.map((profile) => ({
+                    label: `${profile.name} · ${profile.file_name}`,
+                    value: profile.id,
+                  }))}
+                  placeholder={t("reportGraph.agent.ruleContextPlaceholder")}
+                  showSearch
+                  style={{ width: "100%" }}
+                  value={selectedAgentRuleId || undefined}
+                  onChange={(value) => changeAgentRule(value ?? "")}
+                />
+                <Typography.Text type="secondary">
+                  {t("reportGraph.agent.ruleContextHint")}
+                </Typography.Text>
+              </Space>
+            </Card>
+          ) : null}
           <AgentWorkbenchScene
             acceptedFileTypes=".txt,.md,.docx,.pdf"
             agentKey="marine-message-graph-agent"
             interactionDisabled={!storageConfirmed}
             key={`${spaceId}:${graphId}`}
+            messageContext={messageContext}
             showBatchPlans={false}
             showCapabilityManagers={false}
           />

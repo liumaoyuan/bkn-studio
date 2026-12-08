@@ -15,6 +15,10 @@ export const reportGraphZhCN = {
       title: "报文入库 Agent",
       description:
         "上传报文和自定义抽取规则，仅在本次导入明确选择规则时应用；未选择时使用平台默认方案。",
+      ruleContextTitle: "本次会话抽取规则",
+      ruleContextPlaceholder: "未选择：使用平台默认规则",
+      ruleContextHint:
+        "选择后，Agent 的本次入库请求会明确携带该规则；规则只作用于当前会话后续入库，不会自动应用到其他会话。",
     },
     title: "报文知识与事件图谱",
     description:
@@ -141,6 +145,7 @@ export const reportGraphZhCN = {
       file: "报文文件",
       graph: "目标图谱库",
       fileHint: "支持 TXT、MD、DOCX、PDF；扫描版 PDF 会自动执行中英文 OCR 后继续抽取。",
+      goToIngestAgent: "前往报文入库 Agent",
       titleField: "报文标题",
       reportType: "报文类型",
       issuer: "签发单位",
@@ -289,6 +294,7 @@ export const reportGraphZhCN = {
       canonical: "规范图",
       evidence: "证据图",
       includeUnreviewed: "包含待审和候选",
+      expandEvidence: "展开证据节点",
       truncated: "已按节点上限截断",
       projectionLag: "投影延迟 {{seconds}} 秒",
       projectionDegraded: "图同步存在失败记录，当前展示关系库降级结果",

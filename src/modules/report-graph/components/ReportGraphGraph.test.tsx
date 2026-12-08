@@ -125,4 +125,29 @@ describe("ReportGraphGraph", () => {
 
     expect(onNodeSelect).toHaveBeenCalledWith(expect.objectContaining({ id: "entity-1" }));
   });
+
+  it("opens node details from a regular click", () => {
+    const onNodeSelect = vi.fn();
+    render(
+      <ReportGraphGraph
+        edges={[]}
+        emptyText="empty"
+        nodes={[
+          {
+            id: "entity-1",
+            kind: "entity",
+            label: "一个名称非常长的实体，用于验证悬停和点击详情",
+            entity_type: "Organization",
+            status: "active",
+            confidence: 0.95,
+          },
+        ]}
+        onNodeSelect={onNodeSelect}
+        rootEntityId="entity-1"
+      />,
+    );
+
+    fireEvent.click(screen.getAllByText(/一个名称非常长/)[0]);
+    expect(onNodeSelect).toHaveBeenCalledWith(expect.objectContaining({ id: "entity-1" }));
+  });
 });

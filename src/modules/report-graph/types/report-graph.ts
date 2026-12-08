@@ -414,6 +414,8 @@ export type GraphEdge = {
   modality: string;
   confidence: number;
   status: string;
+  support_count?: number;
+  assertion_ids?: string[];
 };
 
 export type SubgraphView = {
@@ -427,6 +429,12 @@ export type SubgraphView = {
   total_pages?: number;
   has_previous?: boolean;
   has_next?: boolean;
+  seed_node_ids?: string[];
+  context_node_ids?: string[];
+  seed_node_count?: number;
+  rendered_node_count?: number;
+  scan_limit_hit?: boolean;
+  evidence_depth?: "summary" | "assertion" | "evidence";
   mode: string;
   projection: {
     lag_seconds: number;

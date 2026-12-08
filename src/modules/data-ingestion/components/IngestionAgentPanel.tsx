@@ -83,6 +83,7 @@ type IngestionAgentPanelProps = {
   canCreate?: boolean;
   canManage?: boolean;
   interactionDisabled?: boolean;
+  messageContext?: string;
   onDataChanged?: () => void | Promise<void>;
   showBatchPlans?: boolean;
   showCapabilityManagers?: boolean;
@@ -240,6 +241,7 @@ export function IngestionAgentPanel({
   canCreate = true,
   canManage = true,
   interactionDisabled = false,
+  messageContext = "",
   onDataChanged,
   showBatchPlans = true,
   showCapabilityManagers = true,
@@ -605,6 +607,14 @@ export function IngestionAgentPanel({
   async function send() {
     const content = input.trim();
     const attachments = pendingAttachments;
+    const contextApplies = Boolean(
+      messageContext.trim() &&
+        (attachments.length > 0 ||
+          /入库|抽取|提交|导入|ingest|extract/i.test(content)),
+    );
+    const contentWithContext = [contextApplies ? messageContext.trim() : "", content]
+      .filter(Boolean)
+      .join("\n\n");
     if (
       !detail ||
       detail.status === "running" ||
@@ -670,7 +680,7 @@ export function IngestionAgentPanel({
         attachments.length > 1
           ? await dataIngestionService.streamAgentMessageWithAttachments(
               sessionId,
-              content,
+              contentWithContext,
               attachments,
               handleEvent,
               controller.signal,
@@ -678,14 +688,14 @@ export function IngestionAgentPanel({
           : attachments.length === 1
             ? await dataIngestionService.streamAgentMessageWithAttachment(
                 sessionId,
-                content,
+              contentWithContext,
                 attachments[0],
                 handleEvent,
                 controller.signal,
               )
             : await dataIngestionService.streamAgentMessage(
                 sessionId,
-                content,
+              contentWithContext,
                 handleEvent,
                 controller.signal,
               );

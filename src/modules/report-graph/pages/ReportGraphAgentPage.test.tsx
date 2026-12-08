@@ -36,9 +36,16 @@ vi.mock("@/modules/data-ingestion/services/data-ingestion.service", () => ({
 }));
 
 vi.mock("@/modules/data-ingestion", () => ({
-  AgentWorkbenchScene: ({ interactionDisabled }: { interactionDisabled?: boolean }) => (
+  AgentWorkbenchScene: ({
+    interactionDisabled,
+    messageContext,
+  }: {
+    interactionDisabled?: boolean;
+    messageContext?: string;
+  }) => (
     <div
       data-interaction-disabled={interactionDisabled ? "true" : "false"}
+      data-message-context={messageContext}
       data-testid="agent-workbench"
     />
   ),
@@ -47,13 +54,36 @@ vi.mock("@/modules/data-ingestion", () => ({
 vi.mock("@/modules/report-graph/components/ReportExtractionRulesPanel", async () => {
   const { useEffect } = await import("react");
   return {
-    ReportExtractionRulesPanel: ({ spaceId }: { spaceId?: string }) => {
+    ReportExtractionRulesPanel: ({
+      spaceId,
+      onCatalogLoaded,
+    }: {
+      spaceId?: string;
+      onCatalogLoaded?: (catalog: {
+        precedence: string[];
+        effective: Record<string, unknown>;
+        default: Record<string, unknown>;
+        user_profiles: Array<Record<string, unknown>>;
+      }) => void;
+    }) => {
       useEffect(() => {
         mocks.rulesMounts += 1;
+        onCatalogLoaded?.({
+          precedence: ["explicit_user", "default", "builtin_fallback"],
+          effective: {},
+          default: {},
+          user_profiles: [
+            {
+              id: "rule-1",
+              name: "舰船规则",
+              file_name: "ships.md",
+            },
+          ],
+        });
         return () => {
           mocks.rulesUnmounts += 1;
         };
-      }, []);
+      }, [onCatalogLoaded]);
       return <div data-space-id={spaceId} data-testid="extraction-rules" />;
     },
   };
@@ -152,7 +182,9 @@ describe("ReportGraphAgentPage", () => {
     ]);
     renderPage();
 
-    fireEvent.click(await screen.findByTestId("confirm-storage-location"));
+    const confirm = await screen.findByTestId("confirm-storage-location");
+    await waitFor(() => expect(confirm).toBeEnabled());
+    fireEvent.click(confirm);
     await waitFor(() => {
       expect(mocks.rulesMounts).toBe(1);
     });
@@ -166,7 +198,9 @@ describe("ReportGraphAgentPage", () => {
         "true",
       );
     });
-    fireEvent.click(screen.getByTestId("confirm-storage-location"));
+    const confirmNext = await screen.findByTestId("confirm-storage-location");
+    await waitFor(() => expect(confirmNext).toBeEnabled());
+    fireEvent.click(confirmNext);
     await waitFor(() => {
       expect(screen.getByTestId("extraction-rules")).toHaveAttribute("data-space-id", "space-b");
     });
@@ -279,6 +313,25 @@ describe("ReportGraphAgentPage", () => {
         "true",
       );
       expect(screen.getByTestId("confirm-storage-location")).toBeInTheDocument();
+    });
+  });
+
+  it("passes the selected user rule to the Agent request context", async () => {
+    window.localStorage.setItem(
+      "report-graph.storage-confirmation:space-test:graph-test",
+      "confirmed",
+    );
+    renderPage();
+
+    const ruleSelect = await screen.findByTestId("agent-rule-select");
+    fireEvent.mouseDown(ruleSelect.querySelector(".ant-select-selector") ?? ruleSelect);
+    fireEvent.click(await screen.findByText("舰船规则 · ships.md"));
+
+    await waitFor(() => {
+      expect(screen.getByTestId("agent-workbench")).toHaveAttribute(
+        "data-message-context",
+        expect.stringContaining("rule_profile_id=rule-1"),
+      );
     });
   });
 });

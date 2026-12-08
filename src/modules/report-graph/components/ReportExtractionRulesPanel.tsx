@@ -24,6 +24,7 @@ export type ReportExtractionRulesPanelProps = {
   compact?: boolean;
   spaceId?: string;
   onChanged?: () => void | Promise<void>;
+  onCatalogLoaded?: (catalog: ReportGraphRuleCatalog) => void;
 };
 
 function sourceTag(source: string, t: ReturnType<typeof useTranslation>["t"]) {
@@ -41,6 +42,7 @@ export function ReportExtractionRulesPanel({
   compact = false,
   spaceId = "",
   onChanged,
+  onCatalogLoaded,
 }: ReportExtractionRulesPanelProps = {}) {
   const { t } = useTranslation();
   const { message } = useAppServices();
@@ -57,6 +59,7 @@ export function ReportExtractionRulesPanel({
       const next = await reportGraphService.getRules();
       if (requestId === requestSequence.current) {
         setCatalog(next);
+        onCatalogLoaded?.(next);
       }
     } catch (error) {
       if (requestId === requestSequence.current) {
@@ -67,7 +70,7 @@ export function ReportExtractionRulesPanel({
         setLoading(false);
       }
     }
-  }, [message]);
+  }, [message, onCatalogLoaded]);
 
   useEffect(() => {
     void load();

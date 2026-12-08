@@ -426,7 +426,10 @@ export const reportGraphService = {
     params: {
       hops?: number;
       maxNodes?: number;
+      page?: number;
+      pageSize?: number;
       mode?: "canonical" | "evidence";
+      evidenceDepth?: "summary" | "assertion" | "evidence";
       includeUnreviewed?: boolean;
       relationTypes?: string[];
       startAt?: string;
@@ -437,8 +440,11 @@ export const reportGraphService = {
       .get<SubgraphView>(`${PREFIX}/entities/${encodeURIComponent(entityId)}/subgraph`, {
         params: {
           hops: params.hops ?? 1,
-          max_nodes: params.maxNodes ?? 100,
+          max_nodes: params.maxNodes,
+          page: params.page ?? 1,
+          page_size: params.pageSize ?? 100,
           mode: params.mode ?? "canonical",
+          evidence_depth: params.evidenceDepth ?? "summary",
           include_unreviewed: params.includeUnreviewed ?? false,
           relation_types: params.relationTypes?.join(",") || undefined,
           start_at: params.startAt || undefined,
@@ -452,6 +458,7 @@ export const reportGraphService = {
     pageSize?: number;
     maxNodes?: number;
     mode?: "canonical" | "evidence";
+    evidenceDepth?: "summary" | "assertion" | "evidence";
     includeUnreviewed?: boolean;
     relationTypes?: string[];
     startAt?: string;
@@ -461,9 +468,10 @@ export const reportGraphService = {
       .get<SubgraphView>(`${PREFIX}/graph-overview`, {
         params: {
           page: params.page ?? 1,
-          page_size: params.pageSize ?? 50,
+          page_size: params.pageSize ?? 100,
           max_nodes: params.maxNodes,
           mode: params.mode ?? "canonical",
+          evidence_depth: params.evidenceDepth ?? "summary",
           include_unreviewed: params.includeUnreviewed ?? false,
           relation_types: params.relationTypes?.join(",") || undefined,
           start_at: params.startAt || undefined,

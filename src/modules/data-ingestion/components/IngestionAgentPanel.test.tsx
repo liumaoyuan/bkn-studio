@@ -35,6 +35,7 @@ const inspectUploadMock = vi.hoisted(() => vi.fn());
 const listAgentBatchPlansMock = vi.hoisted(() => vi.fn());
 const listAgentSessionsMock = vi.hoisted(() => vi.fn());
 const listDatasetsMock = vi.hoisted(() => vi.fn());
+const streamAgentMessageMock = vi.hoisted(() => vi.fn());
 const streamAgentMessageWithAttachmentsMock = vi.hoisted(() => vi.fn());
 const approveAgentBatchPlanMock = vi.hoisted(() => vi.fn());
 const executeAgentBatchMock = vi.hoisted(() => vi.fn());
@@ -65,6 +66,7 @@ vi.mock("@/modules/data-ingestion/services/data-ingestion.service", () => ({
     listAgentBatchPlans: listAgentBatchPlansMock,
     listDatasets: listDatasetsMock,
     listAgentSessions: listAgentSessionsMock,
+    streamAgentMessage: streamAgentMessageMock,
     streamAgentMessageWithAttachments: streamAgentMessageWithAttachmentsMock,
     approveAgentBatchPlan: approveAgentBatchPlanMock,
     executeAgentBatch: executeAgentBatchMock,
@@ -779,6 +781,48 @@ describe("IngestionAgentPanel", () => {
         "session-1",
         "",
         expect.arrayContaining(files),
+        expect.any(Function),
+        expect.any(AbortSignal),
+      ),
+    );
+  });
+
+  it("includes the selected rule context in plain Agent messages", async () => {
+    getAgentSessionMock.mockResolvedValue({
+      ...sessionDetail,
+      approvals: [],
+      status: "idle",
+    });
+    streamAgentMessageMock.mockResolvedValue({
+      error: "",
+      session: {
+        ...sessionDetail,
+        approvals: [],
+        status: "idle",
+      },
+    });
+    render(
+      <MemoryRouter initialEntries={["/report-graph/agent"]}>
+        <IngestionAgentPanel
+          agentKey="marine-message-graph-agent"
+          messageContext="本次入库必须使用用户规则“舰船规则”\nrule_profile_id=rule-1"
+          showBatchPlans={false}
+          showCapabilityManagers={false}
+        />
+      </MemoryRouter>,
+    );
+
+    await screen.findAllByText("三管线入库验证");
+    fireEvent.change(
+      screen.getByPlaceholderText("描述报文、附件，以及希望抽取或核验的内容。"),
+      { target: { value: "请入库附件中的报文" } },
+    );
+    fireEvent.click(screen.getByRole("button", { name: /发送$/ }));
+
+    await waitFor(() =>
+      expect(streamAgentMessageMock).toHaveBeenCalledWith(
+        "session-1",
+        expect.stringContaining("rule_profile_id=rule-1"),
         expect.any(Function),
         expect.any(AbortSignal),
       ),

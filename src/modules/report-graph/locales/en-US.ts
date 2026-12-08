@@ -15,6 +15,10 @@ export const reportGraphEnUS = {
       title: "Report Ingestion Agent",
       description:
         "Upload reports and custom extraction rules. A rule applies only when explicitly selected for that import; otherwise the platform default is used.",
+      ruleContextTitle: "Extraction rule for this session",
+      ruleContextPlaceholder: "Not selected: use the platform default",
+      ruleContextHint:
+        "The Agent includes the selected rule in subsequent ingestion requests in this session. It is not applied automatically to other sessions.",
     },
     title: "Report Knowledge and Event Graph",
     description:
@@ -146,6 +150,7 @@ export const reportGraphEnUS = {
       graph: "Target graph library",
       fileHint:
         "TXT, MD, DOCX, and PDF are supported. Scanned PDFs run Chinese and English OCR automatically before extraction.",
+      goToIngestAgent: "Go to report ingestion Agent",
       titleField: "Report title",
       reportType: "Report type",
       issuer: "Issuer",
@@ -295,6 +300,7 @@ export const reportGraphEnUS = {
       canonical: "Canonical graph",
       evidence: "Evidence graph",
       includeUnreviewed: "Include review and candidate items",
+      expandEvidence: "Expand evidence nodes",
       truncated: "Truncated at the node limit",
       projectionLag: "Projection lag {{seconds}}s",
       projectionDegraded: "Graph sync has failures; showing relational fallback data",

@@ -33,16 +33,14 @@ import {
   Tabs,
   Tag,
   Typography,
-  Upload,
   message,
   type TableColumnsType,
-  type UploadFile,
 } from "antd";
-import { UploadOutlined } from "@ant-design/icons";
 import type { Dayjs } from "dayjs";
 import dayjs from "dayjs";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { useNavigate } from "react-router-dom";
 
 import { extractRequestErrorMessage, isRequestNotFound } from "@/framework/request/error-message";
 import { EmptyStatePanel } from "@/framework/ui/common/EmptyStatePanel";
@@ -72,7 +70,6 @@ import type {
   ReportDetail,
   ReportGraphCapabilities,
   ReportGraphCollection,
-  ReportGraphRuleProfile,
   ReportGraphSpace,
   ReportSourceText,
   ReportSummary,
@@ -94,6 +91,7 @@ import {
   type EntityAttributeRow,
 } from "@/modules/report-graph/scenes/entity-attributes";
 import { groupEntityMentions } from "@/modules/report-graph/scenes/entity-mentions";
+import { compactEvidenceGraph } from "@/modules/report-graph/scenes/evidence-graph";
 import {
   REPORT_POLL_INTERVAL_MS,
   shouldPollReports,
@@ -114,7 +112,7 @@ type TabKey =
 
 type GraphScope = "overview" | "entity";
 
-const GRAPH_OVERVIEW_PAGE_SIZE = 50;
+const GRAPH_OVERVIEW_PAGE_SIZE = 100;
 
 type EvidenceDetail = {
   evidence: EvidenceView;
@@ -134,22 +132,6 @@ type EvidenceDetail = {
     paragraph_start: number | null;
     paragraph_end: number | null;
   } | null;
-};
-
-type UploadFormValues = {
-  classification?: string;
-  extractionMode?: "auto" | "rules" | "model";
-  graphId?: string;
-  issuedAt?: Dayjs | null;
-  issuer?: string;
-  modelVersion?: string;
-  modelId?: string;
-  modelName?: string;
-  receiver?: string;
-  reportType?: string;
-  ruleProfileId?: string;
-  securityScope?: string;
-  title?: string;
 };
 
 type TermFormValues = {
@@ -226,11 +208,11 @@ function metricNumber(value: unknown) {
 
 export function ReportGraphWorkbenchScene() {
   const { t } = useTranslation();
+  const navigate = useNavigate();
   const [activeTab, setActiveTab] = useState<TabKey>("reports");
   const [spaces, setSpaces] = useState<ReportGraphSpace[]>([]);
   const [spaceId, setSpaceId] = useState("");
   const [graphCollections, setGraphCollections] = useState<ReportGraphCollection[]>([]);
-  const [ruleProfiles, setRuleProfiles] = useState<ReportGraphRuleProfile[]>([]);
   const [graphId, setGraphId] = useState("");
   const [capabilities, setCapabilities] = useState<ReportGraphCapabilities | null>(null);
   const [loading, setLoading] = useState(false);
@@ -319,13 +301,13 @@ export function ReportGraphWorkbenchScene() {
   const [graphHops, setGraphHops] = useState(1);
   const [graphPage, setGraphPage] = useState(1);
   const [graphMode, setGraphMode] = useState<"canonical" | "evidence">("canonical");
+  const [graphEvidenceDepth, setGraphEvidenceDepth] = useState<"summary" | "evidence">(
+    "summary",
+  );
   const [graphIncludeUnreviewed, setGraphIncludeUnreviewed] = useState(false);
   const [graphRelationTypes, setGraphRelationTypes] = useState<string[]>([]);
   const [graphRange, setGraphRange] = useState<RangeValue>(null);
-  const [uploadOpen, setUploadOpen] = useState(false);
   const [graphCollectionOpen, setGraphCollectionOpen] = useState(false);
-  const [uploadFile, setUploadFile] = useState<File | null>(null);
-  const [uploadFiles, setUploadFiles] = useState<UploadFile[]>([]);
   const [termOpen, setTermOpen] = useState(false);
   const [hardCaseOpen, setHardCaseOpen] = useState(false);
   const [correctionOpen, setCorrectionOpen] = useState(false);
@@ -335,8 +317,6 @@ export function ReportGraphWorkbenchScene() {
   const [projectionVersion, setProjectionVersion] = useState(
     `studio-${new Date().toISOString().slice(0, 19).replaceAll(":", "-")}`,
   );
-  const [uploadForm] = Form.useForm<UploadFormValues>();
-  const uploadExtractionMode = Form.useWatch("extractionMode", uploadForm);
   const [graphCollectionForm] = Form.useForm<GraphCollectionFormValues>();
   const [termForm] = Form.useForm<TermFormValues>();
   const [mergeForm] = Form.useForm<MergeFormValues>();
@@ -581,11 +561,8 @@ export function ReportGraphWorkbenchScene() {
     setGraphCollections(items);
     setGraphId(candidate);
     reportGraphService.setActiveGraph(candidate);
-    if (candidate) {
-      uploadForm.setFieldsValue({ graphId: candidate });
-    }
     return candidate;
-  }, [uploadForm]);
+  }, []);
 
   useEffect(() => {
     let cancelled = false;
@@ -621,18 +598,6 @@ export function ReportGraphWorkbenchScene() {
     }
     reportGraphService.setActiveSpace(spaceId);
     let cancelled = false;
-    void reportGraphService
-      .getRules()
-      .then((catalog) => {
-        if (!cancelled) {
-          setRuleProfiles(catalog.user_profiles);
-        }
-      })
-      .catch((error) => {
-        if (!cancelled) {
-          showError("reportGraph.errors.load", error);
-        }
-      });
     void loadGraphCollections().catch((error) => {
       if (!cancelled) {
         showError("reportGraph.errors.load", error);
@@ -648,17 +613,14 @@ export function ReportGraphWorkbenchScene() {
       return;
     }
     reportGraphService.setActiveGraph(graphId);
-    uploadForm.setFieldsValue({ graphId });
     void loadAllRef.current();
-  }, [graphId, spaceId, uploadForm]);
+  }, [graphId, spaceId]);
 
   const changeSpace = (value: string) => {
     setSpaceId(value);
     reportGraphService.setActiveSpace(value);
     setGraphId("");
     setGraphCollections([]);
-    setRuleProfiles([]);
-    uploadForm.setFieldValue("ruleProfileId", undefined);
     setGraph(null);
     setGraphRootId("");
     setGraphOptions([]);
@@ -667,7 +629,6 @@ export function ReportGraphWorkbenchScene() {
   const changeGraph = (value: string) => {
     setGraphId(value);
     reportGraphService.setActiveGraph(value);
-    uploadForm.setFieldsValue({ graphId: value });
     setGraph(null);
     setGraphRootId("");
     setGraphOptions([]);
@@ -804,7 +765,15 @@ export function ReportGraphWorkbenchScene() {
 
   useEffect(() => {
     setGraphPage(1);
-  }, [graphIncludeUnreviewed, graphMode, graphRange, graphRelationTypes, graphRootId, graphScope]);
+  }, [
+    graphEvidenceDepth,
+    graphIncludeUnreviewed,
+    graphMode,
+    graphRange,
+    graphRelationTypes,
+    graphRootId,
+    graphScope,
+  ]);
 
   useEffect(() => {
     if (activeTab !== "graph") {
@@ -823,6 +792,7 @@ export function ReportGraphWorkbenchScene() {
               page: graphPage,
               pageSize: GRAPH_OVERVIEW_PAGE_SIZE,
               mode: graphMode,
+              evidenceDepth: graphEvidenceDepth,
               includeUnreviewed: graphIncludeUnreviewed,
               relationTypes: graphRelationTypes,
               startAt: isoOrUndefined(graphRange?.[0]),
@@ -830,8 +800,10 @@ export function ReportGraphWorkbenchScene() {
             })
           : reportGraphService.getSubgraph(graphRootId, {
               hops: graphHops,
-              maxNodes: 100,
+              page: graphPage,
+              pageSize: GRAPH_OVERVIEW_PAGE_SIZE,
               mode: graphMode,
+              evidenceDepth: graphEvidenceDepth,
               includeUnreviewed: graphIncludeUnreviewed,
               relationTypes: graphRelationTypes,
               startAt: isoOrUndefined(graphRange?.[0]),
@@ -840,7 +812,7 @@ export function ReportGraphWorkbenchScene() {
       void request
         .then((result) => {
           if (!cancelled) {
-            if (graphScope === "overview" && result.total_pages && graphPage > result.total_pages) {
+            if (result.total_pages && graphPage > result.total_pages) {
               setGraphPage(result.total_pages);
               return;
             }
@@ -873,6 +845,7 @@ export function ReportGraphWorkbenchScene() {
     };
   }, [
     graphHops,
+    graphEvidenceDepth,
     graphIncludeUnreviewed,
     graphPage,
     graphMode,
@@ -884,6 +857,19 @@ export function ReportGraphWorkbenchScene() {
     activeTab,
     showError,
   ]);
+
+  const displayedGraph = useMemo(() => {
+    if (!graph) {
+      return null;
+    }
+    if (graphMode !== "evidence" || graphEvidenceDepth !== "summary") {
+      return graph;
+    }
+    return {
+      ...graph,
+      ...compactEvidenceGraph(graph.nodes, graph.edges),
+    };
+  }, [graph, graphEvidenceDepth, graphMode]);
 
   const submitReview = async (
     targetType: "entity" | "assertion" | "event",
@@ -1866,46 +1852,6 @@ export function ReportGraphWorkbenchScene() {
     },
   ];
 
-  const submitUpload = async () => {
-    const values = await uploadForm.validateFields();
-    if (!uploadFile) {
-      message.warning(t("reportGraph.reports.fileRequired"));
-      return;
-    }
-    try {
-      const targetGraphId = values.graphId || graphId;
-      await reportGraphService.ingestReport({
-        file: uploadFile,
-        graphId: targetGraphId,
-        title: values.title,
-        reportType: values.reportType,
-        issuer: values.issuer,
-        receiver: values.receiver,
-        issuedAt: isoOrUndefined(values.issuedAt),
-        classification: values.classification,
-        securityScope: values.securityScope,
-        extractionMode: values.extractionMode,
-        ruleProfileId: values.ruleProfileId,
-        modelVersion: values.modelVersion,
-        modelId: values.modelId,
-        modelName: values.modelName,
-      });
-      message.success(t("reportGraph.reports.uploaded"));
-      setUploadOpen(false);
-      setUploadFile(null);
-      setUploadFiles([]);
-      uploadForm.resetFields();
-      if (targetGraphId !== graphId) {
-        await loadGraphCollections();
-        changeGraph(targetGraphId);
-      } else {
-        await Promise.all([loadReports(), loadGraphCollections(), loadSync(true)]);
-      }
-    } catch (error) {
-      showError("reportGraph.errors.action", error);
-    }
-  };
-
   const retryModelFallbacks = async () => {
     const candidates = reports.entries.filter((record) =>
       record.latest_run?.warnings.some(
@@ -2115,28 +2061,9 @@ export function ReportGraphWorkbenchScene() {
             />
             <Button
               type="primary"
-              onClick={() => {
-                setUploadFile(null);
-                setUploadFiles([]);
-                uploadForm.setFieldsValue({ graphId, ruleProfileId: undefined });
-                setUploadOpen(true);
-                void reportGraphService
-                  .getRules()
-                  .then((catalog) => {
-                    setRuleProfiles(catalog.user_profiles);
-                    const selectedRule = uploadForm.getFieldValue("ruleProfileId") as
-                      string | undefined;
-                    if (
-                      selectedRule &&
-                      !catalog.user_profiles.some((profile) => profile.id === selectedRule)
-                    ) {
-                      uploadForm.setFieldValue("ruleProfileId", undefined);
-                    }
-                  })
-                  .catch((error) => showError("reportGraph.errors.load", error));
-              }}
+              onClick={() => navigate("/report-graph/agent")}
             >
-              {t("reportGraph.actions.upload")}
+              {t("reportGraph.reports.goToIngestAgent")}
             </Button>
             {reports.entries.some((record) =>
               record.latest_run?.warnings.some(
@@ -2378,8 +2305,25 @@ export function ReportGraphWorkbenchScene() {
                 { label: t("reportGraph.graph.evidence"), value: "evidence" },
               ]}
               value={graphMode}
-              onChange={(value) => setGraphMode(value as "canonical" | "evidence")}
+              onChange={(value) => {
+                const next = value as "canonical" | "evidence";
+                setGraphMode(next);
+                if (next === "canonical") {
+                  setGraphEvidenceDepth("summary");
+                }
+              }}
             />
+            {graphMode === "evidence" ? (
+              <Space>
+                <Switch
+                  checked={graphEvidenceDepth === "evidence"}
+                  onChange={(checked) =>
+                    setGraphEvidenceDepth(checked ? "evidence" : "summary")
+                  }
+                />
+                <span>{t("reportGraph.graph.expandEvidence")}</span>
+              </Space>
+            ) : null}
             <Space>
               <Switch checked={graphIncludeUnreviewed} onChange={setGraphIncludeUnreviewed} />
               <span>{t("reportGraph.graph.includeUnreviewed")}</span>
@@ -2404,14 +2348,22 @@ export function ReportGraphWorkbenchScene() {
               <Tag color="green">{t("reportGraph.graph.direct")}</Tag>
               <Tag color="cyan">{t("reportGraph.graph.event")}</Tag>
               <Tag color="gold">{t("reportGraph.graph.inferred")}</Tag>
-              <Tag>{t("reportGraph.graph.nodeCount", { count: graph.nodes.length })}</Tag>
-              <Tag>{t("reportGraph.graph.edgeCount", { count: graph.edges.length })}</Tag>
+              <Tag>
+                {t("reportGraph.graph.nodeCount", {
+                  count: displayedGraph?.nodes.length ?? 0,
+                })}
+              </Tag>
+              <Tag>
+                {t("reportGraph.graph.edgeCount", {
+                  count: displayedGraph?.edges.length ?? 0,
+                })}
+              </Tag>
               <Typography.Text type="secondary">
                 {t("reportGraph.graph.projectionLag", {
                   seconds: graph.projection.lag_seconds,
                 })}
               </Typography.Text>
-              {graphScope === "overview" && graph.total_nodes !== undefined ? (
+              {graph.total_nodes !== undefined ? (
                 <Typography.Text type="secondary">
                   {t("reportGraph.graph.paginationSummary", {
                     page: graph.page ?? graphPage,
@@ -2424,14 +2376,14 @@ export function ReportGraphWorkbenchScene() {
           ) : null}
           <Spin spinning={graphLoading}>
             <ReportGraphGraph
-              edges={graph?.edges ?? []}
+              edges={displayedGraph?.edges ?? []}
               emptyText={t(
                 graphScope === "overview"
                   ? "reportGraph.graph.emptyOverview"
                   : "reportGraph.graph.empty",
               )}
-              nodes={graph?.nodes ?? []}
-              rootEntityId={graphRootId}
+              nodes={displayedGraph?.nodes ?? []}
+              rootEntityId={graphScope === "entity" ? graphRootId : ""}
               onEdgeSelect={(edge) => {
                 if (!edge.assertion_id) {
                   return;
@@ -2462,13 +2414,11 @@ export function ReportGraphWorkbenchScene() {
               }}
             />
           </Spin>
-          {graphScope === "overview" &&
-          graph &&
-          (graph.total_nodes ?? 0) > GRAPH_OVERVIEW_PAGE_SIZE ? (
+          {graph && (graph.total_pages ?? 0) > 1 ? (
             <Space className={styles.graphPagination}>
               <Pagination
                 current={graph.page ?? graphPage}
-                pageSize={GRAPH_OVERVIEW_PAGE_SIZE}
+                pageSize={graph.page_size ?? GRAPH_OVERVIEW_PAGE_SIZE}
                 showSizeChanger={false}
                 total={graph.total_nodes ?? 0}
                 onChange={setGraphPage}
@@ -3465,158 +3415,6 @@ export function ReportGraphWorkbenchScene() {
             })}
             type="info"
           />
-        </Form>
-      </Modal>
-
-      <Modal
-        destroyOnHidden
-        okText={t("reportGraph.actions.ingest")}
-        open={uploadOpen}
-        title={t("reportGraph.reports.uploadTitle")}
-        onCancel={() => setUploadOpen(false)}
-        onOk={() => void submitUpload()}
-      >
-        <Form
-          form={uploadForm}
-          initialValues={{
-            reportType: "report",
-            classification: "internal",
-            securityScope: "default",
-            extractionMode: "auto",
-            modelVersion: "rules-report-extractor-v3",
-          }}
-          layout="vertical"
-        >
-          <Form.Item
-            label={t("reportGraph.graphCollection.label")}
-            name="graphId"
-            rules={[{ required: true, message: t("reportGraph.graphCollection.required") }]}
-          >
-            <Select
-              options={graphCollections.map((item) => ({
-                value: item.id,
-                label: item.name,
-              }))}
-            />
-          </Form.Item>
-          <Form.Item label={t("reportGraph.reports.file")} required>
-            <Upload
-              accept=".txt,.md,.docx,.pdf"
-              beforeUpload={(file) => {
-                setUploadFile(file);
-                setUploadFiles([file]);
-                return false;
-              }}
-              fileList={uploadFiles}
-              maxCount={1}
-              onRemove={() => {
-                setUploadFile(null);
-                setUploadFiles([]);
-              }}
-            >
-              <Button icon={<UploadOutlined />}>{t("reportGraph.reports.file")}</Button>
-            </Upload>
-            <Typography.Text type="secondary">{t("reportGraph.reports.fileHint")}</Typography.Text>
-          </Form.Item>
-          <Form.Item label={t("reportGraph.reports.titleField")} name="title">
-            <Input />
-          </Form.Item>
-          <Row gutter={12}>
-            <Col span={12}>
-              <Form.Item label={t("reportGraph.reports.reportType")} name="reportType">
-                <Input />
-              </Form.Item>
-            </Col>
-            <Col span={12}>
-              <Form.Item label={t("reportGraph.reports.issuedAt")} name="issuedAt">
-                <DatePicker showTime style={{ width: "100%" }} />
-              </Form.Item>
-            </Col>
-          </Row>
-          <Row gutter={12}>
-            <Col span={12}>
-              <Form.Item label={t("reportGraph.reports.issuer")} name="issuer">
-                <Input />
-              </Form.Item>
-            </Col>
-            <Col span={12}>
-              <Form.Item label={t("reportGraph.reports.receiver")} name="receiver">
-                <Input />
-              </Form.Item>
-            </Col>
-          </Row>
-          <Row gutter={12}>
-            <Col span={12}>
-              <Form.Item label={t("reportGraph.reports.classification")} name="classification">
-                <Select
-                  options={["public", "internal", "secret", "top_secret"].map((value) => ({
-                    value,
-                    label: value,
-                  }))}
-                />
-              </Form.Item>
-            </Col>
-            <Col span={12}>
-              <Form.Item label={t("reportGraph.reports.securityScope")} name="securityScope">
-                <Input />
-              </Form.Item>
-            </Col>
-          </Row>
-          <Row gutter={12}>
-            <Col span={12}>
-              <Form.Item label={t("reportGraph.reports.extractionMode")} name="extractionMode">
-                <Select
-                  onChange={(value) => {
-                    if (value === "rules") {
-                      uploadForm.setFieldValue("ruleProfileId", undefined);
-                    }
-                  }}
-                  options={[
-                    { value: "auto", label: t("reportGraph.reports.auto") },
-                    { value: "rules", label: t("reportGraph.reports.rules") },
-                    { value: "model", label: t("reportGraph.reports.model") },
-                  ]}
-                />
-              </Form.Item>
-            </Col>
-            <Col span={12}>
-              <Form.Item label={t("reportGraph.reports.modelVersion")} name="modelVersion">
-                <Input />
-              </Form.Item>
-            </Col>
-          </Row>
-          <Form.Item
-            extra={t("reportGraph.reports.ruleSelectionHint")}
-            label={t("reportGraph.reports.ruleSelection")}
-            name="ruleProfileId"
-          >
-            <Select
-              allowClear
-              disabled={uploadExtractionMode === "rules"}
-              optionFilterProp="label"
-              options={ruleProfiles.map((profile) => ({
-                value: profile.id,
-                label: `${profile.name} · ${profile.file_name}`,
-              }))}
-              placeholder={t("reportGraph.reports.ruleSelectionPlaceholder")}
-              showSearch
-            />
-          </Form.Item>
-          <Row gutter={12}>
-            <Col span={12}>
-              <Form.Item label={t("reportGraph.reports.modelId")} name="modelId">
-                <Input allowClear />
-              </Form.Item>
-            </Col>
-            <Col span={12}>
-              <Form.Item label={t("reportGraph.reports.modelName")} name="modelName">
-                <Input allowClear />
-              </Form.Item>
-            </Col>
-          </Row>
-          <Typography.Paragraph type="secondary">
-            {t("reportGraph.reports.modelOverrideHint")}
-          </Typography.Paragraph>
         </Form>
       </Modal>
 
