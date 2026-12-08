@@ -247,4 +247,55 @@ describe("ReportGraphGraph", () => {
     fireEvent.click(screen.getByText("东岸甲训练港综合保障与联合演训指挥区域"));
     expect(onNodeSelect).toHaveBeenCalledWith(expect.objectContaining({ id: "entity-1" }));
   });
+
+  it("uses evidence lanes and keeps secondary evidence labels compact", () => {
+    const semanticNodes = Array.from({ length: 18 }, (_, index) => ({
+      id: `entity-${index}`,
+      kind: "entity" as const,
+      label: `实体${index}`,
+      entity_type: "Equipment",
+      status: "active",
+      confidence: 0.9,
+    }));
+    render(
+      <ReportGraphGraph
+        edges={[]}
+        emptyText="empty"
+        nodes={[
+          ...semanticNodes,
+          {
+            id: "assertion-1",
+            kind: "assertion",
+            label: "关系事实",
+            entity_type: "Assertion",
+            status: "published",
+            confidence: 0.9,
+          },
+          {
+            id: "evidence-1",
+            kind: "evidence",
+            label: "原文证据",
+            entity_type: "Evidence",
+            status: "source",
+            confidence: 1,
+          },
+        ]}
+        rootEntityId=""
+      />,
+    );
+
+    const evidenceNode = screen.getByLabelText("节点：原文证据");
+    const assertionNode = screen.getByLabelText("节点：关系事实");
+    const entityNode = screen.getByLabelText("节点：实体0");
+    const yFromTransform = (element: HTMLElement) => {
+      const match = element.getAttribute("transform")?.match(/translate\([^,]+,\s*([^)]+)\)/);
+      return Number(match?.[1]);
+    };
+
+    expect(yFromTransform(evidenceNode)).toBeLessThan(yFromTransform(assertionNode));
+    expect(yFromTransform(assertionNode)).toBeLessThan(yFromTransform(entityNode));
+    expect(screen.queryByText("原文证据")).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "显示全部名称" }));
+    expect(screen.getByText("原文证据")).toBeInTheDocument();
+  });
 });

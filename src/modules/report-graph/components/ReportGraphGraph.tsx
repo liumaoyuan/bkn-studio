@@ -243,6 +243,49 @@ function organicLayout(
   return result;
 }
 
+function isEvidenceSourceNode(node: GraphNode) {
+  return ["evidence", "report", "report_chunk"].includes(node.kind);
+}
+
+function evidenceLaneLayout(nodes: GraphNode[]): Record<string, Position> {
+  const evidenceNodes = nodes.filter(isEvidenceSourceNode);
+  const assertionNodes = nodes.filter((node) =>
+    ["assertion", "alias", "time"].includes(node.kind),
+  );
+  const semanticNodes = nodes.filter(
+    (node) => !isEvidenceSourceNode(node) && !["assertion", "alias", "time"].includes(node.kind),
+  );
+  const result: Record<string, Position> = {};
+
+  const placeInLane = (
+    group: GraphNode[],
+    top: number,
+    bottom: number,
+    maxColumns: number,
+  ) => {
+    if (group.length === 0) {
+      return;
+    }
+    const columns = Math.min(maxColumns, Math.max(1, Math.ceil(Math.sqrt(group.length * 2))));
+    const rows = Math.ceil(group.length / columns);
+    const horizontalStep = 820 / columns;
+    const verticalStep = (bottom - top) / Math.max(1, rows);
+    group.forEach((node, index) => {
+      const row = Math.floor(index / columns);
+      const column = index % columns;
+      result[node.id] = {
+        x: 40 + horizontalStep * (column + 0.5),
+        y: top + verticalStep * (row + 0.5),
+      };
+    });
+  };
+
+  placeInLane(evidenceNodes, 42, 178, 9);
+  placeInLane(assertionNodes, 218, 354, 9);
+  placeInLane(semanticNodes, 394, 526, 10);
+  return result;
+}
+
 export function ReportGraphGraph({
   edges,
   emptyText,
@@ -258,14 +301,20 @@ export function ReportGraphGraph({
   const [view, setView] = useState<ViewTransform>({ x: 0, y: 0, zoom: 1 });
   const [hoveredNodeId, setHoveredNodeId] = useState("");
   const [showAllLabels, setShowAllLabels] = useState(true);
+  const evidenceExpandedGraph = nodes.some((node) => !["entity", "event"].includes(node.kind));
+  const evidenceOverviewLayout = evidenceExpandedGraph && !rootEntityId;
 
   useEffect(() => {
-    setPositions(organicLayout(nodes, edges, rootEntityId));
+    setPositions(
+      evidenceOverviewLayout
+        ? evidenceLaneLayout(nodes)
+        : organicLayout(nodes, edges, rootEntityId),
+    );
     setView({ x: 0, y: 0, zoom: 1 });
     setHoveredNodeId("");
-    setShowAllLabels(true);
+    setShowAllLabels(!evidenceExpandedGraph);
     pointerSelectedNodeRef.current = "";
-  }, [edges, nodes, rootEntityId]);
+  }, [edges, evidenceExpandedGraph, evidenceOverviewLayout, nodes, rootEntityId]);
 
   if (nodes.length === 0) {
     return <EmptyStatePanel title={emptyText} />;
@@ -275,17 +324,20 @@ export function ReportGraphGraph({
   const visualRoot = rootEntityId
     ? nodes.find((node) => node.id === rootEntityId)
     : undefined;
-  const denseGraph = nodes.length > 20 || edges.length > 18;
+  const denseGraph = evidenceExpandedGraph || nodes.length > 20 || edges.length > 18;
   const nodeDegrees = graphDegrees(nodes, edges);
+  const labelCandidates = evidenceExpandedGraph
+    ? nodes.filter((node) => !isEvidenceSourceNode(node))
+    : nodes;
   const defaultLabelIds = new Set(
-    [...nodes]
+    [...labelCandidates]
       .filter((node) => (nodeDegrees.get(node.id) ?? 0) > 0)
       .sort(
         (left, right) =>
           (nodeDegrees.get(right.id) ?? 0) - (nodeDegrees.get(left.id) ?? 0) ||
           right.confidence - left.confidence,
       )
-      .slice(0, 16)
+      .slice(0, evidenceExpandedGraph ? 20 : 16)
       .map((node) => node.id),
   );
   const isolatedCount = nodes.filter((node) => (nodeDegrees.get(node.id) ?? 0) === 0).length;
@@ -469,7 +521,7 @@ export function ReportGraphGraph({
       <svg
         ref={svgRef}
         aria-label="Report graph neighborhood"
-        className={styles.graph}
+          className={`${styles.graph} ${evidenceOverviewLayout ? styles.evidenceGraph : ""}`}
         role="img"
         viewBox={`0 0 ${VIEW_WIDTH} ${VIEW_HEIGHT}`}
         onPointerDown={beginCanvasDrag}
@@ -482,6 +534,16 @@ export function ReportGraphGraph({
         }}
       >
         <g transform={`translate(${view.x} ${view.y}) scale(${view.zoom})`}>
+          {evidenceOverviewLayout ? (
+            <g className={styles.evidenceLanes} aria-hidden="true">
+              <rect x={20} y={20} width={860} height={176} rx={12} />
+              <rect x={20} y={198} width={860} height={174} rx={12} />
+              <rect x={20} y={374} width={860} height={156} rx={12} />
+              <text x={34} y={38}>原文证据与报文块</text>
+              <text x={34} y={216}>关系事实</text>
+              <text x={34} y={392}>实体与事件</text>
+            </g>
+          ) : null}
           <g className={styles.edges}>
             {edges.map((edge) => {
               const source = positions[edge.source];
@@ -508,7 +570,11 @@ export function ReportGraphGraph({
                 0
                   ? 1
                   : -1;
-              const curveOffset = Math.min(32, 12 + distance * 0.035) * curveDirection;
+              const curveOffset =
+                Math.min(
+                  evidenceOverviewLayout ? 14 : 32,
+                  (evidenceOverviewLayout ? 5 : 12) + distance * 0.035,
+                ) * curveDirection;
               const control = {
                 x: midpoint.x + (-deltaY / distance) * curveOffset,
                 y: midpoint.y + (deltaX / distance) * curveOffset,
@@ -582,6 +648,11 @@ export function ReportGraphGraph({
               const labelHeight = labelLines.length * 15 + 6;
               const degree = nodeDegrees.get(node.id) ?? 0;
               const related = !hoveredNodeId || highlightedNodeIds.has(node.id);
+              const nodeRadius = isRoot
+                ? 25
+                : evidenceOverviewLayout
+                  ? Math.min(18, 11 + degree * 0.8)
+                  : Math.min(22, 14 + degree * 1.4);
               const labelAbove =
                 nodeIndex % 3 === 0
                   ? position.y >= VIEW_HEIGHT / 2
@@ -629,7 +700,7 @@ export function ReportGraphGraph({
                   <circle
                     className={styles.nodeCircle}
                     fill={color}
-                    r={isRoot ? 25 : Math.min(22, 14 + degree * 1.4)}
+                    r={nodeRadius}
                   />
                   {showLabel ? (
                     <>
@@ -670,7 +741,11 @@ export function ReportGraphGraph({
       <div className={styles.graphHint}>
         拖动节点或空白区域 · 滚轮缩放 · 点击名称或节点查看详情 · 视口内显示{" "}
         {viewportNodes.length}/{nodes.length} 个节点
-        {denseGraph ? " · 悬停名称可展开完整内容" : ""}
+        {evidenceOverviewLayout
+          ? " · 证据链按原文证据 → 关系事实 → 实体与事件分层显示 · 证据和原文名称悬停展开"
+          : denseGraph
+            ? " · 悬停名称可展开完整内容"
+            : ""}
         {isolatedCount ? ` · 孤立节点 ${isolatedCount} 个` : ""}
       </div>
     </div>
