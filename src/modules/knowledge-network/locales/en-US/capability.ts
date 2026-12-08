@@ -82,6 +82,9 @@ export const capabilityPart = {
   capabilityDeleteFunctionKeptByReference:
     "The manual mount is gone; the function stays listed because an object type or an action type still references it.",
   capabilityColumnComment: "Comment",
+  capabilityColumnDescription: "Description",
+  capabilityColumnInputParameters: "Input parameters",
+  capabilityColumnOutputParameters: "Output parameters",
   capabilityColumnCreateTime: "Created at",
   capabilityStatusMissing: "Missing",
   capabilityStatusEnabled: "Enabled",

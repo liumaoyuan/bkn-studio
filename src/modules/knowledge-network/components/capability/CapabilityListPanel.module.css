@@ -54,6 +54,17 @@
   color: var(--color-text-muted);
 }
 
+/* Function metadata wraps, but no more than three lines: an unusually long description or
+   parameter list would otherwise stretch its row far past the rest of the table. The cap has to
+   live on an inner block — browsers ignore `max-height` on a table cell — and line-clamp also
+   marks the cut with an ellipsis. */
+.clampedText {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+}
+
 .sourceTags {
   display: inline-flex;
   flex-wrap: wrap;

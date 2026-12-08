@@ -77,6 +77,9 @@ export const capabilityPart = {
   capabilityDeleteFunctionKeptByReference:
     "已取消手动挂载；该函数仍被对象类或行动类引用，继续留在列表中。",
   capabilityColumnComment: "备注",
+  capabilityColumnDescription: "描述",
+  capabilityColumnInputParameters: "输入参数",
+  capabilityColumnOutputParameters: "输出参数",
   capabilityColumnCreateTime: "创建时间",
   capabilityStatusMissing: "已失效",
   capabilityStatusEnabled: "已启用",

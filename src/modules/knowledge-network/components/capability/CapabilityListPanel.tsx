@@ -15,7 +15,7 @@ import {
 } from "@ant-design/icons";
 import { Alert, Empty, Input, Space, Table, Tag, Tooltip } from "antd";
 import type { TableProps } from "antd";
-import { useMemo, useState, type ReactNode } from "react";
+import { useMemo, useState, type CSSProperties, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { useLocation, useNavigate } from "react-router-dom";
 
@@ -101,6 +101,39 @@ const STATUS_TONE: Record<string, "muted" | "ok" | "warn"> = {
   published: "ok",
   unpublish: "warn",
 };
+
+/** One column definition; the function section swaps a few columns for function-specific ones. */
+type CapabilityColumn = NonNullable<TableProps<CapabilityBindingRecord>["columns"]>[number];
+
+/**
+ * Parameter names read as one signature line. A function that declares none shows "-", the same
+ * placeholder the rest of the list uses for an absent value.
+ */
+function formatParameterNames(names: string[]) {
+  return names.length > 0 ? names.join(", ") : "-";
+}
+
+/**
+ * Function metadata wraps instead of truncating: a clipped description or parameter list hides the
+ * information the column exists for, and these rows have no detail page to fall back to.
+ * `break-word` keeps a long unbroken identifier from widening the column past its share.
+ */
+const wrapCell = (): { style: CSSProperties } => ({
+  style: { whiteSpace: "normal", wordBreak: "break-word" },
+});
+
+/**
+ * Function metadata wraps and stops after three lines. The cap lives on this inner block because
+ * browsers ignore `max-height` on a table cell, and the `title` keeps the full value reachable
+ * once the rest is clipped.
+ */
+function ClampedText({ value }: { value: string }) {
+  return (
+    <div className={panelStyles.clampedText} title={value}>
+      {value}
+    </div>
+  );
+}
 
 /**
  * An entry that is in the list only because an object type or an action type reaches for the tool
@@ -348,64 +381,106 @@ export function CapabilityListPanel({
         );
       },
     },
-    {
-      dataIndex: "status",
-      key: "status",
-      title: t("knowledgeNetwork.capabilityColumnStatus"),
-      width: 110,
-      onCell: () => ({ style: { whiteSpace: "nowrap" } }),
-      render: (value: string) => {
-        if (value === CAPABILITY_STATUS_MISSING) {
-          return (
-            <Tooltip title={t("knowledgeNetwork.capabilityStatusMissingHint")}>
-              <span className={panelStyles.status}>
-                <span className={`${panelStyles.statusDot} ${panelStyles.statusError}`} />
-                {t("knowledgeNetwork.capabilityStatusMissing")}
-              </span>
-            </Tooltip>
-          );
-        }
+    // The function section describes the function itself — what it takes and returns — instead of
+    // the binding's lifecycle state and mount comment. Its rows are edited in place, and
+    // "enabled/disabled" says little about a function the network manages as a unit.
+    ...(kind === "function"
+      ? ([
+          {
+            dataIndex: "description",
+            key: "description",
+            title: t("knowledgeNetwork.capabilityColumnDescription"),
+            width: 300,
+            onCell: wrapCell,
+            render: (value: string) => <ClampedText value={value || "-"} />,
+          },
+          {
+            dataIndex: "inputParameters",
+            key: "inputParameters",
+            title: t("knowledgeNetwork.capabilityColumnInputParameters"),
+            width: 220,
+            onCell: wrapCell,
+            render: (value: string[]) => <ClampedText value={formatParameterNames(value)} />,
+          },
+          {
+            dataIndex: "outputParameters",
+            key: "outputParameters",
+            title: t("knowledgeNetwork.capabilityColumnOutputParameters"),
+            width: 220,
+            onCell: wrapCell,
+            render: (value: string[]) => <ClampedText value={formatParameterNames(value)} />,
+          },
+        ] satisfies CapabilityColumn[])
+      : ([
+          {
+            dataIndex: "status",
+            key: "status",
+            title: t("knowledgeNetwork.capabilityColumnStatus"),
+            width: 110,
+            onCell: () => ({ style: { whiteSpace: "nowrap" } }),
+            render: (value: string) => {
+              if (value === CAPABILITY_STATUS_MISSING) {
+                return (
+                  <Tooltip title={t("knowledgeNetwork.capabilityStatusMissingHint")}>
+                    <span className={panelStyles.status}>
+                      <span className={`${panelStyles.statusDot} ${panelStyles.statusError}`} />
+                      {t("knowledgeNetwork.capabilityStatusMissing")}
+                    </span>
+                  </Tooltip>
+                );
+              }
 
-        if (!value) {
-          return "-";
-        }
+              if (!value) {
+                return "-";
+              }
 
-        const labelKey = STATUS_LABEL_KEY[value];
-        const tone = STATUS_TONE[value] ?? "muted";
-        const toneClass =
-          tone === "ok"
-            ? panelStyles.statusOk
-            : tone === "warn"
-              ? panelStyles.statusWarn
-              : panelStyles.statusMuted;
+              const labelKey = STATUS_LABEL_KEY[value];
+              const tone = STATUS_TONE[value] ?? "muted";
+              const toneClass =
+                tone === "ok"
+                  ? panelStyles.statusOk
+                  : tone === "warn"
+                    ? panelStyles.statusWarn
+                    : panelStyles.statusMuted;
 
-        return (
-          <span className={panelStyles.status}>
-            <span className={`${panelStyles.statusDot} ${toneClass}`} />
-            {labelKey ? t(`knowledgeNetwork.${labelKey}`) : value}
-          </span>
-        );
-      },
-    },
+              return (
+                <span className={panelStyles.status}>
+                  <span className={`${panelStyles.statusDot} ${toneClass}`} />
+                  {labelKey ? t(`knowledgeNetwork.${labelKey}`) : value}
+                </span>
+              );
+            },
+          },
+        ] satisfies CapabilityColumn[])),
     {
       key: "references",
       title: t("knowledgeNetwork.capabilityColumnReferences"),
       render: (_: unknown, record) => renderReferences(record),
     },
-    {
-      dataIndex: "comment",
-      key: "comment",
-      title: t("knowledgeNetwork.capabilityColumnComment"),
-      ellipsis: { showTitle: true },
-      render: (value: string) => value || "-",
-    },
-    {
-      dataIndex: "createTime",
-      key: "createTime",
-      title: t("knowledgeNetwork.capabilityColumnCreateTime"),
-      width: 180,
-      onCell: () => ({ style: { whiteSpace: "nowrap" } }),
-    },
+    ...(kind === "function"
+      ? []
+      : ([
+          {
+            dataIndex: "comment",
+            key: "comment",
+            title: t("knowledgeNetwork.capabilityColumnComment"),
+            ellipsis: { showTitle: true },
+            render: (value: string) => value || "-",
+          },
+        ] satisfies CapabilityColumn[])),
+    // The function section is about what the function does, not when it was mounted, so its
+    // creation time goes the same way as status and comment.
+    ...(kind === "function"
+      ? []
+      : ([
+          {
+            dataIndex: "createTime",
+            key: "createTime",
+            title: t("knowledgeNetwork.capabilityColumnCreateTime"),
+            width: 180,
+            onCell: () => ({ style: { whiteSpace: "nowrap" } }),
+          },
+        ] satisfies CapabilityColumn[])),
     {
       key: "actions",
       title: t("common.actions"),
@@ -641,7 +716,9 @@ export function CapabilityListPanel({
                     }
                   : undefined
               }
-              scroll={{ x: 1100 }}
+              // The function section carries three extra columns; give them room instead of
+              // squeezing the description into the same fixed total as the other sections.
+              scroll={{ x: kind === "function" ? 1280 : 1100 }}
               size="middle"
             />
           )}

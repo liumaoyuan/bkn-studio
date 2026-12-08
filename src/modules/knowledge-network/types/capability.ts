@@ -57,6 +57,12 @@ export type CapabilityBindingRecord = {
   metadataType: CapabilityMetadataType | "";
   /** "missing" when the target is gone; otherwise the execution-factory status, or empty. */
   status: string;
+  /**
+   * Function parameter names in declaration order; detail-only, and empty for skills, MCP tools,
+   * unknown targets and legacy functions that declare no parameters.
+   */
+  inputParameters: string[];
+  outputParameters: string[];
   updateTime: string;
   updaterName: string;
 };
