@@ -20,6 +20,7 @@ const STATUS_COLORS: Record<string, string> = {
   synced: "green",
   running: "processing",
   processing: "processing",
+  parsing: "processing",
   queued: "blue",
   pending: "gold",
   review: "gold",
