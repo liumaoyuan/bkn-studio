@@ -300,6 +300,7 @@ export function ReportGraphWorkbenchScene() {
   const [graphOptions, setGraphOptions] = useState<EntityView[]>([]);
   const [graphHops, setGraphHops] = useState(1);
   const [graphPage, setGraphPage] = useState(1);
+  const [graphPageSize, setGraphPageSize] = useState(GRAPH_OVERVIEW_PAGE_SIZE);
   const [graphMode, setGraphMode] = useState<"canonical" | "evidence">("canonical");
   const [graphEvidenceDepth, setGraphEvidenceDepth] = useState<"summary" | "evidence">(
     "summary",
@@ -767,6 +768,7 @@ export function ReportGraphWorkbenchScene() {
     setGraphPage(1);
   }, [
     graphEvidenceDepth,
+    graphPageSize,
     graphIncludeUnreviewed,
     graphMode,
     graphRange,
@@ -790,7 +792,7 @@ export function ReportGraphWorkbenchScene() {
         graphScope === "overview"
           ? reportGraphService.getGraphOverview({
               page: graphPage,
-              pageSize: GRAPH_OVERVIEW_PAGE_SIZE,
+              pageSize: graphPageSize,
               mode: graphMode,
               evidenceDepth: graphEvidenceDepth,
               includeUnreviewed: graphIncludeUnreviewed,
@@ -801,7 +803,7 @@ export function ReportGraphWorkbenchScene() {
           : reportGraphService.getSubgraph(graphRootId, {
               hops: graphHops,
               page: graphPage,
-              pageSize: GRAPH_OVERVIEW_PAGE_SIZE,
+              pageSize: graphPageSize,
               mode: graphMode,
               evidenceDepth: graphEvidenceDepth,
               includeUnreviewed: graphIncludeUnreviewed,
@@ -848,6 +850,7 @@ export function ReportGraphWorkbenchScene() {
     graphEvidenceDepth,
     graphIncludeUnreviewed,
     graphPage,
+    graphPageSize,
     graphMode,
     graphRange,
     graphRefreshToken,
@@ -2384,6 +2387,7 @@ export function ReportGraphWorkbenchScene() {
                 graphMode,
                 graphEvidenceDepth,
                 graphPage,
+                graphPageSize,
                 graphIncludeUnreviewed ? "unreviewed" : "published",
                 graphRelationTypes.join(","),
                 graphRange?.[0]?.valueOf() ?? "",
@@ -2428,14 +2432,18 @@ export function ReportGraphWorkbenchScene() {
               }}
             />
           </Spin>
-          {graph && (graph.total_pages ?? 0) > 1 ? (
+          {graph && (graph.total_nodes ?? 0) > 0 ? (
             <Space className={styles.graphPagination}>
               <Pagination
                 current={graph.page ?? graphPage}
-                pageSize={graph.page_size ?? GRAPH_OVERVIEW_PAGE_SIZE}
-                showSizeChanger={false}
+                pageSize={graph.page_size ?? graphPageSize}
+                pageSizeOptions={
+                  graphScope === "overview" ? [50, 100, 200, 500] : [50, 100]
+                }
+                showSizeChanger
                 total={graph.total_nodes ?? 0}
                 onChange={setGraphPage}
+                onShowSizeChange={(_, pageSize) => setGraphPageSize(pageSize)}
               />
               {!graph.has_next ? (
                 <Typography.Text type="secondary">
