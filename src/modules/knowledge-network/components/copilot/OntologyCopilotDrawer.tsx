@@ -398,6 +398,10 @@ export const OntologyCopilotDrawer = forwardRef<
   const [analyzeSteps, setAnalyzeSteps] = useState<CopilotAnalyzeStep[]>([]);
   const [analyzeSummary, setAnalyzeSummary] = useState<CopilotProgressSummary | null>(null);
   const [analyzeError, setAnalyzeError] = useState<string | null>(null);
+  const extractDegraded =
+    Boolean(analyzeError) ||
+    analyzeSteps.some((step) => Boolean(step.error)) ||
+    Boolean(fallbackNotice);
   const [stepsPersisted, setStepsPersisted] = useState(false);
   const analyzeAbortRef = useRef<AbortController | null>(null);
   const [draftError, setDraftError] = useState<string | null>(null);
@@ -1404,7 +1408,7 @@ export const OntologyCopilotDrawer = forwardRef<
         if (viewCount > 0) {
           setAttachNotice(`${t("knowledgeNetwork.copilotAlignViewsOk", { count: viewCount })}`);
         }
-        onImported?.();
+        void onImported?.();
         void prepareIndexPlan(ir);
       } catch (cause) {
         setAttachNotice(null);
@@ -1807,7 +1811,7 @@ export const OntologyCopilotDrawer = forwardRef<
             setImportedName(draft.networkName);
           }
         }
-        onImported?.();
+        void onImported?.();
         void prepareIndexPlan(filteredDraft);
       } catch (cause) {
         setImportError(
@@ -1820,7 +1824,13 @@ export const OntologyCopilotDrawer = forwardRef<
     [baseNetwork, buildSelectedDraft, draft, importing, onImported, prepareIndexPlan, t],
   );
 
-  const handleImport = useCallback(() => runImport("overwrite"), [runImport]);
+  const handleImport = useCallback(() => {
+    if (extractDegraded) {
+      setDraftError(t("knowledgeNetwork.copilotImportBlockedDegraded"));
+      return;
+    }
+    void runImport("overwrite");
+  }, [extractDegraded, runImport, t]);
 
   const handleSaveAsNew = useCallback(() => runImport("create"), [runImport]);
 
@@ -3162,8 +3172,13 @@ export const OntologyCopilotDrawer = forwardRef<
                     {t("knowledgeNetwork.copilotSaveAsNew")}
                   </AppButton>
                 ) : null}
+                {extractDegraded ? (
+                  <div className={styles.bindHint}>
+                    {t("knowledgeNetwork.copilotImportBlockedDegraded")}
+                  </div>
+                ) : null}
                 <AppButton
-                  disabled={importing}
+                  disabled={importing || extractDegraded}
                   icon={<CloudUploadOutlined />}
                   loading={importing}
                   onClick={() => void handleImport()}

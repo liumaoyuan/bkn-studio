@@ -98,3 +98,40 @@
 .spacer {
   flex: 1;
 }
+
+.batchSummary {
+  margin: 8px 0 12px;
+  padding: 10px 12px;
+  border: 1px solid #e5e7eb;
+  border-radius: 8px;
+  background: #f8fafc;
+}
+
+.batchTitle {
+  font-size: 13px;
+  font-weight: 600;
+  margin-bottom: 6px;
+}
+
+.batchRow {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  font-size: 12px;
+  color: #475569;
+  padding: 2px 0;
+}
+
+.batchSheet {
+  min-width: 80px;
+  font-weight: 600;
+  color: #0f172a;
+}
+
+.batchObjects {
+  color: #64748b;
+}
+
+.batchError {
+  color: #dc2626;
+}

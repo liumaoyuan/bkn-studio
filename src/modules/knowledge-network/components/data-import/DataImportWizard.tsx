@@ -100,6 +100,10 @@ export function DataImportWizard({
   const [spaceId, setSpaceId] = useState("");
   const [datasetId, setDatasetId] = useState("");
   const [sheets, setSheets] = useState<DataImportSheet[]>([]);
+  const [batchImporting, setBatchImporting] = useState(false);
+  const [batchResults, setBatchResults] = useState<
+    { sheet: string; written: number; failed: number; objects: string[]; error?: string }[]
+  >([]);
   const [sheetName, setSheetName] = useState("");
   const [sourceMode, setSourceMode] = useState<"dataset" | "file" | "connection">("dataset");
   const [file, setFile] = useState<File | null>(null);
@@ -641,6 +645,72 @@ export function DataImportWizard({
     }
   };
 
+  /** 批量导入：逐个工作表预览 → 自动映射 → 导入，结果按表汇总。 */
+  const handleBatchImport = async () => {
+    if (!spaceId || !datasetId || sheets.length === 0) {
+      return;
+    }
+    setBatchImporting(true);
+    setBatchResults([]);
+    setError("");
+    const results: {
+      sheet: string;
+      written: number;
+      failed: number;
+      objects: string[];
+      error?: string;
+    }[] = [];
+    try {
+      for (const sheet of sheets) {
+        try {
+          const sheetPreview = await previewDataImport({
+            spaceId,
+            datasetId,
+            networkId,
+            sheetName: sheet.name,
+          });
+          const mapping = buildDataImportMapping(sheetPreview, {}, {}, "system");
+          const mapped = mapping.objects.filter((item) => item.fields.length > 0);
+          if (mapped.length === 0) {
+            results.push({
+              sheet: sheet.name,
+              written: 0,
+              failed: sheet.rowCount,
+              objects: [],
+              error: "无字段可映射",
+            });
+          } else {
+            const report = await runDataImport({
+              spaceId,
+              datasetId,
+              networkId,
+              mapping: { ...mapping, objects: mapped },
+              sheetName: sheet.name,
+              options: { writeMode },
+            });
+            results.push({
+              sheet: sheet.name,
+              written: report.objects.reduce((sum, item) => sum + item.written, 0),
+              failed: report.objects.reduce((sum, item) => sum + item.failed, 0),
+              objects: report.objects.map((item) => item.objectTypeName),
+            });
+          }
+        } catch (batchError) {
+          results.push({
+            sheet: sheet.name,
+            written: 0,
+            failed: 0,
+            objects: [],
+            error: batchError instanceof Error ? batchError.message : String(batchError),
+          });
+        }
+        setBatchResults([...results]);
+      }
+    } finally {
+      setBatchImporting(false);
+    }
+  };
+
   useEffect(() => {
     if (step !== 1 || !networkId) return undefined;
     let active = true;
@@ -1105,6 +1175,9 @@ export function DataImportWizard({
                     ]}
                     value={sheetName}
                   />
+                  <span className={styles.metaText}>
+                    {t("knowledgeNetwork.dataImportSheetHint", { count: sheets.length })}
+                  </span>
                 </label>
               ) : null}
               {selectedDataset ? (
@@ -1194,11 +1267,43 @@ export function DataImportWizard({
               ) : null}
             </>
           )}
+          {batchResults.length > 0 ? (
+            <div className={styles.batchSummary}>
+              <div className={styles.batchTitle}>
+                {t("knowledgeNetwork.dataImportBatchDone", { count: batchResults.length })}
+              </div>
+              {batchResults.map((item) => (
+                <div className={styles.batchRow} key={item.sheet}>
+                  <span className={styles.batchSheet}>{item.sheet || "--"}</span>
+                  <span>
+                    {t("knowledgeNetwork.dataImportBatchItem", {
+                      written: item.written,
+                      failed: item.failed,
+                    })}
+                  </span>
+                  <span className={styles.batchObjects}>{item.objects.join("、") || "--"}</span>
+                  {item.error ? <span className={styles.batchError}>{item.error}</span> : null}
+                </div>
+              ))}
+            </div>
+          ) : null}
           <div className={styles.actions}>
             <span className={styles.spacer} />
             <AppButton onClick={onClose} size="small" type="text">
               {t("knowledgeNetwork.dataImportCancel")}
             </AppButton>
+            {sourceMode === "dataset" && sheets.length > 1 ? (
+              <AppButton
+                disabled={!datasetId || batchImporting}
+                loading={batchImporting}
+                onClick={() => void handleBatchImport()}
+                size="small"
+              >
+                {batchImporting
+                  ? t("knowledgeNetwork.dataImportBatchRunning")
+                  : t("knowledgeNetwork.dataImportBatchAll", { count: sheets.length })}
+              </AppButton>
+            ) : null}
             <AppButton
               disabled={
                 sourceMode === "dataset"
