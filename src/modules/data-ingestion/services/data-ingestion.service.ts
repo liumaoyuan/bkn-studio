@@ -302,6 +302,20 @@ export const dataIngestionService = {
   createDataSpace: (payload: { name: string; slug: string; database_url: string }) =>
     http.post<DataIngestionSpace>(`${PREFIX}/spaces`, payload).then((r) => r.data),
 
+  testDataSpaceConnection: (databaseUrl: string) =>
+    http
+      .post<{
+        connected: boolean;
+        schema_initialized: boolean;
+        database_label: string;
+      }>(`${PREFIX}/spaces/test-connection`, { database_url: databaseUrl })
+      .then((r) => r.data),
+
+  deleteDataSpace: (spaceId: string) =>
+    http
+      .delete<void>(`${PREFIX}/spaces/${encodeURIComponent(spaceId)}`)
+      .then((r) => r.data),
+
   setDefaultDataSpace: (spaceId: string) =>
     http
       .put<DataIngestionSpace>(`${PREFIX}/spaces/${encodeURIComponent(spaceId)}/default`)
@@ -309,7 +323,13 @@ export const dataIngestionService = {
 
   testDataSpace: (spaceId: string) =>
     http
-      .post<{ id: string; status: string; database_label: string }>(
+      .post<{
+        id: string;
+        status: string;
+        database_label: string;
+        connected: boolean;
+        schema_initialized: boolean;
+      }>(
         `${PREFIX}/spaces/${spaceId}/test`,
       )
       .then((r) => r.data),
