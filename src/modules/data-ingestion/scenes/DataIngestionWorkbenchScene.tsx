@@ -65,6 +65,8 @@ import { DatabaseConnectionPicker } from "@/modules/data-ingestion/components/Da
 import { DatasetProvenanceDrawer } from "@/modules/data-ingestion/components/DatasetProvenanceDrawer";
 import { IngestionAgentPanel } from "@/modules/data-ingestion/components/IngestionAgentPanel";
 import { SourceRoutingPanel } from "@/modules/data-ingestion/components/SourceRoutingPanel";
+import { ReportExtractionImportPanel } from "@/modules/report-graph/components/ReportExtractionImportPanel";
+import { reportGraphService } from "@/modules/report-graph/services/report-graph.service";
 import {
   PipelineComposerModal,
   PipelineRunModal,
@@ -95,12 +97,15 @@ import { mediaRuntimeStatus, mediaStatusColor } from "@/modules/data-ingestion/l
 import {
   clearDataIngestionSpace,
   dataIngestionService,
+  setDataIngestionGraph,
   setDataIngestionSpace,
 } from "@/modules/data-ingestion/services/data-ingestion.service";
 import type {
   DataIngestionAutoScanJob,
   DataIngestionAgentManifest,
   DataIngestionControlDatabaseStatus,
+  DataIngestionDataAsset,
+  DataIngestionDataTaskQueue,
   DataIngestionDatabaseCatalog,
   DataIngestionDataSource,
   DataIngestionDataset,
@@ -121,6 +126,7 @@ import type {
   DataIngestionSpace,
   DataIngestionStage,
   DataIngestionStorageInfo,
+  DataIngestionUnifiedTask,
 } from "@/modules/data-ingestion/types/data-ingestion";
 
 import styles from "./DataIngestionWorkbenchScene.module.css";
@@ -142,6 +148,7 @@ interface DataSpaceFormValues {
 }
 
 type ImportMode = "files" | "source";
+type ImportPurpose = "ingestion" | "report_extraction";
 
 type UploadQueueStatus =
   "inspecting" | "ready" | "error" | "queued" | "running" | "success" | "failed" | "duplicate";
@@ -756,7 +763,18 @@ export function DataIngestionWorkbenchScene({
     upsert_keys: "",
   });
 
+  const [importPurpose, setImportPurpose] = useState<ImportPurpose>("ingestion");
   const [importMode, setImportMode] = useState<ImportMode>("files");
+  const [dataAssets, setDataAssets] = useState<DataIngestionDataAsset[]>([]);
+  const [dataAssetTasks, setDataAssetTasks] = useState<DataIngestionUnifiedTask[]>([]);
+  const [dataAssetsLoading, setDataAssetsLoading] = useState(false);
+  const [dataAssetsPage, setDataAssetsPage] = useState(1);
+  const [dataAssetsPageSize, setDataAssetsPageSize] = useState(20);
+  const [dataAssetsTotal, setDataAssetsTotal] = useState(0);
+  const [dataAssetTasksPage, setDataAssetTasksPage] = useState(1);
+  const [dataAssetTasksPageSize, setDataAssetTasksPageSize] = useState(20);
+  const [dataAssetTasksTotal, setDataAssetTasksTotal] = useState(0);
+  const [dataTaskQueue, setDataTaskQueue] = useState<DataIngestionDataTaskQueue | null>(null);
   const [uploadItems, setUploadItems] = useState<UploadQueueItem[]>([]);
   const [activeUploadId, setActiveUploadId] = useState("");
   const [activeSheetIndex, setActiveSheetIndex] = useState(0);
@@ -924,6 +942,107 @@ export function DataIngestionWorkbenchScene({
       `${dataset.name} ${dataset.description}`.toLowerCase().includes(keyword),
     );
   }, [datasetSearch, datasets]);
+  const hasActiveDataAssetTasks = useMemo(
+    () => dataAssetTasks.some((task) => ["queued", "running"].includes(task.status)),
+    [dataAssetTasks],
+  );
+
+  const loadDataAssets = useCallback(
+    async (assetPage = 1, assetPageSize = 20, taskPage = 1, taskPageSize = 20, silent = false) => {
+      if (!activeSpaceId) {
+        setDataAssets([]);
+        setDataAssetTasks([]);
+        return;
+      }
+      if (!silent) {
+        setDataAssetsLoading(true);
+      }
+      try {
+        const [assets, tasks] = await Promise.all([
+          dataIngestionService.listDataAssets({
+            page: assetPage,
+            pageSize: assetPageSize,
+          }),
+          dataIngestionService.listDataAssetTasks({
+            page: taskPage,
+            pageSize: taskPageSize,
+          }),
+        ]);
+        setDataAssets(assets.items);
+        setDataAssetsTotal(assets.total);
+        setDataAssetsPage(assets.page);
+        setDataAssetsPageSize(assets.page_size);
+        setDataAssetTasks(tasks.items);
+        setDataAssetTasksTotal(tasks.total);
+        setDataAssetTasksPage(tasks.page);
+        setDataAssetTasksPageSize(tasks.page_size);
+        setDataTaskQueue(tasks.queue);
+      } catch (error) {
+        if (!silent) {
+          message.error(
+            t("dataIngestion.errors.load", {
+              message: extractRequestErrorMessage(error),
+            }),
+          );
+        }
+      } finally {
+        if (!silent) {
+          setDataAssetsLoading(false);
+        }
+      }
+    },
+    [activeSpaceId, message, t],
+  );
+
+  useEffect(() => {
+    if (spacesReady && activeSpaceId && activeView === "catalog") {
+      void loadDataAssets(
+        dataAssetsPage,
+        dataAssetsPageSize,
+        dataAssetTasksPage,
+        dataAssetTasksPageSize,
+      );
+    }
+  }, [
+    activeSpaceId,
+    activeView,
+    dataAssetTasksPage,
+    dataAssetTasksPageSize,
+    dataAssetsPage,
+    dataAssetsPageSize,
+    loadDataAssets,
+    spacesReady,
+  ]);
+
+  useEffect(() => {
+    setDataAssetsPage(1);
+    setDataAssetTasksPage(1);
+  }, [activeSpaceId]);
+
+  useEffect(() => {
+    if (activeView !== "catalog" || !activeSpaceId || !hasActiveDataAssetTasks) {
+      return;
+    }
+    const timer = window.setInterval(() => {
+      void loadDataAssets(
+        dataAssetsPage,
+        dataAssetsPageSize,
+        dataAssetTasksPage,
+        dataAssetTasksPageSize,
+        true,
+      );
+    }, 2_000);
+    return () => window.clearInterval(timer);
+  }, [
+    activeSpaceId,
+    activeView,
+    dataAssetTasksPage,
+    dataAssetTasksPageSize,
+    dataAssetsPage,
+    dataAssetsPageSize,
+    hasActiveDataAssetTasks,
+    loadDataAssets,
+  ]);
 
   useEffect(() => {
     if (importMode !== "files" || !requiredUploadDatasetType || selectedDatasetCompatible) {
@@ -1699,11 +1818,7 @@ export function DataIngestionWorkbenchScene({
         }),
       );
     } catch (error) {
-      if (
-        typeof error === "object" &&
-        error !== null &&
-        "errorFields" in error
-      ) {
+      if (typeof error === "object" && error !== null && "errorFields" in error) {
         return;
       }
       message.error(extractRequestErrorMessage(error));
@@ -1787,9 +1902,7 @@ export function DataIngestionWorkbenchScene({
       const result = await dataIngestionService.testDataSpace(activeSpace.id);
       setSpaces((current) =>
         current.map((space) =>
-          space.id === activeSpace.id
-            ? { ...space, status: result.status, last_error: "" }
-            : space,
+          space.id === activeSpace.id ? { ...space, status: result.status, last_error: "" } : space,
         ),
       );
       message.success(
@@ -3030,6 +3143,214 @@ export function DataIngestionWorkbenchScene({
     },
   ];
 
+  const dataAssetColumns: ColumnsType<DataIngestionDataAsset> = [
+    {
+      title: t("dataIngestion.assets.name"),
+      key: "name",
+      render: (_, item) => (
+        <Space direction="vertical" size={2}>
+          <Space wrap>
+            <Text strong>{item.name}</Text>
+            <Tag color={item.asset_type === "dataset" ? "blue" : "purple"}>
+              {t(`dataIngestion.assets.types.${item.asset_type}`)}
+            </Tag>
+          </Space>
+          <Text type="secondary">{item.description || "-"}</Text>
+        </Space>
+      ),
+    },
+    {
+      title: t("dataIngestion.assets.status"),
+      dataIndex: "status",
+      key: "status",
+      width: 120,
+      render: (value: string) => <Tag color={statusColor(value)}>{value}</Tag>,
+    },
+    {
+      title: t("dataIngestion.assets.metrics"),
+      key: "metrics",
+      width: 260,
+      render: (_, item) => (
+        <Space size={[4, 4]} wrap>
+          {item.asset_type === "dataset" ? (
+            <Tag>{t("dataIngestion.assets.records", { count: item.metrics.records })}</Tag>
+          ) : (
+            <>
+              <Tag>{t("dataIngestion.assets.reports", { count: item.metrics.reports })}</Tag>
+              <Tag>{t("dataIngestion.assets.entities", { count: item.metrics.entities })}</Tag>
+              <Tag>{t("dataIngestion.assets.relations", { count: item.metrics.relations })}</Tag>
+              <Tag>{t("dataIngestion.assets.events", { count: item.metrics.events })}</Tag>
+            </>
+          )}
+        </Space>
+      ),
+    },
+    {
+      title: t("dataIngestion.assets.storage"),
+      dataIndex: "storage_location",
+      key: "storage",
+      ellipsis: true,
+    },
+    {
+      title: t("dataIngestion.assets.space"),
+      dataIndex: "space_name",
+      key: "space",
+      width: 150,
+    },
+    {
+      title: t("dataIngestion.assets.updatedAt"),
+      dataIndex: "updated_at",
+      key: "updatedAt",
+      width: 170,
+      render: formatTime,
+    },
+    {
+      key: "actions",
+      width: 100,
+      render: (_, item) => (
+        <Button
+          onClick={() => {
+            if (item.asset_type === "report_graph_collection") {
+              reportGraphService.setActiveSpace(activeSpaceId);
+              reportGraphService.setActiveGraph(item.id);
+              setDataIngestionGraph(item.id);
+              void navigate("/report-graph");
+              return;
+            }
+            setSelectedCatalogDatasetId(item.id);
+            setProvenanceRecord(null);
+            setRecordsPage(1);
+            void loadRecords(item.id, 1);
+          }}
+          type="link"
+        >
+          {t("dataIngestion.assets.open")}
+        </Button>
+      ),
+    },
+  ];
+
+  const dataAssetTaskColumns: ColumnsType<DataIngestionUnifiedTask> = [
+    {
+      title: t("dataIngestion.assets.taskType"),
+      dataIndex: "task_type",
+      key: "taskType",
+      width: 150,
+      render: (value: DataIngestionUnifiedTask["task_type"]) => (
+        <Tag color={value === "ingestion" ? "blue" : "purple"}>
+          {t(`dataIngestion.assets.taskTypes.${value}`)}
+        </Tag>
+      ),
+    },
+    {
+      title: t("dataIngestion.assets.taskFile"),
+      dataIndex: "filename",
+      key: "filename",
+      ellipsis: true,
+    },
+    {
+      title: t("dataIngestion.assets.taskTarget"),
+      key: "target",
+      render: (_, item) => item.asset_name || item.asset_id,
+    },
+    {
+      title: t("dataIngestion.assets.taskStatus"),
+      key: "status",
+      width: 160,
+      render: (_, item) => (
+        <Space direction="vertical" size={0}>
+          <Tag color={statusColor(item.status)}>{item.status}</Tag>
+          <Text type="secondary">{item.current_stage || "-"}</Text>
+          <Progress percent={item.progress} showInfo={false} size="small" />
+        </Space>
+      ),
+    },
+    {
+      title: t("dataIngestion.assets.taskCounts"),
+      key: "counts",
+      render: (_, item) => (
+        <Text type="secondary">
+          {Object.entries(item.counts)
+            .map(([key, value]) => `${key}: ${value}`)
+            .join(" · ") || "-"}
+        </Text>
+      ),
+    },
+    {
+      title: t("dataIngestion.assets.taskRule"),
+      key: "rule",
+      render: (_, item) =>
+        item.task_type === "report_extraction"
+          ? [item.rule_source, item.rule_version, item.model_name].filter(Boolean).join(" · ") ||
+            "-"
+          : "-",
+    },
+    {
+      title: t("dataIngestion.assets.taskCreatedAt"),
+      dataIndex: "created_at",
+      key: "createdAt",
+      width: 170,
+      render: formatTime,
+    },
+    {
+      title: t("dataIngestion.assets.taskActions"),
+      key: "taskActions",
+      width: 150,
+      render: (_, item) =>
+        item.task_type === "report_extraction" ? (
+          <Space direction="vertical" size={0}>
+            <Button
+              danger
+              disabled={!item.can_cancel}
+              onClick={() => {
+                void reportGraphService
+                  .cancelRun(item.id, t("dataIngestion.assets.cancelTaskReason"))
+                  .then(() => {
+                    message.success(t("dataIngestion.assets.taskCancelledCooperative"));
+                    return loadDataAssets(
+                      dataAssetsPage,
+                      dataAssetsPageSize,
+                      dataAssetTasksPage,
+                      dataAssetTasksPageSize,
+                      true,
+                    );
+                  })
+                  .catch((error) => message.error(extractRequestErrorMessage(error)));
+              }}
+              size="small"
+              type="link"
+            >
+              {t("dataIngestion.assets.cancelTask")}
+            </Button>
+            <Button
+              disabled={!item.can_requeue}
+              onClick={() => {
+                void dataIngestionService
+                  .requeueDataAssetTask(item.id)
+                  .then(() => {
+                    message.success(t("dataIngestion.assets.taskResumed"));
+                    return loadDataAssets(
+                      dataAssetsPage,
+                      dataAssetsPageSize,
+                      dataAssetTasksPage,
+                      dataAssetTasksPageSize,
+                      true,
+                    );
+                  })
+                  .catch((error) => message.error(extractRequestErrorMessage(error)));
+              }}
+              size="small"
+              type="link"
+            >
+              {t("dataIngestion.assets.resumeTask")}
+            </Button>
+          </Space>
+        ) : (
+          "-"
+        ),
+    },
+  ];
+
   const recordColumns = useMemo<ColumnsType<DataIngestionDatasetRecord>>(() => {
     const keys = new Set<string>();
     records.slice(0, DEFAULT_PAGE_SIZE).forEach((record) => {
@@ -3472,8 +3793,50 @@ export function DataIngestionWorkbenchScene({
       (activeUploadFile.type.startsWith("image/") ||
         activeUploadFile.type.startsWith("video/") ||
         activeUploadFile.type === "application/pdf");
+    const purposePicker = (
+      <Card title={t("dataIngestion.import.purposeTitle")}>
+        <Space direction="vertical" size={10} style={{ width: "100%" }}>
+          <Segmented
+            block
+            onChange={(value) => setImportPurpose(value as ImportPurpose)}
+            options={[
+              {
+                label: t("dataIngestion.import.purposeData"),
+                value: "ingestion",
+              },
+              {
+                label: t("dataIngestion.import.purposeReport"),
+                value: "report_extraction",
+              },
+            ]}
+            value={importPurpose}
+          />
+          <Text type="secondary">{t("dataIngestion.import.purposeHint")}</Text>
+        </Space>
+      </Card>
+    );
+    if (importPurpose === "report_extraction") {
+      return (
+        <Space direction="vertical" size={16} style={{ width: "100%" }}>
+          {purposePicker}
+          <ReportExtractionImportPanel
+            canUseAgent={can("data_ingestion:agent_use")}
+            onOpenAgent={() => void navigate("/report-graph/agent")}
+            onOpenReportGraph={(graphId) => {
+              reportGraphService.setActiveSpace(activeSpaceId);
+              reportGraphService.setActiveGraph(graphId);
+              setDataIngestionGraph(graphId);
+              void navigate("/report-graph");
+            }}
+            spaceId={activeSpaceId}
+            spaceName={activeSpace?.name || activeSpaceId}
+          />
+        </Space>
+      );
+    }
     return (
       <Space direction="vertical" size={16} style={{ width: "100%" }}>
+        {purposePicker}
         <Card
           extra={
             <Segmented
@@ -4427,12 +4790,15 @@ export function DataIngestionWorkbenchScene({
                         ? [
                             <Button
                               key="agent"
-                              onClick={() => navigate("/report-graph/agent")}
+                              onClick={() => {
+                                setImportPurpose("report_extraction");
+                                onViewChange("import");
+                              }}
                               type="link"
                             >
                               {t("dataIngestion.pipelines.goToReportAgent")}
                             </Button>,
-                            <Tag key="agent-only" color="blue">
+                            <Tag key="compatibility" color="gold">
                               {t("dataIngestion.pipelines.reportGraphAgentOnly")}
                             </Tag>,
                           ]
@@ -4560,6 +4926,81 @@ export function DataIngestionWorkbenchScene({
   function renderCatalog() {
     return (
       <Space direction="vertical" size={16} style={{ width: "100%" }}>
+        <Card
+          extra={
+            <Button
+              icon={<ReloadOutlined spin={dataAssetsLoading} />}
+              loading={dataAssetsLoading}
+              onClick={() =>
+                void loadDataAssets(
+                  dataAssetsPage,
+                  dataAssetsPageSize,
+                  dataAssetTasksPage,
+                  dataAssetTasksPageSize,
+                  true,
+                )
+              }
+            >
+              {t("dataIngestion.actions.refresh")}
+            </Button>
+          }
+          title={t("dataIngestion.assets.title")}
+        >
+          <Paragraph type="secondary">{t("dataIngestion.assets.description")}</Paragraph>
+          <Table
+            columns={dataAssetColumns}
+            dataSource={dataAssets}
+            loading={dataAssetsLoading}
+            locale={{ emptyText: t("dataIngestion.assets.empty") }}
+            pagination={{
+              current: dataAssetsPage,
+              pageSize: dataAssetsPageSize,
+              total: dataAssetsTotal,
+              showSizeChanger: true,
+              pageSizeOptions: [20, 50, 100],
+              onChange: (page, pageSize) => {
+                setDataAssetsPage(page);
+                setDataAssetsPageSize(pageSize);
+              },
+            }}
+            rowKey="asset_key"
+            scroll={{ x: 1450 }}
+          />
+        </Card>
+        <Card title={t("dataIngestion.assets.tasksTitle")}>
+          {dataTaskQueue ? (
+            <Alert
+              message={t("dataIngestion.assets.queueBoundary", {
+                ingestion: dataTaskQueue.ingestion_workers,
+                extraction: dataTaskQueue.report_extraction_workers,
+                files: dataTaskQueue.max_report_batch_files,
+              })}
+              showIcon
+              style={{ marginBottom: 12 }}
+              type="info"
+            />
+          ) : null}
+          <Table
+            columns={dataAssetTaskColumns}
+            dataSource={dataAssetTasks}
+            loading={dataAssetsLoading}
+            locale={{ emptyText: t("dataIngestion.assets.tasksEmpty") }}
+            pagination={{
+              current: dataAssetTasksPage,
+              pageSize: dataAssetTasksPageSize,
+              total: dataAssetTasksTotal,
+              showSizeChanger: true,
+              pageSizeOptions: [20, 50, 100],
+              onChange: (page, pageSize) => {
+                setDataAssetTasksPage(page);
+                setDataAssetTasksPageSize(pageSize);
+              },
+            }}
+            rowKey="task_key"
+            scroll={{ x: 1350 }}
+            size="small"
+          />
+        </Card>
         <Card
           extra={
             <Space wrap>
@@ -4948,9 +5389,7 @@ export function DataIngestionWorkbenchScene({
               {t("dataIngestion.spaces.retest")}
             </Button>
           }
-          description={
-            activeSpace.last_error || t("dataIngestion.spaces.unavailableHint")
-          }
+          description={activeSpace.last_error || t("dataIngestion.spaces.unavailableHint")}
           message={t("dataIngestion.spaces.unavailable", {
             name: activeSpace.name,
           })}

@@ -1,0 +1,124 @@
+/**
+ * Copyright (c) 2026 OpenBKN
+ * SPDX-License-Identifier: LicenseRef-OpenBKN
+ * Licensed under the OpenBKN License, a modified Apache 2.0 with Additional
+ * Conditions. See LICENSE for the full text.
+ */
+
+.relationCard {
+  width: 100%;
+}
+
+.help {
+  margin-top: -4px;
+}
+
+.groups {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.group {
+  padding: 12px;
+  border: 1px solid var(--openbkn-color-border-secondary, #e7eaf0);
+  border-radius: 10px;
+  background: var(--openbkn-color-fill-quaternary, #fafafa);
+}
+
+.groupHeader {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 8px;
+}
+
+.rows {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.intervalRow {
+  display: grid;
+  grid-template-columns: 210px minmax(300px, 1fr) 96px;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 42px;
+  padding: 4px 6px;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+  font: inherit;
+  text-align: left;
+}
+
+.intervalRow:hover {
+  background: var(--openbkn-color-bg-container, #fff);
+}
+
+.relationLabel {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.track {
+  position: relative;
+  display: block;
+  height: 20px;
+  border-radius: 5px;
+  background: linear-gradient(
+      90deg,
+      color-mix(in srgb, var(--openbkn-color-border-secondary, #e7eaf0) 45%, transparent) 1px,
+      transparent 1px
+    )
+    0 0 / 20% 100%;
+}
+
+.bar {
+  position: absolute;
+  top: 6px;
+  min-width: 4px;
+  height: 8px;
+  border-radius: 999px;
+  background: #1677ff;
+}
+
+.bar[data-state="expired"],
+.bar[data-state="unknown"] {
+  background: #bfbfbf;
+}
+
+.bar[data-state="withdrawn"] {
+  background: #ff4d4f;
+}
+
+.bar[data-state="superseded"] {
+  background: #9254de;
+}
+
+.bar[data-state="upcoming"] {
+  border: 1px dashed #d48806;
+  background: transparent;
+}
+
+.openBar {
+  background-image: linear-gradient(90deg, #1677ff 58%, transparent 58%);
+  background-size: 8px 100%;
+}
+
+@media (max-width: 760px) {
+  .intervalRow {
+    grid-template-columns: 150px minmax(240px, 1fr);
+  }
+
+  .intervalRow > :last-child {
+    display: none;
+  }
+}

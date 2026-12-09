@@ -32,6 +32,8 @@ import type {
   DataIngestionCustomSkill,
   DataIngestionDatabaseCatalog,
   DataIngestionDataSource,
+  DataIngestionDataAsset,
+  DataIngestionDataTaskQueue,
   DataIngestionDataset,
   DataIngestionDatasetContract,
   DataIngestionDatasetPublication,
@@ -56,6 +58,7 @@ import type {
   DataIngestionSourceRoutePlan,
   DataIngestionSourceRouteSpec,
   DataIngestionStorageInfo,
+  DataIngestionUnifiedTask,
   JsonObject,
 } from "@/modules/data-ingestion/types/data-ingestion";
 
@@ -330,9 +333,7 @@ export const dataIngestionService = {
       .then((r) => r.data),
 
   deleteDataSpace: (spaceId: string) =>
-    http
-      .delete<void>(`${PREFIX}/spaces/${encodeURIComponent(spaceId)}`)
-      .then((r) => r.data),
+    http.delete<void>(`${PREFIX}/spaces/${encodeURIComponent(spaceId)}`).then((r) => r.data),
 
   setDefaultDataSpace: (spaceId: string) =>
     http
@@ -347,9 +348,7 @@ export const dataIngestionService = {
         database_label: string;
         connected: boolean;
         schema_initialized: boolean;
-      }>(
-        `${PREFIX}/spaces/${spaceId}/test`,
-      )
+      }>(`${PREFIX}/spaces/${spaceId}/test`)
       .then((r) => r.data),
 
   syncDataSpaceCatalog: (spaceId: string) =>
@@ -363,6 +362,82 @@ export const dataIngestionService = {
       .then((r) => r.data),
 
   overview: () => scopedHttp.get<DataIngestionOverview>(`${PREFIX}/overview`).then((r) => r.data),
+
+  listDataAssets: (
+    params: { q?: string; assetType?: string; page?: number; pageSize?: number } = {},
+  ) =>
+    scopedHttp
+      .get<{
+        items: DataIngestionDataAsset[];
+        total: number;
+        page: number;
+        page_size: number;
+      }>(`${PREFIX}/data-assets`, {
+        params: {
+          q: params.q || undefined,
+          asset_type: params.assetType || undefined,
+          page: params.page ?? 1,
+          page_size: params.pageSize ?? 100,
+        },
+      })
+      .then((r) => r.data),
+
+  listDataAssetTasks: (
+    params: {
+      q?: string;
+      taskType?: "ingestion" | "report_extraction";
+      status?: string;
+      page?: number;
+      pageSize?: number;
+    } = {},
+  ) =>
+    scopedHttp
+      .get<{
+        items: DataIngestionUnifiedTask[];
+        total: number;
+        page: number;
+        page_size: number;
+        queue: DataIngestionDataTaskQueue;
+      }>(`${PREFIX}/data-assets/tasks`, {
+        params: {
+          q: params.q || undefined,
+          task_type: params.taskType || undefined,
+          status: params.status || undefined,
+          page: params.page ?? 1,
+          page_size: params.pageSize ?? 20,
+        },
+      })
+      .then((r) => ({
+        ...r.data,
+        items: r.data.items.map((item) => ({
+          ...item,
+          can_cancel: item.can_cancel || ["queued", "running"].includes(item.status),
+          can_requeue:
+            Boolean(item.can_requeue ?? item.can_resume) ||
+            ["failed", "cancelled"].includes(item.status),
+        })),
+      })),
+
+  cancelDataAssetTask: (runId: string) =>
+    scopedHttp
+      .post<{ run_id: string; status: string }>(
+        `${PREFIX}/data-assets/tasks/report_extraction/${encodeURIComponent(runId)}/cancel`,
+      )
+      .then((r) => r.data),
+
+  resumeDataAssetTask: (runId: string) =>
+    scopedHttp
+      .post<{ run_id: string; status: string }>(
+        `${PREFIX}/data-assets/tasks/report_extraction/${encodeURIComponent(runId)}/resume`,
+      )
+      .then((r) => r.data),
+
+  requeueDataAssetTask: (runId: string) =>
+    scopedHttp
+      .post<{ run_id: string; status: string }>(
+        `${PREFIX}/data-assets/tasks/report_extraction/${encodeURIComponent(runId)}/resume`,
+      )
+      .then((r) => r.data),
 
   listSources: () =>
     scopedHttp.get<DataIngestionDataSource[]>(`${PREFIX}/sources`).then((r) => r.data),

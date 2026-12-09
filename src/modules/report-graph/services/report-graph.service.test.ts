@@ -245,8 +245,13 @@ describe("report graph service", () => {
         evidence_depth: "summary",
         include_unreviewed: true,
         relation_types: "located_at",
+        at: undefined,
         start_at: undefined,
         end_at: undefined,
+        as_of_system_time: undefined,
+        include_history: undefined,
+        include_superseded: undefined,
+        time_basis: undefined,
       },
     });
     expect(mocks.get).toHaveBeenCalledWith(
@@ -262,8 +267,13 @@ describe("report graph service", () => {
           evidence_depth: "summary",
           include_unreviewed: true,
           relation_types: "located_at",
+          at: undefined,
           start_at: undefined,
           end_at: undefined,
+          as_of_system_time: undefined,
+          include_history: undefined,
+          include_superseded: undefined,
+          time_basis: undefined,
         },
       },
     );
@@ -293,6 +303,193 @@ describe("report graph service", () => {
 
     expect(listener).toHaveBeenCalledTimes(1);
     window.removeEventListener(REPORT_GRAPH_COLLECTIONS_CHANGED_EVENT, listener);
+  });
+
+  it("passes shared temporal context to graph and timeline queries", async () => {
+    reportGraphService.setActiveSpace("space-a");
+    reportGraphService.setActiveGraph("graph-a");
+    await reportGraphService.getGraphOverview({
+      at: "2026-11-02T12:00:00.000Z",
+      asOfSystemTime: "2026-11-05T12:00:00.000Z",
+      includeHistory: true,
+      includeSuperseded: true,
+      timeBasis: "observed",
+    });
+    await reportGraphService.timeline({
+      startAt: "2026-11-01T00:00:00.000Z",
+      endAt: "2026-11-05T00:00:00.000Z",
+      includeHistory: true,
+      page: 2,
+      pageSize: 100,
+      maxItems: 100,
+      timeBasis: "observed",
+    });
+
+    expect(mocks.get).toHaveBeenCalledWith("/data-ingestion/report-graph/graph-overview", {
+      headers: {
+        "x-data-ingestion-space": "space-a",
+        "x-data-ingestion-graph": "graph-a",
+      },
+      params: expect.objectContaining({
+        at: "2026-11-02T12:00:00.000Z",
+        as_of_system_time: "2026-11-05T12:00:00.000Z",
+        include_history: true,
+        include_superseded: true,
+        time_basis: "observed",
+      }),
+    });
+    expect(mocks.get).toHaveBeenCalledWith("/data-ingestion/report-graph/timeline", {
+      headers: {
+        "x-data-ingestion-space": "space-a",
+        "x-data-ingestion-graph": "graph-a",
+      },
+      params: expect.objectContaining({
+        start_at: "2026-11-01T00:00:00.000Z",
+        end_at: "2026-11-05T00:00:00.000Z",
+        include_history: true,
+        time_basis: "observed",
+        page: 2,
+        page_size: 100,
+        limit: 100,
+      }),
+    });
+  });
+
+  it("reads revision chains and replaces event identity through the backend APIs", async () => {
+    reportGraphService.setActiveSpace("space-a");
+    reportGraphService.setActiveGraph("graph-a");
+    await reportGraphService.getAssertionRevisions("assertion-1", {
+      page: 2,
+      pageSize: 20,
+    });
+    await reportGraphService.getEventRevisions("event-1", {
+      page: 3,
+      pageSize: 10,
+    });
+    await reportGraphService.replaceEvent({
+      eventId: "event-1",
+      replacementEventId: "event-2",
+      reason: "原事件身份不成立",
+      evidenceIds: ["evidence-1"],
+    });
+
+    const headers = {
+      headers: {
+        "x-data-ingestion-space": "space-a",
+        "x-data-ingestion-graph": "graph-a",
+      },
+    };
+    expect(mocks.get).toHaveBeenCalledWith(
+      "/data-ingestion/report-graph/assertions/assertion-1/revisions",
+      {
+        ...headers,
+        params: { page: 2, page_size: 20, include_snapshots: true },
+      },
+    );
+    expect(mocks.get).toHaveBeenCalledWith(
+      "/data-ingestion/report-graph/events/event-1/revisions",
+      {
+        ...headers,
+        params: { page: 3, page_size: 10, include_snapshots: true },
+      },
+    );
+    expect(mocks.post).toHaveBeenCalledWith(
+      "/data-ingestion/report-graph/events/event-1/replace",
+      {
+        replacement_event_id: "event-2",
+        reason: "原事件身份不成立",
+        evidence_ids: ["evidence-1"],
+      },
+      headers,
+    );
+  });
+
+  it("finds an exact historical revision across server pages and requests cooperative cancellation", async () => {
+    reportGraphService.setActiveSpace("space-a");
+    reportGraphService.setActiveGraph("graph-a");
+    mocks.get
+      .mockResolvedValueOnce({
+        data: {
+          target_type: "assertion",
+          target_id: "assertion-1",
+          revisions: [],
+          total: 201,
+          page: 1,
+          page_size: 200,
+          next_cursor: "next",
+        },
+      })
+      .mockResolvedValueOnce({
+        data: {
+          target_type: "assertion",
+          target_id: "assertion-1",
+          revisions: [{ id: "revision-201", revision_no: 201 }],
+          total: 201,
+          page: 2,
+          page_size: 200,
+          next_cursor: null,
+        },
+      });
+
+    const revision = await reportGraphService.getFactRevision(
+      "assertion",
+      "assertion-1",
+      "revision-201",
+    );
+    expect(revision).toMatchObject({ id: "revision-201" });
+    expect(mocks.get).toHaveBeenNthCalledWith(
+      2,
+      "/data-ingestion/report-graph/assertions/assertion-1/revisions",
+      {
+        headers: {
+          "x-data-ingestion-space": "space-a",
+          "x-data-ingestion-graph": "graph-a",
+        },
+        params: { page: 2, page_size: 200, include_snapshots: true },
+      },
+    );
+
+    await reportGraphService.cancelRun("run-1", "user request");
+    expect(mocks.post).toHaveBeenLastCalledWith(
+      "/data-ingestion/report-graph/runs/run-1/cancel",
+      { reason: "user request" },
+      {
+        headers: {
+          "x-data-ingestion-space": "space-a",
+          "x-data-ingestion-graph": "graph-a",
+        },
+      },
+    );
+  });
+
+  it("searches replacement event candidates with server pagination", async () => {
+    reportGraphService.setActiveSpace("space-a");
+    reportGraphService.setActiveGraph("graph-a");
+    await reportGraphService.listEvents({
+      q: "演习",
+      page: 3,
+      pageSize: 20,
+    });
+
+    expect(mocks.get).toHaveBeenCalledWith("/data-ingestion/report-graph/events", {
+      headers: {
+        "x-data-ingestion-space": "space-a",
+        "x-data-ingestion-graph": "graph-a",
+      },
+      params: {
+        page: 3,
+        page_size: 20,
+        q: "演习",
+        status: undefined,
+        at: undefined,
+        start_at: undefined,
+        end_at: undefined,
+        as_of_system_time: undefined,
+        include_history: undefined,
+        include_superseded: undefined,
+        time_basis: undefined,
+      },
+    });
   });
 
   it("defaults graph results to published-only and uses server pagination", async () => {
@@ -328,8 +525,13 @@ describe("report graph service", () => {
         evidence_depth: "summary",
         include_unreviewed: false,
         relation_types: undefined,
+        at: undefined,
         start_at: undefined,
         end_at: undefined,
+        as_of_system_time: undefined,
+        include_history: undefined,
+        include_superseded: undefined,
+        time_basis: undefined,
       },
     });
     expect(mocks.get).toHaveBeenCalledWith("/data-ingestion/report-graph/entity-alignments", {
@@ -371,6 +573,12 @@ describe("report graph service", () => {
       decision: "reject",
     });
     await reportGraphService.getReportText("report-1");
+    await reportGraphService.getReportText("report-1", {
+      chunkStart: 50,
+      charOffset: 120,
+      chunkLimit: 20,
+      maxChars: 200_000,
+    });
     await reportGraphService.getReportSourceBlob("report-1");
     await reportGraphService.rollbackProjectionVersion("projection-1");
 
@@ -402,6 +610,18 @@ describe("report graph service", () => {
     expect(mocks.get).toHaveBeenCalledWith(
       "/data-ingestion/report-graph/reports/report-1/text",
       config,
+    );
+    expect(mocks.get).toHaveBeenCalledWith(
+      "/data-ingestion/report-graph/reports/report-1/text",
+      {
+        ...config,
+        params: {
+          chunk_start: 50,
+          char_offset: 120,
+          chunk_limit: 20,
+          max_chars: 200_000,
+        },
+      },
     );
     expect(mocks.get).toHaveBeenCalledWith("/data-ingestion/report-graph/reports/report-1/source", {
       ...config,

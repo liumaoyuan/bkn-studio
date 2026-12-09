@@ -1,0 +1,43 @@
+/**
+ * Copyright (c) 2026 OpenBKN
+ * SPDX-License-Identifier: LicenseRef-OpenBKN
+ * Licensed under the OpenBKN License, a modified Apache 2.0 with Additional
+ * Conditions. See LICENSE for the full text.
+ */
+
+.temporalBar {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px 16px;
+  border: 1px solid var(--openbkn-color-border-secondary, #e7eaf0);
+  border-radius: 12px;
+  background:
+    linear-gradient(120deg, rgba(22, 119, 255, 0.06), transparent 42%),
+    var(--openbkn-color-bg-container, #fff);
+}
+
+.temporalHeader {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.temporalPlayback {
+  display: grid;
+  grid-template-columns: auto minmax(180px, 1fr) auto auto;
+  align-items: center;
+  gap: 12px;
+}
+
+.temporalPlayback :global(.ant-slider) {
+  margin: 0;
+}
+
+@media (max-width: 900px) {
+  .temporalPlayback {
+    grid-template-columns: auto 1fr;
+  }
+}

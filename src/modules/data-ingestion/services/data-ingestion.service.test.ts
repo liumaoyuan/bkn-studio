@@ -45,6 +45,75 @@ describe("data-ingestion service", () => {
     });
   });
 
+  it("loads unified data assets and tasks for the active space", async () => {
+    http.get
+      .mockResolvedValueOnce({
+        data: { items: [], total: 0, page: 1, page_size: 100 },
+      })
+      .mockResolvedValueOnce({
+        data: { items: [], total: 0, page: 1, page_size: 20 },
+      });
+
+    await dataIngestionService.listDataAssets({ q: "海空", page: 3 });
+    await dataIngestionService.listDataAssetTasks({
+      taskType: "report_extraction",
+      page: 2,
+    });
+
+    expect(http.get).toHaveBeenNthCalledWith(1, "/data-ingestion/data-assets", {
+      headers: { "x-data-ingestion-space": "default" },
+      params: { q: "海空", page: 3, page_size: 100 },
+    });
+    expect(http.get).toHaveBeenNthCalledWith(2, "/data-ingestion/data-assets/tasks", {
+      headers: { "x-data-ingestion-space": "default" },
+      params: {
+        task_type: "report_extraction",
+        page: 2,
+        page_size: 20,
+      },
+    });
+  });
+
+  it("marks queued and running report extraction tasks as cancellable", async () => {
+    http.get.mockResolvedValueOnce({
+      data: {
+        items: [
+          {
+            id: "run-running",
+            task_type: "report_extraction",
+            status: "running",
+            can_cancel: false,
+          },
+          {
+            id: "run-failed",
+            task_type: "report_extraction",
+            status: "failed",
+            can_cancel: false,
+            can_resume: true,
+          },
+          {
+            id: "run-cancelled",
+            task_type: "report_extraction",
+            status: "cancelled",
+            can_cancel: false,
+            can_resume: false,
+          },
+        ],
+        total: 3,
+        page: 1,
+        page_size: 20,
+      },
+    });
+
+    const result = await dataIngestionService.listDataAssetTasks({
+      taskType: "report_extraction",
+    });
+
+    expect(result.items[0].can_cancel).toBe(true);
+    expect(result.items[1].can_requeue).toBe(true);
+    expect(result.items[2].can_requeue).toBe(true);
+  });
+
   it("preflights and deletes data spaces through control-level endpoints", async () => {
     http.post.mockResolvedValueOnce({
       data: {
@@ -54,9 +123,7 @@ describe("data-ingestion service", () => {
       },
     });
 
-    await dataIngestionService.testDataSpaceConnection(
-      "mysql+pymysql://user:secret@db:3306/space",
-    );
+    await dataIngestionService.testDataSpaceConnection("mysql+pymysql://user:secret@db:3306/space");
     await dataIngestionService.deleteDataSpace("space/1");
 
     expect(http.post).toHaveBeenCalledWith("/data-ingestion/spaces/test-connection", {

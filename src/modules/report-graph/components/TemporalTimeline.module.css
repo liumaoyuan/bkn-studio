@@ -1,0 +1,220 @@
+/**
+ * Copyright (c) 2026 OpenBKN
+ * SPDX-License-Identifier: LicenseRef-OpenBKN
+ * Licensed under the OpenBKN License, a modified Apache 2.0 with Additional
+ * Conditions. See LICENSE for the full text.
+ */
+
+.timelineCard {
+  width: 100%;
+}
+
+.axisTimeline {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  overflow-x: auto;
+}
+
+.axisScale {
+  display: flex;
+  justify-content: space-between;
+  margin: 0 180px 2px 238px;
+  color: var(--openbkn-color-text-secondary, #667085);
+  font-size: 11px;
+}
+
+.axisRow {
+  display: grid;
+  grid-template-columns: 224px minmax(420px, 1fr) 112px;
+  align-items: center;
+  gap: 14px;
+  width: 100%;
+  min-height: 46px;
+  padding: 5px 8px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+  font: inherit;
+  text-align: left;
+}
+
+.axisRow:hover,
+.selectedRow {
+  background: var(--openbkn-color-fill-tertiary, #f5f8fc);
+}
+
+.axisLabel {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.axisTrack {
+  position: relative;
+  display: block;
+  height: 24px;
+  border-radius: 6px;
+  background: linear-gradient(
+      90deg,
+      color-mix(in srgb, var(--openbkn-color-border-secondary, #e7eaf0) 52%, transparent) 1px,
+      transparent 1px
+    )
+    0 0 / 10% 100%;
+}
+
+.intervalBar {
+  position: absolute;
+  top: 7px;
+  min-width: 4px;
+  height: 10px;
+  border-radius: 999px;
+}
+
+.eventBar {
+  height: 4px;
+  margin-top: 3px;
+  background: #52c41a;
+}
+
+.assertionBar {
+  background: #1677ff;
+}
+
+.intervalBar[data-state="expired"],
+.intervalBar[data-state="unknown"] {
+  background: #bfbfbf;
+}
+
+.intervalBar[data-state="withdrawn"] {
+  background: #ff4d4f;
+}
+
+.intervalBar[data-state="superseded"] {
+  background: #9254de;
+}
+
+.openEnded {
+  background-image: linear-gradient(90deg, currentColor 55%, transparent 55%);
+  background-size: 8px 100%;
+}
+
+.eventDiamond {
+  position: absolute;
+  top: -4px;
+  left: 50%;
+  display: block;
+  width: 10px;
+  height: 10px;
+  border: 2px solid #fff;
+  background: #52c41a;
+  box-shadow: 0 0 0 1px #52c41a;
+  transform: translateX(-50%) rotate(45deg);
+}
+
+.axisMeta {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+}
+
+.ridgeScroller {
+  width: 100%;
+  overflow-x: auto;
+}
+
+.ridgeGroups {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  padding: 0 4px 8px;
+}
+
+.ridgeLane rect {
+  fill: color-mix(in srgb, var(--openbkn-color-fill-tertiary, #f5f8fc) 55%, transparent);
+  stroke: color-mix(in srgb, var(--openbkn-color-border-secondary, #e7eaf0) 72%, transparent);
+  stroke-width: 1;
+}
+
+.ridgeLane text {
+  fill: var(--openbkn-color-text-secondary, #667085);
+  font-size: 10px;
+  font-weight: 600;
+}
+
+.ridge {
+  display: block;
+  width: 100%;
+  min-width: 920px;
+}
+
+.ridgeAxis {
+  stroke: var(--openbkn-color-border, #d9d9d9);
+  stroke-width: 2;
+}
+
+.ridgeTime,
+.ridgeKind {
+  fill: var(--openbkn-color-text-secondary, #667085);
+  font-size: 10px;
+}
+
+.ridgeItem {
+  cursor: pointer;
+  outline: none;
+}
+
+.ridgeItem line {
+  stroke: #91caff;
+  stroke-width: 1.4;
+}
+
+.ridgeItem[data-kind="event"] line {
+  stroke: #73d13d;
+}
+
+.ridgeDuration {
+  fill: #1677ff;
+  opacity: 0.72;
+}
+
+.ridgeEventNode {
+  fill: #52c41a;
+  stroke: #fff;
+  stroke-width: 2;
+}
+
+.ridgeLabelBackground {
+  fill: color-mix(in srgb, var(--openbkn-color-bg-container, #fff) 94%, transparent);
+  stroke: var(--openbkn-color-border-secondary, #e7eaf0);
+}
+
+.ridgeLabel {
+  fill: var(--openbkn-color-text, #262626);
+  font-size: 11px;
+  font-weight: 550;
+}
+
+.ridgeSelected .ridgeLabelBackground {
+  stroke: #1677ff;
+  stroke-width: 2;
+}
+
+@media (max-width: 760px) {
+  .axisRow {
+    grid-template-columns: 160px minmax(320px, 1fr);
+  }
+
+  .axisMeta {
+    display: none;
+  }
+
+  .axisScale {
+    margin-right: 20px;
+    margin-left: 174px;
+  }
+}

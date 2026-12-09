@@ -1,0 +1,357 @@
+/**
+ * Copyright (c) 2026 OpenBKN
+ * SPDX-License-Identifier: LicenseRef-OpenBKN
+ * Licensed under the OpenBKN License, a modified Apache 2.0 with Additional
+ * Conditions. See LICENSE for the full text.
+ */
+
+import {
+  ApartmentOutlined,
+  CloudUploadOutlined,
+  FileTextOutlined,
+  RobotOutlined,
+} from "@ant-design/icons";
+import { Alert, Button, Card, Form, Select, Space, Spin, Tag, Typography, Upload } from "antd";
+import { useCallback, useEffect, useState } from "react";
+import { useTranslation } from "react-i18next";
+
+import { useAppServices } from "@/framework/context/use-app-services";
+import { extractRequestErrorMessage } from "@/framework/request/error-message";
+import {
+  ReportExtractionModeGuide,
+  type ReportExtractionExecutionMode,
+} from "@/modules/report-graph/components/ReportExtractionModeGuide";
+import { reportExtractionBatchService } from "@/modules/report-graph/services/report-extraction-batch.service";
+import { reportGraphService } from "@/modules/report-graph/services/report-graph.service";
+import type { ReportExtractionBatchResult } from "@/modules/report-graph/types/report-extraction-batch";
+import type { ReportGraphCollection } from "@/modules/report-graph/types/report-graph";
+
+const MAX_BATCH_FILES = 20;
+
+export function ReportExtractionImportPanel({
+  spaceId,
+  spaceName,
+  canUseAgent,
+  onOpenAgent,
+  onOpenReportGraph,
+}: {
+  spaceId: string;
+  spaceName: string;
+  canUseAgent: boolean;
+  onOpenAgent: () => void;
+  onOpenReportGraph: (graphId: string, reportId: string) => void;
+}) {
+  const { t } = useTranslation();
+  const { message } = useAppServices();
+  const [mode, setMode] = useState<ReportExtractionExecutionMode>("no_agent");
+  const [graphs, setGraphs] = useState<ReportGraphCollection[]>([]);
+  const [graphId, setGraphId] = useState("");
+  const [files, setFiles] = useState<File[]>([]);
+  const [loadingGraphs, setLoadingGraphs] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
+  const [error, setError] = useState("");
+  const [result, setResult] = useState<ReportExtractionBatchResult | null>(null);
+
+  const loadGraphs = useCallback(async () => {
+    if (!spaceId) {
+      setGraphs([]);
+      setGraphId("");
+      return;
+    }
+    setLoadingGraphs(true);
+    setError("");
+    try {
+      reportGraphService.setActiveSpace(spaceId);
+      const items = await reportGraphService.listGraphCollections();
+      const active = items.filter((item) => item.status === "active");
+      setGraphs(active);
+      setGraphId(
+        (current) =>
+          (active.some((item) => item.id === current) ? current : "") ||
+          active.find((item) => item.is_default)?.id ||
+          active[0]?.id ||
+          "",
+      );
+    } catch (cause) {
+      setError(extractRequestErrorMessage(cause));
+    } finally {
+      setLoadingGraphs(false);
+    }
+  }, [spaceId]);
+
+  useEffect(() => {
+    void loadGraphs();
+  }, [loadGraphs]);
+
+  async function submitNoAgent() {
+    if (!files.length) {
+      message.warning(t("dataIngestion.reportExtractionModes.noAgent.fileRequired"));
+      return;
+    }
+    if (!graphId) {
+      message.warning(t("dataIngestion.reportExtractionModes.noAgent.graphRequired"));
+      return;
+    }
+    setSubmitting(true);
+    setError("");
+    try {
+      const response = await reportExtractionBatchService.submit(files, graphId);
+      setResult(response);
+      setFiles([]);
+      message.success(t("dataIngestion.reportExtractionModes.noAgent.submitted"));
+    } catch (cause) {
+      setError(extractRequestErrorMessage(cause));
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
+  return (
+    <Space direction="vertical" size={16} style={{ width: "100%" }}>
+      <ReportExtractionModeGuide currentMode={mode} onSelect={setMode} selectable />
+      {mode === "agent" ? (
+        <Card
+          extra={
+            <Button
+              disabled={!canUseAgent}
+              icon={<RobotOutlined />}
+              onClick={onOpenAgent}
+              type="primary"
+            >
+              {t("dataIngestion.reportExtractionModes.agent.open")}
+            </Button>
+          }
+          title={t("dataIngestion.reportExtractionModes.agent.title")}
+        >
+          <Space direction="vertical" size={12}>
+            <Alert
+              description={t("dataIngestion.reportExtractionModes.agent.pageHint")}
+              message={t("dataIngestion.reportExtractionModes.agent.pageTitle")}
+              showIcon
+              type="info"
+            />
+            <Space direction="vertical" size={4}>
+              <Typography.Text>
+                {t("reportGraph.space.label")}：{spaceName || spaceId}
+              </Typography.Text>
+              <Typography.Text>
+                {t("reportGraph.graphCollection.label")}：
+                {t("dataIngestion.reportExtractionModes.agent.selectOnPage")}
+              </Typography.Text>
+              <Typography.Text>
+                {t("dataIngestion.reportExtractionModes.ruleLabel")}：
+                {t("dataIngestion.reportExtractionModes.agent.rules")}
+              </Typography.Text>
+            </Space>
+          </Space>
+        </Card>
+      ) : (
+        <Card
+          loading={loadingGraphs}
+          title={
+            <Space>
+              <ApartmentOutlined />
+              <span>{t("dataIngestion.reportExtractionModes.noAgent.formTitle")}</span>
+            </Space>
+          }
+        >
+          <Form layout="vertical">
+            <Form.Item label={t("reportGraph.space.label")}>
+              <Typography.Text>{spaceName || spaceId}</Typography.Text>
+            </Form.Item>
+            <Form.Item label={t("reportGraph.graphCollection.label")} required>
+              <Select
+                onChange={setGraphId}
+                options={graphs.map((graph) => ({
+                  label: t("reportGraph.graphCollection.option", {
+                    name: graph.name,
+                    count: graph.report_count,
+                  }),
+                  value: graph.id,
+                }))}
+                placeholder={t("reportGraph.graphCollection.placeholder")}
+                value={graphId || undefined}
+              />
+            </Form.Item>
+            <Form.Item label={t("dataIngestion.reportExtractionModes.noAgent.file")}>
+              <Upload.Dragger
+                accept=".txt,.md,.docx,.pdf"
+                beforeUpload={(nextFile) => {
+                  setFiles((current) => {
+                    if (
+                      current.length >= MAX_BATCH_FILES ||
+                      current.some(
+                        (item) =>
+                          item.name === nextFile.name &&
+                          item.size === nextFile.size &&
+                          item.lastModified === nextFile.lastModified,
+                      )
+                    ) {
+                      return current;
+                    }
+                    return [...current, nextFile];
+                  });
+                  setResult(null);
+                  return Upload.LIST_IGNORE;
+                }}
+                disabled={submitting}
+                multiple
+                showUploadList={false}
+              >
+                <p className="ant-upload-drag-icon">
+                  <CloudUploadOutlined />
+                </p>
+                <p className="ant-upload-text">
+                  {t("dataIngestion.reportExtractionModes.noAgent.uploadHint")}
+                </p>
+                <p className="ant-upload-hint">
+                  {t("dataIngestion.reportExtractionModes.noAgent.batchHint", {
+                    count: MAX_BATCH_FILES,
+                  })}
+                </p>
+              </Upload.Dragger>
+              {files.length ? (
+                <Space direction="vertical" size={4} style={{ marginTop: 10, width: "100%" }}>
+                  {files.map((selected, index) => (
+                    <Space key={`${selected.name}-${selected.lastModified}-${index}`} wrap>
+                      <FileTextOutlined />
+                      <Typography.Text>{selected.name}</Typography.Text>
+                      <Typography.Text type="secondary">
+                        {(selected.size / 1024).toFixed(1)} KB
+                      </Typography.Text>
+                      <Button
+                        danger
+                        onClick={() =>
+                          setFiles((current) =>
+                            current.filter((_, currentIndex) => currentIndex !== index),
+                          )
+                        }
+                        size="small"
+                        type="link"
+                      >
+                        {t("dataIngestion.actions.remove")}
+                      </Button>
+                    </Space>
+                  ))}
+                </Space>
+              ) : null}
+            </Form.Item>
+            <Alert
+              description={t("dataIngestion.reportExtractionModes.noAgent.ruleNotice")}
+              message={t("dataIngestion.reportExtractionModes.noAgent.ruleNoticeTitle")}
+              showIcon
+              type="warning"
+            />
+            <Card
+              size="small"
+              style={{ marginTop: 12 }}
+              title={t("dataIngestion.reportExtractionModes.noAgent.ruleCardTitle")}
+            >
+              <Space direction="vertical" size={4}>
+                <Typography.Text>
+                  {t("dataIngestion.reportExtractionModes.noAgent.ruleProfile")}：
+                  <Typography.Text code>
+                    {t("dataIngestion.reportExtractionModes.noAgent.ruleProfileValue")}
+                  </Typography.Text>
+                </Typography.Text>
+                <Typography.Text>
+                  {t("dataIngestion.reportExtractionModes.noAgent.engineVersion")}：
+                  <Typography.Text code>
+                    {t("dataIngestion.reportExtractionModes.noAgent.engineVersionValue")}
+                  </Typography.Text>
+                </Typography.Text>
+                <Typography.Text>
+                  {t("dataIngestion.reportExtractionModes.noAgent.supportedEntities")}：
+                  {t("dataIngestion.reportExtractionModes.noAgent.supportedEntitiesValue")}
+                </Typography.Text>
+                <Typography.Text>
+                  {t("dataIngestion.reportExtractionModes.noAgent.supportedRelations")}：
+                  {t("dataIngestion.reportExtractionModes.noAgent.supportedRelationsValue")}
+                </Typography.Text>
+                <Typography.Text>
+                  {t("dataIngestion.reportExtractionModes.noAgent.supportedEvents")}：
+                  {t("dataIngestion.reportExtractionModes.noAgent.supportedEventsValue")}
+                </Typography.Text>
+                <Typography.Text>
+                  {t("dataIngestion.reportExtractionModes.noAgent.ocr")}：
+                  {t("dataIngestion.reportExtractionModes.noAgent.ocrValue")}
+                </Typography.Text>
+              </Space>
+            </Card>
+            {error ? (
+              <Alert
+                message={t("dataIngestion.reportExtractionModes.noAgent.failed")}
+                description={error}
+                showIcon
+                style={{ marginTop: 12 }}
+                type="error"
+              />
+            ) : null}
+            <Space style={{ marginTop: 16 }} wrap>
+              <Button
+                disabled={!files.length || !graphId || submitting}
+                loading={submitting}
+                onClick={() => void submitNoAgent()}
+                type="primary"
+              >
+                {t("dataIngestion.reportExtractionModes.noAgent.submit")}
+              </Button>
+              <Button icon={<ApartmentOutlined />} onClick={() => void loadGraphs()}>
+                {t("reportGraph.graphCollection.refresh")}
+              </Button>
+            </Space>
+          </Form>
+          {result ? (
+            <Card
+              size="small"
+              style={{ marginTop: 16 }}
+              title={t("dataIngestion.reportExtractionModes.noAgent.taskTitle")}
+            >
+              <Space direction="vertical" size={4}>
+                <Typography.Text>
+                  Batch ID：<Typography.Text code>{result.batch_id}</Typography.Text>
+                </Typography.Text>
+                <Typography.Text>
+                  {t("dataIngestion.reportExtractionModes.noAgent.queueBoundary", {
+                    files: result.max_files,
+                    concurrency: result.concurrency,
+                  })}
+                </Typography.Text>
+                {result.items.map((item) => (
+                  <Space key={`${item.index}-${item.filename}`} wrap>
+                    <Tag color={item.status === "accepted" ? "green" : "red"}>{item.status}</Tag>
+                    <Typography.Text>{item.filename}</Typography.Text>
+                    {item.run_id ? <Typography.Text code>{item.run_id}</Typography.Text> : null}
+                    {item.error ? (
+                      <Typography.Text type="danger">{item.error}</Typography.Text>
+                    ) : null}
+                  </Space>
+                ))}
+              </Space>
+              <Button
+                icon={<ApartmentOutlined />}
+                onClick={() => {
+                  const first = result.items.find((item) => item.status === "accepted");
+                  if (first) {
+                    onOpenReportGraph(graphId, first.report_id);
+                  }
+                }}
+                type="link"
+              >
+                {t("dataIngestion.reportExtractionModes.noAgent.openResult")}
+              </Button>
+            </Card>
+          ) : null}
+        </Card>
+      )}
+      {mode === "no_agent" && loadingGraphs && !graphs.length ? (
+        <Space>
+          <Spin size="small" />
+          <Typography.Text type="secondary">
+            {t("dataIngestion.reportExtractionModes.noAgent.loadingGraphs")}
+          </Typography.Text>
+        </Space>
+      ) : null}
+    </Space>
+  );
+}

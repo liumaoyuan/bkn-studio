@@ -8,6 +8,10 @@
 import { useEffect, useRef, useState } from "react";
 
 import { EmptyStatePanel } from "@/framework/ui/common/EmptyStatePanel";
+import {
+  edgeTemporalState,
+  type SharedTemporalContext,
+} from "@/modules/report-graph/scenes/temporal";
 import type { GraphEdge, GraphNode } from "@/modules/report-graph/types/report-graph";
 
 import styles from "./ReportGraphGraph.module.css";
@@ -71,6 +75,8 @@ type ReportGraphGraphProps = {
   onEdgeSelect?: (edge: GraphEdge) => void;
   onNodeSelect?: (node: GraphNode) => void;
   rootEntityId: string;
+  temporalContext?: SharedTemporalContext;
+  temporalHint?: string;
 };
 
 function graphDegrees(nodes: GraphNode[], edges: GraphEdge[]) {
@@ -280,6 +286,8 @@ export function ReportGraphGraph({
   onEdgeSelect,
   onNodeSelect,
   rootEntityId,
+  temporalContext,
+  temporalHint,
 }: ReportGraphGraphProps) {
   const svgRef = useRef<SVGSVGElement | null>(null);
   const dragRef = useRef<DragState | null>(null);
@@ -584,6 +592,16 @@ export function ReportGraphGraph({
                 (edge.source === hoveredNodeId || edge.target === hoveredNodeId);
               const edgeLabel =
                 (edge.support_count ?? 1) > 1 ? `${edge.label} ×${edge.support_count}` : edge.label;
+              const temporalState = temporalContext
+                ? edgeTemporalState(edge, temporalContext)
+                : undefined;
+              const validityText = edge.valid_from
+                ? `${new Date(edge.valid_from).toLocaleString()} – ${
+                    edge.valid_to ? new Date(edge.valid_to).toLocaleString() : "…"
+                  }`
+                : edge.occurred_at
+                  ? new Date(edge.occurred_at).toLocaleString()
+                  : "";
               return (
                 <g key={edge.id}>
                   <path
@@ -595,6 +613,7 @@ export function ReportGraphGraph({
                         : ""
                     }`}
                     data-kind={edge.kind}
+                    data-validity={temporalState}
                     onClick={() => onEdgeSelect?.(edge)}
                     role="button"
                     tabIndex={0}
@@ -607,13 +626,13 @@ export function ReportGraphGraph({
                   >
                     <title>
                       {edgeLabel} · {edge.confidence.toFixed(2)} · {edge.modality} ·{" "}
-                      {edge.occurred_at
-                        ? new Date(edge.occurred_at).toLocaleString()
-                        : edge.valid_from
-                          ? `${new Date(edge.valid_from).toLocaleDateString()} – ${
-                              edge.valid_to ? new Date(edge.valid_to).toLocaleDateString() : "…"
-                            }`
-                          : "no time"}
+                      {validityText || "no time"}
+                      {temporalState ? ` · ${temporalState}` : ""}
+                      {edge.evidence_ids?.length
+                        ? ` · ${edge.evidence_ids.length} evidence`
+                        : edge.assertion_id
+                          ? " · evidence available from relation detail"
+                          : ""}
                     </title>
                   </path>
                   {denseGraph && !edgeHighlighted ? null : (
@@ -730,6 +749,7 @@ export function ReportGraphGraph({
           : denseGraph
             ? " · 悬停名称可展开完整内容"
             : ""}
+        {temporalHint ? ` · ${temporalHint}` : ""}
         {isolatedCount ? ` · 孤立节点 ${isolatedCount} 个` : ""}
       </div>
     </div>

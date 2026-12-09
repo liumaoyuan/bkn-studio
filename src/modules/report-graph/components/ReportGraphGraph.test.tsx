@@ -9,6 +9,7 @@ import { fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 
 import { ReportGraphGraph } from "@/modules/report-graph/components/ReportGraphGraph";
+import { DEFAULT_TEMPORAL_CONTEXT } from "@/modules/report-graph/scenes/temporal";
 
 describe("ReportGraphGraph", () => {
   it("renders a bounded neighborhood and reports node selection", () => {
@@ -336,5 +337,59 @@ describe("ReportGraphGraph", () => {
     );
 
     expect(container.querySelectorAll('path[role="button"]')).toHaveLength(0);
+  });
+
+  it("marks historical relation edges with their temporal state", () => {
+    const { container } = render(
+      <ReportGraphGraph
+        edges={[
+          {
+            id: "ended-relation",
+            source: "entity-1",
+            target: "entity-2",
+            label: "停靠",
+            predicate_id: "predicate-1",
+            assertion_id: "assertion-1",
+            event_id: null,
+            kind: "direct",
+            occurred_at: null,
+            valid_from: "2026-11-01T00:00:00.000Z",
+            valid_to: "2026-11-03T00:00:00.000Z",
+            modality: "actual",
+            confidence: 0.95,
+            status: "published",
+            evidence_ids: ["evidence-1"],
+          },
+        ]}
+        emptyText="empty"
+        nodes={[
+          {
+            id: "entity-1",
+            kind: "entity",
+            label: "军舰A",
+            entity_type: "Equipment",
+            status: "active",
+            confidence: 1,
+          },
+          {
+            id: "entity-2",
+            kind: "entity",
+            label: "港口X",
+            entity_type: "Facility",
+            status: "active",
+            confidence: 1,
+          },
+        ]}
+        rootEntityId="entity-1"
+        temporalContext={{
+          ...DEFAULT_TEMPORAL_CONTEXT,
+          mode: "point",
+          at: "2026-11-04T00:00:00.000Z",
+        }}
+      />,
+    );
+
+    expect(container.querySelector('path[data-validity="expired"]')).toBeInTheDocument();
+    expect(screen.getByText(/1 evidence/)).toBeInTheDocument();
   });
 });

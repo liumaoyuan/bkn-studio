@@ -127,6 +127,39 @@
   stroke-dasharray: 3 4;
 }
 
+.edgeLine[data-validity="expired"] {
+  stroke: #8c8c8c;
+  stroke-dasharray: 7 6;
+  stroke-opacity: 0.6;
+}
+
+.edgeLine[data-validity="unknown"] {
+  stroke: #d48806;
+  stroke-dasharray: 2 5;
+}
+
+.edgeLine[data-validity="withdrawn"] {
+  stroke: #cf1322;
+  stroke-dasharray: 5 5;
+  stroke-opacity: 0.48;
+}
+
+.edgeLine[data-validity="superseded"] {
+  stroke: #722ed1;
+  stroke-dasharray: 5 4;
+  stroke-opacity: 0.6;
+}
+
+.edgeLine[data-validity="active"],
+.edgeLine[data-validity="open"] {
+  stroke: #389e0d;
+}
+
+.edgeLine[data-validity="upcoming"] {
+  stroke: #1677ff;
+  stroke-dasharray: 3 5;
+}
+
 .edgeFocused {
   opacity: 1;
   stroke: #2563eb;

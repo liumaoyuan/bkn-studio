@@ -18,6 +18,7 @@ import type {
   EvaluationRunView,
   EventView,
   EventAlignmentView,
+  FactRevisionPage,
   HardCaseView,
   LexiconTermView,
   PageResult,
@@ -31,7 +32,7 @@ import type {
   ReportSummary,
   SubgraphView,
   SyncOverview,
-  TimelineItem,
+  TimelineResult,
 } from "@/modules/report-graph/types/report-graph";
 
 const DATA_INGESTION_PREFIX = "/data-ingestion";
@@ -315,10 +316,37 @@ export const reportGraphService = {
       })
       .then((response) => response.data),
 
-  getReportText: (reportId: string) =>
-    scopedHttp
-      .get<ReportSourceText>(`${PREFIX}/reports/${encodeURIComponent(reportId)}/text`)
-      .then((response) => response.data),
+  getReportText: (
+    reportId: string,
+    params: {
+      chunkStart?: number;
+      charOffset?: number;
+      chunkLimit?: number;
+      maxChars?: number;
+    } = {},
+  ) => {
+    const url = `${PREFIX}/reports/${encodeURIComponent(reportId)}/text`;
+    const hasParams =
+      params.chunkStart !== undefined ||
+      params.charOffset !== undefined ||
+      params.chunkLimit !== undefined ||
+      params.maxChars !== undefined;
+    return scopedHttp
+      .get<ReportSourceText>(
+        url,
+        hasParams
+          ? {
+              params: {
+                chunk_start: params.chunkStart,
+                char_offset: params.charOffset,
+                chunk_limit: params.chunkLimit,
+                max_chars: params.maxChars,
+              },
+            }
+          : undefined,
+      )
+      .then((response) => response.data);
+  },
 
   retryRun: (runId: string) =>
     scopedHttp
@@ -329,6 +357,20 @@ export const reportGraphService = {
         counts: Record<string, number>;
         error: string;
       }>(`${PREFIX}/runs/${encodeURIComponent(runId)}/retry`)
+      .then((response) => response.data),
+
+  cancelRun: (runId: string, reason = "") =>
+    scopedHttp
+      .post<{
+        run_id: string;
+        status: string;
+        cancellation: Record<string, unknown>;
+        execution_mode: string;
+        checkpoint_resume: boolean;
+        requeue_semantics: string;
+      }>(`${PREFIX}/runs/${encodeURIComponent(runId)}/cancel`, {
+        reason,
+      })
       .then((response) => response.data),
 
   ingestReport: (payload: ReportIngestPayload) => {
@@ -438,8 +480,13 @@ export const reportGraphService = {
       evidenceDepth?: "summary" | "assertion" | "evidence";
       includeUnreviewed?: boolean;
       relationTypes?: string[];
+      at?: string;
       startAt?: string;
       endAt?: string;
+      asOfSystemTime?: string;
+      includeHistory?: boolean;
+      includeSuperseded?: boolean;
+      timeBasis?: string;
     },
   ) =>
     scopedHttp
@@ -453,8 +500,13 @@ export const reportGraphService = {
           evidence_depth: params.evidenceDepth ?? "summary",
           include_unreviewed: params.includeUnreviewed ?? false,
           relation_types: params.relationTypes?.join(",") || undefined,
+          at: params.at || undefined,
           start_at: params.startAt || undefined,
           end_at: params.endAt || undefined,
+          as_of_system_time: params.asOfSystemTime || undefined,
+          include_history: params.includeHistory || undefined,
+          include_superseded: params.includeSuperseded || undefined,
+          time_basis: params.timeBasis || undefined,
         },
       })
       .then((response) => response.data),
@@ -467,8 +519,13 @@ export const reportGraphService = {
     evidenceDepth?: "summary" | "assertion" | "evidence";
     includeUnreviewed?: boolean;
     relationTypes?: string[];
+    at?: string;
     startAt?: string;
     endAt?: string;
+    asOfSystemTime?: string;
+    includeHistory?: boolean;
+    includeSuperseded?: boolean;
+    timeBasis?: string;
   }) =>
     scopedHttp
       .get<SubgraphView>(`${PREFIX}/graph-overview`, {
@@ -480,8 +537,13 @@ export const reportGraphService = {
           evidence_depth: params.evidenceDepth ?? "summary",
           include_unreviewed: params.includeUnreviewed ?? false,
           relation_types: params.relationTypes?.join(",") || undefined,
+          at: params.at || undefined,
           start_at: params.startAt || undefined,
           end_at: params.endAt || undefined,
+          as_of_system_time: params.asOfSystemTime || undefined,
+          include_history: params.includeHistory || undefined,
+          include_superseded: params.includeSuperseded || undefined,
+          time_basis: params.timeBasis || undefined,
         },
       })
       .then((response) => response.data),
@@ -494,8 +556,13 @@ export const reportGraphService = {
     objectEntityId?: string;
     status?: string;
     q?: string;
+    at?: string;
     startAt?: string;
     endAt?: string;
+    asOfSystemTime?: string;
+    includeHistory?: boolean;
+    includeSuperseded?: boolean;
+    timeBasis?: string;
   }) =>
     scopedHttp
       .get<PageResult<AssertionView>>(`${PREFIX}/assertions`, {
@@ -507,8 +574,13 @@ export const reportGraphService = {
           object_entity_id: params.objectEntityId || undefined,
           status: params.status || undefined,
           q: params.q || undefined,
+          at: params.at || undefined,
           start_at: params.startAt || undefined,
           end_at: params.endAt || undefined,
+          as_of_system_time: params.asOfSystemTime || undefined,
+          include_history: params.includeHistory || undefined,
+          include_superseded: params.includeSuperseded || undefined,
+          time_basis: params.timeBasis || undefined,
         },
       })
       .then((response) => response.data),
@@ -523,8 +595,13 @@ export const reportGraphService = {
     pageSize?: number;
     q?: string;
     status?: string;
+    at?: string;
     startAt?: string;
     endAt?: string;
+    asOfSystemTime?: string;
+    includeHistory?: boolean;
+    includeSuperseded?: boolean;
+    timeBasis?: string;
   }) =>
     scopedHttp
       .get<PageResult<EventView>>(`${PREFIX}/events`, {
@@ -533,8 +610,13 @@ export const reportGraphService = {
           page_size: params.pageSize ?? 20,
           q: params.q || undefined,
           status: params.status || undefined,
+          at: params.at || undefined,
           start_at: params.startAt || undefined,
           end_at: params.endAt || undefined,
+          as_of_system_time: params.asOfSystemTime || undefined,
+          include_history: params.includeHistory || undefined,
+          include_superseded: params.includeSuperseded || undefined,
+          time_basis: params.timeBasis || undefined,
         },
       })
       .then((response) => response.data),
@@ -573,19 +655,120 @@ export const reportGraphService = {
       })
       .then((response) => response.data),
 
-  timeline: (params: { reportId?: string; startAt?: string; endAt?: string }) =>
+  timeline: (params: {
+    reportId?: string;
+    at?: string;
+    startAt?: string;
+    endAt?: string;
+    asOfSystemTime?: string;
+    includeHistory?: boolean;
+    includeSuperseded?: boolean;
+    page?: number;
+    pageSize?: number;
+    maxItems?: number;
+    timeBasis?: string;
+  }) =>
     scopedHttp
-      .get<{ entries: TimelineItem[]; total: number }>(
+      .get<TimelineResult>(
         params.reportId
           ? `${PREFIX}/reports/${encodeURIComponent(params.reportId)}/timeline`
           : `${PREFIX}/timeline`,
         {
           params: {
+            at: params.at || undefined,
             start_at: params.startAt || undefined,
             end_at: params.endAt || undefined,
+            as_of_system_time: params.asOfSystemTime || undefined,
+            include_history: params.includeHistory || undefined,
+            include_superseded: params.includeSuperseded || undefined,
+            page: params.page ?? undefined,
+            page_size: params.pageSize ?? undefined,
+            limit: params.maxItems ?? undefined,
+            time_basis: params.timeBasis || undefined,
           },
         },
       )
+      .then((response) => response.data),
+
+  getAssertionRevisions: (
+    assertionId: string,
+    params: { page?: number; pageSize?: number; includeSnapshots?: boolean } = {},
+  ) =>
+    scopedHttp
+      .get<FactRevisionPage>(`${PREFIX}/assertions/${encodeURIComponent(assertionId)}/revisions`, {
+        params: {
+          page: params.page ?? 1,
+          page_size: params.pageSize ?? 50,
+          include_snapshots: params.includeSnapshots ?? true,
+        },
+      })
+      .then((response) => response.data),
+
+  getEventRevisions: (
+    eventId: string,
+    params: { page?: number; pageSize?: number; includeSnapshots?: boolean } = {},
+  ) =>
+    scopedHttp
+      .get<FactRevisionPage>(`${PREFIX}/events/${encodeURIComponent(eventId)}/revisions`, {
+        params: {
+          page: params.page ?? 1,
+          page_size: params.pageSize ?? 50,
+          include_snapshots: params.includeSnapshots ?? true,
+        },
+      })
+      .then((response) => response.data),
+
+  async getFactRevision(
+    targetType: "assertion" | "event",
+    targetId: string,
+    revisionId: string,
+  ): Promise<FactRevisionPage["revisions"][number] | null> {
+    const pageSize = 200;
+    let page = 1;
+    let total = Number.POSITIVE_INFINITY;
+    while ((page - 1) * pageSize < total) {
+      const result =
+        targetType === "assertion"
+          ? await reportGraphService.getAssertionRevisions(targetId, {
+              page,
+              pageSize,
+            })
+          : await reportGraphService.getEventRevisions(targetId, {
+              page,
+              pageSize,
+            });
+      const revision = result.revisions.find((item) => item.id === revisionId);
+      if (revision) {
+        return revision;
+      }
+      total = result.total;
+      if (!result.next_cursor) {
+        break;
+      }
+      page += 1;
+    }
+    return null;
+  },
+
+  replaceEvent: (payload: {
+    eventId: string;
+    replacementEventId: string;
+    reason: string;
+    evidenceIds?: string[];
+  }) =>
+    scopedHttp
+      .post<{
+        source_event_id: string;
+        replacement_event_id: string;
+        source_revision: Record<string, unknown>;
+        replacement_revision: Record<string, unknown>;
+        changed_assertions: Array<{ assertion_id: string; revision_id: string }>;
+        sync?: Record<string, unknown>;
+      }>(`${PREFIX}/events/${encodeURIComponent(payload.eventId)}/replace`, {
+        replacement_event_id: payload.replacementEventId,
+        reason: payload.reason,
+        evidence_ids: payload.evidenceIds ?? [],
+      })
       .then((response) => response.data),
 
   getEvidence: (evidenceId: string) =>

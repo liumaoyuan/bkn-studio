@@ -29,11 +29,15 @@ import { useCallback, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { AgentWorkbenchScene } from "@/modules/data-ingestion";
+import { ReportExtractionModeGuide } from "@/modules/report-graph/components/ReportExtractionModeGuide";
 import { ReportExtractionRulesPanel } from "@/modules/report-graph/components/ReportExtractionRulesPanel";
 import { useWorkspaceScope } from "@/modules/report-graph/context/useWorkspaceScope";
 import styles from "@/modules/report-graph/pages/ReportGraphAgentPage.module.css";
 import { reportGraphService } from "@/modules/report-graph/services/report-graph.service";
-import type { ReportGraphRuleProfile } from "@/modules/report-graph/types/report-graph";
+import type {
+  ReportGraphRuleProfile,
+  ReportGraphRuleSelection,
+} from "@/modules/report-graph/types/report-graph";
 
 const { Paragraph, Title } = Typography;
 const STORAGE_CONFIRMATION_PREFIX = "report-graph.storage-confirmation";
@@ -72,6 +76,9 @@ export function ReportGraphAgentPage() {
   } = useWorkspaceScope();
   const [error, setError] = useState("");
   const [agentRuleProfiles, setAgentRuleProfiles] = useState<ReportGraphRuleProfile[]>([]);
+  const [agentDefaultRule, setAgentDefaultRule] = useState<ReportGraphRuleSelection | null>(
+    null,
+  );
   const [selectedAgentRuleId, setSelectedAgentRuleId] = useState("");
   const [storageConfirmed, setStorageConfirmed] = useState(false);
   const [graphCollectionOpen, setGraphCollectionOpen] = useState(false);
@@ -84,12 +91,14 @@ export function ReportGraphAgentPage() {
     selectSpace(next);
     setStorageConfirmed(false);
     setAgentRuleProfiles([]);
+    setAgentDefaultRule(null);
     setSelectedAgentRuleId("");
   }
 
   const handleRuleCatalogLoaded = useCallback(
     (catalog: Awaited<ReturnType<typeof reportGraphService.getRules>>) => {
       setAgentRuleProfiles(catalog.user_profiles);
+      setAgentDefaultRule(catalog.default);
       setSelectedAgentRuleId((current) => {
         if (catalog.user_profiles.some((profile) => profile.id === current)) {
           return current;
@@ -169,6 +178,7 @@ export function ReportGraphAgentPage() {
         <Title level={2}>{t("reportGraph.agent.title")}</Title>
         <Paragraph type="secondary">{t("reportGraph.agent.description")}</Paragraph>
       </div>
+      <ReportExtractionModeGuide currentMode="agent" />
       {error || workspaceError ? (
         <Alert message={error || workspaceError} showIcon type="error" />
       ) : null}
@@ -279,6 +289,48 @@ export function ReportGraphAgentPage() {
           {storageConfirmed ? (
             <Card size="small" title={t("reportGraph.agent.ruleContextTitle")}>
               <Space direction="vertical" size={6} style={{ width: "100%" }}>
+                <Space direction="vertical" size={2}>
+                  <Typography.Text>
+                    {t("dataIngestion.reportExtractionModes.agentRuleCard.mode")}：
+                    {t("dataIngestion.reportExtractionModes.agent.title")}
+                  </Typography.Text>
+                  <Typography.Text>
+                    {t("dataIngestion.reportExtractionModes.agentRuleCard.source")}：
+                    {selectedAgentRule
+                      ? t("dataIngestion.reportExtractionModes.agentRuleCard.userSource")
+                      : t("dataIngestion.reportExtractionModes.agentRuleCard.defaultSource")}
+                  </Typography.Text>
+                  <Typography.Text>
+                    {t("dataIngestion.reportExtractionModes.agentRuleCard.name")}：
+                    {selectedAgentRule?.name ||
+                      agentDefaultRule?.name ||
+                      t("dataIngestion.reportExtractionModes.agentRuleCard.defaultName")}
+                  </Typography.Text>
+                  <Typography.Text>
+                    {t("dataIngestion.reportExtractionModes.agentRuleCard.version")}：
+                    <Typography.Text code>
+                      {selectedAgentRule?.version ||
+                        agentDefaultRule?.version ||
+                        t("dataIngestion.reportExtractionModes.agentRuleCard.defaultVersion")}
+                    </Typography.Text>
+                  </Typography.Text>
+                  <Typography.Text>
+                    {t("dataIngestion.reportExtractionModes.agentRuleCard.checksum")}：
+                    <Typography.Text code>
+                      {(
+                        selectedAgentRule?.checksum ||
+                        agentDefaultRule?.checksum ||
+                        ""
+                      ).slice(0, 12) || "-"}
+                    </Typography.Text>
+                  </Typography.Text>
+                  <Typography.Text type="secondary">
+                    {t("dataIngestion.reportExtractionModes.agentRuleCard.failurePolicy")}：
+                    {selectedAgentRule
+                      ? t("dataIngestion.reportExtractionModes.agentRuleCard.failClosed")
+                      : t("dataIngestion.reportExtractionModes.agentRuleCard.defaultFallback")}
+                  </Typography.Text>
+                </Space>
                 <Select
                   allowClear
                   data-testid="agent-rule-select"

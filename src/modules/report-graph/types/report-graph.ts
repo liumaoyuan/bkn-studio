@@ -79,6 +79,7 @@ export type ExtractionRun = {
   counts: Record<string, number>;
   warnings: Array<{ code?: string; message?: string }>;
   error_message: string;
+  retry_count?: number;
   started_at: string | null;
   finished_at: string | null;
   created_at: string;
@@ -90,6 +91,8 @@ export type ReportSummary = {
   title: string;
   report_type: string;
   issuer: string;
+  issuer_or_owner?: string;
+  owner_subject?: string;
   classification: string;
   security_scope: string;
   parse_status: string;
@@ -176,6 +179,23 @@ export type AssertionView = {
   support_count: number;
   contradict_count: number;
   version: number;
+  revision_id?: string;
+  replacement_target_id?: string;
+  is_current?: boolean;
+  extraction_run_id?: string;
+  validity_state?: "open" | "closed" | "unknown" | "withdrawn" | "superseded";
+  time_precision?: "exact" | "range" | "approximate" | "unknown";
+  revision_no?: number;
+  supersedes_revision_id?: string | null;
+  change_type?: string;
+  changed_fields?: string[];
+  asserted_at?: string | null;
+  superseded_at?: string | null;
+  changed_at?: string | null;
+  changed_by?: string;
+  change_reason?: string;
+  report_version_id?: string | null;
+  evidence_ids?: string[];
   graph_sync_status: string;
   roles: Array<{
     role_name: string;
@@ -206,6 +226,22 @@ export type EventView = {
   confidence: number;
   review_status: string;
   version: number;
+  revision_id?: string;
+  replacement_target_id?: string;
+  extraction_run_id?: string;
+  validity_state?: "open" | "closed" | "unknown" | "withdrawn" | "superseded";
+  time_precision?: "exact" | "range" | "approximate" | "unknown";
+  revision_no?: number;
+  supersedes_revision_id?: string | null;
+  change_type?: string;
+  changed_fields?: string[];
+  asserted_at?: string | null;
+  superseded_at?: string | null;
+  changed_at?: string | null;
+  changed_by?: string;
+  change_reason?: string;
+  report_version_id?: string | null;
+  evidence_ids?: string[];
 };
 
 export type ReportDetail = ReportSummary & {
@@ -270,6 +306,16 @@ export type ReportSourceText = {
   media_type: string;
   original_name: string;
   text: string;
+  total_chunks?: number;
+  chunk_start?: number;
+  chunk_limit?: number;
+  returned_chunks?: number;
+  next_chunk_start?: number | null;
+  next_char_offset?: number | null;
+  consumed_chars?: number;
+  max_chars?: number;
+  truncated?: boolean;
+  char_truncated?: boolean;
   page_count: number;
   ocr_used: boolean;
   ocr: Record<string, unknown>;
@@ -373,6 +419,7 @@ export type TimelineItem = {
   kind: "event" | "assertion";
   id: string;
   title: string;
+  temporal_kind?: "relation_interval" | "event_point" | "event_interval";
   start: string | null;
   end: string | null;
   occurred_at?: string | null;
@@ -387,6 +434,68 @@ export type TimelineItem = {
   source_stance?: string;
   confidence: number;
   status: string;
+  validity_state: string;
+  time_precision: string;
+  evidence_ids: string[];
+  report_version_id?: string;
+  revision_id: string;
+  revision_no: number;
+  change_type: string;
+  changed_fields: string[];
+  asserted_at: string | null;
+  superseded_at: string | null;
+  replacement_target_id?: string;
+  event_type?: string;
+  location_name?: string;
+  participants?: string[];
+};
+
+export type TimelineResult = {
+  entries: TimelineItem[];
+  total: number;
+  next_cursor?: string | null;
+  page?: number;
+  page_size?: number;
+  limit?: number;
+  truncated?: boolean;
+  window_truncated?: boolean;
+};
+
+export type FactRevisionView = {
+  id: string;
+  space_id: string;
+  graph_id: string;
+  target_type: "assertion" | "event";
+  target_id: string;
+  revision_no: number;
+  supersedes_revision_id: string;
+  replacement_target_id: string;
+  status: string;
+  change_type: string;
+  changed_fields: string[];
+  valid_from: string | null;
+  valid_to: string | null;
+  occurred_at: string | null;
+  event_id: string | null;
+  asserted_at: string;
+  superseded_at: string | null;
+  changed_at: string;
+  changed_by: string;
+  change_reason: string;
+  evidence_ids: string[];
+  report_version_id: string;
+  before_snapshot: Record<string, unknown>;
+  after_snapshot: Record<string, unknown>;
+};
+
+export type FactRevisionPage = {
+  target_type: "assertion" | "event";
+  target_id: string;
+  revisions: FactRevisionView[];
+  total: number;
+  page: number;
+  page_size: number;
+  next_cursor: string | null;
 };
 
 export type GraphNode = {
@@ -397,6 +506,10 @@ export type GraphNode = {
   entity_type: string;
   status: string;
   confidence: number;
+  revision_id?: string;
+  revision_no?: number;
+  validity_state?: string;
+  superseded_at?: string | null;
 };
 
 export type GraphEdge = {
@@ -409,6 +522,9 @@ export type GraphEdge = {
   event_id: string | null;
   kind: "direct" | "event" | "inferred";
   occurred_at: string | null;
+  observed_at?: string | null;
+  reported_at?: string | null;
+  processed_at?: string | null;
   valid_from: string | null;
   valid_to: string | null;
   modality: string;
@@ -416,6 +532,15 @@ export type GraphEdge = {
   status: string;
   support_count?: number;
   assertion_ids?: string[];
+  validity_state?: "open" | "closed" | "unknown" | "withdrawn" | "superseded";
+  time_precision?: "exact" | "range" | "approximate" | "unknown";
+  evidence_ids?: string[];
+  revision_id?: string;
+  revision_no?: number;
+  change_type?: string;
+  changed_fields?: string[];
+  asserted_at?: string | null;
+  superseded_at?: string | null;
 };
 
 export type SubgraphView = {

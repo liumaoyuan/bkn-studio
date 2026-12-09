@@ -72,7 +72,14 @@ vi.mock("@/modules/report-graph/components/ReportExtractionRulesPanel", async ()
         onCatalogLoaded?.({
           precedence: ["explicit_user", "default", "builtin_fallback"],
           effective: {},
-          default: {},
+          default: {
+            source: "default",
+            rule_profile_id: "",
+            version: "report-graph-default-rules-v4",
+            checksum: "abcdef1234567890",
+            name: "平台默认抽取方案",
+            content: "",
+          },
           user_profiles: [
             {
               id: "rule-1",
@@ -156,6 +163,7 @@ describe("ReportGraphAgentPage", () => {
       "false",
     );
     expect(screen.getByTestId("extraction-rules")).toBeInTheDocument();
+    expect(screen.getByText("abcdef123456")).toBeInTheDocument();
   });
 
   it("reloads extraction rules when the data space changes", async () => {

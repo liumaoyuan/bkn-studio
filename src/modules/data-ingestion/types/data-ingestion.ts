@@ -145,6 +145,63 @@ export interface DataIngestionDataset {
   created_at: string;
 }
 
+export interface DataIngestionAssetMetrics {
+  records: number;
+  reports: number;
+  entities: number;
+  relations: number;
+  events: number;
+}
+
+export interface DataIngestionDataAsset {
+  asset_key: string;
+  id: string;
+  asset_type: "dataset" | "report_graph_collection";
+  name: string;
+  description: string;
+  status: string;
+  space_id: string;
+  space_name: string;
+  storage_location: string;
+  detail_path: string;
+  metrics: DataIngestionAssetMetrics;
+  created_at: string | null;
+  updated_at: string | null;
+}
+
+export interface DataIngestionUnifiedTask {
+  task_key: string;
+  id: string;
+  task_type: "ingestion" | "report_extraction";
+  status: string;
+  current_stage: string;
+  asset_key: string;
+  asset_id: string;
+  asset_name: string;
+  filename: string;
+  source_object: string;
+  owner_subject: string;
+  counts: Record<string, number>;
+  model_name: string;
+  rule_source: string;
+  rule_version: string;
+  created_at: string | null;
+  started_at: string | null;
+  finished_at: string | null;
+  error_message: string;
+  progress: number;
+  can_cancel: boolean;
+  can_requeue: boolean;
+  /** @deprecated Compatibility alias for older task responses. */
+  can_resume?: boolean;
+}
+
+export interface DataIngestionDataTaskQueue {
+  ingestion_workers: number;
+  report_extraction_workers: number;
+  max_report_batch_files: number;
+}
+
 export interface DataIngestionExcelSheetRunItem {
   dataset: DataIngestionDataset;
   run: DataIngestionRun;
