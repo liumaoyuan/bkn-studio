@@ -8,7 +8,7 @@
 export const capabilityPart = {
   capabilityFunctionsTitle: "Functions",
   capabilityFunctionsDescription:
-    "Mount execution factory tools so agents and SKILLs of this network can call them under governance. A binding points at a tool; the toolset only groups the picker.",
+    "Mount functions from the execution factory, or create one here, so agents and SKILLs of this network can call them under governance. A binding points at a function; the toolset only groups the picker.",
   capabilitySkillsTitle: "SKILLs",
   capabilityMcpToolsTitle: "MCP",
   capabilityMcpToolsDescription:
@@ -21,13 +21,34 @@ export const capabilityPart = {
   capabilityManageInFactory: "Manage in execution factory",
   capabilityUsageTipLabel: "How this is used",
   capabilityUsageTipFunctions:
-    "Once mounted, agents and SKILLs of this network call these functions by capability name — no URL or token in the calling code. Creating, editing and publishing a function stays in the execution factory.",
+    "Once mounted, agents and SKILLs of this network call these functions by capability name — no URL or token in the calling code. You can also create a function here: it is stored in the network's internal toolset and mounted automatically.",
   capabilityUsageTipMcpTools:
     "Once mounted, agents and SKILLs of this network can call these MCP tools, dispatched through the MCP proxy. Registering and publishing the Server stays in the execution factory.",
   capabilityUsageTipApis:
     "Once mounted, agents and SKILLs of this network call these APIs by capability name, with identity and trace attached automatically. Registering and publishing them stays in the execution factory.",
   capabilityUsageTipSkills:
     "Only mounted SKILLs are recalled for this network; an unmounted one is neither discoverable nor callable. Importing, updating and publishing a SKILL stays in the execution factory.",
+  capabilityCreateFunction: "Create function",
+  capabilityCreateFunctionNoPermission:
+    "You do not have permission to create functions. Ask an administrator to grant it.",
+  capabilityFunctionCreateTitle: "Create function",
+  capabilityFunctionAiKnContext:
+    'This request comes from knowledge network "{{name}}" (ID: {{id}}), and the generated function targets that network. When the function needs to access the network, use `from bkn_osdk import kn` and add a `kn_id: str = "{{id}}"` parameter as the default so callers can pass another network ID to override it. Do not call `bkn_osdk.configure()`.',
+  capabilityFunctionCreateSubmit: "Create",
+  capabilityFunctionCreateSuccess: "Function created and mounted",
+  capabilityFunctionEditTitle: "Edit function",
+  capabilityFunctionEditSuccess: "Function saved",
+  capabilityFunctionEditLoadFailed: "Failed to load the function",
+  capabilityEditFunctionAction: "Edit",
+  capabilityEditFunctionNoPermission:
+    "You do not have permission to edit functions. Ask an administrator to grant it.",
+  capabilityFunctionMountRetrySuccess: "Function mounted",
+  capabilityFunctionMountFailedTitle: "Function created, but mounting failed",
+  capabilityFunctionMountFailedContent:
+    'Function "{{name}}" was saved in the internal toolset but is not mounted to this network: {{message}}. You can retry mounting it.',
+  capabilityFunctionMountFailedCloseHint:
+    "If you close this window, the function stays in the execution factory but does not appear in this network's function list; you can mount it manually from the execution factory later.",
+  capabilityFunctionRetryMount: "Retry mounting",
   capabilityMountFunctions: "Mount function",
   capabilityMountApis: "Mount API",
   capabilityMountMcpTools: "Mount MCP tool",
@@ -43,20 +64,28 @@ export const capabilityPart = {
   capabilityMountSuccess_other: "Mounted {{count}} capabilities",
   capabilityMountNothingNew: "Everything selected is already mounted",
   capabilityColumnName: "Name",
-  capabilityColumnBox: "Toolset / MCP Server",
   capabilityColumnStatus: "Status",
-  capabilityColumnMountKind: "Mounted",
   capabilityColumnReferences: "Referenced by",
-  capabilitySourceNotMounted: "Not mounted",
-  capabilitySourceManual: "Mounted by hand",
   capabilitySourceActionType: "Action type [{{names}}]",
   capabilitySourceObjectType: "Object type [{{names}}]",
   capabilityDetachBlockedHint:
     "This capability is here because an object type or an action type points at it, so there is no mount to release. Change the referencing type instead.",
   capabilityDetachKeptByReference:
     "The manual mount is gone; the capability stays listed because an object type or an action type still references it.",
+  capabilityDeleteFunction: "Delete",
+  capabilityDeleteFunctionConfirmTitle: "Delete this function?",
+  capabilityDeleteFunctionConfirmContent:
+    "The network can no longer call the function. The function asset itself stays untouched.",
+  capabilityDeleteFunctionSuccess: "Deleted",
+  capabilityDeleteFunctionBlockedHint:
+    "This function is here because an object type or an action type points at it, so there is no mount to delete. Change the referencing type instead.",
+  capabilityDeleteFunctionKeptByReference:
+    "The manual mount is gone; the function stays listed because an object type or an action type still references it.",
   capabilityColumnComment: "Comment",
-  capabilityColumnMountTime: "Mounted at",
+  capabilityColumnDescription: "Description",
+  capabilityColumnInputParameters: "Input parameters",
+  capabilityColumnOutputParameters: "Output parameters",
+  capabilityColumnCreateTime: "Created at",
   capabilityStatusMissing: "Missing",
   capabilityStatusEnabled: "Enabled",
   capabilityStatusDisabled: "Disabled",
@@ -73,7 +102,7 @@ export const capabilityPart = {
   capabilityBoxTopUpAction_other: "Mount {{count}} new tools",
   capabilityBoxMissing: "Toolset deleted from the execution factory",
   capabilityEmptyFunctions:
-    "No function mounted yet. Use Mount function to pick from a code toolset.",
+    "No function yet. Use Create function to add one here; it is mounted to this knowledge network automatically.",
   capabilityEmptyMcpTools:
     "No MCP tool mounted yet. Use Mount MCP tool to pick from an MCP Server.",
   capabilityEmptyApis: "No API mounted yet. Use Mount API to pick from an OpenAPI toolset.",

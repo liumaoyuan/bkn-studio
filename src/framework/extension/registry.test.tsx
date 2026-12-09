@@ -124,6 +124,27 @@ describe("extension registry", () => {
     expect(screen.getByText("demo page")).toBeInTheDocument();
   });
 
+  it("leaves out routes of hidden capabilities", () => {
+    registerExtension({
+      capability: "graph_explorer",
+      id: "graph",
+      routes: [{ element: <p />, path: "graph-shell" }],
+      standaloneRoutes: [{ element: <p />, path: "/graph-standalone" }],
+    });
+    registerExtension({
+      capability: "demo_capability",
+      id: "demo",
+      routes: [{ element: <p />, path: "demo-shell" }],
+      standaloneRoutes: [{ element: <p />, path: "/demo-standalone" }],
+    });
+    const hidden = new Set(["graph_explorer"]);
+
+    expect(extensionRoutes(hidden).map((route) => route.path)).toEqual(["demo-shell"]);
+    expect(extensionStandaloneRoutes(hidden).map((route) => route.path)).toEqual([
+      "/demo-standalone",
+    ]);
+  });
+
   it("keeps shell routes and standalone routes apart", () => {
     registerExtension({
       capability: "demo_capability",

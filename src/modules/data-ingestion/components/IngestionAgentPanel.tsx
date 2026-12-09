@@ -19,9 +19,11 @@ import {
   SendOutlined,
   SettingOutlined,
   UserOutlined,
+  WarningOutlined,
 } from "@ant-design/icons";
 import {
   Alert,
+  AutoComplete,
   Button,
   Card,
   Col,
@@ -32,8 +34,11 @@ import {
   List,
   Modal,
   Popconfirm,
+  Progress,
   Row,
+  Select,
   Space,
+  Table,
   Tabs,
   Tag,
   Typography,
@@ -56,16 +61,45 @@ import type {
   DataIngestionAgentSkill,
   DataIngestionAgentStatus,
   DataIngestionAgentStreamEvent,
+  DataIngestionBatchGroup,
+  DataIngestionBatchItem,
+  DataIngestionBatchPlan,
+  DataIngestionDataset,
 } from "@/modules/data-ingestion/types/data-ingestion";
 
 import { CustomMcpToolManager, CustomSkillManager } from "./CapabilityManager";
 import styles from "./IngestionAgentPanel.module.css";
+import {
+  persistSelectedSessionId,
+  readSelectedSessionId,
+  targetableAgentDatasets,
+} from "./agentSelection";
 
 const { Paragraph, Text, Title } = Typography;
 
 type IngestionAgentPanelProps = {
+  agentKey?: string;
+  acceptedFileTypes?: string;
+  canCreate?: boolean;
+  canManage?: boolean;
+  interactionDisabled?: boolean;
+  messageContext?: string;
   onDataChanged?: () => void | Promise<void>;
+  showBatchPlans?: boolean;
+  showCapabilityManagers?: boolean;
+  batchPollIntervalMs?: number;
 };
+
+type PendingAttachmentInspection = {
+  status: "checking" | "ready" | "failed";
+  fileType?: string;
+  pipeline?: string;
+  error?: string;
+};
+
+function attachmentKey(file: File) {
+  return `${file.name}:${file.size}:${file.lastModified}`;
+}
 
 function safeText(value: unknown) {
   if (value === null || value === undefined || value === "") {
@@ -75,6 +109,13 @@ function safeText(value: unknown) {
     return String(value);
   }
   return JSON.stringify(value);
+}
+
+function isConflictError(error: unknown): boolean {
+  if (!error || typeof error !== "object") {
+    return false;
+  }
+  return (error as { response?: { status?: unknown } }).response?.status === 409;
 }
 
 function eventText(value: unknown) {
@@ -194,7 +235,18 @@ function McpToolList({
   );
 }
 
-export function IngestionAgentPanel({ onDataChanged }: IngestionAgentPanelProps = {}) {
+export function IngestionAgentPanel({
+  agentKey = "marine-data-ingestion-agent",
+  acceptedFileTypes = ".csv,.xlsx,.xlsm,.pdf,.docx,.png,.jpg,.jpeg,.webp,.gif,.mp4,.mov,.avi,.mkv,.webm",
+  canCreate = true,
+  canManage = true,
+  interactionDisabled = false,
+  messageContext = "",
+  onDataChanged,
+  showBatchPlans = true,
+  showCapabilityManagers = true,
+  batchPollIntervalMs = 1500,
+}: IngestionAgentPanelProps = {}) {
   const { t } = useTranslation();
   const { message } = useAppServices();
   const navigate = useNavigate();
@@ -205,9 +257,20 @@ export function IngestionAgentPanel({ onDataChanged }: IngestionAgentPanelProps 
   const [agentStatus, setAgentStatus] = useState<DataIngestionAgentStatus | null>(null);
   const [sessions, setSessions] = useState<DataIngestionAgentSession[]>([]);
   const [detail, setDetail] = useState<DataIngestionAgentSessionDetail | null>(null);
-  const [selectedSessionId, setSelectedSessionId] = useState<string>();
+  const [selectedSessionId, setSelectedSessionId] = useState<string | undefined>(() =>
+    readSelectedSessionId(agentKey),
+  );
   const [input, setInput] = useState("");
-  const [pendingAttachment, setPendingAttachment] = useState<File | null>(null);
+  const [pendingAttachments, setPendingAttachments] = useState<File[]>([]);
+  const [pendingAttachmentInspections, setPendingAttachmentInspections] = useState<
+    Record<string, PendingAttachmentInspection>
+  >({});
+  const [datasets, setDatasets] = useState<DataIngestionDataset[]>([]);
+  const [batchPlans, setBatchPlans] = useState<DataIngestionBatchPlan[]>([]);
+  const [selectedBatchPlanId, setSelectedBatchPlanId] = useState<string>();
+  const [batchTargetDrafts, setBatchTargetDrafts] = useState<Record<string, string>>({});
+  const [batchActionId, setBatchActionId] = useState<string>();
+  const [batchPollRecovering, setBatchPollRecovering] = useState(false);
   const [memoryKey, setMemoryKey] = useState("");
   const [memoryValue, setMemoryValue] = useState("");
   const [loading, setLoading] = useState(false);
@@ -218,42 +281,108 @@ export function IngestionAgentPanel({ onDataChanged }: IngestionAgentPanelProps 
   const [resolvingApprovalId, setResolvingApprovalId] = useState<string>();
   const [streamActivity, setStreamActivity] = useState("");
   const [streamReasoning, setStreamReasoning] = useState("");
-  const selectedSessionIdRef = useRef<string | undefined>(undefined);
+  const selectedSessionIdRef = useRef<string | undefined>(selectedSessionId);
+  const sessionRequestSeqRef = useRef(0);
+  const sessionListRequestSeqRef = useRef(0);
   const chatPanelRef = useRef<HTMLDivElement>(null);
+  const mountedRef = useRef(false);
+  const streamAbortRef = useRef<AbortController | null>(null);
+  const isMessageGraphAgent = agentKey === "marine-message-graph-agent";
+  const inputPlaceholder = t(
+    isMessageGraphAgent
+      ? "dataIngestion.agent.messageGraphInputPlaceholder"
+      : "dataIngestion.agent.inputPlaceholder",
+  );
 
-  const loadSession = useCallback(async (sessionId: string) => {
-    const next = await dataIngestionService.getAgentSession(sessionId);
-    selectedSessionIdRef.current = sessionId;
-    setSelectedSessionId(sessionId);
-    setDetail(next);
-    setSessions((current) =>
-      current.map((item) =>
-        item.id === next.id
-          ? {
-              ...item,
-              status: next.status,
-              title: next.title,
-              updated_at: next.updated_at,
-            }
-          : item,
-      ),
-    );
-    return next;
+  const resetSessionScopedUi = useCallback(() => {
+    setDetail(null);
+    setBatchPlans([]);
+    setSelectedBatchPlanId(undefined);
+    setBatchTargetDrafts({});
+    setBatchActionId(undefined);
+    setBatchPollRecovering(false);
+    setMemoryKey("");
+    setMemoryValue("");
+    setInput("");
+    setPendingAttachments([]);
+    setPendingAttachmentInspections({});
+    setSending(false);
+    setResolvingApprovalId(undefined);
+    setStreamActivity("");
+    setStreamReasoning("");
   }, []);
 
+  const loadSession = useCallback(
+    async (sessionId: string) => {
+      if (selectedSessionIdRef.current !== sessionId) {
+        resetSessionScopedUi();
+      }
+      const requestSeq = ++sessionRequestSeqRef.current;
+      selectedSessionIdRef.current = sessionId;
+      setSelectedSessionId(sessionId);
+      persistSelectedSessionId(agentKey, sessionId);
+      const [next, plans] = await Promise.all([
+        dataIngestionService.getAgentSession(sessionId),
+        showBatchPlans
+          ? dataIngestionService.listAgentBatchPlans(sessionId).catch(() => [])
+          : Promise.resolve([]),
+      ]);
+      if (requestSeq !== sessionRequestSeqRef.current) {
+        return;
+      }
+      setDetail(next);
+      setBatchPlans(plans);
+      setSelectedBatchPlanId((current) =>
+        current && plans.some((plan) => plan.id === current) ? current : plans[0]?.id,
+      );
+      setBatchTargetDrafts(
+        Object.fromEntries(
+          plans.flatMap((plan) =>
+            plan.groups.map((group) => [
+              group.id,
+              group.target_dataset_name || group.target_dataset_id || "",
+            ]),
+          ),
+        ),
+      );
+      setSessions((current) =>
+        current.map((item) =>
+          item.id === next.id
+            ? {
+                ...item,
+                status: next.status,
+                title: next.title,
+                updated_at: next.updated_at,
+              }
+            : item,
+        ),
+      );
+      return next;
+    },
+    [agentKey, resetSessionScopedUi, showBatchPlans],
+  );
+
   const load = useCallback(async () => {
+    const requestSeq = ++sessionListRequestSeqRef.current;
     setLoading(true);
     try {
-      const [nextManifest, nextSkill, nextStatus, nextSessions] = await Promise.all([
-        dataIngestionService.getAgentManifest(),
-        dataIngestionService.getAgentSkill(),
+      const [nextManifest, nextSkill, nextStatus, nextSessions, nextDatasets] = await Promise.all([
+        dataIngestionService.getAgentManifest(agentKey),
+        dataIngestionService.getAgentSkill(agentKey),
         dataIngestionService.getAgentStatus(),
-        dataIngestionService.listAgentSessions(),
+        dataIngestionService.listAgentSessions(agentKey),
+        showBatchPlans
+          ? dataIngestionService.listDatasets("", { targetableOnly: true }).catch(() => [])
+          : Promise.resolve([]),
       ]);
+      if (requestSeq !== sessionListRequestSeqRef.current) {
+        return;
+      }
       setManifest(nextManifest);
       setSkill(nextSkill);
       setAgentStatus(nextStatus);
       setSessions(nextSessions);
+      setDatasets(nextDatasets);
       const selected = selectedSessionIdRef.current;
       const target =
         nextSessions.find((session) => session.id === selected)?.id ?? nextSessions[0]?.id;
@@ -262,6 +391,7 @@ export function IngestionAgentPanel({ onDataChanged }: IngestionAgentPanelProps 
       } else {
         selectedSessionIdRef.current = undefined;
         setSelectedSessionId(undefined);
+        persistSelectedSessionId(agentKey, undefined);
         setDetail(null);
       }
     } catch (error) {
@@ -273,7 +403,16 @@ export function IngestionAgentPanel({ onDataChanged }: IngestionAgentPanelProps 
     } finally {
       setLoading(false);
     }
-  }, [loadSession, message, t]);
+  }, [agentKey, loadSession, message, showBatchPlans, t]);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+      sessionRequestSeqRef.current += 1;
+      sessionListRequestSeqRef.current += 1;
+    };
+  }, []);
 
   useEffect(() => {
     void load();
@@ -282,6 +421,111 @@ export function IngestionAgentPanel({ onDataChanged }: IngestionAgentPanelProps 
   useEffect(() => {
     selectedSessionIdRef.current = selectedSessionId;
   }, [selectedSessionId]);
+
+  useEffect(() => {
+    const sessionId = detail?.id;
+    const sessionStatus = detail?.status;
+    if (
+      !sessionId ||
+      sessionStatus !== "running" ||
+      sending ||
+      Boolean(resolvingApprovalId) ||
+      Boolean(loadingSessionId)
+    ) {
+      return;
+    }
+    let cancelled = false;
+    let timer = 0;
+    const poll = async () => {
+      try {
+        const next = await dataIngestionService.getAgentSession(sessionId);
+        if (cancelled) {
+          return;
+        }
+        setDetail((current) => (current?.id === next.id ? next : current));
+        setSessions((current) =>
+          current.map((item) =>
+            item.id === next.id
+              ? {
+                  ...item,
+                  status: next.status,
+                  title: next.title,
+                  updated_at: next.updated_at,
+                }
+              : item,
+          ),
+        );
+      } catch {
+        // Keep the current snapshot and retry while the session is active.
+      } finally {
+        if (!cancelled) {
+          timer = window.setTimeout(poll, 2000);
+        }
+      }
+    };
+    timer = window.setTimeout(poll, 2000);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+  }, [detail?.id, detail?.status, loadingSessionId, resolvingApprovalId, sending]);
+
+  const mergeBatchPlan = useCallback((plan: DataIngestionBatchPlan, select = true) => {
+    setBatchPlans((current) => [plan, ...current.filter((item) => item.id !== plan.id)]);
+    if (select) {
+      setSelectedBatchPlanId(plan.id);
+    }
+    setBatchTargetDrafts((current) => ({
+      ...current,
+      ...Object.fromEntries(
+        plan.groups.map((group) => [
+          group.id,
+          group.target_dataset_name || group.target_dataset_id || current[group.id] || "",
+        ]),
+      ),
+    }));
+  }, []);
+
+  const runningBatchPlanId = batchPlans.find(
+    (plan) => plan.status === "running" && plan.session_id === detail?.id,
+  )?.id;
+
+  useEffect(() => {
+    if (!showBatchPlans) {
+      setBatchPollRecovering(false);
+      return;
+    }
+    if (!runningBatchPlanId || !detail) {
+      setBatchPollRecovering(false);
+      return;
+    }
+    let cancelled = false;
+    let timer: number | undefined;
+    const poll = async () => {
+      try {
+        const plan = await dataIngestionService.getAgentBatchStatus(detail.id, runningBatchPlanId);
+        if (!cancelled) {
+          setBatchPollRecovering(false);
+          mergeBatchPlan(plan, false);
+        }
+      } catch {
+        if (!cancelled) {
+          setBatchPollRecovering(true);
+        }
+      } finally {
+        if (!cancelled) {
+          timer = window.setTimeout(() => void poll(), Math.max(10, batchPollIntervalMs));
+        }
+      }
+    };
+    timer = window.setTimeout(() => void poll(), Math.max(10, batchPollIntervalMs));
+    return () => {
+      cancelled = true;
+      if (timer !== undefined) {
+        window.clearTimeout(timer);
+      }
+    };
+  }, [batchPollIntervalMs, detail, mergeBatchPlan, runningBatchPlanId, showBatchPlans]);
 
   useEffect(() => {
     const panel = chatPanelRef.current;
@@ -302,7 +546,8 @@ export function IngestionAgentPanel({ onDataChanged }: IngestionAgentPanelProps 
     }
     setLoadingSessionId(sessionId);
     setInput("");
-    setPendingAttachment(null);
+    setPendingAttachments([]);
+    setPendingAttachmentInspections({});
     try {
       await loadSession(sessionId);
     } catch (error) {
@@ -327,14 +572,19 @@ export function IngestionAgentPanel({ onDataChanged }: IngestionAgentPanelProps 
   }
 
   async function createSession() {
-    if (creatingSession) {
+    if (creatingSession || interactionDisabled) {
       return;
     }
     setCreatingSession(true);
     try {
-      const session = await dataIngestionService.createAgentSession();
+      const session = await dataIngestionService.createAgentSession("", agentKey);
+      sessionListRequestSeqRef.current += 1;
+      sessionRequestSeqRef.current += 1;
+      resetSessionScopedUi();
+      setLoadingSessionId(undefined);
       selectedSessionIdRef.current = session.id;
       setSelectedSessionId(session.id);
+      persistSelectedSessionId(agentKey, session.id);
       setSessions((current) => [session, ...current.filter((item) => item.id !== session.id)]);
       setDetail({
         ...session,
@@ -342,8 +592,6 @@ export function IngestionAgentPanel({ onDataChanged }: IngestionAgentPanelProps 
         approvals: [],
         memories: [],
       });
-      setInput("");
-      setPendingAttachment(null);
       message.success(t("dataIngestion.agent.sessionCreated"));
     } catch (error) {
       message.error(
@@ -358,33 +606,38 @@ export function IngestionAgentPanel({ onDataChanged }: IngestionAgentPanelProps 
 
   async function send() {
     const content = input.trim();
-    const attachment = pendingAttachment;
+    const attachments = pendingAttachments;
+    const contextApplies = Boolean(
+      messageContext.trim() &&
+      (attachments.length > 0 || /入库|抽取|提交|导入|ingest|extract/i.test(content)),
+    );
+    const contentWithContext = [contextApplies ? messageContext.trim() : "", content]
+      .filter(Boolean)
+      .join("\n\n");
     if (
       !detail ||
       detail.status === "running" ||
       pendingApprovals.length > 0 ||
-      (!content && !attachment) ||
+      (!content && attachments.length === 0) ||
       !agentStatus?.configured ||
+      interactionDisabled ||
       sending
     ) {
       return;
     }
+    const sessionId = detail.id;
     const now = new Date().toISOString();
     const optimisticMessage: DataIngestionAgentMessage = {
-      attachments: attachment
-        ? [
-            {
-              file_path: "",
-              file_type: "",
-              filename: attachment.name,
-              id: `pending-${Date.now()}`,
-              media_type: attachment.type,
-              recommended_pipeline: "",
-              sha256: "",
-              size: attachment.size,
-            },
-          ]
-        : [],
+      attachments: attachments.map((attachment, index) => ({
+        file_path: "",
+        file_type: "",
+        filename: attachment.name,
+        id: `pending-${Date.now()}-${index}`,
+        media_type: attachment.type,
+        recommended_pipeline: "",
+        sha256: "",
+        size: attachment.size,
+      })),
       content: content || t("dataIngestion.agent.attachmentSent"),
       created_at: now,
       id: `pending-${Date.now()}`,
@@ -397,9 +650,9 @@ export function IngestionAgentPanel({ onDataChanged }: IngestionAgentPanelProps 
     setStreamActivity(t("dataIngestion.agent.streamPreparing"));
     setStreamReasoning("");
     setInput("");
-    setPendingAttachment(null);
+    setPendingAttachments([]);
     setDetail((current) =>
-      current
+      current?.id === sessionId
         ? {
             ...current,
             messages: [...current.messages, optimisticMessage],
@@ -409,53 +662,91 @@ export function IngestionAgentPanel({ onDataChanged }: IngestionAgentPanelProps 
     );
     setSessions((current) =>
       current.map((item) =>
-        item.id === detail.id ? { ...item, status: "running", updated_at: now } : item,
+        item.id === sessionId ? { ...item, status: "running", updated_at: now } : item,
       ),
     );
+    const controller = new AbortController();
+    streamAbortRef.current?.abort();
+    streamAbortRef.current = controller;
     try {
       const turnId = `stream-${Date.now()}`;
       const handleEvent = (event: DataIngestionAgentStreamEvent) => {
-        handleAgentStreamEvent(event, turnId);
+        if (!controller.signal.aborted && selectedSessionIdRef.current === sessionId) {
+          handleAgentStreamEvent(event, turnId, sessionId);
+        }
       };
-      const result = attachment
-        ? await dataIngestionService.streamAgentMessageWithAttachment(
-            detail.id,
-            content,
-            attachment,
-            handleEvent,
-          )
-        : await dataIngestionService.streamAgentMessage(detail.id, content, handleEvent);
+      const result =
+        attachments.length > 1
+          ? await dataIngestionService.streamAgentMessageWithAttachments(
+              sessionId,
+              contentWithContext,
+              attachments,
+              handleEvent,
+              controller.signal,
+            )
+          : attachments.length === 1
+            ? await dataIngestionService.streamAgentMessageWithAttachment(
+                sessionId,
+                contentWithContext,
+                attachments[0],
+                handleEvent,
+                controller.signal,
+              )
+            : await dataIngestionService.streamAgentMessage(
+                sessionId,
+                contentWithContext,
+                handleEvent,
+                controller.signal,
+              );
+      if (
+        !mountedRef.current ||
+        controller.signal.aborted ||
+        selectedSessionIdRef.current !== sessionId
+      ) {
+        return;
+      }
       if (result.session) {
         applySessionSnapshot(result.session);
       }
       if (result.error) {
         setStreamActivity("");
         message.error(result.error);
+      } else {
+        setPendingAttachmentInspections({});
       }
     } catch (error) {
-      await loadSession(detail.id).catch(() => undefined);
+      if (!mountedRef.current || selectedSessionIdRef.current !== sessionId) {
+        return;
+      }
+      await loadSession(sessionId).catch(() => undefined);
       setInput((current) => current || content);
-      setPendingAttachment((current) => current ?? attachment);
+      setPendingAttachments((current) => (current.length ? current : attachments));
       setStreamActivity("");
       message.error(extractRequestErrorMessage(error));
     } finally {
-      await reconcileSession(detail.id);
-      setStreamActivity("");
-      setStreamReasoning("");
-      setSending(false);
+      if (streamAbortRef.current === controller) {
+        streamAbortRef.current = null;
+      }
+      if (mountedRef.current && selectedSessionIdRef.current === sessionId) {
+        await reconcileSession(sessionId);
+        setStreamActivity("");
+        setStreamReasoning("");
+        setSending(false);
+      }
     }
   }
 
   async function resolveApproval(approvalId: string, approve: boolean) {
-    if (!detail || resolvingApprovalId) {
+    if (!detail || resolvingApprovalId || interactionDisabled) {
       return;
     }
+    const sessionId = detail.id;
     const nextStatus = approve ? "approved" : "rejected";
     setResolvingApprovalId(approvalId);
     setStreamActivity(t("dataIngestion.agent.streamPreparing"));
     setStreamReasoning("");
     setDetail((current) =>
-      current
+      current?.id === sessionId
         ? {
             ...current,
             approvals: current.approvals.map((approval) =>
@@ -474,11 +765,16 @@ export function IngestionAgentPanel({ onDataChanged }: IngestionAgentPanelProps 
     try {
       const turnId = `approval-${approvalId}-${Date.now()}`;
       const handleEvent = (event: DataIngestionAgentStreamEvent) => {
-        handleAgentStreamEvent(event, turnId);
+        if (selectedSessionIdRef.current === sessionId) {
+          handleAgentStreamEvent(event, turnId, sessionId);
+        }
       };
       const result = approve
-        ? await dataIngestionService.streamApproveAgentTool(detail.id, approvalId, "", handleEvent)
-        : await dataIngestionService.streamRejectAgentTool(detail.id, approvalId, "", handleEvent);
+        ? await dataIngestionService.streamApproveAgentTool(sessionId, approvalId, "", handleEvent)
+        : await dataIngestionService.streamRejectAgentTool(sessionId, approvalId, "", handleEvent);
+      if (selectedSessionIdRef.current !== sessionId) {
+        return;
+      }
       if (result.session) {
         applySessionSnapshot(result.session);
       }
@@ -488,11 +784,15 @@ export function IngestionAgentPanel({ onDataChanged }: IngestionAgentPanelProps 
       }
       message.success(t(approve ? "dataIngestion.agent.approved" : "dataIngestion.agent.rejected"));
     } catch (error) {
-      await loadSession(detail.id).catch(() => undefined);
-      setStreamActivity("");
-      message.error(extractRequestErrorMessage(error));
+      if (selectedSessionIdRef.current === sessionId) {
+        await loadSession(sessionId).catch(() => undefined);
+        setStreamActivity("");
+        message.error(extractRequestErrorMessage(error));
+      }
     } finally {
-      await reconcileSession(detail.id);
+      if (selectedSessionIdRef.current === sessionId) {
+        await reconcileSession(sessionId);
+      }
       if (approve) {
         try {
           await onDataChanged?.();
@@ -500,9 +800,61 @@ export function IngestionAgentPanel({ onDataChanged }: IngestionAgentPanelProps 
           // The parent owns its refresh error presentation.
         }
       }
-      setStreamActivity("");
-      setStreamReasoning("");
-      setResolvingApprovalId(undefined);
+      if (selectedSessionIdRef.current === sessionId) {
+        setStreamActivity("");
+        setStreamReasoning("");
+        setResolvingApprovalId(undefined);
+      }
+    }
+  }
+
+  async function approveAllPending() {
+    if (!detail || resolvingApprovalId || pendingApprovals.length === 0 || interactionDisabled) {
+      return;
+    }
+    const sessionId = detail.id;
+    const approvalIds = pendingApprovals.map((approval) => approval.id);
+    setResolvingApprovalId("__all__");
+    setStreamActivity(t("dataIngestion.agent.streamPreparing"));
+    try {
+      const result = await dataIngestionService.approveAgentToolsBatch(sessionId, approvalIds, "");
+      if (selectedSessionIdRef.current !== sessionId) {
+        return;
+      }
+      applySessionSnapshot(result.session);
+      if (result.failed === 0) {
+        message.success(
+          t("dataIngestion.agent.approvedAll", {
+            count: result.succeeded,
+          }),
+        );
+      } else {
+        message.warning(
+          t("dataIngestion.agent.approvedAllPartial", {
+            succeeded: result.succeeded,
+            failed: result.failed,
+          }),
+        );
+      }
+    } catch (error) {
+      if (selectedSessionIdRef.current === sessionId) {
+        await loadSession(sessionId).catch(() => undefined);
+        message.error(extractRequestErrorMessage(error));
+      }
+    } finally {
+      if (selectedSessionIdRef.current === sessionId) {
+        await reconcileSession(sessionId);
+      }
+      try {
+        await onDataChanged?.();
+      } catch {
+        // The parent owns its refresh error presentation.
+      }
+      if (selectedSessionIdRef.current === sessionId) {
+        setStreamActivity("");
+        setStreamReasoning("");
+        setResolvingApprovalId(undefined);
+      }
     }
   }
 
@@ -510,13 +862,19 @@ export function IngestionAgentPanel({ onDataChanged }: IngestionAgentPanelProps 
     if (!detail || !memoryKey.trim() || !memoryValue.trim()) {
       return;
     }
+    const sessionId = detail.id;
     try {
-      await dataIngestionService.addAgentMemory(detail.id, memoryKey.trim(), memoryValue.trim());
+      await dataIngestionService.addAgentMemory(sessionId, memoryKey.trim(), memoryValue.trim());
+      if (selectedSessionIdRef.current !== sessionId) {
+        return;
+      }
       setMemoryKey("");
       setMemoryValue("");
-      await loadSession(detail.id);
+      await loadSession(sessionId);
     } catch (error) {
-      message.error(extractRequestErrorMessage(error));
+      if (selectedSessionIdRef.current === sessionId) {
+        message.error(extractRequestErrorMessage(error));
+      }
     }
   }
 
@@ -524,39 +882,66 @@ export function IngestionAgentPanel({ onDataChanged }: IngestionAgentPanelProps 
     if (!detail) {
       return;
     }
+    const sessionId = detail.id;
     try {
-      await dataIngestionService.deleteAgentMemory(detail.id, memoryId);
-      await loadSession(detail.id);
+      await dataIngestionService.deleteAgentMemory(sessionId, memoryId);
+      if (selectedSessionIdRef.current === sessionId) {
+        await loadSession(sessionId);
+      }
     } catch (error) {
-      message.error(extractRequestErrorMessage(error));
+      if (selectedSessionIdRef.current === sessionId) {
+        message.error(extractRequestErrorMessage(error));
+      }
     }
   }
 
-  async function deleteSession(sessionId: string) {
+  async function deleteSession(sessionId: string, force = false) {
+    if (interactionDisabled) {
+      return;
+    }
     if (deletingSessionId) {
       return;
     }
+    sessionListRequestSeqRef.current += 1;
     const previousSessions = sessions;
     const nextSessions = sessions.filter((session) => session.id !== sessionId);
+    const deletedSelectedSession = selectedSessionIdRef.current === sessionId;
+    const fallbackSessionId = deletedSelectedSession ? nextSessions[0]?.id : undefined;
     setDeletingSessionId(sessionId);
     setSessions(nextSessions);
-    if (selectedSessionIdRef.current === sessionId) {
-      selectedSessionIdRef.current = nextSessions[0]?.id;
-      setSelectedSessionId(nextSessions[0]?.id);
+    if (deletedSelectedSession) {
+      selectedSessionIdRef.current = fallbackSessionId;
+      setSelectedSessionId(fallbackSessionId);
       setDetail(null);
     }
     try {
-      await dataIngestionService.deleteAgentSession(sessionId);
+      await dataIngestionService.deleteAgentSession(sessionId, force);
       message.success(t("dataIngestion.agent.sessionDeleted"));
-      if (selectedSessionIdRef.current && nextSessions[0]) {
-        await loadSession(nextSessions[0].id);
+      if (fallbackSessionId && selectedSessionIdRef.current === fallbackSessionId) {
+        await loadSession(fallbackSessionId);
       }
     } catch (error) {
       setSessions(previousSessions);
-      if (selectedSessionId && selectedSessionIdRef.current !== selectedSessionId) {
-        await loadSession(selectedSessionId).catch(() => undefined);
+      if (
+        deletedSelectedSession &&
+        (!fallbackSessionId || selectedSessionIdRef.current === fallbackSessionId)
+      ) {
+        selectedSessionIdRef.current = sessionId;
+        setSelectedSessionId(sessionId);
+        await loadSession(sessionId).catch(() => undefined);
       }
-      message.error(extractRequestErrorMessage(error));
+      if (isConflictError(error) && !force) {
+        Modal.confirm({
+          cancelText: t("dataIngestion.actions.cancel"),
+          content: t("dataIngestion.agent.forceDeleteRunningContent"),
+          okButtonProps: { danger: true },
+          okText: t("dataIngestion.agent.forceDeleteRunningOk"),
+          onOk: () => deleteSession(sessionId, true),
+          title: t("dataIngestion.agent.forceDeleteRunningTitle"),
+        });
+      } else {
+        message.error(extractRequestErrorMessage(error));
+      }
     } finally {
       setDeletingSessionId(undefined);
     }
@@ -581,6 +966,211 @@ export function IngestionAgentPanel({ onDataChanged }: IngestionAgentPanelProps 
     }
   }
 
+  async function inspectPendingFile(file: File) {
+    const key = attachmentKey(file);
+    setPendingAttachmentInspections((current) => ({
+      ...current,
+      [key]: { status: "checking" },
+    }));
+    try {
+      const inspection = await dataIngestionService.inspectUpload(file);
+      setPendingAttachmentInspections((current) => ({
+        ...current,
+        [key]: {
+          status: "ready",
+          fileType: inspection.file_type,
+          pipeline: inspection.recommended_pipeline,
+        },
+      }));
+    } catch (error) {
+      setPendingAttachmentInspections((current) => ({
+        ...current,
+        [key]: {
+          status: "failed",
+          error: extractRequestErrorMessage(error),
+        },
+      }));
+    }
+  }
+
+  async function saveBatchTargets(plan: DataIngestionBatchPlan, sessionId: string) {
+    if (!detail || plan.status !== "draft") {
+      return plan;
+    }
+    const groups = plan.groups
+      .map((group) => {
+        const value = (batchTargetDrafts[group.id] || "").trim();
+        const existing = targetableDatasets.find(
+          (dataset) =>
+            dataset.id === value ||
+            dataset.name.trim().toLocaleLowerCase() === value.toLocaleLowerCase(),
+        );
+        if (!value) {
+          return null;
+        }
+        if (existing) {
+          return {
+            group_id: group.id,
+            dataset_ref: existing.id,
+            target_dataset_id: existing.id,
+            target_dataset_name: existing.name,
+            dataset_action:
+              group.dataset_action === "derive_excel_sheet_datasets"
+                ? "derive_excel_sheet_datasets"
+                : "use_existing",
+          };
+        }
+        if (
+          group.dataset_action === "create_dataset" ||
+          group.dataset_action === "derive_excel_sheet_datasets"
+        ) {
+          return {
+            group_id: group.id,
+            dataset_ref: value,
+            target_dataset_name: value,
+            dataset_action: group.dataset_action,
+            dataset_create_spec: {
+              ...group.dataset_create_spec,
+              name: value,
+            },
+          };
+        }
+        return {
+          group_id: group.id,
+          dataset_ref: value,
+          target_dataset_name: value,
+          dataset_action: "create_dataset",
+          dataset_create_spec: {
+            name: value,
+            data_type:
+              group.data_type_group === "tabular_group"
+                ? "tabular"
+                : group.data_type_group === "document_group"
+                  ? "document"
+                  : "media",
+            upsert_keys: [],
+          },
+        };
+      })
+      .filter((item): item is NonNullable<typeof item> => item !== null);
+    if (!groups.length) {
+      return plan;
+    }
+    for (const group of groups) {
+      if (
+        group.dataset_action !== "create_dataset" &&
+        group.dataset_action !== "derive_excel_sheet_datasets"
+      ) {
+        continue;
+      }
+      const validation = await dataIngestionService.validateDatasetName(
+        group.target_dataset_name || group.dataset_ref || "",
+      );
+      if (!validation.available) {
+        throw new Error(
+          t("dataIngestion.agent.datasetNameUnavailable", {
+            name: validation.conflict_dataset_name || group.target_dataset_name,
+          }),
+        );
+      }
+    }
+    const updated = await dataIngestionService.updateAgentBatchPlan(sessionId, plan.id, groups);
+    applyBatchPlan(updated, sessionId);
+    return updated;
+  }
+
+  async function confirmAndExecuteBatch(plan: DataIngestionBatchPlan) {
+    if (!detail || batchActionId || !canCreate || interactionDisabled) {
+      return;
+    }
+    const sessionId = detail.id;
+    setBatchActionId(plan.id);
+    try {
+      const updated = await saveBatchTargets(plan, sessionId);
+      const approved =
+        updated.status === "draft"
+          ? await dataIngestionService.approveAgentBatchPlan(sessionId, updated.id)
+          : updated;
+      applyBatchPlan(approved, sessionId);
+      const prepared = await dataIngestionService.createAgentBatchDatasets(sessionId, approved.id);
+      applyBatchPlan(prepared, sessionId);
+      const running = await dataIngestionService.executeAgentBatch(sessionId, prepared.id);
+      applyBatchPlan(running, sessionId);
+      if (selectedSessionIdRef.current === sessionId) {
+        message.success(t("dataIngestion.agent.batchStarted"));
+      }
+    } catch (error) {
+      if (selectedSessionIdRef.current === sessionId) {
+        await loadSession(sessionId).catch(() => undefined);
+        message.error(extractRequestErrorMessage(error));
+      }
+    } finally {
+      if (selectedSessionIdRef.current === sessionId) {
+        setBatchActionId(undefined);
+      }
+    }
+  }
+
+  async function retryBatch(plan: DataIngestionBatchPlan) {
+    if (!detail || batchActionId || !canManage || interactionDisabled) {
+      return;
+    }
+    const sessionId = detail.id;
+    setBatchActionId(plan.id);
+    try {
+      applyBatchPlan(await dataIngestionService.retryAgentBatch(sessionId, plan.id), sessionId);
+    } catch (error) {
+      if (selectedSessionIdRef.current === sessionId) {
+        message.error(extractRequestErrorMessage(error));
+      }
+    } finally {
+      if (selectedSessionIdRef.current === sessionId) {
+        setBatchActionId(undefined);
+      }
+    }
+  }
+
+  async function retryBatchItem(plan: DataIngestionBatchPlan, item: DataIngestionBatchItem) {
+    if (!detail || batchActionId || !canManage || interactionDisabled) {
+      return;
+    }
+    const sessionId = detail.id;
+    setBatchActionId(plan.id);
+    try {
+      applyBatchPlan(
+        await dataIngestionService.retryAgentBatch(sessionId, plan.id, [item.id]),
+        sessionId,
+      );
+    } catch (error) {
+      if (selectedSessionIdRef.current === sessionId) {
+        message.error(extractRequestErrorMessage(error));
+      }
+    } finally {
+      if (selectedSessionIdRef.current === sessionId) {
+        setBatchActionId(undefined);
+      }
+    }
+  }
+
+  async function cancelBatch(plan: DataIngestionBatchPlan) {
+    if (!detail || batchActionId || !canManage || interactionDisabled) {
+      return;
+    }
+    const sessionId = detail.id;
+    setBatchActionId(plan.id);
+    try {
+      applyBatchPlan(await dataIngestionService.cancelAgentBatch(sessionId, plan.id), sessionId);
+    } catch (error) {
+      if (selectedSessionIdRef.current === sessionId) {
+        message.error(extractRequestErrorMessage(error));
+      }
+    } finally {
+      if (selectedSessionIdRef.current === sessionId) {
+        setBatchActionId(undefined);
+      }
+    }
+  }
+
   function handleComposerKeyDown(event: KeyboardEvent<HTMLTextAreaElement>) {
     if (event.key !== "Enter" || event.shiftKey) {
       return;
@@ -593,6 +1183,9 @@ export function IngestionAgentPanel({ onDataChanged }: IngestionAgentPanelProps 
   }
 
   function applySessionSnapshot(snapshot: DataIngestionAgentSessionDetail) {
+    if (selectedSessionIdRef.current !== snapshot.id) {
+      return;
+    }
     setDetail(snapshot);
     setSessions((current) =>
       current.map((item) =>
@@ -608,6 +1201,30 @@ export function IngestionAgentPanel({ onDataChanged }: IngestionAgentPanelProps 
     );
   }
 
+  function applyBatchPlan(plan: DataIngestionBatchPlan, sessionId: string) {
+    if (selectedSessionIdRef.current !== sessionId) {
+      return;
+    }
+    mergeBatchPlan(plan);
+  }
+
+  function selectBatchPlan(planId: string) {
+    const plan = batchPlans.find((item) => item.id === planId);
+    if (!plan) {
+      return;
+    }
+    setSelectedBatchPlanId(plan.id);
+    setBatchTargetDrafts((current) => ({
+      ...current,
+      ...Object.fromEntries(
+        plan.groups.map((group) => [
+          group.id,
+          group.target_dataset_name || group.target_dataset_id || current[group.id] || "",
+        ]),
+      ),
+    }));
+  }
+
   async function reconcileSession(sessionId: string) {
     try {
       applySessionSnapshot(await dataIngestionService.getAgentSession(sessionId));
@@ -616,11 +1233,21 @@ export function IngestionAgentPanel({ onDataChanged }: IngestionAgentPanelProps 
     }
   }
 
-  function handleAgentStreamEvent(event: DataIngestionAgentStreamEvent, turnId: string) {
+  function handleAgentStreamEvent(
+    event: DataIngestionAgentStreamEvent,
+    turnId: string,
+    sessionId: string,
+  ) {
+    if (selectedSessionIdRef.current !== sessionId) {
+      return;
+    }
     if (event.type === "assistant_start") {
       const messageId = `${turnId}-${event.round}`;
       setDetail((current) => {
-        if (!current || current.messages.some((message) => message.id === messageId)) {
+        if (
+          current?.id !== sessionId ||
+          current.messages.some((message) => message.id === messageId)
+        ) {
           return current;
         }
         return {
@@ -646,7 +1273,7 @@ export function IngestionAgentPanel({ onDataChanged }: IngestionAgentPanelProps 
     if (event.type === "content_delta") {
       const messageId = `${turnId}-${event.round}`;
       setDetail((current) =>
-        current
+        current?.id === sessionId
           ? {
               ...current,
               messages: current.messages.map((message) =>
@@ -666,7 +1293,7 @@ export function IngestionAgentPanel({ onDataChanged }: IngestionAgentPanelProps 
     if (event.type === "assistant_message") {
       const messageId = `${turnId}-${event.round}`;
       setDetail((current) => {
-        if (!current) {
+        if (current?.id !== sessionId) {
           return current;
         }
         const replacement: DataIngestionAgentMessage = {
@@ -698,6 +1325,16 @@ export function IngestionAgentPanel({ onDataChanged }: IngestionAgentPanelProps 
       return;
     }
     if (event.type === "tool_result") {
+      const result = "result" in event ? event.result : undefined;
+      if (
+        result &&
+        typeof result === "object" &&
+        "id" in result &&
+        "groups" in result &&
+        "items" in result
+      ) {
+        applyBatchPlan(result as DataIngestionBatchPlan, sessionId);
+      }
       setStreamActivity(
         t("dataIngestion.agent.streamToolFinished", {
           name: eventText(event.name),
@@ -709,7 +1346,7 @@ export function IngestionAgentPanel({ onDataChanged }: IngestionAgentPanelProps 
       const approvalId = String(event.approval_id || "");
       const status = eventText(event.status);
       setDetail((current) =>
-        current
+        current?.id === sessionId
           ? {
               ...current,
               approvals: current.approvals.map((approval) =>
@@ -726,7 +1363,7 @@ export function IngestionAgentPanel({ onDataChanged }: IngestionAgentPanelProps 
     }
     if (event.type === "status") {
       const status = eventText(event.status);
-      setDetail((current) => (current ? { ...current, status } : current));
+      setDetail((current) => (current?.id === sessionId ? { ...current, status } : current));
       return;
     }
     const snapshot = "session" in event ? event.session : null;
@@ -746,6 +1383,29 @@ export function IngestionAgentPanel({ onDataChanged }: IngestionAgentPanelProps 
 
   const pendingApprovals =
     detail?.approvals.filter((approval) => approval.status === "pending") ?? [];
+  const visibleMessages =
+    detail?.messages.filter(
+      (entry) =>
+        entry.role !== "assistant" ||
+        Boolean(entry.content?.trim()) ||
+        Boolean(entry.tool_calls?.length) ||
+        Boolean(entry.attachments?.length),
+    ) ?? [];
+  const selectedBatchPlan =
+    batchPlans.find((plan) => plan.id === selectedBatchPlanId) ??
+    batchPlans.find((plan) => plan.status === "running") ??
+    batchPlans[0];
+  const targetableDatasets = targetableAgentDatasets(datasets);
+  const datasetOptions = targetableDatasets.map((dataset) => ({
+    label: dataset.name,
+    value: dataset.id,
+  }));
+  const plannedDatasetCreations =
+    selectedBatchPlan?.groups.filter(
+      (group) =>
+        group.dataset_action === "create_dataset" ||
+        group.dataset_action === "derive_excel_sheet_datasets",
+    ) ?? [];
   const dshSnippet = manifest
     ? [
         "- id: mcp-marine-ingestion",
@@ -837,6 +1497,7 @@ export function IngestionAgentPanel({ onDataChanged }: IngestionAgentPanelProps 
             </div>
             <Button
               block
+              disabled={interactionDisabled}
               icon={<PlusOutlined />}
               loading={creatingSession}
               onClick={() => void createSession()}
@@ -855,12 +1516,13 @@ export function IngestionAgentPanel({ onDataChanged }: IngestionAgentPanelProps 
                     actions={[
                       <Popconfirm
                         key="delete"
+                        disabled={interactionDisabled}
                         onConfirm={() => void deleteSession(session.id)}
                         title={t("dataIngestion.agent.deleteConfirm")}
                       >
                         <Button
                           danger
-                          disabled={["running", "awaiting_approval"].includes(session.status)}
+                          disabled={interactionDisabled}
                           icon={<DeleteOutlined />}
                           loading={deletingSessionId === session.id}
                           onClick={(event) => event.stopPropagation()}
@@ -917,62 +1579,497 @@ export function IngestionAgentPanel({ onDataChanged }: IngestionAgentPanelProps 
               <>
                 {pendingApprovals.length > 0 ? (
                   <>
-                    <Alert
-                      description={
-                        <Space direction="vertical" style={{ width: "100%" }}>
-                          {pendingApprovals.map((approval) => (
-                            <Card className={styles.approvalCard} key={approval.id} size="small">
-                              <div className={styles.approvalHeading}>
-                                <Text strong>{approval.tool_name}</Text>
-                                <Tag color="orange">
-                                  {t("dataIngestion.agent.requiresApproval")}
-                                </Tag>
-                              </div>
-                              <Text className={styles.approvalReason} type="secondary">
-                                {approval.reason || t("dataIngestion.agent.writeApproval")}
-                              </Text>
-                              <details className={styles.approvalDetails}>
-                                <summary>{t("dataIngestion.agent.showApprovalArguments")}</summary>
-                                <pre>{JSON.stringify(approval.arguments, null, 2)}</pre>
-                              </details>
-                              <Space className={styles.approvalActions}>
-                                <Button
-                                  icon={<CheckOutlined />}
-                                  loading={resolvingApprovalId === approval.id}
-                                  onClick={() => void resolveApproval(approval.id, true)}
-                                  type="primary"
-                                >
-                                  {t("dataIngestion.actions.approve")}
-                                </Button>
-                                <Button
-                                  danger
-                                  icon={<CloseOutlined />}
-                                  disabled={Boolean(resolvingApprovalId)}
-                                  onClick={() => void resolveApproval(approval.id, false)}
-                                >
-                                  {t("dataIngestion.actions.reject")}
-                                </Button>
-                              </Space>
-                            </Card>
-                          ))}
+                    <section className={styles.approvalPanel} data-testid="agent-approval-panel">
+                      <div className={styles.approvalPanelHeader}>
+                        <div className={styles.approvalPanelTitle}>
+                          <span className={styles.approvalPanelIcon}>
+                            <WarningOutlined />
+                          </span>
+                          <div>
+                            <Text strong>{t("dataIngestion.agent.approvals")}</Text>
+                            <Text className={styles.approvalPanelDescription} type="secondary">
+                              {t("dataIngestion.agent.approvalPanelDescription", {
+                                count: pendingApprovals.length,
+                              })}
+                            </Text>
+                          </div>
+                        </div>
+                        <Space wrap>
+                          <Tag color="warning">
+                            {t("dataIngestion.agent.pendingApprovalCount", {
+                              count: pendingApprovals.length,
+                            })}
+                          </Tag>
+                          {pendingApprovals.length > 1 ? (
+                            <Button
+                              disabled={interactionDisabled}
+                              icon={<CheckOutlined />}
+                              loading={resolvingApprovalId === "__all__"}
+                              onClick={() => void approveAllPending()}
+                              type="primary"
+                            >
+                              {t("dataIngestion.agent.approveAll", {
+                                count: pendingApprovals.length,
+                              })}
+                            </Button>
+                          ) : null}
                         </Space>
-                      }
-                      message={t("dataIngestion.agent.writeApproval")}
-                      showIcon
-                      type="warning"
-                    />
+                      </div>
+                      <div className={styles.approvalList}>
+                        {pendingApprovals.map((approval) => (
+                          <Card className={styles.approvalCard} key={approval.id} size="small">
+                            <div className={styles.approvalHeading}>
+                              <Text strong>{approval.tool_name}</Text>
+                              <Tag color="orange">{t("dataIngestion.agent.requiresApproval")}</Tag>
+                            </div>
+                            <Text className={styles.approvalReason} type="secondary">
+                              {approval.reason || t("dataIngestion.agent.writeApproval")}
+                            </Text>
+                            <details className={styles.approvalDetails}>
+                              <summary>{t("dataIngestion.agent.showApprovalArguments")}</summary>
+                              <pre>{JSON.stringify(approval.arguments, null, 2)}</pre>
+                            </details>
+                            <Space className={styles.approvalActions}>
+                              <Button
+                                disabled={Boolean(resolvingApprovalId) || interactionDisabled}
+                                icon={<CheckOutlined />}
+                                loading={resolvingApprovalId === approval.id}
+                                onClick={() => void resolveApproval(approval.id, true)}
+                                type="primary"
+                              >
+                                {t("dataIngestion.actions.approve")}
+                              </Button>
+                              <Button
+                                danger
+                                icon={<CloseOutlined />}
+                                disabled={Boolean(resolvingApprovalId) || interactionDisabled}
+                                onClick={() => void resolveApproval(approval.id, false)}
+                              >
+                                {t("dataIngestion.actions.reject")}
+                              </Button>
+                            </Space>
+                          </Card>
+                        ))}
+                      </div>
+                    </section>
                     <Divider />
                   </>
                 ) : null}
 
+                {showBatchPlans && selectedBatchPlan ? (
+                  <Card
+                    className={styles.batchCard}
+                    extra={
+                      <Space wrap>
+                        {batchPlans.length > 1 ? (
+                          <Select
+                            aria-label={t("dataIngestion.agent.batchHistory")}
+                            onChange={selectBatchPlan}
+                            options={batchPlans.map((plan, index) => ({
+                              label: t("dataIngestion.agent.batchHistoryOption", {
+                                index: batchPlans.length - index,
+                                name:
+                                  plan.items
+                                    .slice(0, 2)
+                                    .map((item) => item.filename)
+                                    .join("、") || plan.id,
+                                status: t(`dataIngestion.agent.batchStatus.${plan.status}`, {
+                                  defaultValue: plan.status,
+                                }),
+                                time: plan.created_at.slice(0, 19).replace("T", " "),
+                              }),
+                              value: plan.id,
+                            }))}
+                            style={{ minWidth: 260 }}
+                            value={selectedBatchPlan.id}
+                          />
+                        ) : null}
+                        <Tag color={selectedBatchPlan.status === "running" ? "processing" : "blue"}>
+                          {t(`dataIngestion.agent.batchStatus.${selectedBatchPlan.status}`, {
+                            defaultValue: selectedBatchPlan.status,
+                          })}
+                        </Tag>
+                        <Button
+                          disabled={
+                            Boolean(batchActionId) ||
+                            !canCreate ||
+                            interactionDisabled ||
+                            ["running", "completed", "completed_with_errors", "cancelled"].includes(
+                              selectedBatchPlan.status,
+                            )
+                          }
+                          loading={batchActionId === selectedBatchPlan.id}
+                          onClick={() => void confirmAndExecuteBatch(selectedBatchPlan)}
+                          type="primary"
+                        >
+                          {t("dataIngestion.agent.confirmBatch")}
+                        </Button>
+                        <Button
+                          disabled={
+                            Boolean(batchActionId) ||
+                            !canManage ||
+                            interactionDisabled ||
+                            selectedBatchPlan.status === "running" ||
+                            selectedBatchPlan.summary.failed === 0
+                          }
+                          onClick={() => void retryBatch(selectedBatchPlan)}
+                        >
+                          {t("dataIngestion.agent.retryFailed")}
+                        </Button>
+                        <Popconfirm
+                          disabled={
+                            Boolean(batchActionId) ||
+                            !canManage ||
+                            interactionDisabled ||
+                            ["completed", "completed_with_errors", "cancelled"].includes(
+                              selectedBatchPlan.status,
+                            )
+                          }
+                          onConfirm={() => void cancelBatch(selectedBatchPlan)}
+                          title={t("dataIngestion.agent.cancelBatchConfirm")}
+                        >
+                          <Button
+                            danger
+                            disabled={
+                              Boolean(batchActionId) ||
+                              !canManage ||
+                              interactionDisabled ||
+                              ["completed", "completed_with_errors", "cancelled"].includes(
+                                selectedBatchPlan.status,
+                              )
+                            }
+                          >
+                            {t("dataIngestion.agent.cancelBatch")}
+                          </Button>
+                        </Popconfirm>
+                      </Space>
+                    }
+                    size="small"
+                    title={t("dataIngestion.agent.batchPlan")}
+                  >
+                    <Space direction="vertical" size={10} style={{ width: "100%" }}>
+                      <Progress
+                        percent={selectedBatchPlan.summary.progress}
+                        size="small"
+                        status={selectedBatchPlan.summary.failed ? "exception" : undefined}
+                      />
+                      <Space size={[12, 6]} wrap>
+                        <Text>
+                          {t("dataIngestion.agent.batchTotals", {
+                            total: selectedBatchPlan.summary.total,
+                            completed: selectedBatchPlan.summary.completed,
+                            cancelled: selectedBatchPlan.summary.cancelled,
+                            failed: selectedBatchPlan.summary.failed,
+                            duplicate: selectedBatchPlan.summary.duplicate,
+                          })}
+                        </Text>
+                        <Text type="secondary">
+                          {t("dataIngestion.agent.batchRuns", {
+                            count: selectedBatchPlan.summary.run_count,
+                          })}
+                        </Text>
+                        <Text type="secondary">
+                          {t("dataIngestion.agent.batchEstimate", {
+                            datasets: selectedBatchPlan.summary.planned_dataset_creations ?? 0,
+                            runs: selectedBatchPlan.summary.planned_run_count ?? 0,
+                            sheets: selectedBatchPlan.summary.excel_sheet_count ?? 0,
+                          })}
+                        </Text>
+                        <Text type="secondary">
+                          {t("dataIngestion.agent.batchRows", {
+                            inserted: selectedBatchPlan.summary.inserted_count,
+                            updated: selectedBatchPlan.summary.updated_count,
+                            duplicate: selectedBatchPlan.summary.duplicate_count,
+                          })}
+                        </Text>
+                      </Space>
+                      {selectedBatchPlan.warnings.length ? (
+                        <Alert
+                          description={selectedBatchPlan.warnings.join("；")}
+                          message={t("dataIngestion.agent.batchWarnings")}
+                          showIcon
+                          type="warning"
+                        />
+                      ) : null}
+                      {batchPollRecovering ? (
+                        <Alert
+                          description={t("dataIngestion.agent.batchPollRecoveringHint")}
+                          message={t("dataIngestion.agent.batchPollRecovering")}
+                          showIcon
+                          type="info"
+                        />
+                      ) : null}
+                      {plannedDatasetCreations.length ? (
+                        <Alert
+                          description={
+                            <Descriptions column={1} size="small">
+                              {plannedDatasetCreations.map((group) => {
+                                const confirmation = group.dataset_confirmation;
+                                const allowMixedDataTypes =
+                                  confirmation?.allow_mixed_data_types ??
+                                  Boolean(group.dataset_create_spec.allow_mixed_data_types);
+                                const physicalTable =
+                                  confirmation?.physical_table ||
+                                  safeText(group.dataset_create_spec.planned_physical_table);
+                                return (
+                                  <Descriptions.Item
+                                    key={group.id}
+                                    label={
+                                      confirmation?.name ||
+                                      (safeText(group.dataset_create_spec.name) === "-"
+                                        ? group.target_dataset_name
+                                        : safeText(group.dataset_create_spec.name))
+                                    }
+                                  >
+                                    <Space size={[10, 4]} wrap>
+                                      <Text>
+                                        {t("dataIngestion.agent.dataSpace")}:{" "}
+                                        {selectedBatchPlan.data_space_id}
+                                      </Text>
+                                      <Text>
+                                        {t("dataIngestion.agent.dataType")}:{" "}
+                                        {confirmation?.data_type ||
+                                          safeText(group.dataset_create_spec.data_type)}
+                                      </Text>
+                                      <Text>
+                                        {t("dataIngestion.agent.mixedDataTypes")}:{" "}
+                                        {t(
+                                          allowMixedDataTypes
+                                            ? "dataIngestion.agent.allowed"
+                                            : "dataIngestion.agent.notAllowed",
+                                        )}
+                                      </Text>
+                                      <Text>
+                                        {t("dataIngestion.agent.storageMode")}:{" "}
+                                        {confirmation?.storage_mode ||
+                                          safeText(group.dataset_create_spec.storage_mode)}
+                                      </Text>
+                                      <Text>
+                                        {t("dataIngestion.agent.physicalTable")}:{" "}
+                                        <Text code>{physicalTable}</Text>
+                                      </Text>
+                                    </Space>
+                                  </Descriptions.Item>
+                                );
+                              })}
+                            </Descriptions>
+                          }
+                          message={t("dataIngestion.agent.datasetCreationConfirm", {
+                            count: plannedDatasetCreations.length,
+                          })}
+                          showIcon
+                          type="info"
+                        />
+                      ) : null}
+                      <Table<DataIngestionBatchGroup>
+                        columns={[
+                          {
+                            dataIndex: "data_type_group",
+                            title: t("dataIngestion.agent.dataTypeGroup"),
+                          },
+                          {
+                            dataIndex: "attachment_ids",
+                            render: (ids: string[]) => `${ids.length}`,
+                            title: t("dataIngestion.agent.fileCount"),
+                          },
+                          {
+                            render: (_, group) => (
+                              <Space size={[4, 4]} wrap>
+                                {selectedBatchPlan.items
+                                  .filter((item) => item.group_id === group.id)
+                                  .map((item) => (
+                                    <Tag key={item.id}>{item.filename}</Tag>
+                                  ))}
+                              </Space>
+                            ),
+                            title: t("dataIngestion.agent.includedFiles"),
+                          },
+                          {
+                            render: (_, group) => {
+                              const sheets = Array.from(
+                                new Set(
+                                  selectedBatchPlan.items
+                                    .filter((item) => item.group_id === group.id)
+                                    .flatMap((item) => item.sheet_names),
+                                ),
+                              );
+                              return sheets.join("、") || "-";
+                            },
+                            title: t("dataIngestion.agent.sheets"),
+                          },
+                          {
+                            dataIndex: "template_code",
+                            render: (value: string) => <Text code>{value}</Text>,
+                            title: t("dataIngestion.agent.pipeline"),
+                          },
+                          {
+                            render: (_, group) => (
+                              <AutoComplete
+                                disabled={
+                                  Boolean(batchActionId) || selectedBatchPlan.status !== "draft"
+                                }
+                                onChange={(value) =>
+                                  setBatchTargetDrafts((current) => ({
+                                    ...current,
+                                    [group.id]:
+                                      datasets.find((dataset) => dataset.id === value)?.name ??
+                                      value,
+                                  }))
+                                }
+                                options={datasetOptions}
+                                placeholder={t("dataIngestion.agent.targetDataset")}
+                                value={
+                                  batchTargetDrafts[group.id] || group.target_dataset_name || ""
+                                }
+                              />
+                            ),
+                            title: t("dataIngestion.agent.targetDataset"),
+                            width: 220,
+                          },
+                          {
+                            dataIndex: "dataset_action",
+                            render: (action: string) => (
+                              <Tag color={action === "use_existing" ? "blue" : "orange"}>
+                                {t(`dataIngestion.agent.datasetAction.${action}`, {
+                                  defaultValue: action,
+                                })}
+                              </Tag>
+                            ),
+                            title: t("dataIngestion.agent.datasetActionLabel"),
+                          },
+                          {
+                            dataIndex: "status",
+                            title: t("dataIngestion.agent.status"),
+                          },
+                        ]}
+                        dataSource={selectedBatchPlan.groups}
+                        pagination={false}
+                        rowKey="id"
+                        scroll={{ x: 760 }}
+                        size="small"
+                      />
+                      <Table<DataIngestionBatchItem>
+                        columns={[
+                          {
+                            dataIndex: "filename",
+                            title: t("dataIngestion.agent.filename"),
+                          },
+                          {
+                            dataIndex: "file_type",
+                            title: t("dataIngestion.agent.fileType"),
+                          },
+                          {
+                            dataIndex: "sheet_names",
+                            render: (values: string[]) => values.join("、") || "-",
+                            title: t("dataIngestion.agent.sheets"),
+                          },
+                          {
+                            dataIndex: "target_dataset_name",
+                            title: t("dataIngestion.agent.targetDataset"),
+                          },
+                          {
+                            dataIndex: "status",
+                            render: (status: string) => (
+                              <Tag color={status === "failed" ? "red" : "default"}>
+                                {t(`dataIngestion.agent.itemStatus.${status}`, {
+                                  defaultValue: status,
+                                })}
+                              </Tag>
+                            ),
+                            title: t("dataIngestion.agent.status"),
+                          },
+                          {
+                            dataIndex: "run_ids",
+                            render: (values: string[]) =>
+                              values.length ? (
+                                <Space size={[4, 4]} wrap>
+                                  {values.map((value) => (
+                                    <Tag key={value}>{value}</Tag>
+                                  ))}
+                                </Space>
+                              ) : (
+                                "-"
+                              ),
+                            title: t("dataIngestion.agent.runIds"),
+                          },
+                          {
+                            dataIndex: "runs",
+                            render: (runs: DataIngestionBatchItem["runs"]) =>
+                              runs.length ? (
+                                <Space direction="vertical" size={2}>
+                                  {runs.map((run) => (
+                                    <Text key={run.id}>
+                                      <Tag
+                                        color={
+                                          run.status === "failed"
+                                            ? "red"
+                                            : run.status === "completed"
+                                              ? "green"
+                                              : "blue"
+                                        }
+                                      >
+                                        {run.sheet_name || run.run_id}
+                                      </Tag>
+                                      {run.status}
+                                      {run.error ? ` · ${run.error}` : ""}
+                                    </Text>
+                                  ))}
+                                </Space>
+                              ) : (
+                                "-"
+                              ),
+                            title: t("dataIngestion.agent.sheetStatus"),
+                          },
+                          {
+                            dataIndex: "error",
+                            ellipsis: true,
+                            title: t("dataIngestion.agent.error"),
+                          },
+                          {
+                            render: (_, item) =>
+                              item.status === "failed" ? (
+                                <Button
+                                  disabled={Boolean(batchActionId) || !canManage}
+                                  onClick={() => void retryBatchItem(selectedBatchPlan, item)}
+                                  size="small"
+                                  type="link"
+                                >
+                                  {t("dataIngestion.agent.retryItem")}
+                                </Button>
+                              ) : (
+                                "-"
+                              ),
+                            title: t("dataIngestion.agent.actions"),
+                          },
+                        ]}
+                        dataSource={selectedBatchPlan.items}
+                        pagination={false}
+                        rowKey="id"
+                        scroll={{ x: 860 }}
+                        size="small"
+                      />
+                    </Space>
+                  </Card>
+                ) : null}
+
+                {showBatchPlans && selectedBatchPlan ? <Divider /> : null}
+
+                {interactionDisabled ? (
+                  <Alert
+                    message={t("dataIngestion.agent.storageConfirmationRequired")}
+                    showIcon
+                    type="warning"
+                  />
+                ) : null}
+
                 <div aria-live="polite" className={styles.chatPanel} ref={chatPanelRef}>
-                  {detail.messages.length === 0 ? (
+                  {visibleMessages.length === 0 ? (
                     <Empty
-                      description={t("dataIngestion.agent.inputPlaceholder")}
+                      description={inputPlaceholder}
                       image={<RobotOutlined style={{ fontSize: 42 }} />}
                     />
                   ) : (
-                    detail.messages.map((entry) => {
+                    visibleMessages.map((entry) => {
                       const isUser = entry.role === "user";
                       const isTool = entry.role === "tool";
                       return (
@@ -1050,7 +2147,11 @@ export function IngestionAgentPanel({ onDataChanged }: IngestionAgentPanelProps 
                       <div>
                         <Text strong>{t("dataIngestion.agent.composerTitle")}</Text>
                         <Text className={styles.composerSubtitle} type="secondary">
-                          {t("dataIngestion.agent.composerSubtitle")}
+                          {t(
+                            isMessageGraphAgent
+                              ? "dataIngestion.agent.messageGraphComposerSubtitle"
+                              : "dataIngestion.agent.composerSubtitle",
+                          )}
                         </Text>
                       </div>
                     </Space>
@@ -1064,54 +2165,122 @@ export function IngestionAgentPanel({ onDataChanged }: IngestionAgentPanelProps 
                     className={styles.composerInput}
                     disabled={
                       !agentStatus?.configured ||
+                      interactionDisabled ||
                       sending ||
                       detail.status === "running" ||
                       pendingApprovals.length > 0
                     }
                     onChange={(event) => setInput(event.target.value)}
                     onKeyDown={handleComposerKeyDown}
-                    placeholder={t("dataIngestion.agent.inputPlaceholder")}
+                    placeholder={inputPlaceholder}
                     value={input}
                   />
                   <div className={styles.composerAttachments}>
                     <Upload
-                      accept=".csv,.xlsx,.xlsm,.pdf,.docx,.png,.jpg,.jpeg,.webp,.gif,.mp4,.mov,.avi,.mkv,.webm"
+                      accept={acceptedFileTypes}
                       beforeUpload={(file) => {
-                        setPendingAttachment(file);
+                        setPendingAttachments((current) =>
+                          current.some(
+                            (item) =>
+                              item.name === file.name &&
+                              item.size === file.size &&
+                              item.lastModified === file.lastModified,
+                          ) || current.length >= 20
+                            ? current
+                            : [...current, file],
+                        );
+                        void inspectPendingFile(file);
                         return Upload.LIST_IGNORE;
                       }}
                       disabled={
                         !agentStatus?.configured ||
+                        interactionDisabled ||
                         sending ||
                         detail.status === "running" ||
                         pendingApprovals.length > 0
                       }
-                      maxCount={1}
+                      maxCount={20}
+                      multiple
                       showUploadList={false}
                     >
                       <Button icon={<PaperClipOutlined />} size="small">
                         {t("dataIngestion.agent.attachFile")}
                       </Button>
                     </Upload>
-                    {pendingAttachment ? (
-                      <Tag
-                        closable
-                        icon={<PaperClipOutlined />}
-                        onClose={() => setPendingAttachment(null)}
-                      >
-                        {pendingAttachment.name}
-                      </Tag>
+                    {pendingAttachments.length ? (
+                      <Space size={[4, 4]} wrap>
+                        {pendingAttachments.map((attachment, index) => {
+                          const inspection =
+                            pendingAttachmentInspections[attachmentKey(attachment)];
+                          return (
+                            <Tag
+                              closable
+                              color={
+                                inspection?.status === "failed"
+                                  ? "red"
+                                  : inspection?.status === "ready"
+                                    ? "blue"
+                                    : undefined
+                              }
+                              icon={<PaperClipOutlined />}
+                              key={`${attachment.name}-${attachment.size}-${index}`}
+                              onClose={() => {
+                                setPendingAttachments((current) =>
+                                  current.filter((_, itemIndex) => itemIndex !== index),
+                                );
+                                setPendingAttachmentInspections((current) => {
+                                  const next = { ...current };
+                                  delete next[attachmentKey(attachment)];
+                                  return next;
+                                });
+                              }}
+                              title={inspection?.error}
+                            >
+                              {attachment.name}
+                              {" · "}
+                              {t(
+                                inspection?.status === "ready"
+                                  ? "dataIngestion.agent.attachmentInspectReady"
+                                  : inspection?.status === "failed"
+                                    ? "dataIngestion.agent.attachmentInspectFailed"
+                                    : "dataIngestion.agent.attachmentInspectPending",
+                                {
+                                  type: inspection?.fileType || "",
+                                  pipeline: inspection?.pipeline || "",
+                                },
+                              )}
+                            </Tag>
+                          );
+                        })}
+                        <Text type="secondary">
+                          {t("dataIngestion.agent.attachmentsSummary", {
+                            count: pendingAttachments.length,
+                            size: (
+                              pendingAttachments.reduce((total, item) => total + item.size, 0) /
+                              (1024 * 1024)
+                            ).toFixed(1),
+                          })}
+                        </Text>
+                      </Space>
                     ) : (
-                      <Text type="secondary">{t("dataIngestion.agent.attachmentHint")}</Text>
+                      <Text type="secondary">
+                        {t(
+                          isMessageGraphAgent
+                            ? "dataIngestion.agent.messageGraphAttachmentHint"
+                            : "dataIngestion.agent.attachmentHint",
+                        )}
+                      </Text>
                     )}
                   </div>
                   <div className={styles.composerFooter}>
                     <Text type="secondary">
                       {pendingApprovals.length
                         ? t("dataIngestion.agent.resolveApprovalFirst")
-                        : agentStatus?.configured
-                          ? t("dataIngestion.agent.platformModelHint")
-                          : t("dataIngestion.agent.noDefaultModel")}
+                        : interactionDisabled
+                          ? t("dataIngestion.agent.storageConfirmationRequired")
+                          : agentStatus?.configured
+                            ? t("dataIngestion.agent.platformModelHint")
+                            : t("dataIngestion.agent.noDefaultModel")}
                     </Text>
                     <Space align="center">
                       <Text className={styles.keyboardHint} type="secondary">
@@ -1120,9 +2289,10 @@ export function IngestionAgentPanel({ onDataChanged }: IngestionAgentPanelProps 
                       <Button
                         disabled={
                           !agentStatus?.configured ||
+                          interactionDisabled ||
                           detail.status === "running" ||
                           !!pendingApprovals.length ||
-                          (!input.trim() && !pendingAttachment)
+                          (!input.trim() && pendingAttachments.length === 0)
                         }
                         icon={<SendOutlined />}
                         loading={sending}
@@ -1182,7 +2352,10 @@ export function IngestionAgentPanel({ onDataChanged }: IngestionAgentPanelProps 
         </Col>
       </Row>
 
-      <Card className={styles.capabilityCard} title={t("dataIngestion.agent.title")}>
+      <Card
+        className={styles.capabilityCard}
+        title={manifest?.name ? `${manifest.name} · MCP` : t("dataIngestion.agent.title")}
+      >
         <Tabs
           activeKey={activeCapabilityTab}
           onChange={(key) => {
@@ -1239,7 +2412,9 @@ export function IngestionAgentPanel({ onDataChanged }: IngestionAgentPanelProps 
               label: t("dataIngestion.agent.tools"),
               children: (
                 <Space direction="vertical" size={16} style={{ width: "100%" }}>
-                  <CustomMcpToolManager onChanged={load} tools={manifest?.tools ?? []} />
+                  {showCapabilityManagers ? (
+                    <CustomMcpToolManager onChanged={load} tools={manifest?.tools ?? []} />
+                  ) : null}
                   <McpToolList
                     onDelete={(tool) => void deleteCustomTool(tool)}
                     tools={manifest?.tools ?? []}
@@ -1268,7 +2443,9 @@ export function IngestionAgentPanel({ onDataChanged }: IngestionAgentPanelProps 
                   >
                     <pre className={styles.codePanel}>{skill?.content || "-"}</pre>
                   </Card>
-                  <CustomSkillManager onChanged={load} skills={skill?.custom ?? []} />
+                  {showCapabilityManagers ? (
+                    <CustomSkillManager onChanged={load} skills={skill?.custom ?? []} />
+                  ) : null}
                 </Space>
               ),
             },

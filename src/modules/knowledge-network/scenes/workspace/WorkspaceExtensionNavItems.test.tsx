@@ -5,18 +5,15 @@
  * Conditions. See LICENSE for the full text.
  */
 
-import { fireEvent, render, screen } from "@testing-library/react";
-import { MemoryRouter, Route, Routes, useLocation } from "react-router-dom";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { render, screen } from "@testing-library/react";
+import { MemoryRouter } from "react-router-dom";
+import { afterEach, describe, expect, it } from "vitest";
 
-import { EntitlementContext } from "@/framework/entitlement/entitlement-context";
-import type { Entitlement } from "@/framework/entitlement/types";
 import { registerExtension, resetExtensionsForTesting } from "@/framework/extension/registry";
 import { WorkspaceExtensionNavItems } from "@/modules/knowledge-network/scenes/workspace/WorkspaceExtensionNavItems";
 
 afterEach(() => {
   resetExtensionsForTesting();
-  vi.restoreAllMocks();
 });
 
 function registerGraphExplorer() {
@@ -42,111 +39,35 @@ function renderItems(collapsed = false) {
   );
 }
 
-function ReturnToProbe() {
-  const { state } = useLocation() as { state: { returnTo?: string } | null };
-  return <div data-testid="return-to">{state?.returnTo}</div>;
-}
-
 describe("WorkspaceExtensionNavItems", () => {
-  it("names the graph explorer with its edition and offers the upgrade when no build has it", async () => {
+  it("hides the graph explorer upgrade entry", () => {
     renderItems();
 
-    const entry = screen.getByTestId("workspace-nav-upgrade-graph_explorer");
-    expect(entry.textContent).toContain("knowledgeNetwork.workspaceGraphExplorer");
-    fireEvent.click(entry);
-
-    expect(await screen.findByRole("dialog")).toBeTruthy();
+    expect(screen.queryByTestId("workspace-nav-upgrade-graph_explorer")).toBeNull();
   });
 
-  it("asks for the enterprise frontend image, not a purchase, when the licence covers the page", async () => {
-    // An enterprise backend that has the graph explorer, reached from a community frontend.
-    const snapshot: Entitlement = {
-      capabilities: ["graph_explorer"],
-      edition: "enterprise",
-      extensions: ["graph_explorer"],
-      features: [],
-      licensed: true,
-      limits: {},
-      state: "valid",
-    };
-    render(
-      <EntitlementContext.Provider value={{ loading: false, refresh: async () => {}, snapshot }}>
-        <MemoryRouter basename="/studio" initialEntries={["/studio"]}>
-          <WorkspaceExtensionNavItems collapsed={false} networkId="network-1" />
-        </MemoryRouter>
-      </EntitlementContext.Provider>,
-    );
+  it("hides installed graph explorer navigation entries", () => {
+    registerGraphExplorer();
+    renderItems();
 
-    fireEvent.click(screen.getByTestId("workspace-nav-upgrade-graph_explorer"));
-
-    const dialog = await screen.findByRole("dialog");
-    expect(dialog.textContent).toContain("common.entitlement.imageMissingTitle");
-    expect(dialog.textContent).not.toContain("common.entitlement.upgradeTo");
+    expect(screen.queryByTestId("workspace-nav-graph-explorer")).toBeNull();
+    expect(screen.queryByTestId(/^workspace-nav-/)).toBeNull();
   });
 
-  it("leaves out overview buttons the extension did not also offer here", () => {
+  it("keeps entries contributed by other capabilities", () => {
     registerExtension({
-      capability: "graph_explorer",
-      id: "graph-explorer",
-      workspaceActions: [
+      capability: "demo_capability",
+      id: "demo",
+      workspaceNavItems: [
         {
-          id: "graph-explorer",
-          labelKey: "knowledgeNetwork.graphExplorer.openAction",
-          path: (networkId) => `/knowledge-network/workspace/${networkId}/graph-explorer`,
+          id: "demo-page",
+          labelKey: "demo.page",
+          path: (networkId) => `/knowledge-network/workspace/${networkId}/demo`,
         },
       ],
     });
     renderItems();
 
-    expect(screen.queryByTestId(/^workspace-nav-/)).toBeNull();
-  });
-
-  it("opens a registered page for this network in place, naming the workspace as the way back", () => {
-    const open = vi.spyOn(window, "open").mockReturnValue(null);
-    registerGraphExplorer();
-    render(
-      <MemoryRouter
-        basename="/studio"
-        initialEntries={["/studio/knowledge-network/workspace/network-1/experience?tab=mcp"]}
-      >
-        <Routes>
-          <Route
-            element={<WorkspaceExtensionNavItems collapsed={false} networkId="network-1" />}
-            path="/knowledge-network/workspace/:networkId/experience"
-          />
-          <Route
-            element={<ReturnToProbe />}
-            path="/knowledge-network/workspace/:networkId/graph-explorer"
-          />
-        </Routes>
-      </MemoryRouter>,
-    );
-
-    fireEvent.click(
-      screen.getByRole("button", { name: "knowledgeNetwork.graphExplorer.openAction" }),
-    );
-
-    expect(open).not.toHaveBeenCalled();
-    expect(screen.getByTestId("return-to").textContent).toBe(
-      "/knowledge-network/workspace/network-1/experience?tab=mcp",
-    );
-  });
-
-  it("leaves the upgrade entry out when the build has the page", () => {
-    registerGraphExplorer();
-    renderItems();
-
-    expect(screen.getByTestId("workspace-nav-graph-explorer")).toBeTruthy();
-    expect(screen.queryByTestId("workspace-nav-upgrade-graph_explorer")).toBeNull();
-  });
-
-  it("keeps only the icon when the sidebar is collapsed", () => {
-    registerGraphExplorer();
-    renderItems(true);
-
-    const item = screen.getByTestId("workspace-nav-graph-explorer");
-    expect(screen.getByTestId("graph-explorer-icon")).toBeTruthy();
-    expect(item.textContent).toBe("");
-    expect(item.getAttribute("title")).toBe("knowledgeNetwork.graphExplorer.openAction");
+    expect(screen.getByTestId("workspace-nav-demo-page")).toBeTruthy();
   });
 });

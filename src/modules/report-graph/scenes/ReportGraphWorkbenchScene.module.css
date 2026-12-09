@@ -1,0 +1,128 @@
+/**
+ * Copyright (c) 2026 OpenBKN
+ * SPDX-License-Identifier: LicenseRef-OpenBKN
+ * Licensed under the OpenBKN License, a modified Apache 2.0 with Additional
+ * Conditions. See LICENSE for the full text.
+ */
+
+.page {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+
+.intro {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 24px;
+  padding: 4px 2px 0;
+}
+
+.intro h2 {
+  margin: 0 0 6px;
+}
+
+.intro p {
+  margin: 0;
+  max-width: 860px;
+}
+
+.fullWidth {
+  width: 100%;
+}
+
+.reviewWorkspace {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+}
+
+.reviewWorkspace > :not(.reviewApprovalPane):not(.reviewAlignmentPane) {
+  margin-bottom: 16px;
+}
+
+.reviewApprovalPane {
+  order: 1;
+}
+
+.reviewAlignmentPane {
+  order: 2;
+}
+
+.reviewApprovalPane,
+.reviewAlignmentPane {
+  margin-top: -1px;
+  border-radius: 0;
+}
+
+.reviewApprovalPane.reviewSectionStart {
+  margin-top: 0;
+  border-radius: 8px 8px 0 0;
+}
+
+.reviewAlignmentPane.reviewSectionStart {
+  margin-top: 20px;
+  border-radius: 8px 8px 0 0;
+}
+
+.reviewApprovalPane.reviewSectionEnd,
+.reviewAlignmentPane.reviewSectionEnd {
+  border-radius: 0 0 8px 8px;
+}
+
+.batchReviewFailures {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  max-height: 220px;
+  padding-right: 8px;
+  overflow-y: auto;
+}
+
+.graphPagination {
+  justify-content: center;
+  width: 100%;
+  padding-top: 12px;
+}
+
+.attributeValue {
+  max-width: 560px;
+  margin-bottom: 0;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+.entityCanonicalName {
+  display: inline-block;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  white-space: normal;
+  word-break: break-word;
+}
+
+.entityAliases {
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+
+.sourceText {
+  max-height: 62vh;
+  margin: 0;
+  padding: 16px;
+  overflow: auto;
+  border: 1px solid var(--ant-color-border-secondary);
+  border-radius: 10px;
+  background: var(--ant-color-fill-quaternary);
+  font-family: inherit;
+  font-size: 14px;
+  line-height: 1.75;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 900px) {
+  .intro {
+    flex-direction: column;
+  }
+}

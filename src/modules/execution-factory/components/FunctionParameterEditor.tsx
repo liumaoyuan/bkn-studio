@@ -49,21 +49,23 @@ function ParameterList({ namePath, title }: { namePath: (string | number)[]; tit
                 padding: 12,
               }}
             >
-              <Form.Item
-                label={t("executionFactory.parameterName")}
-                name={[field.name, "name"]}
-                rules={[{ required: true, message: t("common.required") }]}
-                style={{ marginBottom: 8 }}
-              >
-                <Input />
-              </Form.Item>
-              <Form.Item
-                label={t("executionFactory.parameterType")}
-                name={[field.name, "type"]}
-                style={{ marginBottom: 8 }}
-              >
-                <Select options={typeOptions.map((value) => ({ label: value, value }))} />
-              </Form.Item>
+              <div style={{ display: "flex", gap: 8, marginBottom: 8 }}>
+                <Form.Item
+                  label={t("executionFactory.parameterName")}
+                  name={[field.name, "name"]}
+                  rules={[{ required: true, message: t("common.required") }]}
+                  style={{ flex: 1, marginBottom: 0 }}
+                >
+                  <Input />
+                </Form.Item>
+                <Form.Item
+                  label={t("executionFactory.parameterType")}
+                  name={[field.name, "type"]}
+                  style={{ flex: "0 0 160px", marginBottom: 0 }}
+                >
+                  <Select options={typeOptions.map((value) => ({ label: value, value }))} />
+                </Form.Item>
+              </div>
               <Form.Item
                 label={t("executionFactory.parameterDescription")}
                 name={[field.name, "description"]}

@@ -1,0 +1,402 @@
+/**
+ * Copyright (c) 2026 OpenBKN
+ * SPDX-License-Identifier: LicenseRef-OpenBKN
+ * Licensed under the OpenBKN License, a modified Apache 2.0 with Additional
+ * Conditions. See LICENSE for the full text.
+ */
+
+.page {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  height: 100%;
+  min-height: 0;
+  overflow: auto;
+  padding: 20px 24px 24px;
+}
+
+.header {
+  align-items: flex-start;
+  display: flex;
+  gap: 16px;
+  justify-content: space-between;
+}
+
+.title {
+  color: var(--color-text-primary, #0f172a);
+  font-size: 18px;
+  font-weight: 600;
+  margin: 0 0 6px;
+}
+
+.subtitle {
+  color: var(--color-text-secondary, #64748b);
+  font-size: 13px;
+  line-height: 1.6;
+  margin: 0;
+  max-width: 760px;
+}
+
+.center {
+  align-items: center;
+  display: flex;
+  justify-content: center;
+  min-height: 240px;
+}
+
+.emptyCopy {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  text-align: center;
+}
+
+.emptyCopy span {
+  color: var(--color-text-secondary, #64748b);
+  font-size: 13px;
+}
+
+.statRow {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.statChip {
+  align-items: center;
+  background: #f1f5f9;
+  border-radius: 999px;
+  color: #475569;
+  display: inline-flex;
+  font-size: 12px;
+  gap: 6px;
+  padding: 4px 12px;
+}
+
+.statChip b {
+  color: #0f172a;
+  font-weight: 600;
+}
+
+.statWarn {
+  background: #fff7ed;
+  color: #9a3412;
+}
+
+.body {
+  display: grid;
+  flex: 1;
+  gap: 16px;
+  grid-template-columns: minmax(0, 1fr);
+  min-height: 0;
+}
+
+.graphCard,
+.sideCard {
+  background: #fff;
+  border: 1px solid #e2e8f0;
+  border-radius: 12px;
+  min-height: 0;
+  overflow: auto;
+  padding: 12px 14px;
+}
+
+.graphCard {
+  display: flex;
+  flex-direction: column;
+}
+
+.limitNote {
+  color: #94a3b8;
+  font-size: 12px;
+  margin: 8px 0 0;
+}
+
+.legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 14px;
+  padding: 8px 4px 2px;
+}
+
+.legendItem {
+  align-items: center;
+  color: #475569;
+  display: inline-flex;
+  font-size: 12px;
+  gap: 6px;
+}
+
+.legendDot {
+  border-radius: 50%;
+  display: inline-block;
+  height: 10px;
+  width: 10px;
+}
+
+.legendCount {
+  color: #94a3b8;
+}
+
+.sideCard {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.sideTitle {
+  color: #0f172a;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.hint {
+  color: #64748b;
+  font-size: 12px;
+  margin: 0;
+}
+
+.relationList {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.relationItem {
+  background: #f8fafc;
+  border: 1px solid #eef2f7;
+  border-radius: 8px;
+  padding: 8px 10px;
+}
+
+.relationEmpty {
+  background: #fbfbfb;
+  border-style: dashed;
+  opacity: 0.85;
+}
+
+.relationName {
+  color: #0f172a;
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.relationPath {
+  color: #64748b;
+  font-size: 12px;
+  margin-top: 2px;
+}
+
+.relationCount {
+  color: #2563eb;
+  font-size: 12px;
+  margin-top: 4px;
+}
+
+.relationEmpty .relationCount {
+  color: #94a3b8;
+}
+
+.selectedCard {
+  background: #eff6ff;
+  border: 1px solid #dbeafe;
+  border-radius: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-top: auto;
+  padding: 10px 12px;
+}
+
+.instanceId {
+  color: #475569;
+  font-size: 11px;
+  overflow-wrap: anywhere;
+}
+
+.notice {
+  background: #eff6ff;
+  border: 1px solid #dbeafe;
+  border-radius: 6px;
+  color: #1d4ed8;
+  font-size: 12px;
+  margin: 8px 0 0;
+  padding: 4px 8px;
+}
+
+.detailActions {
+  display: flex;
+  gap: 8px;
+  margin-top: 6px;
+}
+
+.detailTitle {
+  color: #0f172a;
+  font-size: 12px;
+  font-weight: 600;
+  margin-top: 10px;
+}
+
+.propTable {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 4px 0 0;
+  max-height: 220px;
+  overflow: auto;
+}
+
+.propRow {
+  display: grid;
+  gap: 8px;
+  grid-template-columns: 96px minmax(0, 1fr);
+}
+
+.propRow dt {
+  color: #64748b;
+  font-size: 11px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.propRow dd {
+  color: #0f172a;
+  font-size: 11px;
+  margin: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.connectionList {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  list-style: none;
+  margin: 4px 0 0;
+  padding: 0;
+}
+
+.connectionItem {
+  align-items: baseline;
+  background: #f8fafc;
+  border-radius: 6px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 4px 8px;
+}
+
+.connectionName {
+  color: #0f172a;
+  font-size: 12px;
+  font-weight: 500;
+}
+
+.connectionDirection {
+  color: #2563eb;
+  font-size: 11px;
+}
+
+.connectionType {
+  color: #94a3b8;
+  font-size: 11px;
+}
+
+.toolbar {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+
+.search {
+  max-width: 260px;
+}
+
+.typeFilter {
+  min-width: 220px;
+}
+
+.showing {
+  color: #667085;
+  font-size: 12px;
+  margin-left: auto;
+}
+
+.focusBar {
+  align-items: center;
+  background: #eef4ff;
+  border: 1px solid #c7d7fe;
+  border-radius: 8px;
+  display: flex;
+  gap: 10px;
+  margin-bottom: 10px;
+  padding: 6px 10px;
+}
+
+.focusText {
+  color: #1d4ed8;
+  font-size: 13px;
+}
+
+.graphCard {
+  position: relative;
+}
+
+.headerActions {
+  display: flex;
+  gap: 8px;
+}
+
+.graphWrap {
+  flex: 1;
+  min-height: 560px;
+  position: relative;
+}
+
+.withPanel .graphWrap {
+  margin-right: 376px;
+}
+
+.selectionPanel {
+  background: #fff;
+  border: 1px solid #dbeafe;
+  border-radius: 10px;
+  bottom: 56px;
+  box-shadow: 0 10px 30px rgba(15, 23, 42, 0.16);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  overflow: auto;
+  padding: 12px 14px;
+  position: absolute;
+  right: 14px;
+  top: 14px;
+  width: 360px;
+  z-index: 3;
+}
+
+.selectionHead {
+  align-items: center;
+  display: flex;
+  justify-content: space-between;
+}
+
+.selectionClose {
+  background: transparent;
+  border: 0;
+  color: #64748b;
+  cursor: pointer;
+  padding: 4px;
+}
+
+.selectionClose:hover {
+  color: #0f172a;
+}

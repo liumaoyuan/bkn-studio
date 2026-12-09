@@ -1,0 +1,891 @@
+/**
+ * Copyright (c) 2026 OpenBKN
+ * SPDX-License-Identifier: LicenseRef-OpenBKN
+ * Licensed under the OpenBKN License, a modified Apache 2.0 with Additional
+ * Conditions. See LICENSE for the full text.
+ */
+
+import type { AxiosRequestConfig } from "axios";
+
+import { http } from "@/framework/request/http";
+import type {
+  AssertionView,
+  DeadLetterView,
+  EntityAlignmentView,
+  EntityDetail,
+  EntityMentionView,
+  EntityView,
+  EvaluationRunView,
+  EventView,
+  EventAlignmentView,
+  HardCaseView,
+  LexiconTermView,
+  PageResult,
+  ReportDetail,
+  ReportGraphCapabilities,
+  ReportGraphCollection,
+  ReportGraphRuleCatalog,
+  ReportGraphRuleProfile,
+  ReportGraphSpace,
+  ReportSourceText,
+  ReportSummary,
+  SubgraphView,
+  SyncOverview,
+  TimelineItem,
+} from "@/modules/report-graph/types/report-graph";
+
+const DATA_INGESTION_PREFIX = "/data-ingestion";
+const PREFIX = `${DATA_INGESTION_PREFIX}/report-graph`;
+const ACTIVE_SPACE_KEY = "report-graph.active-space";
+const ACTIVE_GRAPH_PREFIX = "report-graph.active-graph.";
+export const REPORT_GRAPH_COLLECTIONS_CHANGED_EVENT = "report-graph:collections-changed";
+
+let activeSpaceId = "";
+let activeGraphId = "";
+
+function selectedSpaceId() {
+  if (activeSpaceId) {
+    return activeSpaceId;
+  }
+  if (typeof window === "undefined") {
+    return "";
+  }
+  return (
+    window.localStorage.getItem(ACTIVE_SPACE_KEY) ||
+    window.localStorage.getItem("data-ingestion.active-space") ||
+    ""
+  );
+}
+
+function scopedConfig(config: AxiosRequestConfig = {}): AxiosRequestConfig {
+  const spaceId = selectedSpaceId();
+  if (!spaceId) {
+    throw new Error("Please select a data space.");
+  }
+  return {
+    ...config,
+    headers: {
+      ...config.headers,
+      "x-data-ingestion-space": spaceId,
+      ...(activeGraphId ? { "x-data-ingestion-graph": activeGraphId } : {}),
+    },
+  };
+}
+
+const scopedHttp = {
+  get: <T>(url: string, config?: AxiosRequestConfig) => http.get<T>(url, scopedConfig(config)),
+  post: <T>(url: string, data?: unknown, config?: AxiosRequestConfig) =>
+    http.post<T>(url, data, scopedConfig(config)),
+  put: <T>(url: string, data?: unknown, config?: AxiosRequestConfig) =>
+    http.put<T>(url, data, scopedConfig(config)),
+  delete: <T = unknown>(url: string, config?: AxiosRequestConfig) =>
+    http.delete<T>(url, scopedConfig(config)),
+};
+
+export type ReportIngestPayload = {
+  file: File;
+  graphId?: string;
+  title?: string;
+  reportType?: string;
+  issuer?: string;
+  receiver?: string;
+  issuedAt?: string;
+  receivedAt?: string;
+  classification?: string;
+  securityScope?: string;
+  extractionMode?: "auto" | "rules" | "model";
+  ruleProfileId?: string;
+  modelVersion?: string;
+  modelId?: string;
+  modelName?: string;
+};
+
+export type ReviewPayload = {
+  targetType: "entity" | "assertion" | "event" | "time" | "publish";
+  targetId: string;
+  decision:
+    | "approve"
+    | "reject"
+    | "publish"
+    | "withdraw"
+    | "correct_type"
+    | "correct_direction"
+    | "correct_time"
+    | "correct_modality";
+  reason?: string;
+  correction?: Record<string, unknown>;
+};
+
+export type BatchReviewPayload = {
+  items: Array<{
+    targetType: "entity" | "assertion" | "event" | "entity_alignment" | "event_alignment";
+    targetId: string;
+    candidateId?: string;
+  }>;
+  decision: "approve" | "reject" | "publish";
+  reason?: string;
+};
+
+export const reportGraphService = {
+  setActiveSpace(spaceId: string) {
+    activeSpaceId = spaceId.trim();
+    activeGraphId = "";
+    if (typeof window !== "undefined" && activeSpaceId) {
+      window.localStorage.setItem(ACTIVE_SPACE_KEY, activeSpaceId);
+      window.localStorage.setItem("data-ingestion.active-space", activeSpaceId);
+    }
+  },
+
+  setActiveGraph(graphId: string) {
+    activeGraphId = graphId.trim();
+    if (typeof window !== "undefined" && activeSpaceId) {
+      window.localStorage.setItem(`${ACTIVE_GRAPH_PREFIX}${activeSpaceId}`, activeGraphId);
+    }
+  },
+
+  rememberedGraphId() {
+    if (typeof window === "undefined" || !selectedSpaceId()) {
+      return "";
+    }
+    return window.localStorage.getItem(`${ACTIVE_GRAPH_PREFIX}${selectedSpaceId()}`) || "";
+  },
+
+  async listSpaces(): Promise<ReportGraphSpace[]> {
+    const response = await http.get<ReportGraphSpace[]>(`${DATA_INGESTION_PREFIX}/spaces`);
+    return response.data;
+  },
+
+  listGraphCollections: () =>
+    scopedHttp
+      .get<ReportGraphCollection[]>(`${PREFIX}/graph-collections`)
+      .then((response) => response.data),
+
+  createGraphCollection: (payload: { name: string; description?: string }) =>
+    scopedHttp
+      .post<ReportGraphCollection>(`${PREFIX}/graph-collections`, payload)
+      .then((response) => {
+        if (typeof window !== "undefined") {
+          window.dispatchEvent(new Event(REPORT_GRAPH_COLLECTIONS_CHANGED_EVENT));
+        }
+        return response.data;
+      }),
+
+  capabilities: () =>
+    scopedHttp
+      .get<ReportGraphCapabilities>(`${PREFIX}/capabilities`)
+      .then((response) => response.data),
+
+  getRules: () =>
+    scopedHttp.get<ReportGraphRuleCatalog>(`${PREFIX}/rules`).then((response) => response.data),
+
+  uploadRule: (file: File, name = "") => {
+    const body = new FormData();
+    body.append("file", file);
+    body.append("name", name);
+    return scopedHttp
+      .post<ReportGraphRuleProfile>(`${PREFIX}/rules`, body)
+      .then((response) => response.data);
+  },
+
+  deleteRule: (profileId: string) =>
+    scopedHttp
+      .delete<void>(`${PREFIX}/rules/${encodeURIComponent(profileId)}`)
+      .then(() => undefined),
+
+  listReports: (params: { page?: number; pageSize?: number; q?: string; status?: string }) =>
+    scopedHttp
+      .get<PageResult<ReportSummary>>(`${PREFIX}/reports`, {
+        params: {
+          page: params.page ?? 1,
+          page_size: params.pageSize ?? 20,
+          q: params.q || undefined,
+          status: params.status || undefined,
+        },
+      })
+      .then((response) => response.data),
+
+  getReport: (reportId: string) =>
+    scopedHttp
+      .get<ReportDetail>(`${PREFIX}/reports/${encodeURIComponent(reportId)}`)
+      .then((response) => response.data),
+
+  getReportChunks: (reportId: string, params: { page?: number; pageSize?: number } = {}) =>
+    scopedHttp
+      .get<PageResult<ReportDetail["chunks"][number]>>(
+        `${PREFIX}/reports/${encodeURIComponent(reportId)}/chunks`,
+        {
+          params: {
+            page: params.page ?? 1,
+            page_size: params.pageSize ?? 20,
+          },
+        },
+      )
+      .then((response) => response.data),
+
+  getReportMentions: (reportId: string, params: { page?: number; pageSize?: number } = {}) =>
+    scopedHttp
+      .get<PageResult<EntityMentionView>>(
+        `${PREFIX}/reports/${encodeURIComponent(reportId)}/mentions`,
+        {
+          params: {
+            page: params.page ?? 1,
+            page_size: params.pageSize ?? 20,
+          },
+        },
+      )
+      .then((response) => response.data),
+
+  getReportAssertions: (
+    reportId: string,
+    params: { page?: number; pageSize?: number; status?: string } = {},
+  ) =>
+    scopedHttp
+      .get<PageResult<AssertionView>>(
+        `${PREFIX}/reports/${encodeURIComponent(reportId)}/assertions`,
+        {
+          params: {
+            page: params.page ?? 1,
+            page_size: params.pageSize ?? 20,
+            status: params.status || undefined,
+          },
+        },
+      )
+      .then((response) => response.data),
+
+  getReportEvents: (reportId: string, params: { page?: number; pageSize?: number } = {}) =>
+    scopedHttp
+      .get<PageResult<EventView>>(`${PREFIX}/reports/${encodeURIComponent(reportId)}/events`, {
+        params: {
+          page: params.page ?? 1,
+          page_size: params.pageSize ?? 20,
+        },
+      })
+      .then((response) => response.data),
+
+  deleteReport: (reportId: string) =>
+    scopedHttp
+      .delete<{
+        deleted_report_id: string;
+        deleted_entity_ids: string[];
+        deleted_assertion_ids: string[];
+        retained_assertion_ids: string[];
+        deleted_event_ids: string[];
+        deleted_evidence_ids: string[];
+        deleted_chunk_ids: string[];
+        projection_deletes: number;
+        storage_errors: string[];
+        sync?: {
+          processed: number;
+          succeeded: number;
+          skipped: number;
+          failed: number;
+          dead_lettered: number;
+          error?: string;
+        };
+      }>(`${PREFIX}/reports/${encodeURIComponent(reportId)}`)
+      .then((response) => response.data),
+
+  compareRuns: (reportId: string, leftRunId: string, rightRunId: string) =>
+    scopedHttp
+      .get<{
+        report_id: string;
+        left: Record<string, unknown>;
+        right: Record<string, unknown>;
+        counts_delta: Record<string, number>;
+        differences: {
+          mentions_added: string[];
+          mentions_removed: string[];
+          assertions_added: string[];
+          assertions_removed: string[];
+          events_added: string[];
+          events_removed: string[];
+        };
+      }>(`${PREFIX}/reports/${encodeURIComponent(reportId)}/runs/compare`, {
+        params: {
+          left_run_id: leftRunId,
+          right_run_id: rightRunId,
+        },
+      })
+      .then((response) => response.data),
+
+  getReportSourceBlob: (reportId: string) =>
+    scopedHttp
+      .get<Blob>(`${PREFIX}/reports/${encodeURIComponent(reportId)}/source`, {
+        responseType: "blob",
+      })
+      .then((response) => response.data),
+
+  getReportText: (reportId: string) =>
+    scopedHttp
+      .get<ReportSourceText>(`${PREFIX}/reports/${encodeURIComponent(reportId)}/text`)
+      .then((response) => response.data),
+
+  retryRun: (runId: string) =>
+    scopedHttp
+      .post<{
+        report_id: string;
+        run_id: string;
+        status: string;
+        counts: Record<string, number>;
+        error: string;
+      }>(`${PREFIX}/runs/${encodeURIComponent(runId)}/retry`)
+      .then((response) => response.data),
+
+  ingestReport: (payload: ReportIngestPayload) => {
+    const body = new FormData();
+    body.append("file", payload.file);
+    body.append("graph_id", payload.graphId ?? activeGraphId);
+    body.append("title", payload.title ?? "");
+    body.append("report_type", payload.reportType ?? "report");
+    body.append("issuer", payload.issuer ?? "");
+    body.append("receiver", payload.receiver ?? "");
+    body.append("issued_at", payload.issuedAt ?? "");
+    body.append("received_at", payload.receivedAt ?? "");
+    body.append("classification", payload.classification ?? "internal");
+    body.append("security_scope", payload.securityScope ?? "default");
+    body.append("extraction_mode", payload.extractionMode ?? "auto");
+    body.append("model_version", payload.modelVersion ?? "rules-report-extractor-v3");
+    body.append("model_id", payload.modelId ?? "");
+    body.append("model_name", payload.modelName ?? "");
+    body.append("rule_profile_id", payload.ruleProfileId ?? "");
+    body.append("wait", "false");
+    return scopedHttp
+      .post<{
+        report_id: string;
+        run_id: string;
+        status: string;
+        reused: boolean;
+        counts: Record<string, number>;
+        model: {
+          model_id: string;
+          model_name: string;
+          resolution: string;
+        } | null;
+        rules: {
+          source: string;
+          profile_id: string;
+          version: string;
+        };
+      }>(`${PREFIX}/reports`, body)
+      .then((response) => response.data);
+  },
+
+  listEntities: (params: {
+    page?: number;
+    pageSize?: number;
+    q?: string;
+    entityType?: string;
+    status?: string;
+    reportId?: string;
+    excludeAligned?: boolean;
+  }) =>
+    scopedHttp
+      .get<PageResult<EntityView>>(`${PREFIX}/entities`, {
+        params: {
+          page: params.page ?? 1,
+          page_size: params.pageSize ?? 20,
+          q: params.q || undefined,
+          entity_type: params.entityType || undefined,
+          status: params.status || undefined,
+          report_id: params.reportId || undefined,
+          exclude_aligned: params.excludeAligned || undefined,
+        },
+      })
+      .then((response) => response.data),
+
+  getEntity: (entityId: string) =>
+    scopedHttp
+      .get<EntityDetail>(`${PREFIX}/entities/${encodeURIComponent(entityId)}`)
+      .then((response) => response.data),
+
+  listEntityAlignments: (params: { page?: number; pageSize?: number } = {}) =>
+    scopedHttp
+      .get<PageResult<EntityAlignmentView>>(`${PREFIX}/entity-alignments`, {
+        params: {
+          page: params.page ?? 1,
+          page_size: params.pageSize ?? 20,
+        },
+      })
+      .then((response) => response.data),
+
+  reviewEntityAlignment: (payload: {
+    sourceEntityId: string;
+    candidateEntityId: string;
+    decision: "approve" | "reject";
+    reason?: string;
+  }) =>
+    scopedHttp
+      .post<{
+        decision: string;
+        source_entity_id: string;
+        candidate_entity_id: string;
+      }>(`${PREFIX}/entity-alignments/review`, {
+        source_entity_id: payload.sourceEntityId,
+        candidate_entity_id: payload.candidateEntityId,
+        decision: payload.decision,
+        reason: payload.reason ?? "",
+      })
+      .then((response) => response.data),
+
+  getSubgraph: (
+    entityId: string,
+    params: {
+      hops?: number;
+      maxNodes?: number;
+      page?: number;
+      pageSize?: number;
+      mode?: "canonical" | "evidence";
+      evidenceDepth?: "summary" | "assertion" | "evidence";
+      includeUnreviewed?: boolean;
+      relationTypes?: string[];
+      startAt?: string;
+      endAt?: string;
+    },
+  ) =>
+    scopedHttp
+      .get<SubgraphView>(`${PREFIX}/entities/${encodeURIComponent(entityId)}/subgraph`, {
+        params: {
+          hops: params.hops ?? 1,
+          max_nodes: params.maxNodes,
+          page: params.page ?? 1,
+          page_size: params.pageSize ?? 100,
+          mode: params.mode ?? "canonical",
+          evidence_depth: params.evidenceDepth ?? "summary",
+          include_unreviewed: params.includeUnreviewed ?? false,
+          relation_types: params.relationTypes?.join(",") || undefined,
+          start_at: params.startAt || undefined,
+          end_at: params.endAt || undefined,
+        },
+      })
+      .then((response) => response.data),
+
+  getGraphOverview: (params: {
+    page?: number;
+    pageSize?: number;
+    maxNodes?: number;
+    mode?: "canonical" | "evidence";
+    evidenceDepth?: "summary" | "assertion" | "evidence";
+    includeUnreviewed?: boolean;
+    relationTypes?: string[];
+    startAt?: string;
+    endAt?: string;
+  }) =>
+    scopedHttp
+      .get<SubgraphView>(`${PREFIX}/graph-overview`, {
+        params: {
+          page: params.page ?? 1,
+          page_size: params.pageSize ?? 100,
+          max_nodes: params.maxNodes,
+          mode: params.mode ?? "canonical",
+          evidence_depth: params.evidenceDepth ?? "summary",
+          include_unreviewed: params.includeUnreviewed ?? false,
+          relation_types: params.relationTypes?.join(",") || undefined,
+          start_at: params.startAt || undefined,
+          end_at: params.endAt || undefined,
+        },
+      })
+      .then((response) => response.data),
+
+  listAssertions: (params: {
+    page?: number;
+    pageSize?: number;
+    predicate?: string;
+    subjectEntityId?: string;
+    objectEntityId?: string;
+    status?: string;
+    q?: string;
+    startAt?: string;
+    endAt?: string;
+  }) =>
+    scopedHttp
+      .get<PageResult<AssertionView>>(`${PREFIX}/assertions`, {
+        params: {
+          page: params.page ?? 1,
+          page_size: params.pageSize ?? 20,
+          predicate: params.predicate || undefined,
+          subject_entity_id: params.subjectEntityId || undefined,
+          object_entity_id: params.objectEntityId || undefined,
+          status: params.status || undefined,
+          q: params.q || undefined,
+          start_at: params.startAt || undefined,
+          end_at: params.endAt || undefined,
+        },
+      })
+      .then((response) => response.data),
+
+  getAssertion: (assertionId: string) =>
+    scopedHttp
+      .get<AssertionView>(`${PREFIX}/assertions/${encodeURIComponent(assertionId)}`)
+      .then((response) => response.data),
+
+  listEvents: (params: {
+    page?: number;
+    pageSize?: number;
+    q?: string;
+    status?: string;
+    startAt?: string;
+    endAt?: string;
+  }) =>
+    scopedHttp
+      .get<PageResult<EventView>>(`${PREFIX}/events`, {
+        params: {
+          page: params.page ?? 1,
+          page_size: params.pageSize ?? 20,
+          q: params.q || undefined,
+          status: params.status || undefined,
+          start_at: params.startAt || undefined,
+          end_at: params.endAt || undefined,
+        },
+      })
+      .then((response) => response.data),
+
+  getEvent: (eventId: string) =>
+    scopedHttp
+      .get<EventView>(`${PREFIX}/events/${encodeURIComponent(eventId)}`)
+      .then((response) => response.data),
+
+  listEventAlignments: (params: { page?: number; pageSize?: number } = {}) =>
+    scopedHttp
+      .get<PageResult<EventAlignmentView>>(`${PREFIX}/event-alignments`, {
+        params: {
+          page: params.page ?? 1,
+          page_size: params.pageSize ?? 20,
+        },
+      })
+      .then((response) => response.data),
+
+  reviewEventAlignment: (payload: {
+    alignmentId: string;
+    decision: "approve" | "reject";
+    reason?: string;
+  }) =>
+    scopedHttp
+      .post<{
+        decision: string;
+        alignment_id: string;
+        source_event_id: string;
+        target_event_id: string;
+        moved_assertions: number;
+      }>(`${PREFIX}/event-alignments/review`, {
+        alignment_id: payload.alignmentId,
+        decision: payload.decision,
+        reason: payload.reason ?? "",
+      })
+      .then((response) => response.data),
+
+  timeline: (params: { reportId?: string; startAt?: string; endAt?: string }) =>
+    scopedHttp
+      .get<{ entries: TimelineItem[]; total: number }>(
+        params.reportId
+          ? `${PREFIX}/reports/${encodeURIComponent(params.reportId)}/timeline`
+          : `${PREFIX}/timeline`,
+        {
+          params: {
+            start_at: params.startAt || undefined,
+            end_at: params.endAt || undefined,
+          },
+        },
+      )
+      .then((response) => response.data),
+
+  getEvidence: (evidenceId: string) =>
+    scopedHttp
+      .get<{
+        evidence: import("@/modules/report-graph/types/report-graph").EvidenceView;
+        report: {
+          id: string;
+          title: string;
+          source_uri: string;
+          classification: string;
+        };
+        chunk: {
+          id: string;
+          text: string;
+          char_start: number;
+          char_end: number;
+          page_start: number | null;
+          page_end: number | null;
+          paragraph_start: number | null;
+          paragraph_end: number | null;
+        } | null;
+      }>(`${PREFIX}/evidence/${encodeURIComponent(evidenceId)}`)
+      .then((response) => response.data),
+
+  review: (payload: ReviewPayload) =>
+    scopedHttp
+      .post<{
+        id: string;
+        target_id: string;
+        decision: string;
+        new_status: string;
+      }>(`${PREFIX}/reviews`, {
+        target_type: payload.targetType,
+        target_id: payload.targetId,
+        decision: payload.decision,
+        reason: payload.reason ?? "",
+        correction: payload.correction ?? {},
+      })
+      .then((response) => response.data),
+
+  batchReview: (payload: BatchReviewPayload) =>
+    scopedHttp
+      .post<{
+        processed: number;
+        failed: number;
+        errors: Array<{
+          target_type: string;
+          target_id: string;
+          candidate_id: string;
+          error: string;
+        }>;
+        results: Array<{
+          id: string;
+          target_type: string;
+          target_id: string;
+          decision: string;
+          new_status: string;
+        }>;
+        sync: {
+          processed: number;
+          succeeded: number;
+          skipped: number;
+          failed: number;
+          dead_lettered: number;
+        };
+      }>(`${PREFIX}/reviews/batch`, {
+        items: payload.items.map((item) => ({
+          target_type: item.targetType,
+          target_id: item.targetId,
+          candidate_id: item.candidateId ?? "",
+        })),
+        decision: payload.decision,
+        reason: payload.reason ?? "",
+      })
+      .then((response) => response.data),
+
+  mergeEntity: (payload: { sourceEntityId: string; targetEntityId: string; reason?: string }) =>
+    scopedHttp
+      .post<{
+        source_entity_id: string;
+        target_entity_id: string;
+        affected_mentions: number;
+        affected_relations: number;
+      }>(`${PREFIX}/entities/merge`, {
+        source_entity_id: payload.sourceEntityId,
+        target_entity_id: payload.targetEntityId,
+        reason: payload.reason ?? "",
+      })
+      .then((response) => response.data),
+
+  splitEntity: (payload: {
+    sourceEntityId: string;
+    mentionIds: string[];
+    canonicalName: string;
+    entityType: string;
+    reason?: string;
+  }) =>
+    scopedHttp
+      .post<{
+        source_entity_id: string;
+        new_entity_id: string;
+        affected_mentions: number;
+        affected_relations: number;
+      }>(`${PREFIX}/entities/split`, {
+        source_entity_id: payload.sourceEntityId,
+        mention_ids: payload.mentionIds,
+        canonical_name: payload.canonicalName,
+        entity_type: payload.entityType,
+        reason: payload.reason ?? "",
+      })
+      .then((response) => response.data),
+
+  listTerms: (params: { q?: string; page?: number; pageSize?: number }) =>
+    scopedHttp
+      .get<PageResult<LexiconTermView>>(`${PREFIX}/terms`, {
+        params: {
+          q: params.q || undefined,
+          page: params.page ?? 1,
+          page_size: params.pageSize ?? 50,
+        },
+      })
+      .then((response) => response.data),
+
+  createTerm: (payload: {
+    surfaceForm: string;
+    canonicalMeaning: string;
+    entityType: string;
+    aliases: string[];
+    abbreviations: string[];
+    scope: string;
+    confidence: number;
+    reviewStatus: string;
+  }) =>
+    scopedHttp
+      .post<LexiconTermView>(`${PREFIX}/terms`, {
+        surface_form: payload.surfaceForm,
+        canonical_meaning: payload.canonicalMeaning,
+        entity_type: payload.entityType,
+        aliases: payload.aliases,
+        abbreviations: payload.abbreviations,
+        phonetic_keys: [],
+        scope: payload.scope,
+        confidence: payload.confidence,
+        examples: [],
+        negative_examples: [],
+        review_status: payload.reviewStatus,
+      })
+      .then((response) => response.data),
+
+  getSync: () => scopedHttp.get<SyncOverview>(`${PREFIX}/sync`).then((response) => response.data),
+
+  processSync: () =>
+    scopedHttp
+      .post<{
+        processed: number;
+        succeeded: number;
+        skipped: number;
+        failed: number;
+        dead_lettered: number;
+      }>(`${PREFIX}/sync/process`, {
+        limit: 1000,
+        worker_id: "studio-report-graph",
+        max_attempts: 8,
+      })
+      .then((response) => response.data),
+
+  listDeadLetters: (params: { page?: number; pageSize?: number }) =>
+    scopedHttp
+      .get<PageResult<DeadLetterView>>(`${PREFIX}/sync/dead-letters`, {
+        params: {
+          page: params.page ?? 1,
+          page_size: params.pageSize ?? 20,
+        },
+      })
+      .then((response) => response.data),
+
+  replayDeadLetter: (deadLetterId: string) =>
+    scopedHttp
+      .post<{ outbox_id: string; status: string }>(
+        `${PREFIX}/sync/dead-letters/${encodeURIComponent(deadLetterId)}/replay`,
+      )
+      .then((response) => response.data),
+
+  reconcile: () =>
+    scopedHttp
+      .post<{
+        consistent: boolean;
+        graph_id: string;
+        drift_count: number;
+        count_drift: Record<string, { relational: number; outbox: number; graph: number }>;
+        relational_counts: Record<string, number>;
+        outbox_counts: Record<string, number>;
+        graph_counts: Record<string, number>;
+        summary_digest: string;
+        outbox_aggregates: number;
+        graph_aggregates: number;
+      }>(`${PREFIX}/sync/reconcile`)
+      .then((response) => response.data),
+
+  rebuild: (projectionVersion: string) =>
+    scopedHttp
+      .post<{
+        projection_version: {
+          id: string;
+          version: string;
+          status: string;
+          summary: Record<string, string | number>;
+        };
+        sync: {
+          processed: number;
+          succeeded: number;
+          failed: number;
+        };
+      }>(`${PREFIX}/sync/rebuild`, {
+        projection_version: projectionVersion,
+        activate: true,
+      })
+      .then((response) => response.data),
+
+  activateProjectionVersion: (projectionId: string) =>
+    scopedHttp
+      .post<{
+        id: string;
+        version: string;
+        status: string;
+        activated_at: string | null;
+      }>(`${PREFIX}/sync/projection-versions/${encodeURIComponent(projectionId)}/activate`)
+      .then((response) => response.data),
+
+  rollbackProjectionVersion: (projectionId: string) =>
+    scopedHttp
+      .post<{
+        id: string;
+        graph_id: string;
+        version: string;
+        storage_version: string;
+        status: string;
+        activated_at: string | null;
+      }>(`${PREFIX}/sync/projection-versions/${encodeURIComponent(projectionId)}/rollback`)
+      .then((response) => response.data),
+
+  getEvaluation: () =>
+    scopedHttp
+      .get<{
+        dataset_version: string;
+        runs: Array<{
+          id: string;
+          status: string;
+          metrics: Record<string, number>;
+          gate_passed: boolean;
+          model_version: string;
+          prompt_version: string;
+          lexicon_version: string;
+          ontology_version: string;
+          created_at: string;
+        }>;
+      }>(`${PREFIX}/evaluation`)
+      .then((response) => response.data),
+
+  runEvaluation: (datasetVersion = "report-graph-gold-v2") =>
+    scopedHttp
+      .post<EvaluationRunView>(`${PREFIX}/evaluation/run`, {
+        dataset_version: datasetVersion,
+        thresholds: {},
+      })
+      .then((response) => response.data),
+
+  listHardCases: (params: { status?: string; page?: number; pageSize?: number }) =>
+    scopedHttp
+      .get<PageResult<HardCaseView>>(`${PREFIX}/hard-cases`, {
+        params: {
+          status: params.status || undefined,
+          page: params.page ?? 1,
+          page_size: params.pageSize ?? 20,
+        },
+      })
+      .then((response) => response.data),
+
+  createHardCase: (payload: {
+    reportId?: string;
+    targetType: string;
+    targetId: string;
+    reason: string;
+    notes?: string;
+    tags?: string[];
+  }) =>
+    scopedHttp
+      .post<HardCaseView>(`${PREFIX}/hard-cases`, {
+        report_id: payload.reportId || null,
+        target_type: payload.targetType,
+        target_id: payload.targetId,
+        reason: payload.reason,
+        notes: payload.notes ?? "",
+        tags: payload.tags ?? [],
+      })
+      .then((response) => response.data),
+
+  resolveHardCase: (hardCaseId: string) =>
+    scopedHttp
+      .post<HardCaseView>(`${PREFIX}/hard-cases/${encodeURIComponent(hardCaseId)}/resolve`)
+      .then((response) => response.data),
+};

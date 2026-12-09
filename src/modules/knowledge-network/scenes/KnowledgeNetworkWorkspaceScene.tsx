@@ -1,4 +1,4 @@
-/**
+﻿/**
  * Copyright (c) 2026 OpenBKN
  * SPDX-License-Identifier: LicenseRef-OpenBKN
  * Licensed under the OpenBKN License, a modified Apache 2.0 with Additional
@@ -6,11 +6,12 @@
  */
 
 import {
+  AlertOutlined,
   ApiOutlined,
   ApartmentOutlined,
-  CloudServerOutlined,
   CodeOutlined,
   DatabaseOutlined,
+  DeploymentUnitOutlined,
   FileTextOutlined,
   ForkOutlined,
   LineChartOutlined,
@@ -18,6 +19,7 @@ import {
   MenuUnfoldOutlined,
   MessageOutlined,
   NodeIndexOutlined,
+  PartitionOutlined,
   ThunderboltOutlined,
 } from "@ant-design/icons";
 import { Alert } from "antd";
@@ -37,9 +39,11 @@ import type {
   KnowledgeNetworkWorkspaceSection,
 } from "@/modules/knowledge-network/contracts/scenes";
 import { KnowledgeNetworkFormModal } from "@/modules/knowledge-network/components/network/KnowledgeNetworkFormModal";
-import { SkillsSparkIcon } from "@/modules/knowledge-network/components/shared/SkillsSparkIcon";
+import { KNOWLEDGE_NETWORK_FEATURE_VISIBILITY } from "@/modules/knowledge-network/feature-visibility";
 import { useWorkspaceData } from "@/modules/knowledge-network/scenes/workspace/useWorkspaceData";
 import { ExperienceScene } from "@/modules/knowledge-network/scenes/ExperienceScene";
+import { InstanceGraphSection } from "@/modules/knowledge-network/scenes/workspace/InstanceGraphSection";
+import { MappingsSection } from "@/modules/knowledge-network/scenes/workspace/MappingsSection";
 import { WorkspaceExtensionNavItems } from "@/modules/knowledge-network/scenes/workspace/WorkspaceExtensionNavItems";
 import { WorkspaceOverviewSection } from "@/modules/knowledge-network/scenes/workspace/WorkspaceOverviewSection";
 import { WorkspaceResourceSection } from "@/modules/knowledge-network/scenes/workspace/WorkspaceResourceSection";
@@ -94,6 +98,7 @@ export function KnowledgeNetworkWorkspaceScene({
     loadWorkspaceData,
     recentLoading,
     recentObjects,
+    rulesTotal,
     sectionError,
   } = workspaceData;
 
@@ -159,6 +164,18 @@ export function KnowledgeNetworkWorkspaceScene({
         count: detail?.statistics.actionTypesTotal ?? 0,
       },
       {
+        key: "instance-graph",
+        label: t("knowledgeNetwork.workspaceInstanceGraph"),
+        icon: <DeploymentUnitOutlined />,
+        path: `/knowledge-network/workspace/${activeNetworkId}/instance-graph`,
+      },
+      {
+        key: "mappings",
+        label: t("knowledgeNetwork.workspaceMappings"),
+        icon: <PartitionOutlined />,
+        path: `/knowledge-network/workspace/${activeNetworkId}/mappings`,
+      },
+      {
         key: "metrics",
         label: t("knowledgeNetwork.workspaceMetrics"),
         icon: <LineChartOutlined />,
@@ -168,35 +185,29 @@ export function KnowledgeNetworkWorkspaceScene({
         paidEdition: "professional",
       },
       {
+        key: "rules",
+        label: t("knowledgeNetwork.workspaceRules"),
+        icon: <AlertOutlined />,
+        count: rulesTotal,
+      },
+      {
         key: "functions",
         label: t("knowledgeNetwork.workspaceFunctions"),
         icon: <CodeOutlined />,
         count: detail?.statistics.functionsTotal ?? 0,
       },
-      {
-        key: "apis",
-        // Not ApiOutlined: relation types already own that icon in the group above.
-        label: t("knowledgeNetwork.workspaceApis"),
-        icon: <CloudServerOutlined />,
-        count: detail?.statistics.apisTotal ?? 0,
-      },
-      {
-        key: "mcp",
-        label: t("knowledgeNetwork.workspaceMcpTools"),
-        icon: <ForkOutlined />,
-        // Backend counts these on its own: mcp_tool is a capability type of its own, so no split.
-        count: detail?.statistics.mcpToolsTotal ?? 0,
-      },
-      {
-        key: "skills",
-        label: t("knowledgeNetwork.workspaceSkills"),
-        icon: <SkillsSparkIcon />,
-        count: detail?.statistics.skillsTotal ?? 0,
-      },
     ];
 
-    return items;
-  }, [activeNetworkId, detail, objectMetricsCapability, t]);
+    return items.filter((item) => {
+      if (item.key === "concept-groups") {
+        return KNOWLEDGE_NETWORK_FEATURE_VISIBILITY.conceptGroups;
+      }
+      if (item.key === "metrics") {
+        return KNOWLEDGE_NETWORK_FEATURE_VISIBILITY.objectMetrics;
+      }
+      return true;
+    });
+  }, [activeNetworkId, detail, objectMetricsCapability, rulesTotal, t]);
 
   const primaryNavItems = navigationItems.filter((item) => item.key === "overview");
   const experienceNavItems = navigationItems.filter(
@@ -210,17 +221,14 @@ export function KnowledgeNetworkWorkspaceScene({
       item.key === "concept-groups" ||
       item.key === "object-types" ||
       item.key === "relation-types" ||
+      item.key === "instance-graph" ||
       item.key === "action-types",
   );
-  // Metrics, functions and SKILLs are one group: they are what the network can compute and call,
-  // as opposed to the concept model that describes what it knows.
+  // Metrics, rules and functions are one group: they are what the network can compute and call,
+  // as opposed to the concept model that describes what it knows. APIs, MCP tools and SKILLs stay
+  // routable but are no longer listed in the sidebar.
   const dynamicNavItems = navigationItems.filter(
-    (item) =>
-      item.key === "metrics" ||
-      item.key === "functions" ||
-      item.key === "apis" ||
-      item.key === "mcp" ||
-      item.key === "skills",
+    (item) => item.key === "metrics" || item.key === "rules" || item.key === "functions",
   );
 
   const renderSideNavItem = (item: WorkspaceNavItem, options?: { showCount?: boolean }) => {
@@ -275,6 +283,7 @@ export function KnowledgeNetworkWorkspaceScene({
           loadRecentObjects={loadRecentObjects}
           networkId={activeNetworkId}
           canModify={canModify}
+          onDataImported={loadWorkspaceData}
           onEdit={() => setNetworkFormOpen(true)}
           recentLoading={recentLoading}
           recentObjects={recentObjects}
@@ -302,6 +311,19 @@ export function KnowledgeNetworkWorkspaceScene({
       ) : null;
     }
 
+    if (section === "mappings") {
+      return <MappingsSection networkId={activeNetworkId} />;
+    }
+
+    if (section === "instance-graph") {
+      return (
+        <InstanceGraphSection
+          networkId={activeNetworkId}
+          networkName={detail?.name ?? activeNetworkId}
+        />
+      );
+    }
+
     return (
       <WorkspaceResourceSection
         canDelete={canDelete}
@@ -322,26 +344,13 @@ export function KnowledgeNetworkWorkspaceScene({
           <div className={styles.workspaceSideScroll}>
             {primaryNavItems.map((item) => renderSideNavItem(item, { showCount: false }))}
             <div className={styles.sideDivider} />
-            {sideCollapsed ? null : (
-              <div className={styles.sideTitle}>
-                {t("knowledgeNetwork.workspaceAbilityVerification")}
-              </div>
-            )}
             {experienceNavItems.map((item) => renderSideNavItem(item, { showCount: false }))}
             <WorkspaceExtensionNavItems collapsed={sideCollapsed} networkId={activeNetworkId} />
             <div className={styles.sideDivider} />
-            {sideCollapsed ? null : (
-              <div className={styles.sideTitle}>{t("knowledgeNetwork.workspaceConceptModel")}</div>
-            )}
             {resourceNavItems.map((item) => renderSideNavItem(item))}
             {dynamicNavItems.length > 0 ? (
               <>
                 <div className={styles.sideDivider} />
-                {sideCollapsed ? null : (
-                  <div className={styles.sideTitle}>
-                    {t("knowledgeNetwork.workspaceDynamicModel")}
-                  </div>
-                )}
                 {dynamicNavItems.map((item) => renderSideNavItem(item))}
               </>
             ) : null}

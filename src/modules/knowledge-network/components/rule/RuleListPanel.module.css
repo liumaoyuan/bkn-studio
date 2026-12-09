@@ -1,0 +1,38 @@
+/**
+ * Copyright (c) 2026 OpenBKN
+ * SPDX-License-Identifier: LicenseRef-OpenBKN
+ * Licensed under the OpenBKN License, a modified Apache 2.0 with Additional
+ * Conditions. See LICENSE for the full text.
+ */
+
+.header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  /* Match the bare <h2> other list pages use, so the toolbar and table start at the same height. */
+  min-height: 24px;
+}
+
+.titleRow {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.nameCell {
+  font-weight: 500;
+}
+
+/* Long rule descriptions stay on one line; the full text remains available through the title. */
+.commentCell {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.monoCell {
+  font-family: var(--font-family-code, monospace);
+  font-size: 12px;
+}

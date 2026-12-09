@@ -42,3 +42,16 @@
   color: var(--color-text-secondary);
   font-size: 12px;
 }
+
+.resultPathOption {
+  align-items: baseline;
+  display: flex;
+  gap: 12px;
+  justify-content: space-between;
+}
+
+.resultPathOptionValue {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}

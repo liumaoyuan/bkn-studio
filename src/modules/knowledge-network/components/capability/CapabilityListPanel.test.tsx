@@ -12,6 +12,7 @@ import type { CapabilityBindingListResult } from "@/modules/knowledge-network/ty
 
 const mocks = vi.hoisted(() => ({
   navigate: vi.fn(),
+  openFunction: vi.fn(),
   permissions: { current: [] as string[] },
 }));
 
@@ -73,6 +74,7 @@ afterAll(() => {
 afterEach(() => {
   cleanup();
   mocks.navigate.mockReset();
+  mocks.openFunction.mockReset();
   mocks.permissions.current = [];
 });
 
@@ -80,15 +82,19 @@ function renderPanel(
   kind: CapabilitySectionKind,
   canModify = false,
   data: CapabilityBindingListResult = emptyData,
+  onCreateFunction = vi.fn(),
+  canDelete = false,
 ) {
   return render(
     <CapabilityListPanel
-      canDelete={false}
+      canDelete={canDelete}
       canModify={canModify}
       data={data}
       kind={kind}
+      onCreateFunction={onCreateFunction}
       onDetach={vi.fn()}
       onMount={vi.fn()}
+      onOpenFunction={mocks.openFunction}
       onRefresh={vi.fn()}
     />,
   );
@@ -110,8 +116,10 @@ function dataFor(kind: CapabilitySectionKind): CapabilityBindingListResult {
         creatorName: "Tester",
         description: "",
         id: "binding-1",
+        inputParameters: [],
         metadataType: kind === "api" ? "openapi" : kind === "function" ? "function" : "",
         name: "Visible capability",
+        outputParameters: [],
         sources: [],
         status: "enabled",
         updateTime: "2026-09-11",
@@ -131,11 +139,42 @@ describe("CapabilityListPanel restricted empty state", () => {
     expect(screen.queryByText("knowledgeNetwork.capabilityMountFunctions")).toBeNull();
   });
 
-  it("keeps mount guidance for a network editor", () => {
+  it("hides the mount action for the function section", () => {
     renderPanel("function", true);
 
     expect(screen.getByText("knowledgeNetwork.capabilityEmptyFunctions")).not.toBeNull();
-    expect(screen.getByText("knowledgeNetwork.capabilityMountFunctions")).not.toBeNull();
+    expect(screen.queryByText("knowledgeNetwork.capabilityMountFunctions")).toBeNull();
+  });
+
+  it("keeps the mount action for the other capability sections", () => {
+    renderPanel("api", true);
+
+    expect(screen.getByText("knowledgeNetwork.capabilityMountApis")).not.toBeNull();
+  });
+
+  it("hides detach-selected for the function section", () => {
+    renderPanel("function", true, emptyData, vi.fn(), true);
+
+    expect(screen.queryByText("knowledgeNetwork.capabilityDetachSelected")).toBeNull();
+  });
+
+  it("keeps detach-selected for the other capability sections", () => {
+    renderPanel("api", true, emptyData, vi.fn(), true);
+
+    expect(screen.getByText("knowledgeNetwork.capabilityDetachSelected")).not.toBeNull();
+  });
+
+  it("labels the function row action as delete", () => {
+    renderPanel("function", false, dataFor("function"), vi.fn(), true);
+
+    expect(screen.getByText("knowledgeNetwork.capabilityDeleteFunction")).not.toBeNull();
+    expect(screen.queryByText("knowledgeNetwork.capabilityDetach")).toBeNull();
+  });
+
+  it("keeps the detach label on other capability rows", () => {
+    renderPanel("api", false, dataFor("api"), vi.fn(), true);
+
+    expect(screen.getByText("knowledgeNetwork.capabilityDetach")).not.toBeNull();
   });
 
   it("uses a search-specific empty state when existing rows do not match", () => {
@@ -149,8 +188,14 @@ describe("CapabilityListPanel restricted empty state", () => {
     expect(screen.queryByText("knowledgeNetwork.capabilityNoVisibleFunctions")).toBeNull();
   });
 
+  it("never shows the factory management link for the function section", () => {
+    mocks.permissions.current = ["execution-factory:function:view"];
+    renderPanel("function");
+
+    expect(screen.queryByText("knowledgeNetwork.capabilityManageInFactory")).toBeNull();
+  });
+
   it.each([
-    ["function", "execution-factory:function:view"],
     ["api", "execution-factory:toolbox:view"],
     ["mcp", "execution-factory:mcp:view"],
     ["skill", "execution-factory:skill:view"],
@@ -164,12 +209,41 @@ describe("CapabilityListPanel restricted empty state", () => {
     expect(screen.getByText("knowledgeNetwork.capabilityManageInFactory")).not.toBeNull();
   });
 
+  it("keeps function names plain and edits from the row action", () => {
+    renderPanel("function", false, dataFor("function"));
+    expect(screen.queryByRole("button", { name: "Visible capability" })).toBeNull();
+    expect(screen.getByText("Visible capability").tagName).toBe("SPAN");
+    cleanup();
+
+    // Viewing a function no longer turns its name into a link.
+    mocks.permissions.current = ["execution-factory:function:view"];
+    renderPanel("function", false, dataFor("function"));
+    expect(screen.queryByRole("button", { name: "Visible capability" })).toBeNull();
+    cleanup();
+
+    mocks.permissions.current = ["execution-factory:function:edit"];
+    renderPanel("function", false, dataFor("function"));
+    fireEvent.click(
+      screen.getByRole("button", { name: "knowledgeNetwork.capabilityEditFunctionAction" }),
+    );
+
+    expect(mocks.openFunction).toHaveBeenCalledWith(
+      expect.objectContaining({ boxId: "box-1", capabilityId: "capability-1" }),
+    );
+    expect(mocks.navigate).not.toHaveBeenCalled();
+  });
+
+  it("disables the function edit action without the edit grant", () => {
+    renderPanel("function", false, dataFor("function"));
+
+    const button = screen.getByRole<HTMLButtonElement>("button", {
+      name: "knowledgeNetwork.capabilityEditFunctionAction",
+    });
+
+    expect(button.disabled).toBe(true);
+  });
+
   it.each([
-    [
-      "function",
-      "execution-factory:function:view",
-      "/execution-factory/toolboxes/box-1/tools?toolId=capability-1",
-    ],
     [
       "api",
       "execution-factory:toolbox:view",
@@ -203,13 +277,33 @@ describe("CapabilityListPanel restricted empty state", () => {
     expect(screen.getByText("Visible capability").tagName).toBe("SPAN");
   });
 
-  it("opens the Function management view for a Function-only user", () => {
-    mocks.permissions.current = ["execution-factory:function:view"];
-    renderPanel("function");
+  it("offers Create function only to a modifiable function section with the create grant", () => {
+    const onCreateFunction = vi.fn();
+    mocks.permissions.current = ["execution-factory:function:create"];
 
-    fireEvent.click(screen.getByText("knowledgeNetwork.capabilityManageInFactory"));
-    expect(mocks.navigate).toHaveBeenCalledWith(
-      "/execution-factory/units?activeTab=toolbox&toolboxView=function",
+    renderPanel("function", true, emptyData, onCreateFunction);
+    fireEvent.click(
+      screen.getByRole("button", { name: /knowledgeNetwork\.capabilityCreateFunction/ }),
     );
+
+    expect(onCreateFunction).toHaveBeenCalledTimes(1);
+  });
+
+  it("disables Create function when the create grant is missing", () => {
+    renderPanel("function", true);
+
+    const button = screen.getByRole<HTMLButtonElement>("button", {
+      name: /knowledgeNetwork\.capabilityCreateFunction/,
+    });
+
+    expect(button.disabled).toBe(true);
+  });
+
+  it("never offers Create function on a non-function section", () => {
+    mocks.permissions.current = ["execution-factory:function:create"];
+
+    renderPanel("api", true);
+
+    expect(screen.queryByText("knowledgeNetwork.capabilityCreateFunction")).toBeNull();
   });
 });

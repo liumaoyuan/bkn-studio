@@ -8,7 +8,7 @@
 export const capabilityPart = {
   capabilityFunctionsTitle: "函数",
   capabilityFunctionsDescription:
-    "挂载执行工厂的工具，供本知识网络的 Agent 与 SKILL 受管调用。绑定的是工具，工具集只是选择时的分组。",
+    "挂载或直接新建执行工厂的函数，供本知识网络的 Agent 与 SKILL 受管调用。绑定的是函数，工具集只是选择时的分组。",
   capabilitySkillsTitle: "SKILLs",
   capabilityMcpToolsTitle: "MCP",
   capabilityMcpToolsDescription:
@@ -20,13 +20,32 @@ export const capabilityPart = {
   capabilityManageInFactory: "去执行工厂管理",
   capabilityUsageTipLabel: "使用说明",
   capabilityUsageTipFunctions:
-    "挂载后，本网络的 Agent 与 SKILL 可按能力名受管调用这些函数，不需要在代码里配 URL 或 Token。函数本身的新建、改代码与发布仍在执行工厂。",
+    "挂载后，本网络的 Agent 与 SKILL 可按能力名受管调用这些函数，不需要在代码里配 URL 或 Token。也可以在这里直接新建函数：函数会存入本网络的内部工具箱并自动挂载。",
   capabilityUsageTipMcpTools:
     "挂载后，本网络的 Agent 与 SKILL 可调用这些 MCP 工具，调用经 MCP 代理下发。MCP 服务的注册与发布仍在执行工厂。",
   capabilityUsageTipApis:
     "挂载后，本网络的 Agent 与 SKILL 可按能力名受管调用这些 API，调用时自动带上身份与 Trace。API 的注册与发布仍在执行工厂。",
   capabilityUsageTipSkills:
     "挂载后，本网络检索技能时只会召回这里挂过的 SKILL；没挂的不可见也不可调用。SKILL 的导入、更新与发布仍在执行工厂。",
+  capabilityCreateFunction: "新建函数",
+  capabilityCreateFunctionNoPermission: "没有新建函数的权限，请联系管理员开通。",
+  capabilityFunctionCreateTitle: "新建函数",
+  capabilityFunctionAiKnContext:
+    '当前需求来自知识网络「{{name}}」（ID：{{id}}），生成的函数面向该知识网络。函数需要访问知识网络时，请使用 `from bkn_osdk import kn`，并增加形参 `kn_id: str = "{{id}}"` 作为默认值，调用方可以传入其他网络 ID 覆盖；不要调用 `bkn_osdk.configure()`。',
+  capabilityFunctionCreateSubmit: "创建",
+  capabilityFunctionCreateSuccess: "函数已创建并挂载",
+  capabilityFunctionEditTitle: "编辑函数",
+  capabilityFunctionEditSuccess: "函数已保存",
+  capabilityFunctionEditLoadFailed: "函数详情加载失败",
+  capabilityEditFunctionAction: "编辑",
+  capabilityEditFunctionNoPermission: "没有编辑函数的权限，请联系管理员开通。",
+  capabilityFunctionMountRetrySuccess: "函数已挂载",
+  capabilityFunctionMountFailedTitle: "函数已创建，但挂载失败",
+  capabilityFunctionMountFailedContent:
+    "函数「{{name}}」已保存在执行工厂的内部工具箱中，但尚未挂载到本知识网络：{{message}}。可直接重试挂载。",
+  capabilityFunctionMountFailedCloseHint:
+    "如果关闭窗口，函数会留在执行工厂，但不会出现在本知识网络的函数列表中；之后可在执行工厂手动挂载。",
+  capabilityFunctionRetryMount: "重试挂载",
   capabilityMountFunctions: "挂载函数",
   capabilityMountApis: "挂载 API",
   capabilityMountMcpTools: "挂载 MCP 工具",
@@ -41,19 +60,27 @@ export const capabilityPart = {
   capabilityMountSuccess_other: "已挂载 {{count}} 项",
   capabilityMountNothingNew: "所选能力已全部挂载",
   capabilityColumnName: "名称",
-  capabilityColumnBox: "工具集 / MCP 服务",
   capabilityColumnStatus: "状态",
-  capabilityColumnMountKind: "挂载方式",
   capabilityColumnReferences: "被引用",
-  capabilitySourceNotMounted: "未挂载",
-  capabilitySourceManual: "手动挂载",
   capabilitySourceActionType: "行动类【{{names}}】",
   capabilitySourceObjectType: "对象类【{{names}}】",
   capabilityDetachBlockedHint:
     "该能力是被对象类或行动类引用才进来的，没有手动挂载可解绑。要移除请去改引用它的对象类或行动类。",
   capabilityDetachKeptByReference: "已取消手动挂载；该能力仍被对象类或行动类引用，继续留在列表中。",
+  capabilityDeleteFunction: "删除",
+  capabilityDeleteFunctionConfirmTitle: "确认删除该函数？",
+  capabilityDeleteFunctionConfirmContent:
+    "删除后本知识网络不再能调用该函数，函数资产本身不受影响。",
+  capabilityDeleteFunctionSuccess: "已删除",
+  capabilityDeleteFunctionBlockedHint:
+    "该函数是被对象类或行动类引用才进来的，没有手动挂载可删除。要移除请去改引用它的对象类或行动类。",
+  capabilityDeleteFunctionKeptByReference:
+    "已取消手动挂载；该函数仍被对象类或行动类引用，继续留在列表中。",
   capabilityColumnComment: "备注",
-  capabilityColumnMountTime: "挂载时间",
+  capabilityColumnDescription: "描述",
+  capabilityColumnInputParameters: "输入参数",
+  capabilityColumnOutputParameters: "输出参数",
+  capabilityColumnCreateTime: "创建时间",
   capabilityStatusMissing: "已失效",
   capabilityStatusEnabled: "已启用",
   capabilityStatusDisabled: "已停用",
@@ -68,7 +95,8 @@ export const capabilityPart = {
   capabilityBoxTopUpAction_one: "补挂 {{count}} 个新增工具",
   capabilityBoxTopUpAction_other: "补挂 {{count}} 个新增工具",
   capabilityBoxMissing: "工具集已从执行工厂删除",
-  capabilityEmptyFunctions: "还没有挂载函数。点「挂载函数」从执行工厂的函数工具集中选。",
+  capabilityEmptyFunctions:
+    "还没有函数。点「新建函数」直接创建，创建成功后会自动挂载到本知识网络。",
   capabilityEmptyMcpTools: "还没有挂载 MCP 工具。点「挂载 MCP 工具」从执行工厂的 MCP 服务中选。",
   capabilityEmptyApis: "还没有挂载 API。点「挂载 API」从执行工厂的 OpenAPI 工具集中选。",
   capabilityEmptySkills: "还没有挂载 SKILL。点「挂载 SKILL」从平台技能中选。",

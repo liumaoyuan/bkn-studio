@@ -80,6 +80,11 @@ type BackendObjectTypeSampleDataResponse = {
   total_count?: number;
 };
 
+type BackendObjectTypeQueryResponse = {
+  datas?: Array<Record<string, unknown>>;
+  total_count?: number;
+};
+
 function normalizeSampleCellValue(value: unknown): string | number {
   if (value == null) {
     return "";
@@ -283,17 +288,28 @@ export async function getKnowledgeNetworkObjectTypeDetail(networkId: string, obj
     : null;
 }
 
+export type ObjectTypeSampleDataQuery = {
+  limit?: number;
+  offset?: number;
+};
+
+const OBJECT_TYPE_SAMPLE_DATA_PAGE_SIZE = 20;
+
 export async function getObjectTypeSampleData(
   networkId: string,
   objectTypeId: string,
+  query: ObjectTypeSampleDataQuery = {},
 ): Promise<ObjectTypeResourcePreview | null> {
+  const limit = query.limit ?? OBJECT_TYPE_SAMPLE_DATA_PAGE_SIZE;
+  const offset = query.offset ?? 0;
+
   if (useMock) {
     const detail = buildMockObjectTypeDetail(networkId, objectTypeId);
     if (!detail) {
       return wait(null);
     }
 
-    const rows = detail.dataProperties.slice(0, 3).map((property, index) => ({
+    const allRows = detail.dataProperties.slice(0, 3).map((property, index) => ({
       [property.name]: `${property.displayName || property.name}-${index + 1}`,
     }));
 
@@ -303,8 +319,8 @@ export async function getObjectTypeSampleData(
         title: property.displayName || property.name,
       })),
       name: detail.name,
-      rowTotalCount: rows.length > 0 ? rows.length : 0,
-      rows,
+      rowTotalCount: allRows.length,
+      rows: allRows.slice(offset, offset + limit),
     });
   }
 
@@ -312,9 +328,9 @@ export async function getObjectTypeSampleData(
     `/ontology-query/v1/knowledge-networks/${networkId}/object-types/${objectTypeId}/sample-data`,
     {
       params: {
-        limit: 20,
+        limit,
         need_total: true,
-        offset: 0,
+        offset,
       },
       skipErrorToast: true,
       transformResponse: transformPrecisionSafeJSONResponse,
@@ -332,6 +348,108 @@ export async function getObjectTypeSampleData(
     rowTotalCount: response.data.total_count,
     rows,
   };
+}
+
+/**
+ * Loads a bounded instance page for the manual instance-mount picker.
+ * Filtering stays in the picker so it works with every data-source backend.
+ */
+export async function listObjectTypeInstancesForMount(
+  networkId: string,
+  objectTypeId: string,
+  options: {
+    limit?: number;
+    offset?: number;
+    keyword?: string;
+    searchProperties?: string[];
+    searchFieldTypes?: Record<string, string>;
+    /** Exact-match filters (field -> value), AND-ed into the query condition. */
+    equals?: Record<string, string | number>;
+  } = {},
+): Promise<{ rows: Array<Record<string, string | number>>; total: number }> {
+  if (useMock) {
+    return wait({ rows: [], total: 0 });
+  }
+
+  const keyword = options.keyword?.trim() ?? "";
+  const searchProperties = Array.from(
+    new Set((options.searchProperties ?? []).map((item) => item.trim()).filter(Boolean)),
+  ).slice(0, 20);
+  const keywordNumber = Number(keyword);
+  const equalsConditions = Object.entries(options.equals ?? {})
+    .filter(
+      ([field, value]) => field.trim() && value !== undefined && value !== null && value !== "",
+    )
+    .map(([field, value]) => ({ field, operation: "==", value }));
+  const condition =
+    equalsConditions.length > 0
+      ? {
+          operation: "and",
+          sub_conditions: equalsConditions,
+        }
+      : keyword && searchProperties.length
+        ? {
+            operation: "or",
+            sub_conditions: searchProperties.map((field) => {
+              const fieldType = options.searchFieldTypes?.[field] ?? "string";
+              const stringField = /string|text|char/i.test(fieldType);
+              return {
+                field,
+                operation: stringField ? "like" : "==",
+                value: stringField
+                  ? `%${keyword}%`
+                  : fieldType === "boolean"
+                    ? keyword.toLowerCase() === "true"
+                    : Number.isFinite(keywordNumber)
+                      ? keywordNumber
+                      : keyword,
+              };
+            }),
+          }
+        : undefined;
+  const body = {
+    limit: Math.min(100, Math.max(1, options.limit ?? 100)),
+    offset: Math.max(0, options.offset ?? 0),
+    ...(condition ? { condition } : {}),
+  };
+  try {
+    const response = await http.post<BackendObjectTypeQueryResponse>(
+      `/ontology-query/v1/knowledge-networks/${networkId}/object-types/${objectTypeId}`,
+      { ...body, need_total: true },
+      {
+        headers: { "X-HTTP-Method-Override": "GET" },
+        skipErrorToast: true,
+        transformResponse: transformPrecisionSafeJSONResponse,
+      },
+    );
+    return {
+      rows: normalizeSampleRows(response.data.datas),
+      total: response.data.total_count ?? 0,
+    };
+  } catch (error) {
+    // 数据集类资源（导入数据生成）不支持 need_total，会返回 InvalidParameter；
+    // 退化为不带 total 的查询，避免「数据实例」整页显示 0 实例。
+    if (!isInvalidParameterError(error)) throw error;
+    const response = await http.post<BackendObjectTypeQueryResponse>(
+      `/ontology-query/v1/knowledge-networks/${networkId}/object-types/${objectTypeId}`,
+      body,
+      {
+        headers: { "X-HTTP-Method-Override": "GET" },
+        skipErrorToast: true,
+        transformResponse: transformPrecisionSafeJSONResponse,
+      },
+    );
+    const rows = normalizeSampleRows(response.data.datas);
+    return { rows, total: rows.length };
+  }
+}
+
+function isInvalidParameterError(error: unknown): boolean {
+  const detail = error as
+    { response?: { data?: { error_code?: string; error_details?: string } } } | undefined;
+  const code = detail?.response?.data?.error_code ?? "";
+  const message = detail?.response?.data?.error_details ?? "";
+  return code.includes("InvalidParameter") || message.includes("Binding Paramter Failed");
 }
 
 /** Fetch one authorized object by its exact primary-key identity. */

@@ -1191,6 +1191,7 @@ export function attachMockCapabilities(
       creatorName: "Local Admin",
       description: "",
       id: `binding-${crypto.randomUUID().slice(0, 8)}`,
+      inputParameters: [],
       metadataType:
         input.capabilityType !== "function"
           ? ""
@@ -1198,6 +1199,7 @@ export function attachMockCapabilities(
             ? "openapi"
             : "function",
       name: "",
+      outputParameters: [],
       sources: [{ kind: input.allTools ? "box" : "manual", refs: [] }],
       status: "",
       updateTime: timestamp,

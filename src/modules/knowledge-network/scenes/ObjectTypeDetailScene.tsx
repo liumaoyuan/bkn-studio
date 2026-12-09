@@ -5,14 +5,28 @@
  * Conditions. See LICENSE for the full text.
  */
 
-import { ArrowRightOutlined } from "@ant-design/icons";
-import { Alert, Button, Empty, Input, Segmented, Spin, Table, Tabs, Tag, Tooltip } from "antd";
+import { ArrowRightOutlined, DeleteOutlined, ReloadOutlined } from "@ant-design/icons";
+import {
+  Alert,
+  Button,
+  Empty,
+  Input,
+  Popconfirm,
+  Segmented,
+  Space,
+  Spin,
+  Table,
+  Tabs,
+  Tag,
+  Tooltip,
+} from "antd";
 import type { TableProps } from "antd";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useLocation, useNavigate, useParams, useSearchParams } from "react-router-dom";
 
 import { useAppServices } from "@/framework/context/use-app-services";
+import { instanceMountService } from "@/modules/data-ingestion/services/instance-mount.service";
 import { getRuntimeConfig } from "@/framework/runtime/config";
 import { CAPABILITIES } from "@/framework/entitlement/capabilities";
 import { isCommunityBuild } from "@/framework/entitlement/types";
@@ -46,13 +60,23 @@ import {
 import { useObjectTypePropertyTableState } from "@/modules/knowledge-network/components/object-type/useObjectTypePropertyTableState";
 import { ObjectTypeDetailLogicPropertyTrialPanel } from "@/modules/knowledge-network/components/object-type/detail/ObjectTypeDetailLogicPropertyTrialPanel";
 import { ObjectTypeMetricParticipantPanel } from "@/modules/knowledge-network/components/object-type/detail/ObjectTypeMetricParticipantPanel";
-import { buildSampleRowKey } from "@/modules/knowledge-network/lib/object-type-instance-identity";
+import { KNOWLEDGE_NETWORK_FEATURE_VISIBILITY } from "@/modules/knowledge-network/feature-visibility";
+import { InstanceRelatedDataDrawer } from "@/modules/knowledge-network/components/instance-mount/InstanceRelatedDataDrawer";
+import { MediaEvidencePreview } from "@/modules/knowledge-network/components/instance-mount/MediaEvidencePreview";
+import { DataImportWizard } from "@/modules/knowledge-network/components/data-import/DataImportWizard";
+import {
+  buildInstanceIdentityFromSampleRow,
+  buildSampleRowKey,
+  formatSampleRowLabel,
+} from "@/modules/knowledge-network/lib/object-type-instance-identity";
 import { isMetricLogicProperty } from "@/modules/knowledge-network/lib/object-type-trial-metrics";
 import {
   clearKnowledgeNetworkGraphSelectionFromPath,
   knowledgeNetworkReturnPath,
   knowledgeNetworkReturnState,
 } from "@/modules/knowledge-network/lib/knowledge-network-navigation";
+import { isMediaEvidenceObjectType } from "@/modules/knowledge-network/lib/media-evidence-preview";
+import { loadMediaEvidencePreview } from "@/modules/knowledge-network/services/media-evidence.service";
 import { formatTimestamp } from "@/modules/knowledge-network/services/shared/runtime";
 import { buildActionTypeKindSelectOptions } from "@/modules/knowledge-network/constants/action-type-kinds";
 import {
@@ -99,6 +123,12 @@ function getLogicTypeLabel(type: ObjectTypeLogicProperty["type"], t: (key: strin
 type ObjectTypeDetailTabKey = "overview" | "properties" | "data" | "related";
 type ObjectTypeDataSectionKey = "instance" | "logic";
 type ObjectTypeRelatedSectionKey = "relations" | "metrics" | "actions";
+
+type RelatedDataInstance = {
+  display: string;
+  identity: Record<string, string | number>;
+  row: Record<string, string | number>;
+};
 
 const OBJECT_TYPE_DETAIL_TABS: ObjectTypeDetailTabKey[] = [
   "overview",
@@ -168,6 +198,10 @@ function estimatePreviewTextWidth(value: string | number | undefined) {
   return textWidth + PREVIEW_COLUMN_PADDING_WIDTH;
 }
 
+function compactGeneratedInstanceId(value: string) {
+  return /^auto_[0-9a-z]{20,}$/i.test(value) ? `${value.slice(0, 10)}…${value.slice(-6)}` : value;
+}
+
 function parsePermissionRequestValues(value: string | null) {
   return [
     ...new Set(
@@ -182,7 +216,9 @@ function parsePermissionRequestValues(value: string | null) {
 export function ObjectTypeDetailScene() {
   const entitlement = useEntitlement();
   const policyScopeCapability = useCapability(CAPABILITIES.PERM_OBJECT_LEVEL);
-  const objectMetricsAvailable = useCapability(CAPABILITIES.OBJECT_METRICS) === "available";
+  const objectMetricsCapability = useCapability(CAPABILITIES.OBJECT_METRICS);
+  const objectMetricsAvailable =
+    KNOWLEDGE_NETWORK_FEATURE_VISIBILITY.objectMetrics && objectMetricsCapability === "available";
   const permissionRequestsEnabled = !isCommunityBuild(entitlement);
   const policyScopePreviewsEnabled =
     canPreviewObjectTypePolicyScope(policyScopeCapability) &&
@@ -244,7 +280,13 @@ export function ObjectTypeDetailScene() {
   const [previewError, setPreviewError] = useState<ObjectTypeProxyReadFailure | null>(null);
   const [previewReloadToken, setPreviewReloadToken] = useState(0);
   const [previewKeyword, setPreviewKeyword] = useState("");
-  const [previewLoadedObjectTypeId, setPreviewLoadedObjectTypeId] = useState<string | null>(null);
+  // Identifies the page that is already in `preview`: object type, page window and reload
+  // token in one key, so a page change refetches while a re-render does not.
+  const [previewLoadedKey, setPreviewLoadedKey] = useState<string | null>(null);
+  const [deletingInstanceId, setDeletingInstanceId] = useState("");
+  const [relatedDataInstance, setRelatedDataInstance] = useState<RelatedDataInstance | null>(null);
+  const [objectTypeRelatedDataOpen, setObjectTypeRelatedDataOpen] = useState(false);
+  const [dataImportOpen, setDataImportOpen] = useState(false);
   const [relatedRelations, setRelatedRelations] = useState<RelatedRelationRow[]>([]);
   const [relatedRelationsTotalCount, setRelatedRelationsTotalCount] = useState(0);
   const [relatedRelationsLoading, setRelatedRelationsLoading] = useState(false);
@@ -475,11 +517,11 @@ export function ObjectTypeDetailScene() {
   );
 
   const canQueryData = hasKnowledgeNetworkRecordOperation(detail, "query_data");
+  const mediaEvidenceFallback = isMediaEvidenceObjectType(objectTypeId);
   const shouldLoadPreview =
     activeTab === "data" &&
     (dataSection === "instance" || dataSection === "logic") &&
-    canQueryData &&
-    Boolean(detail?.dataSource?.id);
+    (mediaEvidenceFallback || (canQueryData && Boolean(detail?.dataSource?.id)));
   const shouldLoadRelatedRelations = Boolean(
     networkId &&
     objectTypeId &&
@@ -502,44 +544,70 @@ export function ObjectTypeDetailScene() {
 
   useEffect(() => {
     if (!shouldLoadPreview || !networkId || !objectTypeId) {
-      if (!objectTypeId || !detail?.dataSource?.id) {
+      if (!objectTypeId || (!detail?.dataSource?.id && !mediaEvidenceFallback)) {
         setPreview(null);
         setPreviewError(null);
-        setPreviewLoadedObjectTypeId(null);
+        setPreviewLoadedKey(null);
       }
       setPreviewLoading(false);
       setPreviewKeyword("");
       return;
     }
 
-    if (previewLoadedObjectTypeId === objectTypeId && preview) {
+    const requestKey = `${objectTypeId}:${previewPage}:${previewPageSize}:${previewReloadToken}`;
+
+    if (previewLoadedKey === requestKey) {
       return;
     }
 
-    if (previewLoadedObjectTypeId && previewLoadedObjectTypeId !== objectTypeId) {
+    if (previewLoadedKey && !previewLoadedKey.startsWith(`${objectTypeId}:`)) {
       setPreview(null);
       setPreviewError(null);
-      setPreviewLoadedObjectTypeId(null);
       setPreviewKeyword("");
     }
 
     let cancelled = false;
 
     const loadPreview = async () => {
+      setPreview(null);
+      setPreviewKeyword("");
       setPreviewLoading(true);
       setPreviewError(null);
 
       try {
-        const result = await getObjectTypeSampleData(networkId, objectTypeId);
-        if (!cancelled) {
-          setPreview(result);
-          setPreviewLoadedObjectTypeId(objectTypeId);
+        const result = mediaEvidenceFallback
+          ? await loadMediaEvidencePreview({
+              networkId,
+              networkName: knowledgeNetworkName,
+              pageSize: 100,
+            })
+          : await getObjectTypeSampleData(networkId, objectTypeId, {
+              limit: previewPageSize,
+              offset: (previewPage - 1) * previewPageSize,
+            });
+        if (cancelled) {
+          return;
         }
+        // The table pages through the whole dataset, so the page number must stay inside
+        // what the server says exists — a deleted row can shrink the last page away.
+        const maxPage = Math.max(
+          1,
+          Math.ceil((result?.rowTotalCount ?? result?.rows.length ?? 0) / previewPageSize),
+        );
+        if (previewPage > maxPage) {
+          setPreview(result);
+          setPreviewPage(maxPage);
+          return;
+        }
+        setPreview(result);
+        setPreviewLoadedKey(requestKey);
       } catch (nextError) {
         if (!cancelled) {
           setPreview(null);
           setPreviewError(classifyObjectTypeProxyReadFailure(nextError));
-          setPreviewLoadedObjectTypeId(null);
+          // Record the failed window too: the retry button and a page change both move the
+          // key, while a re-render keeps it and must not hammer the proxy.
+          setPreviewLoadedKey(requestKey);
         }
       } finally {
         if (!cancelled) {
@@ -555,10 +623,13 @@ export function ObjectTypeDetailScene() {
     };
   }, [
     detail?.dataSource?.id,
+    knowledgeNetworkName,
+    mediaEvidenceFallback,
     networkId,
     objectTypeId,
-    preview,
-    previewLoadedObjectTypeId,
+    previewLoadedKey,
+    previewPage,
+    previewPageSize,
     previewReloadToken,
     shouldLoadPreview,
   ]);
@@ -579,7 +650,7 @@ export function ObjectTypeDetailScene() {
     setPreview(null);
     setPreviewError(null);
     setPreviewKeyword("");
-    setPreviewLoadedObjectTypeId(null);
+    setPreviewLoadedKey(null);
     setPreviewPage(1);
     setRelatedRelations([]);
     setRelatedRelationsTotalCount(0);
@@ -848,28 +919,91 @@ export function ObjectTypeDetailScene() {
     return filteredLogicProperties.slice(start, start + logicPageSize);
   }, [filteredLogicProperties, logicPage, logicPageSize]);
 
-  const pagedPreviewRows = useMemo(() => {
+  // The instance grid pages on the server, so its footer counts every stored row the caller
+  // may read — not the handful the current response carried or the keyword kept.
+  const previewTotalCount = preview?.rowTotalCount ?? preview?.rows.length ?? 0;
+
+  // Media-evidence previews are fetched as one fixed window instead of a server page, so slice
+  // them locally to keep the shared pagination footer truthful.
+  const previewTableRows = useMemo(() => {
+    if (!mediaEvidenceFallback) {
+      return filteredPreviewRows;
+    }
     const start = (previewPage - 1) * previewPageSize;
     return filteredPreviewRows.slice(start, start + previewPageSize);
-  }, [filteredPreviewRows, previewPage, previewPageSize]);
+  }, [filteredPreviewRows, mediaEvidenceFallback, previewPage, previewPageSize]);
 
   const pagedRelatedRelations = relatedRelations;
   const pagedRelatedMetrics = relatedMetrics;
   const pagedRelatedActions = relatedActions;
+
+  const deleteInstance = useCallback(
+    async (row: Record<string, string | number>) => {
+      const instanceId = row.id === undefined || row.id === null ? "" : String(row.id);
+      const primaryKeys = detail?.primaryKeys ?? [];
+      const identity = buildInstanceIdentityFromSampleRow(row, primaryKeys);
+      const resourceId = detail?.dataSource?.id ?? "";
+      if (!instanceId || !identity || !resourceId) {
+        message.error(t("knowledgeNetwork.objectTypeInstanceDeleteUnavailable"));
+        return;
+      }
+      setDeletingInstanceId(instanceId);
+      try {
+        const result = await instanceMountService.deleteInstances({
+          targetKnId: networkId,
+          targetObjectTypeId: objectTypeId,
+          resourceId,
+          instanceIds: [instanceId],
+          targetInstanceKeys: [identity],
+        });
+        if (result.media_cleanup_errors.length > 0) {
+          message.warning(
+            t("knowledgeNetwork.objectTypeInstanceDeletedMediaWarning", {
+              error: result.media_cleanup_errors.slice(0, 3).join("; "),
+            }),
+          );
+        } else {
+          message.success(t("knowledgeNetwork.objectTypeInstanceDeleted"));
+        }
+        setSearchParams(
+          (current) => {
+            const next = new URLSearchParams(current);
+            next.delete("sampleRow");
+            return next;
+          },
+          { replace: true },
+        );
+        setPreviewReloadToken((current) => current + 1);
+      } catch (deleteError) {
+        message.error(extractRequestErrorMessage(deleteError));
+      } finally {
+        setDeletingInstanceId("");
+      }
+    },
+    [detail, message, networkId, objectTypeId, setSearchParams, t],
+  );
 
   const propertyTableVisibleColumnKeys = useMemo(
     () => ["index", ...propertyTableState.tableColumns.map((column) => column.key)],
     [propertyTableState.tableColumns],
   );
 
-  const previewColumns: TableProps<Record<string, string | number>>["columns"] = useMemo(
-    () =>
-      (preview?.columns ?? []).map((column) => {
+  const previewColumns: TableProps<Record<string, string | number>>["columns"] = useMemo(() => {
+    const sourceColumns = [...(preview?.columns ?? [])];
+    const displayColumnIndex = detail?.displayKey
+      ? sourceColumns.findIndex((column) => column.dataIndex === detail.displayKey)
+      : -1;
+    if (displayColumnIndex > 0) {
+      const [displayColumn] = sourceColumns.splice(displayColumnIndex, 1);
+      sourceColumns.unshift(displayColumn);
+    }
+    const columns: NonNullable<TableProps<Record<string, string | number>>["columns"]> =
+      sourceColumns.map((column) => {
         const width = clampPreviewColumnWidth(
           Math.max(
             estimatePreviewTextWidth(column.title),
             estimatePreviewTextWidth(column.dataIndex),
-            ...pagedPreviewRows.map((row) => estimatePreviewTextWidth(row[column.dataIndex])),
+            ...filteredPreviewRows.map((row) => estimatePreviewTextWidth(row[column.dataIndex])),
           ),
         );
 
@@ -879,23 +1013,292 @@ export function ObjectTypeDetailScene() {
           key: column.dataIndex,
           render: (value: string | number) => {
             const displayValue = value === "" || value == null ? "--" : String(value);
+            const isGeneratedId =
+              column.dataIndex === "id" && /^auto_[0-9a-z]{20,}$/i.test(displayValue);
 
             return (
               <span className={styles.previewCellText} title={displayValue}>
-                {displayValue}
+                {isGeneratedId ? compactGeneratedInstanceId(displayValue) : displayValue}
               </span>
             );
           },
           title: (
             <span className={styles.previewHeaderText} title={column.title || column.dataIndex}>
-              {column.title || column.dataIndex}
+              {column.dataIndex === "id"
+                ? t("knowledgeNetwork.objectTypeGeneratedInstanceId")
+                : column.title || column.dataIndex}
             </span>
           ),
           width,
         };
-      }),
-    [pagedPreviewRows, preview?.columns],
-  );
+      });
+    const isMediaEvidence =
+      isMediaEvidenceObjectType(objectTypeId) ||
+      (preview?.columns ?? []).some((column) => column.dataIndex === "mount_id");
+    const instanceActionsColumn: NonNullable<
+      TableProps<Record<string, string | number>>["columns"]
+    >[number] = {
+      fixed: "right" as const,
+      key: "instance-related-data",
+      render: (_: unknown, row: Record<string, string | number>) => {
+        const primaryKeys = detail?.primaryKeys ?? [];
+        const identity = buildInstanceIdentityFromSampleRow(row, primaryKeys);
+        const instanceId = row.id === undefined || row.id === null ? "" : String(row.id);
+        return (
+          <Space size={4}>
+            <Button
+              disabled={!identity}
+              onClick={() => {
+                if (!identity) return;
+                setRelatedDataInstance({
+                  display: formatSampleRowLabel(row, primaryKeys, detail?.displayKey ?? ""),
+                  identity,
+                  row,
+                });
+              }}
+              size="small"
+              type="link"
+            >
+              {t("knowledgeNetwork.instanceRelatedDataAction")}
+            </Button>
+            <Popconfirm
+              cancelText={t("common.cancel")}
+              disabled={!instanceId || !identity || !detail?.dataSource?.id}
+              okButtonProps={{ danger: true }}
+              okText={t("common.delete")}
+              onConfirm={() => void deleteInstance(row)}
+              title={t("knowledgeNetwork.objectTypeInstanceDeleteConfirm")}
+            >
+              <Button
+                danger
+                disabled={!instanceId || !identity || !detail?.dataSource?.id}
+                icon={<DeleteOutlined />}
+                loading={deletingInstanceId === instanceId}
+                size="small"
+                type="link"
+              >
+                {t("common.delete")}
+              </Button>
+            </Popconfirm>
+          </Space>
+        );
+      },
+      title: t("knowledgeNetwork.instanceRelatedDataAction"),
+      width: 112,
+    };
+    if (!isMediaEvidence) {
+      return [...columns, instanceActionsColumn];
+    }
+
+    const valueOf = (row: Record<string, string | number>, ...keys: string[]) =>
+      keys
+        .map((key) => row[key])
+        .find((value) => value !== undefined && value !== null && String(value).trim() !== "");
+    const textOf = (row: Record<string, string | number>, ...keys: string[]) => {
+      const value = valueOf(row, ...keys);
+      return value === undefined ? "" : String(value);
+    };
+    const renderLines = (primary: string, secondary: string, width = 180) => (
+      <Space direction="vertical" size={0} style={{ maxWidth: width }}>
+        <span className={styles.previewCellText} title={primary}>
+          {primary || "--"}
+        </span>
+        {secondary && secondary !== primary ? (
+          <span className={styles.previewSecondaryText} title={secondary}>
+            {secondary}
+          </span>
+        ) : null}
+      </Space>
+    );
+    const formatFileSize = (value: unknown) => {
+      const bytes = Number(value);
+      if (!Number.isFinite(bytes) || bytes <= 0) return "";
+      if (bytes < 1024) return `${bytes} B`;
+      if (bytes < 1024 ** 2) return `${(bytes / 1024).toFixed(1)} KB`;
+      if (bytes < 1024 ** 3) return `${(bytes / 1024 ** 2).toFixed(1)} MB`;
+      return `${(bytes / 1024 ** 3).toFixed(1)} GB`;
+    };
+    const mountKindLabel = (value: string) => {
+      const labels: Record<string, string> = {
+        evidence: t("knowledgeNetwork.mediaEvidenceMountKindEvidence"),
+        reference: t("knowledgeNetwork.mediaEvidenceMountKindReference"),
+        source_attachment: t("knowledgeNetwork.mediaEvidenceMountKindSourceAttachment"),
+        supporting_data: t("knowledgeNetwork.mediaEvidenceMountKindSupportingData"),
+      };
+      return labels[value] ?? value;
+    };
+    const statusMeta = (value: string) => {
+      const labels: Record<string, { color: string; label: string }> = {
+        active: {
+          color: "green",
+          label: t("knowledgeNetwork.mediaEvidenceStatusActive"),
+        },
+        asset_missing: {
+          color: "orange",
+          label: t("knowledgeNetwork.mediaEvidenceStatusMissingAsset"),
+        },
+        orphaned: {
+          color: "orange",
+          label: t("knowledgeNetwork.mediaEvidenceStatusOrphaned"),
+        },
+        removed: {
+          color: "default",
+          label: t("knowledgeNetwork.mediaEvidenceStatusRemoved"),
+        },
+        stale: {
+          color: "red",
+          label: t("knowledgeNetwork.mediaEvidenceStatusStale"),
+        },
+      };
+      return labels[value] ?? { color: "default", label: value || "--" };
+    };
+    const mediaColumns: NonNullable<TableProps<Record<string, string | number>>["columns"]> = [
+      {
+        fixed: "left" as const,
+        key: "media-evidence-preview",
+        render: (_: unknown, row: Record<string, string | number>) => (
+          <MediaEvidencePreview
+            fileName={textOf(row, "file_name", "title")}
+            mediaType={textOf(row, "media_type")}
+            mountId={textOf(row, "mount_id")}
+          />
+        ),
+        title: t("knowledgeNetwork.mediaEvidencePreview"),
+        width: 210,
+      },
+      {
+        key: "media-evidence-file",
+        render: (_: unknown, row: Record<string, string | number>) =>
+          renderLines(
+            textOf(row, "file_name", "title") || t("knowledgeNetwork.mediaEvidenceFile"),
+            [textOf(row, "media_type"), formatFileSize(row.file_size)].filter(Boolean).join(" · "),
+            200,
+          ),
+        title: t("knowledgeNetwork.mediaEvidenceFileInfo"),
+        width: 220,
+      },
+      {
+        key: "media-evidence-network",
+        render: (_: unknown, row: Record<string, string | number>) => {
+          const networkIdValue = textOf(row, "business_kn_id");
+          const networkName =
+            textOf(row, "business_kn_name") ||
+            (networkIdValue === networkId ? knowledgeNetworkName : "");
+          return renderLines(networkName || networkIdValue, networkIdValue, 180);
+        },
+        title: t("knowledgeNetwork.mediaEvidenceBusinessNetwork"),
+        width: 190,
+      },
+      {
+        key: "media-evidence-object-type",
+        render: (_: unknown, row: Record<string, string | number>) => {
+          const objectTypeIdValue = textOf(row, "business_object_type_id");
+          return renderLines(
+            textOf(row, "business_object_type_name") ||
+              (objectTypeIdValue === objectTypeId ? detail?.name || objectTypeId : ""),
+            objectTypeIdValue,
+            180,
+          );
+        },
+        title: t("knowledgeNetwork.mediaEvidenceBusinessObjectType"),
+        width: 190,
+      },
+      {
+        key: "media-evidence-instance",
+        render: (_: unknown, row: Record<string, string | number>) => {
+          const instanceKey = textOf(row, "business_instance_key");
+          return renderLines(textOf(row, "business_instance_display"), instanceKey, 240);
+        },
+        title: t("knowledgeNetwork.mediaEvidenceBusinessInstance"),
+        width: 250,
+      },
+      {
+        key: "media-evidence-source",
+        render: (_: unknown, row: Record<string, string | number>) => {
+          const sourceCount = Number(row.source_count);
+          const sourceSummary = textOf(row, "source_summary");
+          if (Number.isFinite(sourceCount) && sourceCount > 1) {
+            return renderLines(
+              t("knowledgeNetwork.mediaEvidenceSourceCount", {
+                count: sourceCount,
+              }),
+              sourceSummary,
+              280,
+            );
+          }
+          const datasetName = textOf(row, "dataset_name");
+          const datasetId = textOf(row, "dataset_id");
+          const spaceName = textOf(row, "source_space_name");
+          const spaceId = textOf(row, "source_space_id");
+          return renderLines(
+            datasetName || datasetId,
+            [spaceName || spaceId, datasetName && datasetId ? datasetId : ""]
+              .filter(Boolean)
+              .join(" · "),
+            220,
+          );
+        },
+        title: t("knowledgeNetwork.mediaEvidenceSourceData"),
+        width: 230,
+      },
+      {
+        key: "media-evidence-mount-kind",
+        render: (_: unknown, row: Record<string, string | number>) => (
+          <Tag>{mountKindLabel(textOf(row, "mount_kind"))}</Tag>
+        ),
+        title: t("knowledgeNetwork.mediaEvidenceMountKind"),
+        width: 130,
+      },
+      {
+        key: "media-evidence-status",
+        render: (_: unknown, row: Record<string, string | number>) => {
+          const status = statusMeta(textOf(row, "status"));
+          return <Tag color={status.color}>{status.label}</Tag>;
+        },
+        title: t("knowledgeNetwork.mediaEvidenceStatus"),
+        width: 120,
+      },
+      {
+        key: "media-evidence-mounted-at",
+        render: (_: unknown, row: Record<string, string | number>) => (
+          <span className={styles.previewCellText} title={textOf(row, "mounted_at")}>
+            {textOf(row, "mounted_at") || "--"}
+          </span>
+        ),
+        title: t("knowledgeNetwork.mediaEvidenceMountedAt"),
+        width: 190,
+      },
+      {
+        key: "media-evidence-notes",
+        render: (_: unknown, row: Record<string, string | number>) => {
+          const notes = [textOf(row, "content_preview"), textOf(row, "mount_reason")].filter(
+            Boolean,
+          );
+          return (
+            <Tooltip title={notes.join("\n") || undefined}>
+              <span className={styles.previewCellText}>{notes.join(" · ") || "--"}</span>
+            </Tooltip>
+          );
+        },
+        title: t("knowledgeNetwork.mediaEvidenceNotes"),
+        width: 260,
+      },
+    ];
+    return [...mediaColumns, instanceActionsColumn];
+  }, [
+    deletingInstanceId,
+    detail?.dataSource?.id,
+    detail?.displayKey,
+    detail?.name,
+    detail?.primaryKeys,
+    deleteInstance,
+    knowledgeNetworkName,
+    networkId,
+    objectTypeId,
+    filteredPreviewRows,
+    preview?.columns,
+    t,
+  ]);
 
   const previewTableScrollX = useMemo(
     () =>
@@ -1082,11 +1485,12 @@ export function ObjectTypeDetailScene() {
     return <Alert message={error ?? t("common.notFound")} showIcon type="error" />;
   }
 
+  const objectTypePrimaryKeys = detail.primaryKeys;
+  const objectTypeDisplayKey = detail.displayKey;
+
   const boundDataView = detail.dataSource;
   const dataPropertyCount = detail.dataProperties.length;
   const logicPropertyCount = detail.logicProperties.length;
-  const objectTypePrimaryKeys = detail.primaryKeys;
-  const objectTypeDisplayKey = detail.displayKey;
   const handleTabChange = (nextTab: string) => {
     openTab(nextTab as ObjectTypeDetailTabKey);
   };
@@ -1156,38 +1560,40 @@ export function ObjectTypeDetailScene() {
                 <dt>{t("common.id")}</dt>
                 <dd>{detail.id}</dd>
               </div>
-              <div className={styles.overviewMetaItem}>
-                <dt>{t("knowledgeNetwork.objectTypeConceptGroups")}</dt>
-                <dd>
-                  {detail.conceptGroupIds.length > 0 ? (
-                    <div className={styles.tagRow}>
-                      {detail.conceptGroupIds.map((conceptGroupId, index) => (
-                        <button
-                          className={styles.conceptGroupLink}
-                          key={conceptGroupId}
-                          onClick={() => {
-                            void navigate(
-                              `/knowledge-network/workspace/${networkId}/concept-groups/${conceptGroupId}/detail`,
-                              {
-                                state: {
-                                  knowledgeNetworkReturnTo: detailPath,
+              {KNOWLEDGE_NETWORK_FEATURE_VISIBILITY.conceptGroups ? (
+                <div className={styles.overviewMetaItem}>
+                  <dt>{t("knowledgeNetwork.objectTypeConceptGroups")}</dt>
+                  <dd>
+                    {detail.conceptGroupIds.length > 0 ? (
+                      <div className={styles.tagRow}>
+                        {detail.conceptGroupIds.map((conceptGroupId, index) => (
+                          <button
+                            className={styles.conceptGroupLink}
+                            key={conceptGroupId}
+                            onClick={() => {
+                              void navigate(
+                                `/knowledge-network/workspace/${networkId}/concept-groups/${conceptGroupId}/detail`,
+                                {
+                                  state: {
+                                    knowledgeNetworkReturnTo: detailPath,
+                                  },
                                 },
-                              },
-                            );
-                          }}
-                          type="button"
-                        >
-                          {detail.conceptGroupNames[index] || conceptGroupId}
-                        </button>
-                      ))}
-                    </div>
-                  ) : (
-                    <span className={styles.placeholder}>
-                      {t("knowledgeNetwork.objectTypeNoConceptGroups")}
-                    </span>
-                  )}
-                </dd>
-              </div>
+                              );
+                            }}
+                            type="button"
+                          >
+                            {detail.conceptGroupNames[index] || conceptGroupId}
+                          </button>
+                        ))}
+                      </div>
+                    ) : (
+                      <span className={styles.placeholder}>
+                        {t("knowledgeNetwork.objectTypeNoConceptGroups")}
+                      </span>
+                    )}
+                  </dd>
+                </div>
+              ) : null}
             </dl>
             <dl className={`${styles.overviewMetaList} ${styles.overviewMetaListAudit}`}>
               <div className={`${styles.overviewMetaItem} ${styles.overviewMetaItemAudit}`}>
@@ -1604,7 +2010,7 @@ export function ObjectTypeDetailScene() {
   const dataSectionSubtitle =
     dataSection === "instance"
       ? t("knowledgeNetwork.objectTypeDataQueryMetaSummary", {
-          count: filteredPreviewRows.length,
+          count: previewTotalCount,
           name: preview?.name || detail.name,
         })
       : null;
@@ -1660,6 +2066,15 @@ export function ObjectTypeDetailScene() {
           <div className={styles.subSectionToolbarActions}>
             {dataSection === "instance" ? (
               <>
+                <Button
+                  disabled={!boundDataView || !canQueryData || previewLoading}
+                  icon={<ReloadOutlined />}
+                  loading={previewLoading}
+                  onClick={() => setPreviewReloadToken((current) => current + 1)}
+                  size="small"
+                >
+                  {t("common.refresh")}
+                </Button>
                 <Input.Search
                   allowClear
                   disabled={!preview || previewLoading}
@@ -1761,7 +2176,7 @@ export function ObjectTypeDetailScene() {
                 <Table<Record<string, string | number>>
                   className={styles.previewTable}
                   columns={previewColumns}
-                  dataSource={pagedPreviewRows.map((row, index) => {
+                  dataSource={previewTableRows.map((row, index) => {
                     const rowIndex = (previewPage - 1) * previewPageSize + index;
                     return {
                       ...row,
@@ -1800,7 +2215,7 @@ export function ObjectTypeDetailScene() {
                   size="small"
                   tableLayout="fixed"
                 />
-                {filteredPreviewRows.length > 0 ? (
+                {previewTotalCount > 0 ? (
                   <div className={styles.paginationBar}>
                     <TablePaginationBar
                       current={previewPage}
@@ -1811,7 +2226,7 @@ export function ObjectTypeDetailScene() {
                       pageSize={previewPageSize}
                       showSizeChanger
                       showTotal={(total) => t("common.total", { total })}
-                      total={filteredPreviewRows.length}
+                      total={previewTotalCount}
                     />
                   </div>
                 ) : null}
@@ -2079,6 +2494,18 @@ export function ObjectTypeDetailScene() {
             <KnowledgeNetworkResourceDetailActions
               actions={[
                 {
+                  key: "related-data",
+                  label: t("knowledgeNetwork.objectTypeRelatedDataAction"),
+                  onClick: () => setObjectTypeRelatedDataOpen(true),
+                  operation: "query_data",
+                },
+                {
+                  key: "import-data",
+                  label: t("knowledgeNetwork.dataImportTitle"),
+                  onClick: () => setDataImportOpen(true),
+                  operation: "modify",
+                },
+                {
                   key: "edit",
                   label: t("common.edit"),
                   onClick: () => {
@@ -2150,6 +2577,37 @@ export function ObjectTypeDetailScene() {
           </section>
         </div>
       </KnowledgeNetworkResourceConfigShell>
+      {relatedDataInstance ? (
+        <InstanceRelatedDataDrawer
+          instanceDisplay={relatedDataInstance.display}
+          instanceIdentity={relatedDataInstance.identity}
+          instanceRow={relatedDataInstance.row}
+          networkId={networkId}
+          objectTypeId={objectTypeId}
+          objectTypeName={detail.name}
+          onClose={() => setRelatedDataInstance(null)}
+          open
+          properties={detail.dataProperties}
+        />
+      ) : null}
+      <InstanceRelatedDataDrawer
+        instanceDisplay={detail.name}
+        networkId={networkId}
+        objectTypeId={objectTypeId}
+        objectTypeName={detail.name}
+        onClose={() => setObjectTypeRelatedDataOpen(false)}
+        open={objectTypeRelatedDataOpen}
+      />
+      <DataImportWizard
+        initialObjectTypeId={objectTypeId}
+        networkId={networkId}
+        onClose={() => setDataImportOpen(false)}
+        onImported={() => {
+          setPreviewReloadToken((current) => current + 1);
+          void loadData();
+        }}
+        open={dataImportOpen}
+      />
     </>
   );
 }

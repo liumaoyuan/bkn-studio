@@ -1,0 +1,356 @@
+/**
+ * Copyright (c) 2026 OpenBKN
+ * SPDX-License-Identifier: LicenseRef-OpenBKN
+ * Licensed under the OpenBKN License, a modified Apache 2.0 with Additional
+ * Conditions. See LICENSE for the full text.
+ */
+
+.wrap {
+  display: flex;
+  height: 100%;
+  min-height: 0;
+  position: relative;
+}
+
+/* 紧凑模式顶部提示：不拦截鼠标，避免挡住拖拽。 */
+.compactHint {
+  background: rgba(255, 255, 255, 0.92);
+  border: 1px solid #e5eaf2;
+  border-radius: 999px;
+  color: #64748b;
+  font-size: 11px;
+  left: 10px;
+  line-height: 1;
+  padding: 6px 10px;
+  pointer-events: none;
+  position: absolute;
+  top: 8px;
+  z-index: 4;
+}
+
+/* 右下角缩放控制：滚轮缩放之外的可发现入口与复位。 */
+.zoomControls {
+  align-items: center;
+  background: rgba(255, 255, 255, 0.94);
+  border: 1px solid #e5eaf2;
+  border-radius: 999px;
+  bottom: 10px;
+  box-shadow: 0 2px 8px rgba(15, 23, 42, 0.08);
+  display: inline-flex;
+  gap: 2px;
+  padding: 3px 6px;
+  position: absolute;
+  right: 10px;
+  z-index: 4;
+}
+
+.zoomButton {
+  align-items: center;
+  background: transparent;
+  border: 0;
+  border-radius: 6px;
+  color: #475569;
+  cursor: pointer;
+  display: inline-flex;
+  font-size: 13px;
+  height: 24px;
+  justify-content: center;
+  padding: 0;
+  width: 24px;
+}
+
+.zoomButton:hover {
+  background: #eef2f9;
+  color: #1d4ed8;
+}
+
+.zoomValue {
+  color: #64748b;
+  font-size: 11px;
+  min-width: 34px;
+  text-align: center;
+}
+
+/* 紧凑模式：侧栏改为浮层，避免挤占窄容器的画布宽度。 */
+.side.sideOverlay {
+  background: #ffffff;
+  border: 1px solid #e5eaf2;
+  border-radius: 10px;
+  box-shadow: 0 10px 30px rgba(15, 23, 42, 0.14);
+  left: auto;
+  margin: 0;
+  max-height: calc(100% - 16px);
+  padding: 10px;
+  position: absolute;
+  right: 8px;
+  top: 8px;
+  width: 236px;
+  z-index: 5;
+}
+
+.canvasWrap {
+  background-color: #fafbfd;
+  background-image: radial-gradient(#dfe5ef 1px, transparent 1px);
+  background-size: 18px 18px;
+  border-radius: 8px;
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  position: relative;
+  user-select: none;
+}
+
+.canvas {
+  cursor: grab;
+  display: block;
+  height: 100%;
+  touch-action: none;
+  width: 100%;
+}
+
+.node {
+  cursor: grab;
+}
+
+.nodeCircle {
+  filter: drop-shadow(0 3px 5px rgba(37, 86, 214, 0.22));
+  transition: stroke 120ms ease;
+}
+
+.node:hover .nodeCircle {
+  stroke: #2457e6;
+  stroke-width: 3;
+}
+
+.nodeActive .nodeCircle {
+  stroke: #2457e6;
+  stroke-width: 3;
+}
+
+.nodeHighlight .nodeCircle {
+  stroke: #22c55e;
+  stroke-width: 3;
+}
+
+.nodeDot {
+  fill: #93c5fd;
+  stroke: #ffffff;
+  stroke-width: 1.5;
+  pointer-events: none;
+}
+
+.nodeName {
+  fill: #ffffff;
+  font-weight: 600;
+  pointer-events: none;
+  text-anchor: middle;
+}
+
+.nodePill {
+  fill: #ffffff;
+  stroke: #e2e8f0;
+  stroke-width: 1;
+}
+
+.nodePillText {
+  fill: #64748b;
+  pointer-events: none;
+  text-anchor: middle;
+}
+
+.handle {
+  fill: #ffffff;
+  stroke: #2f6fed;
+  stroke-width: 1.5;
+  cursor: crosshair;
+  opacity: 0.6;
+}
+
+.node:hover .handle,
+.nodeActive .handle {
+  opacity: 1;
+}
+
+.edge path,
+.edge line {
+  stroke: #94a3b8;
+  stroke-width: 1.3;
+  fill: none;
+}
+
+.edgeActive path,
+.edgeActive line {
+  stroke: #2f6fed;
+  stroke-width: 1.8;
+}
+
+.edge {
+  cursor: pointer;
+}
+
+.edgeActive {
+  cursor: pointer;
+}
+
+.edgeLabelBg {
+  fill: #ffffff;
+  stroke: #e2e8f0;
+  stroke-width: 1;
+}
+
+.edgeLabel {
+  fill: #475569;
+  pointer-events: none;
+  text-anchor: middle;
+}
+
+.ghostLine {
+  stroke: #2f6fed;
+  stroke-dasharray: 4 4;
+  stroke-width: 1.5;
+}
+
+.renameInput {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  width: 150px;
+  z-index: 3;
+  user-select: text;
+}
+
+.menu {
+  background: #ffffff;
+  border: 1px solid #e5eaf2;
+  border-radius: 8px;
+  box-shadow: 0 8px 24px rgb(15 23 42 / 12%);
+  display: flex;
+  flex-direction: column;
+  min-width: 148px;
+  padding: 4px;
+  position: absolute;
+  z-index: 4;
+}
+
+.menuItem,
+.menuItemDanger {
+  align-items: center;
+  background: transparent;
+  border: 0;
+  border-radius: 6px;
+  color: #1f2937;
+  cursor: pointer;
+  display: flex;
+  font-size: 13px;
+  gap: 6px;
+  padding: 7px 10px;
+  text-align: left;
+}
+
+.menuItem:hover {
+  background: #f2f6fd;
+}
+
+.menuItemDanger {
+  color: #d4380d;
+}
+
+.menuItemDanger:hover {
+  background: #fff1e8;
+}
+
+.linkHint {
+  background: #2f6fed;
+  border-radius: 6px 6px 0 0;
+  bottom: 0;
+  color: #ffffff;
+  font-size: 12px;
+  left: 50%;
+  padding: 6px 12px;
+  position: absolute;
+  transform: translateX(-50%);
+}
+
+.side {
+  border-left: 1px solid #e5eaf2;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-left: 12px;
+  overflow: auto;
+  padding: 4px 0 4px 12px;
+  width: 240px;
+}
+
+.hint {
+  color: #6b7280;
+  font-size: 12px;
+  line-height: 1.7;
+}
+
+.detail {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.detailName {
+  color: #1f2937;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.detailMeta {
+  color: #6b7280;
+  font-size: 12px;
+}
+
+.propertyList {
+  border-top: 1px dashed #e5eaf2;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  list-style: none;
+  margin: 0;
+  padding: 8px 0 0;
+}
+
+.propertyList li {
+  color: #374151;
+  display: flex;
+  font-size: 12px;
+  justify-content: space-between;
+}
+
+.propertyList em {
+  color: #8a94a6;
+  font-style: normal;
+}
+
+.form {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.formTitle {
+  color: #1f2937;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.field span {
+  color: #6b7280;
+  font-size: 12px;
+}
+
+.formActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}

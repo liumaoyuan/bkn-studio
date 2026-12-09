@@ -214,7 +214,7 @@ export type BackendRelationType = {
     name?: string;
   };
   target_object_type_id?: string;
-  type?: "direct" | "indirect";
+  type?: "direct" | "indirect" | "filtered_cross_join";
   update_time?: number;
   updater?: BackendAccountInfo;
 };

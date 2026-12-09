@@ -69,6 +69,34 @@ describe("object-type.service · getObjectTypeSampleData", () => {
     });
   });
 
+  it("pages the sample data by offset and reports the server total", async () => {
+    const rawResponse = JSON.stringify({
+      columns: [{ data_index: "order_id", title: "订单 ID" }],
+      entries: [{ order_id: 31 }],
+      name: "采购订单",
+      total_count: 137,
+    });
+    getMock.mockImplementation(
+      (_: string, config: { transformResponse?: (data: unknown) => unknown }) =>
+        Promise.resolve({ data: config.transformResponse?.(rawResponse) }),
+    );
+    const { getObjectTypeSampleData } =
+      await import("@/modules/knowledge-network/services/object-type.service");
+
+    const result = await getObjectTypeSampleData("kn-1", "purchase_order", {
+      limit: 30,
+      offset: 30,
+    });
+
+    expect(getMock).toHaveBeenCalledWith(
+      "/ontology-query/v1/knowledge-networks/kn-1/object-types/purchase_order/sample-data",
+      expect.objectContaining({
+        params: { limit: 30, need_total: true, offset: 30 },
+      }),
+    );
+    expect(result).toMatchObject({ rowTotalCount: 137, rows: [{ order_id: 31 }] });
+  });
+
   it("preserves unsafe integers from the raw sample-data response", async () => {
     const rawResponse =
       '{"columns":[{"data_index":"order_id"}],"entries":[{"order_id":110101199001152345,"signed":-9223372036854775808,"unsigned":18446744073709551615}],"total_count":1}';
@@ -155,6 +183,78 @@ describe("object-type.service · getObjectTypeSampleData", () => {
         },
         skipErrorToast: true,
       },
+    );
+  });
+
+  it("loads mount candidates through the object-instance query endpoint", async () => {
+    const rawResponse = JSON.stringify({
+      datas: [{ device_code: "EQ-001", device_name: "一号设备" }],
+      total_count: 1,
+    });
+    postMock.mockImplementation(
+      (_url: string, _body: unknown, config: { transformResponse?: (data: unknown) => unknown }) =>
+        Promise.resolve({ data: config.transformResponse?.(rawResponse) }),
+    );
+    const { listObjectTypeInstancesForMount } =
+      await import("@/modules/knowledge-network/services/object-type.service");
+
+    await expect(
+      listObjectTypeInstancesForMount("kn-1", "device", { limit: 100 }),
+    ).resolves.toEqual({
+      rows: [{ device_code: "EQ-001", device_name: "一号设备" }],
+      total: 1,
+    });
+    expect(postMock).toHaveBeenCalledWith(
+      "/ontology-query/v1/knowledge-networks/kn-1/object-types/device",
+      { limit: 100, offset: 0, need_total: true },
+      expect.objectContaining({
+        headers: { "X-HTTP-Method-Override": "GET" },
+        skipErrorToast: true,
+      }),
+    );
+  });
+
+  it("searches mount candidates on the server across all instance pages", async () => {
+    const rawResponse = JSON.stringify({
+      datas: [{ device_code: "EQ-101", device_name: "目标设备" }],
+      total_count: 1,
+    });
+    postMock.mockImplementation(
+      (_url: string, _body: unknown, config: { transformResponse?: (data: unknown) => unknown }) =>
+        Promise.resolve({ data: config.transformResponse?.(rawResponse) }),
+    );
+    const { listObjectTypeInstancesForMount } =
+      await import("@/modules/knowledge-network/services/object-type.service");
+
+    await listObjectTypeInstancesForMount("kn-1", "device", {
+      limit: 20,
+      offset: 100,
+      keyword: "EQ-101",
+      searchProperties: ["device_code", "device_name"],
+      searchFieldTypes: {
+        device_code: "string",
+        device_name: "string",
+      },
+    });
+
+    expect(postMock).toHaveBeenCalledWith(
+      "/ontology-query/v1/knowledge-networks/kn-1/object-types/device",
+      {
+        limit: 20,
+        offset: 100,
+        need_total: true,
+        condition: {
+          operation: "or",
+          sub_conditions: [
+            { field: "device_code", operation: "like", value: "%EQ-101%" },
+            { field: "device_name", operation: "like", value: "%EQ-101%" },
+          ],
+        },
+      },
+      expect.objectContaining({
+        headers: { "X-HTTP-Method-Override": "GET" },
+        skipErrorToast: true,
+      }),
     );
   });
 

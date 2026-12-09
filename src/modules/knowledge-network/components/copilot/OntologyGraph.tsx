@@ -6,173 +6,37 @@
  */
 
 import { DownloadOutlined, ExpandOutlined } from "@ant-design/icons";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import type { PointerEvent as ReactPointerEvent } from "react";
 import { useTranslation } from "react-i18next";
 
 import { AppButton } from "@/framework/ui/common/AppButton";
-import type {
-  CopilotIr,
-  CopilotIrRelation,
-} from "@/modules/knowledge-network/services/ontology-copilot.service";
+import type { CopilotIr } from "@/modules/knowledge-network/services/ontology-copilot.service";
 
 import styles from "./OntologyGraph.module.css";
 
-/** 画布上的节点（对象类型）。 */
-type GraphNode = {
-  id: string;
-  name: string;
-  properties: number;
-  evidence: number;
-  x: number;
-  y: number;
-};
+import {
+  edgeShapes,
+  fitToCanvas,
+  layout,
+  nodeMetrics,
+  pillWidthFor,
+  radiusFor,
+  resolveRelationEndpoints,
+  textWidth,
+  type GraphEdge,
+  type GraphNode,
+} from "./ontology-graph.layout";
+import { OG_PALETTE, paletteIndexFor } from "./ontology-graph.palette";
 
-/** 画布上的边（关系类型）。 */
-type GraphEdge = {
-  id: string;
-  name: string;
-  source: string;
-  target: string;
-  mapping?: CopilotIrRelation["mapping"];
-};
-
-const ITERATIONS = 360;
 const MIN_ZOOM = 0.5;
 const MAX_ZOOM = 2.4;
-
-/** 按画布尺寸取节点尺寸与字号，抽屉里紧凑、全屏时放大。 */
-function nodeMetrics(width: number) {
-  if (width < 700) {
-    return { nodeWidth: 132, nodeHeight: 40, nameFont: 12, metaFont: 10, edgeFont: 10 };
-  }
-  if (width < 1000) {
-    return { nodeWidth: 152, nodeHeight: 44, nameFont: 13, metaFont: 11, edgeFont: 11 };
-  }
-  return { nodeWidth: 176, nodeHeight: 50, nameFont: 15, metaFont: 12, edgeFont: 12 };
-}
 
 /**
  * 省略号截断，避免长中文名把节点撑爆。
  */
 function ellipsis(text: string, max: number): string {
   return text.length > max ? `${text.slice(0, max - 1)}…` : text;
-}
-
-/**
- * 简易力导向布局（斥力 + 弹簧 + 向心），确定性初始化保证同一份草案每次布局一致。
- */
-function layout(nodes: GraphNode[], edges: GraphEdge[], width: number, height: number): void {
-  const centerX = width / 2;
-  const centerY = height / 2;
-  const radius = Math.min(width, height) * 0.34;
-  const count = Math.max(1, nodes.length);
-  nodes.forEach((node, index) => {
-    const angle = (index / count) * Math.PI * 2;
-    node.x = centerX + Math.cos(angle) * radius;
-    node.y = centerY + Math.sin(angle) * radius;
-  });
-  const indexById = new Map(nodes.map((node, index) => [node.id, index]));
-  const positions = nodes.map((node) => ({ x: node.x, y: node.y }));
-
-  for (let step = 0; step < ITERATIONS; step += 1) {
-    const displacement = positions.map(() => ({ x: 0, y: 0 }));
-    for (let i = 0; i < positions.length; i += 1) {
-      for (let j = i + 1; j < positions.length; j += 1) {
-        let dx = positions[i].x - positions[j].x;
-        let dy = positions[i].y - positions[j].y;
-        if (dx === 0 && dy === 0) {
-          dx = i % 2 === 0 ? 0.5 : -0.5;
-          dy = j % 2 === 0 ? 0.5 : -0.5;
-        }
-        const distance = Math.sqrt(dx * dx + dy * dy) || 0.01;
-        const force = 14000 / (distance * distance);
-        const fx = (dx / distance) * force;
-        const fy = (dy / distance) * force;
-        displacement[i].x += fx;
-        displacement[i].y += fy;
-        displacement[j].x -= fx;
-        displacement[j].y -= fy;
-      }
-    }
-
-    for (const edge of edges) {
-      const sourceIndex = indexById.get(edge.source);
-      const targetIndex = indexById.get(edge.target);
-      if (sourceIndex === undefined || targetIndex === undefined) {
-        continue;
-      }
-      const from = positions[sourceIndex];
-      const to = positions[targetIndex];
-      const dx = to.x - from.x;
-      const dy = to.y - from.y;
-      const distance = Math.sqrt(dx * dx + dy * dy) || 0.01;
-      const force = (distance - 165) * 0.05;
-      const fx = (dx / distance) * force;
-      const fy = (dy / distance) * force;
-      displacement[sourceIndex].x += fx;
-      displacement[sourceIndex].y += fy;
-      displacement[targetIndex].x -= fx;
-      displacement[targetIndex].y -= fy;
-    }
-
-    positions.forEach((position, index) => {
-      displacement[index].x += (centerX - position.x) * 0.01;
-      displacement[index].y += (centerY - position.y) * 0.01;
-      const length = Math.sqrt(
-        displacement[index].x * displacement[index].x +
-          displacement[index].y * displacement[index].y,
-      );
-      if (length === 0) {
-        return;
-      }
-      const stepSize = Math.min(26, length);
-      position.x += (displacement[index].x / length) * stepSize;
-      position.y += (displacement[index].y / length) * stepSize;
-      position.x = Math.max(24, Math.min(width - 24, position.x));
-      position.y = Math.max(24, Math.min(height - 24, position.y));
-    });
-  }
-
-  nodes.forEach((node, index) => {
-    node.x = positions[index].x;
-    node.y = positions[index].y;
-  });
-}
-
-/**
- * 把布局结果按画布尺寸等比放大填充，避免全屏时图形挤在中间。
- */
-function fitToCanvas(
-  nodes: GraphNode[],
-  width: number,
-  height: number,
-  nodeWidth: number,
-  nodeHeight: number,
-): void {
-  if (nodes.length === 0) {
-    return;
-  }
-  const minX = Math.min(...nodes.map((node) => node.x));
-  const maxX = Math.max(...nodes.map((node) => node.x));
-  const minY = Math.min(...nodes.map((node) => node.y));
-  const maxY = Math.max(...nodes.map((node) => node.y));
-  const spanX = Math.max(1, maxX - minX);
-  const spanY = Math.max(1, maxY - minY);
-  const padX = 28 + nodeWidth / 2;
-  const padY = 26 + nodeHeight / 2;
-  const availableX = Math.max(80, width - padX * 2);
-  const availableY = Math.max(60, height - padY * 2);
-  const scale = Math.min(1.7, Math.min(availableX / spanX, availableY / spanY));
-  if (!Number.isFinite(scale) || scale <= 0) {
-    return;
-  }
-  const centerX = (minX + maxX) / 2;
-  const centerY = (minY + maxY) / 2;
-  nodes.forEach((node) => {
-    node.x = width / 2 + (node.x - centerX) * scale;
-    node.y = height / 2 + (node.y - centerY) * scale;
-  });
 }
 
 type OntologyGraphProps = {
@@ -183,22 +47,93 @@ type OntologyGraphProps = {
   width?: number;
   /** 传入后显示「全屏」按钮。 */
   onFullscreen?: () => void;
+  /** 点击节点时回传对象 id/名称，null 表示取消选中。 */
+  onSelectNode?: (node: { id: string; name: string } | null) => void;
+  /** 需要高亮的对象 id（模型或手动改动后短暂提示）。 */
+  highlightIds?: readonly string[];
+  /** 自定义节点下方胶囊文字，未提供时按「N 个属性 · M 条证据」渲染。 */
+  nodeMeta?: (node: { id: string; name: string; properties: number; evidence: number }) => string;
+  /** 自定义点击节点后的说明文字，未提供时按默认属性/证据文案渲染。 */
+  nodeInfo?: (node: { id: string; name: string; properties: number; evidence: number }) => string;
+  /** 大图模式：节点更小、字号更紧，适合实例级图谱。 */
+  dense?: boolean;
+  /** 聚焦模式：该节点固定在画布中心，其余节点绕成一环。 */
+  centerId?: string;
+  /** 初始节点位置（实例图从本地存储恢复）。 */
+  initialOffsets?: Record<string, { x: number; y: number }>;
+  /** 初始缩放/平移视图。 */
+  initialView?: { zoom: number; pan: { x: number; y: number } };
+  /** 节点位置变化回调（用于持久化）。 */
+  onOffsetsChange?: (offsets: Record<string, { x: number; y: number }>) => void;
+  /** 缩放/平移变化回调（用于持久化）。 */
+  onViewChange?: (view: { zoom: number; pan: { x: number; y: number } }) => void;
+  /** 变化时重置节点位置与视图（重置布局按钮）。 */
+  resetToken?: number;
 };
 
 /**
- * 草案关系图：对象类型为节点、关系类型为带方向的边，支持缩放/平移/选中与导出图片。
+ * 草案关系图：对象类型为圆形节点、关系类型为带方向的边，支持缩放/平移/选中与导出图片。
  */
-export function OntologyGraph({ ir, height = 360, width = 480, onFullscreen }: OntologyGraphProps) {
+export function OntologyGraph({
+  ir,
+  height = 360,
+  width = 480,
+  onFullscreen,
+  onSelectNode,
+  highlightIds,
+  nodeMeta,
+  nodeInfo,
+  dense = false,
+  centerId,
+  initialOffsets,
+  initialView,
+  onOffsetsChange,
+  onViewChange,
+  resetToken,
+}: OntologyGraphProps) {
   const { t } = useTranslation();
-  const [zoom, setZoom] = useState(1);
-  const [pan, setPan] = useState({ x: 0, y: 0 });
+  const rawId = useId();
+  const gradientId = `og-${rawId.replace(/[^a-zA-Z0-9_-]/g, "")}`;
+  const [zoom, setZoom] = useState(initialView?.zoom ?? 1);
+  const [pan, setPan] = useState(initialView?.pan ?? { x: 0, y: 0 });
   const [selectedNode, setSelectedNode] = useState<string | null>(null);
   const [selectedEdge, setSelectedEdge] = useState<string | null>(null);
   const [group, setGroup] = useState("all");
   const svgRef = useRef<SVGSVGElement | null>(null);
   const dragRef = useRef<{ x: number; y: number; panX: number; panY: number } | null>(null);
-  const metrics = useMemo(() => nodeMetrics(width), [width]);
+  const [offsets, setOffsets] = useState<Record<string, { x: number; y: number }>>(
+    initialOffsets ?? {},
+  );
+  const suppressClickRef = useRef(false);
+  const resetSeenRef = useRef(resetToken);
+  const nodeDragRef = useRef<{
+    id: string;
+    startX: number;
+    startY: number;
+    originX: number;
+    originY: number;
+    moved: boolean;
+  } | null>(null);
+  const metrics = useMemo(() => nodeMetrics(width, dense), [width, dense]);
   const groups = useMemo(() => ir.conceptGroups ?? [], [ir.conceptGroups]);
+
+  useEffect(() => {
+    onOffsetsChange?.(offsets);
+  }, [offsets, onOffsetsChange]);
+
+  useEffect(() => {
+    onViewChange?.({ zoom, pan });
+  }, [zoom, pan, onViewChange]);
+
+  useEffect(() => {
+    if (resetToken === undefined || resetToken === resetSeenRef.current) {
+      return;
+    }
+    resetSeenRef.current = resetToken;
+    setOffsets({});
+    setZoom(1);
+    setPan({ x: 0, y: 0 });
+  }, [resetToken]);
 
   const visibleIds = useMemo(() => {
     if (group === "all") {
@@ -217,36 +152,118 @@ export function OntologyGraph({ ir, height = 360, width = 480, onFullscreen }: O
           name: object.name,
           properties: object.properties.length,
           evidence: object.evidence?.length ?? 0,
+          groupId: object.sourceTable ?? object.name,
           x: 0,
           y: 0,
         })),
     [ir.objectTypes, visibleIds],
   );
 
-  const nodeIds = useMemo(() => new Set(nodes.map((node) => node.id)), [nodes]);
-
   const edges = useMemo<GraphEdge[]>(
+    () => resolveRelationEndpoints(nodes, ir.relations),
+    [ir.relations, nodes],
+  );
+
+  const radiusById = useMemo(
     () =>
-      ir.relations
-        .filter((relation) => nodeIds.has(relation.source) && nodeIds.has(relation.target))
-        .map((relation) => ({
-          id: relation.id,
-          name: relation.name,
-          source: relation.source,
-          target: relation.target,
-          mapping: relation.mapping,
-        })),
-    [ir.relations, nodeIds],
+      new Map(
+        nodes.map((node) => [
+          node.id,
+          radiusFor(node.name, metrics, dense ? (nodes.length > 60 ? 26 : 34) : 58),
+        ]),
+      ),
+    [metrics, nodes, dense],
+  );
+  const maxRadius = useMemo(
+    () => Math.max(metrics.radius, ...Array.from(radiusById.values())),
+    [metrics.radius, radiusById],
   );
 
   const positioned = useMemo(() => {
     const copies = nodes.map((node) => ({ ...node }));
-    layout(copies, edges, width, height);
-    fitToCanvas(copies, width, height, metrics.nodeWidth, metrics.nodeHeight);
+    layout(copies, edges, width, height, dense, centerId);
+    fitToCanvas(copies, width, height, maxRadius * 2, maxRadius * 2 + metrics.pillHeight);
     return copies;
-  }, [nodes, edges, width, height, metrics.nodeHeight, metrics.nodeWidth]);
+  }, [nodes, edges, width, height, maxRadius, metrics.pillHeight, dense, centerId]);
 
-  const nodeById = useMemo(() => new Map(positioned.map((node) => [node.id, node])), [positioned]);
+  const plotted = useMemo(
+    () =>
+      positioned.map((node) => {
+        const offset = offsets[node.id];
+        return offset ? { ...node, x: offset.x, y: offset.y } : node;
+      }),
+    [offsets, positioned],
+  );
+
+  const startNodeDrag = (
+    node: { id: string; x: number; y: number },
+    event: ReactPointerEvent<SVGGElement>,
+  ) => {
+    event.stopPropagation();
+    nodeDragRef.current = {
+      id: node.id,
+      startX: event.clientX,
+      startY: event.clientY,
+      originX: node.x,
+      originY: node.y,
+      moved: false,
+    };
+    event.currentTarget.setPointerCapture(event.pointerId);
+  };
+
+  const moveNodeDrag = (event: ReactPointerEvent<SVGGElement>) => {
+    const drag = nodeDragRef.current;
+    if (!drag) {
+      return;
+    }
+    const rect = svgRef.current?.getBoundingClientRect();
+    if (!rect || rect.width === 0) {
+      return;
+    }
+    const ratio = width / rect.width;
+    const deltaX = (event.clientX - drag.startX) * ratio;
+    const deltaY = (event.clientY - drag.startY) * ratio;
+    if (Math.abs(deltaX) > 2 || Math.abs(deltaY) > 2) {
+      drag.moved = true;
+    }
+    if (!drag.moved) {
+      return;
+    }
+    setOffsets((current) => ({
+      ...current,
+      [drag.id]: {
+        x: Math.max(40, Math.min(width - 40, drag.originX + deltaX)),
+        y: Math.max(40, Math.min(height - 40, drag.originY + deltaY)),
+      },
+    }));
+  };
+
+  const endNodeDrag = (event: ReactPointerEvent<SVGGElement>) => {
+    const drag = nodeDragRef.current;
+    if (drag && drag.moved) {
+      event.stopPropagation();
+      suppressClickRef.current = true;
+      window.setTimeout(() => {
+        suppressClickRef.current = false;
+      }, 0);
+    }
+    nodeDragRef.current = null;
+  };
+
+  const nodeById = useMemo(() => new Map(plotted.map((node) => [node.id, node])), [plotted]);
+
+  const shapes = useMemo(
+    () =>
+      edgeShapes(
+        edges,
+        (id) => {
+          const node = nodeById.get(id);
+          return node ? { x: node.x, y: node.y } : { x: width / 2, y: height / 2 };
+        },
+        (id) => radiusById.get(id) ?? metrics.radius,
+      ),
+    [edges, nodeById, radiusById, metrics.radius, width, height],
+  );
 
   const highlightedEdges = useMemo(() => {
     if (!selectedNode) {
@@ -337,11 +354,12 @@ export function OntologyGraph({ ir, height = 360, width = 480, onFullscreen }: O
     ? edges.find((edge) => edge.id === selectedEdge)
     : undefined;
   const infoText = selectedNodeData
-    ? t("knowledgeNetwork.copilotGraphNodeInfo", {
+    ? (nodeInfo?.(selectedNodeData) ??
+      t("knowledgeNetwork.copilotGraphNodeInfo", {
         name: selectedNodeData.name,
         properties: selectedNodeData.properties,
         evidence: selectedNodeData.evidence,
-      })
+      }))
     : selectedEdgeData
       ? t("knowledgeNetwork.copilotGraphEdgeInfo", {
           name: selectedEdgeData.name,
@@ -400,6 +418,25 @@ export function OntologyGraph({ ir, height = 360, width = 480, onFullscreen }: O
           width="100%"
         >
           <defs>
+            <linearGradient id={gradientId} x1="0" x2="0.92" y1="0" y2="1">
+              <stop offset="0" stopColor="#77a4f8" />
+              <stop offset="1" stopColor="#2a5ce6" />
+            </linearGradient>
+            {dense
+              ? OG_PALETTE.map((entry, index) => (
+                  <linearGradient
+                    id={`${gradientId}-p${index}`}
+                    key={entry.dot}
+                    x1="0"
+                    x2="0.92"
+                    y1="0"
+                    y2="1"
+                  >
+                    <stop offset="0" stopColor={entry.from} />
+                    <stop offset="1" stopColor={entry.to} />
+                  </linearGradient>
+                ))
+              : null}
             <marker
               id="og-arrow"
               markerHeight="7"
@@ -409,7 +446,7 @@ export function OntologyGraph({ ir, height = 360, width = 480, onFullscreen }: O
               refY="5"
               viewBox="0 0 10 10"
             >
-              <path d="M 0 0 L 10 5 L 0 10 z" fill="#9aa4b5" />
+              <path d="M 0 0 L 10 5 L 0 10 z" fill="#94a3b8" />
             </marker>
             <marker
               id="og-arrow-active"
@@ -427,24 +464,19 @@ export function OntologyGraph({ ir, height = 360, width = 480, onFullscreen }: O
             {edges.map((edge) => {
               const from = nodeById.get(edge.source);
               const to = nodeById.get(edge.target);
-              if (!from || !to) {
+              const shape = shapes.get(edge.id);
+              if (!from || !to || !shape) {
                 return null;
               }
               const active = highlightedEdges.has(edge.id) || selectedEdge === edge.id;
-              const dx = to.x - from.x;
-              const dy = to.y - from.y;
-              const length = Math.sqrt(dx * dx + dy * dy) || 1;
-              const ux = dx / length;
-              const uy = dy / length;
-              const offsetX = (ux * metrics.nodeWidth) / 2;
-              const offsetY = (uy * metrics.nodeHeight) / 2;
-              const x1 = from.x + offsetX;
-              const y1 = from.y + offsetY;
-              const x2 = to.x - offsetX;
-              const y2 = to.y - offsetY;
+              const label = ellipsis(edge.name, 9);
+              const labelWidth = textWidth(label, metrics.edgeFont) + 16;
+              const labelHeight = metrics.edgeFont + 10;
               return (
                 <g
-                  className={active ? styles.edgeActive : styles.edge}
+                  className={`${styles.edge} ${dense ? styles.edgeCompact : ""} ${
+                    active ? styles.edgeActive : ""
+                  }`}
                   data-graph-edge
                   key={edge.id}
                   onClick={() => {
@@ -452,59 +484,124 @@ export function OntologyGraph({ ir, height = 360, width = 480, onFullscreen }: O
                     setSelectedNode(null);
                   }}
                 >
-                  <line
+                  <path className={styles.edgeHit} d={shape.d} fill="none" />
+                  <path
+                    d={shape.d}
+                    fill="none"
                     markerEnd={active ? "url(#og-arrow-active)" : "url(#og-arrow)"}
-                    x1={x1}
-                    x2={x2}
-                    y1={y1}
-                    y2={y2}
                   />
-                  <text
-                    className={styles.edgeLabel}
-                    style={{ fontSize: metrics.edgeFont }}
-                    x={(x1 + x2) / 2}
-                    y={(y1 + y2) / 2 - 5}
-                  >
-                    {ellipsis(edge.name, 8)}
-                  </text>
+                  <g className={styles.edgeLabelGroup}>
+                    <rect
+                      className={styles.edgeLabelBg}
+                      height={labelHeight}
+                      rx={labelHeight / 2}
+                      width={labelWidth}
+                      x={shape.labelX - labelWidth / 2}
+                      y={shape.labelY - labelHeight / 2}
+                    />
+                    <text
+                      className={styles.edgeLabel}
+                      style={{ fontSize: metrics.edgeFont }}
+                      dominantBaseline="central"
+                      textAnchor="middle"
+                      x={shape.labelX}
+                      y={shape.labelY}
+                    >
+                      {label}
+                    </text>
+                  </g>
                 </g>
               );
             })}
-            {positioned.map((node) => {
+            {plotted.map((node) => {
               const active = selectedNode === node.id;
+              const highlighted = highlightIds?.includes(node.id) ?? false;
+              const radius = radiusById.get(node.id) ?? metrics.radius;
+              const pillText =
+                nodeMeta?.(node) ??
+                (node.evidence > 0
+                  ? `${t("knowledgeNetwork.copilotGraphNodeMeta", { count: node.properties })} · ${t(
+                      "knowledgeNetwork.copilotGraphNodeEvidence",
+                      { count: node.evidence },
+                    )}`
+                  : t("knowledgeNetwork.copilotGraphNodeMeta", { count: node.properties }));
+              const pillWidth = pillWidthFor(pillText, metrics.metaFont);
+              const classes = [styles.node];
+              if (highlighted) {
+                classes.push(styles.nodeHighlight);
+              }
+              if (active) {
+                classes.push(styles.nodeActive);
+              }
               return (
                 <g
-                  className={active ? styles.nodeActive : styles.node}
+                  className={classes.join(" ")}
                   data-graph-node
                   key={node.id}
                   onClick={() => {
+                    if (suppressClickRef.current) {
+                      return;
+                    }
                     setSelectedNode(node.id);
                     setSelectedEdge(null);
+                    onSelectNode?.({ id: node.id, name: node.name });
                   }}
+                  onPointerDown={(event) => startNodeDrag(node, event)}
+                  onPointerMove={moveNodeDrag}
+                  onPointerUp={endNodeDrag}
                 >
-                  <rect
-                    height={metrics.nodeHeight}
-                    rx={10}
-                    width={metrics.nodeWidth}
-                    x={node.x - metrics.nodeWidth / 2}
-                    y={node.y - metrics.nodeHeight / 2}
+                  <circle
+                    className={styles.nodeCircle}
+                    cx={node.x}
+                    cy={node.y}
+                    fill={
+                      dense
+                        ? `url(#${gradientId}-p${paletteIndexFor(node.groupId ?? node.name)})`
+                        : `url(#${gradientId})`
+                    }
+                    r={radius}
+                  />
+                  <circle
+                    className={styles.nodeDot}
+                    cx={node.x + radius * 0.68}
+                    cy={node.y - radius * 0.68}
+                    r={4.5}
                   />
                   <text
                     className={styles.nodeName}
+                    dominantBaseline="central"
                     style={{ fontSize: metrics.nameFont }}
+                    textAnchor="middle"
                     x={node.x}
-                    y={node.y - 3}
+                    y={node.y}
                   >
-                    {ellipsis(node.name, 10)}
+                    {ellipsis(
+                      node.name,
+                      Math.max(4, Math.floor((radius * 1.62) / metrics.nameFont)),
+                    )}
+                    <title>{node.name}</title>
                   </text>
-                  <text
-                    className={styles.nodeMeta}
-                    style={{ fontSize: metrics.metaFont }}
-                    x={node.x}
-                    y={node.y + metrics.metaFont + 7}
-                  >
-                    {t("knowledgeNetwork.copilotGraphNodeMeta", { count: node.properties })}
-                  </text>
+                  <g transform={`translate(${node.x} ${node.y + radius + metrics.pillGap})`}>
+                    <rect
+                      className={styles.nodePill}
+                      height={metrics.pillHeight}
+                      rx={metrics.pillHeight / 2}
+                      width={pillWidth}
+                      x={-pillWidth / 2}
+                      y={0}
+                    />
+                    <text
+                      className={styles.nodePillText}
+                      dominantBaseline="central"
+                      style={{ fontSize: metrics.metaFont }}
+                      textAnchor="middle"
+                      x={0}
+                      y={metrics.pillHeight / 2}
+                    >
+                      {pillText}
+                    </text>
+                  </g>
+                  <title>{node.name}</title>
                 </g>
               );
             })}

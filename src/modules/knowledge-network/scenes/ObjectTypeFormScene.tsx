@@ -618,21 +618,23 @@ export function ObjectTypeFormScene({ mode }: ObjectTypeFormSceneProps) {
               text: t("common.next"),
             },
           }
-        : {
-            prev: {
-              onClick: () => {
-                void handleLogicPrev();
+        : currentStep === 2
+          ? {
+              prev: {
+                onClick: () => {
+                  void handleLogicPrev();
+                },
+                text: t("common.previous"),
               },
-              text: t("common.previous"),
-            },
-            save: {
-              loading: submitting,
-              onClick: () => {
-                void handleSubmit();
+              save: {
+                loading: submitting,
+                onClick: () => {
+                  void handleSubmit();
+                },
+                text: t("knowledgeNetwork.objectTypeSaveAndExit"),
               },
-              text: t("knowledgeNetwork.objectTypeSaveAndExit"),
-            },
-          };
+            }
+          : undefined;
 
   return (
     <ResourceFormStepsShell

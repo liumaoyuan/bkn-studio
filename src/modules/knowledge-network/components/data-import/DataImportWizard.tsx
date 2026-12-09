@@ -10,8 +10,8 @@ import {
   Checkbox,
   Collapse,
   Empty,
-  Input,
   Modal,
+  Radio,
   Select,
   Spin,
   Steps,
@@ -38,6 +38,7 @@ import {
   runDataFileImport,
   runDataImport,
   saveDataImportRelationMapping,
+  suggestRelationJoins,
   type DataImportConnection,
   type DataImportDataset,
   type DataImportSheet,
@@ -45,26 +46,53 @@ import {
   type DataImportTable,
   type DataImportFilePreview,
   type DataImportMapping,
-  type DataImportObjectMapping,
   type DataImportPreview,
   type DataImportRelationMapping,
   type DataImportRelationReport,
   type DataImportReport,
+  type DataImportSourceField,
   type DataImportSpace,
   type DataImportWriteMode,
   type DataImportWriteOptions,
 } from "@/modules/knowledge-network/services/data-import.service";
+import {
+  availableSourceFields,
+  buildDataImportMapping,
+} from "@/modules/knowledge-network/components/data-import/data-import-mapping";
 
 import styles from "./DataImportWizard.module.css";
 
+type MappingPreviewState = Pick<DataImportPreview, "documents" | "issues" | "stats">;
+
+function displayPreviewValue(value: unknown) {
+  if (value === null || value === undefined || value === "") {
+    return "--";
+  }
+  if (typeof value === "string" || typeof value === "number" || typeof value === "boolean") {
+    return String(value);
+  }
+  try {
+    return JSON.stringify(value) ?? "--";
+  } catch {
+    return "--";
+  }
+}
+
 export type DataImportWizardProps = {
+  initialObjectTypeId?: string;
   networkId: string;
   onClose: () => void;
   onImported?: (report: DataImportReport) => void;
   open: boolean;
 };
 
-export function DataImportWizard({ networkId, onClose, onImported, open }: DataImportWizardProps) {
+export function DataImportWizard({
+  initialObjectTypeId,
+  networkId,
+  onClose,
+  onImported,
+  open,
+}: DataImportWizardProps) {
   const { t } = useTranslation();
   const [step, setStep] = useState(0);
   const [spaces, setSpaces] = useState<DataImportSpace[]>([]);
@@ -72,6 +100,10 @@ export function DataImportWizard({ networkId, onClose, onImported, open }: DataI
   const [spaceId, setSpaceId] = useState("");
   const [datasetId, setDatasetId] = useState("");
   const [sheets, setSheets] = useState<DataImportSheet[]>([]);
+  const [batchImporting, setBatchImporting] = useState(false);
+  const [batchResults, setBatchResults] = useState<
+    { sheet: string; written: number; failed: number; objects: string[]; error?: string }[]
+  >([]);
   const [sheetName, setSheetName] = useState("");
   const [sourceMode, setSourceMode] = useState<"dataset" | "file" | "connection">("dataset");
   const [file, setFile] = useState<File | null>(null);
@@ -92,6 +124,9 @@ export function DataImportWizard({ networkId, onClose, onImported, open }: DataI
   const [routedTypeCount, setRoutedTypeCount] = useState(0);
   const [propertyNames, setPropertyNames] = useState<Record<string, Record<string, string>>>({});
   const [report, setReport] = useState<DataImportReport | null>(null);
+  const [mappingPreview, setMappingPreview] = useState<MappingPreviewState | null>(null);
+  const [mappingPreviewLoading, setMappingPreviewLoading] = useState(false);
+  const [mappingPreviewError, setMappingPreviewError] = useState("");
   const [writeMode, setWriteMode] = useState<DataImportWriteMode>("replace");
   const [watermarkField, setWatermarkField] = useState("");
   const [watermarkCandidates, setWatermarkCandidates] = useState<string[]>([]);
@@ -103,6 +138,7 @@ export function DataImportWizard({ networkId, onClose, onImported, open }: DataI
   const [savingRelationId, setSavingRelationId] = useState("");
   const [autoCreateRelationProperty, setAutoCreateRelationProperty] = useState(true);
   const [propertyNotice, setPropertyNotice] = useState("");
+  const [identityMode, setIdentityMode] = useState<"system" | "business">("system");
 
   const resetState = useCallback(() => {
     setStep(0);
@@ -114,6 +150,9 @@ export function DataImportWizard({ networkId, onClose, onImported, open }: DataI
     setFilePreview(null);
     setSourceMode("dataset");
     setPreview(null);
+    setMappingPreview(null);
+    setMappingPreviewLoading(false);
+    setMappingPreviewError("");
     setReport(null);
     setError("");
     setExcluded({});
@@ -123,6 +162,7 @@ export function DataImportWizard({ networkId, onClose, onImported, open }: DataI
     setWatermarkField("");
     setWatermarkCandidates([]);
     setLastImport(null);
+    setIdentityMode("system");
   }, []);
 
   const loadSpaces = useCallback(async () => {
@@ -237,12 +277,14 @@ export function DataImportWizard({ networkId, onClose, onImported, open }: DataI
 
   const applyPreview = (source: DataImportPreview) => {
     setPreview(source);
+    setMappingPreview({
+      documents: source.documents,
+      issues: source.issues,
+      stats: source.stats,
+    });
+    setMappingPreviewError("");
     const nextExcluded: Record<string, boolean> = {};
     const nextPropertyNames: Record<string, Record<string, string>> = {};
-    const maxFields = source.mapping.objects.reduce(
-      (max, objectMapping) => Math.max(max, objectMapping.fields.length),
-      0,
-    );
     // 多对象类映射时，按行分派由后端行内打分决定：只默认勾选实际能分派到数据行的对象类。
     const counts = source.stats.byObjectType ?? {};
     const useRowRouting = source.mapping.objects.length > 1;
@@ -251,16 +293,46 @@ export function DataImportWizard({ networkId, onClose, onImported, open }: DataI
         objectMapping.fields.length > 0 &&
         (Object.keys(counts).length === 0 || (counts[objectMapping.objectTypeId] ?? 0) > 0),
     );
-    for (const objectMapping of source.mapping.objects) {
-      const preferred = useRowRouting
-        ? matchedTypes.includes(objectMapping)
-        : objectMapping.fields.length > 0 && objectMapping.fields.length === maxFields;
-      nextExcluded[objectMapping.objectTypeId] = !preferred;
+    const preferredIds = new Set(
+      (useRowRouting ? matchedTypes : source.mapping.objects).map(
+        (objectMapping) => objectMapping.objectTypeId,
+      ),
+    );
+    if (
+      initialObjectTypeId &&
+      source.objectTypes.some((objectType) => objectType.id === initialObjectTypeId)
+    ) {
+      preferredIds.clear();
+      preferredIds.add(initialObjectTypeId);
+    }
+    if (preferredIds.size === 0 && source.objectTypes.length > 0) {
+      preferredIds.add(source.objectTypes[0].id);
+    }
+    const sourceFields = availableSourceFields(source);
+    for (const objectType of source.objectTypes) {
+      nextExcluded[objectType.id] = !preferredIds.has(objectType.id);
+      const objectMapping = source.mapping.objects.find(
+        (item) => item.objectTypeId === objectType.id,
+      );
       const fieldNames: Record<string, string> = {};
-      for (const field of objectMapping.fields) {
-        fieldNames[field.sourceColumn] = field.propertyName;
+      const usedProperties = new Set(
+        objectMapping?.fields.map((field) => field.propertyName) ?? [],
+      );
+      for (const sourceField of sourceFields) {
+        const suggested =
+          objectMapping?.fields.find((field) => field.sourceColumn === sourceField.name)
+            ?.propertyName ??
+          objectType.properties.find(
+            (property) =>
+              !usedProperties.has(property.name) &&
+              (property.name.toLowerCase() === sourceField.name.toLowerCase() ||
+                property.displayName.toLowerCase() === sourceField.name.toLowerCase()),
+          )?.name ??
+          "";
+        if (suggested) usedProperties.add(suggested);
+        fieldNames[sourceField.name] = suggested;
       }
-      nextPropertyNames[objectMapping.objectTypeId] = fieldNames;
+      nextPropertyNames[objectType.id] = fieldNames;
     }
     setExcluded(nextExcluded);
     setPropertyNames(nextPropertyNames);
@@ -289,6 +361,7 @@ export function DataImportWizard({ networkId, onClose, onImported, open }: DataI
           },
           mapping: result.mapping,
           objectTypes: result.objectTypes,
+          sourceFields: result.sourceFields,
           warnings: result.warnings,
           stats: result.stats,
           documents: result.documents,
@@ -318,6 +391,7 @@ export function DataImportWizard({ networkId, onClose, onImported, open }: DataI
           },
           mapping: result.mapping,
           objectTypes: result.objectTypes,
+          sourceFields: result.sourceFields,
           warnings: result.warnings,
           stats: result.stats,
           documents: result.documents,
@@ -345,20 +419,106 @@ export function DataImportWizard({ networkId, onClose, onImported, open }: DataI
     }
   };
 
+  const sourceFields = useMemo(() => (preview ? availableSourceFields(preview) : []), [preview]);
+
+  const selectedObjectTypes = useMemo(
+    () => (preview?.objectTypes ?? []).filter((objectType) => !excluded[objectType.id]),
+    [excluded, preview?.objectTypes],
+  );
+
+  const singleObjectType = selectedObjectTypes.length === 1 ? selectedObjectTypes[0] : null;
+
   const buildMapping = (source: DataImportPreview): DataImportMapping => {
-    const objects: DataImportObjectMapping[] = source.mapping.objects
-      .filter((objectMapping) => !excluded[objectMapping.objectTypeId])
-      .map((objectMapping) => ({
-        ...objectMapping,
-        fields: objectMapping.fields.map((field) => ({
-          ...field,
-          propertyName:
-            propertyNames[objectMapping.objectTypeId]?.[field.sourceColumn]?.trim() ||
-            field.propertyName,
-        })),
-      }));
-    return { objects };
+    return buildDataImportMapping(source, excluded, propertyNames, identityMode);
   };
+
+  useEffect(() => {
+    if (step !== 1 || !preview) {
+      return undefined;
+    }
+    const mapping = buildDataImportMapping(preview, excluded, propertyNames, identityMode);
+    if (mapping.objects.length === 0 || mapping.objects.every((item) => item.fields.length === 0)) {
+      setMappingPreview({ documents: {}, issues: [], stats: preview.stats });
+      setMappingPreviewError("");
+      setMappingPreviewLoading(false);
+      return undefined;
+    }
+    if (sourceMode === "file" && !file) {
+      setMappingPreviewLoading(false);
+      return undefined;
+    }
+    if (sourceMode === "connection" && (!connectionId || !tableId)) {
+      setMappingPreviewLoading(false);
+      return undefined;
+    }
+    if (sourceMode === "dataset" && (!spaceId || !datasetId)) {
+      setMappingPreviewLoading(false);
+      return undefined;
+    }
+
+    let cancelled = false;
+    setMappingPreviewLoading(true);
+    setMappingPreviewError("");
+    const timer = window.setTimeout(() => {
+      const request =
+        sourceMode === "file" && file
+          ? previewDataFile({ file, mapping, networkId })
+          : sourceMode === "connection" && connectionId && tableId
+            ? previewDataConnection({
+                catalogId: connectionId,
+                mapping,
+                networkId,
+                resourceId: tableId,
+                tableName: tables.find((item) => item.id === tableId)?.name ?? tableId,
+              })
+            : previewDataImport({
+                datasetId,
+                mapping,
+                networkId,
+                sheetName: sheetName || undefined,
+                spaceId,
+              });
+      void request
+        .then((result) => {
+          if (cancelled) return;
+          setMappingPreview({
+            documents: result.documents,
+            issues: result.issues,
+            stats: result.stats,
+          });
+        })
+        .catch((previewError: unknown) => {
+          if (cancelled) return;
+          setMappingPreview(null);
+          setMappingPreviewError(
+            previewError instanceof Error ? previewError.message : String(previewError),
+          );
+        })
+        .finally(() => {
+          if (!cancelled) setMappingPreviewLoading(false);
+        });
+    }, 450);
+
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+  }, [
+    connectionId,
+    datasetId,
+    excluded,
+    file,
+    identityMode,
+    networkId,
+    preview,
+    propertyNames,
+    sheetName,
+    sourceMode,
+    spaceId,
+    step,
+    tableId,
+    tables,
+  ]);
 
   const handleImport = async () => {
     if (!preview) {
@@ -378,6 +538,41 @@ export function DataImportWizard({ networkId, onClose, onImported, open }: DataI
       setError(t("knowledgeNetwork.dataImportNothingSelected"));
       return;
     }
+    const mappingErrors: string[] = [];
+    for (const objectMapping of mapping.objects) {
+      const objectType = preview.objectTypes.find((item) => item.id === objectMapping.objectTypeId);
+      if (objectMapping.fields.length === 0) {
+        mappingErrors.push(
+          t("knowledgeNetwork.dataImportObjectMappingEmpty", {
+            objectType: objectMapping.objectTypeName,
+          }),
+        );
+        continue;
+      }
+      const targets = objectMapping.fields.map((field) => field.propertyName);
+      if (new Set(targets).size !== targets.length) {
+        mappingErrors.push(
+          t("knowledgeNetwork.dataImportPropertyDuplicate", {
+            objectType: objectMapping.objectTypeName,
+          }),
+        );
+      }
+      if (
+        identityMode === "business" &&
+        objectType?.primaryKey &&
+        !objectMapping.primaryKeyColumn
+      ) {
+        mappingErrors.push(
+          t("knowledgeNetwork.dataImportPrimaryKeyRequired", {
+            property: objectType.primaryKey,
+          }),
+        );
+      }
+    }
+    if (mappingErrors.length > 0) {
+      setError(mappingErrors.join("；"));
+      return;
+    }
     const options: DataImportWriteOptions = { writeMode };
     if (writeMode === "upsert" && watermarkField) {
       options.watermarkField = watermarkField;
@@ -386,7 +581,41 @@ export function DataImportWizard({ networkId, onClose, onImported, open }: DataI
     setImporting(true);
     setError("");
     try {
-      const result =
+      const objectIds = new Set(preview?.mapping.objects.map((item) => item.objectTypeId) ?? []);
+      const pendingRelationSaves = autoCreateRelationProperty
+        ? relationMappings.filter((relation) => {
+            if (
+              !objectIds.has(relation.sourceObjectTypeId) ||
+              !objectIds.has(relation.targetObjectTypeId)
+            ) {
+              return false;
+            }
+            const draft = relationDraft[relation.id];
+            if (!draft?.source || !draft.target) return false;
+            return (
+              draft.source !== relation.sourceProperty || draft.target !== relation.targetProperty
+            );
+          })
+        : [];
+      for (const relation of pendingRelationSaves) {
+        const draft = relationDraft[relation.id];
+        const saved = await saveDataImportRelationMapping({
+          networkId,
+          relationTypeId: relation.id,
+          sourceProperty: draft.source,
+          targetProperty: draft.target,
+          autoCreate: true,
+        });
+        setRelationMappings((current) =>
+          current.map((entry) => (entry.id === saved.item.id ? saved.item : entry)),
+        );
+      }
+      if (pendingRelationSaves.length > 0) {
+        setPropertyNotice(
+          t("knowledgeNetwork.dataImportRelationAutoSaved", { count: pendingRelationSaves.length }),
+        );
+      }
+      const importedReport =
         sourceMode === "file" && file
           ? await runDataFileImport({ file, networkId, mapping, options })
           : sourceMode === "connection" && connectionId && tableId
@@ -406,13 +635,79 @@ export function DataImportWizard({ networkId, onClose, onImported, open }: DataI
                 sheetName: sheetName || undefined,
                 options,
               });
-      setReport(result);
+      setReport(importedReport);
       setStep(2);
-      onImported?.(result);
+      onImported?.(importedReport);
     } catch (importError) {
       setError(importError instanceof Error ? importError.message : String(importError));
     } finally {
       setImporting(false);
+    }
+  };
+
+  /** 批量导入：逐个工作表预览 → 自动映射 → 导入，结果按表汇总。 */
+  const handleBatchImport = async () => {
+    if (!spaceId || !datasetId || sheets.length === 0) {
+      return;
+    }
+    setBatchImporting(true);
+    setBatchResults([]);
+    setError("");
+    const results: {
+      sheet: string;
+      written: number;
+      failed: number;
+      objects: string[];
+      error?: string;
+    }[] = [];
+    try {
+      for (const sheet of sheets) {
+        try {
+          const sheetPreview = await previewDataImport({
+            spaceId,
+            datasetId,
+            networkId,
+            sheetName: sheet.name,
+          });
+          const mapping = buildDataImportMapping(sheetPreview, {}, {}, "system");
+          const mapped = mapping.objects.filter((item) => item.fields.length > 0);
+          if (mapped.length === 0) {
+            results.push({
+              sheet: sheet.name,
+              written: 0,
+              failed: sheet.rowCount,
+              objects: [],
+              error: "无字段可映射",
+            });
+          } else {
+            const report = await runDataImport({
+              spaceId,
+              datasetId,
+              networkId,
+              mapping: { ...mapping, objects: mapped },
+              sheetName: sheet.name,
+              options: { writeMode },
+            });
+            results.push({
+              sheet: sheet.name,
+              written: report.objects.reduce((sum, item) => sum + item.written, 0),
+              failed: report.objects.reduce((sum, item) => sum + item.failed, 0),
+              objects: report.objects.map((item) => item.objectTypeName),
+            });
+          }
+        } catch (batchError) {
+          results.push({
+            sheet: sheet.name,
+            written: 0,
+            failed: 0,
+            objects: [],
+            error: batchError instanceof Error ? batchError.message : String(batchError),
+          });
+        }
+        setBatchResults([...results]);
+      }
+    } finally {
+      setBatchImporting(false);
     }
   };
 
@@ -454,6 +749,45 @@ export function DataImportWizard({ networkId, onClose, onImported, open }: DataI
       (item) => objectIds.has(item.sourceObjectTypeId) && objectIds.has(item.targetObjectTypeId),
     );
   }, [relationMappings, preview]);
+
+  const relationSuggestions = useMemo(() => {
+    if (!preview || relationRows.length === 0)
+      return new Map<string, { source: string; target: string }>();
+    const suggestions = suggestRelationJoins({
+      relations: relationRows,
+      documents: preview.documents ?? {},
+      objectTypes: preview.objectTypes,
+    });
+    return new Map(
+      suggestions.map((item) => [
+        item.relationId,
+        { source: item.sourceProperty, target: item.targetProperty },
+      ]),
+    );
+  }, [preview, relationRows]);
+
+  useEffect(() => {
+    if (step !== 1 || relationSuggestions.size === 0) return;
+    setRelationDraft((current) => {
+      let changed = false;
+      const next = { ...current };
+      for (const relation of relationRows) {
+        const suggestion = relationSuggestions.get(relation.id);
+        if (!suggestion) continue;
+        const draft = next[relation.id] ?? {
+          source: relation.sourceProperty,
+          target: relation.targetProperty,
+        };
+        const untouched =
+          draft.source === relation.sourceProperty && draft.target === relation.targetProperty;
+        if (!untouched) continue;
+        if (draft.source === suggestion.source && draft.target === suggestion.target) continue;
+        next[relation.id] = suggestion;
+        changed = true;
+      }
+      return changed ? next : current;
+    });
+  }, [relationRows, relationSuggestions, step]);
 
   const propertyOptions = useCallback(
     (objectTypeId: string) => {
@@ -515,62 +849,98 @@ export function DataImportWizard({ networkId, onClose, onImported, open }: DataI
     if (!preview) {
       return [];
     }
-    return preview.mapping.objects.map((objectMapping) => {
+    return selectedObjectTypes.map((objectType) => {
+      const mappedCount = sourceFields.filter((field) =>
+        Boolean(propertyNames[objectType.id]?.[field.name]?.trim()),
+      ).length;
+      const primaryKeyColumn = objectType.primaryKey
+        ? sourceFields.find(
+            (field) => propertyNames[objectType.id]?.[field.name]?.trim() === objectType.primaryKey,
+          )?.name
+        : undefined;
       const columns = [
         {
           key: "sourceColumn",
-          dataIndex: "sourceColumn",
+          dataIndex: "name",
           title: t("knowledgeNetwork.dataImportSourceColumn"),
+          width: 180,
+        },
+        {
+          key: "sample",
+          render: (_value: unknown, field: DataImportSourceField) => (
+            <span className={styles.metaText}>{field.samples.slice(0, 2).join(" / ") || "--"}</span>
+          ),
+          title: t("knowledgeNetwork.dataImportSampleValue"),
+          width: 180,
         },
         {
           key: "propertyName",
-          render: (_value: unknown, field: { sourceColumn: string }) => (
-            <Input
-              onChange={(event) => {
-                const value = event.target.value;
-                setPropertyNames((current) => ({
-                  ...current,
-                  [objectMapping.objectTypeId]: {
-                    ...current[objectMapping.objectTypeId],
-                    [field.sourceColumn]: value,
-                  },
-                }));
-              }}
-              size="small"
-              value={propertyNames[objectMapping.objectTypeId]?.[field.sourceColumn] ?? ""}
-            />
-          ),
+          render: (_value: unknown, field: DataImportSourceField) => {
+            const selectedProperty = propertyNames[objectType.id]?.[field.name] ?? "";
+            const usedByOther = new Set(
+              sourceFields
+                .filter((item) => item.name !== field.name)
+                .map((item) => propertyNames[objectType.id]?.[item.name])
+                .filter(Boolean),
+            );
+            return (
+              <Select
+                allowClear
+                onChange={(value?: string) =>
+                  setPropertyNames((current) => ({
+                    ...current,
+                    [objectType.id]: {
+                      ...current[objectType.id],
+                      [field.name]: value ?? "",
+                    },
+                  }))
+                }
+                optionFilterProp="label"
+                options={objectType.properties.map((property) => ({
+                  disabled: usedByOther.has(property.name),
+                  label:
+                    property.displayName && property.displayName !== property.name
+                      ? `${property.displayName}（${property.name}）`
+                      : property.name,
+                  value: property.name,
+                }))}
+                placeholder={t("knowledgeNetwork.dataImportPropertyPlaceholder")}
+                showSearch
+                size="small"
+                style={{ width: "100%" }}
+                value={selectedProperty || undefined}
+              />
+            );
+          },
           title: t("knowledgeNetwork.dataImportPropertyName"),
         },
         {
           key: "type",
-          render: (_value: unknown, field: { type: string }) => <Tag>{field.type}</Tag>,
+          render: (_value: unknown, field: DataImportSourceField) => <Tag>{field.type}</Tag>,
           title: t("knowledgeNetwork.dataImportType"),
+          width: 100,
         },
       ];
       return {
-        key: objectMapping.objectTypeId,
+        key: objectType.id,
         label: (
           <div className={styles.mappingTitle}>
-            <Checkbox
-              checked={!excluded[objectMapping.objectTypeId]}
-              onChange={(event) => {
-                const checked = event.target.checked;
-                setExcluded((current) => ({
-                  ...current,
-                  [objectMapping.objectTypeId]: !checked,
-                }));
-              }}
-            >
-              {objectMapping.objectTypeName}
-            </Checkbox>
+            <span>{objectType.name}</span>
             <span className={styles.metaText}>
-              {t("knowledgeNetwork.dataImportFieldCount", { count: objectMapping.fields.length })}
+              {t("knowledgeNetwork.dataImportFieldCount", { count: mappedCount })}
             </span>
-            {objectMapping.primaryKeyColumn ? (
+            {identityMode === "system" ? (
+              <Tag color="green">{t("knowledgeNetwork.dataImportIdentitySystem")}</Tag>
+            ) : primaryKeyColumn ? (
               <Tag color="blue">
                 {t("knowledgeNetwork.dataImportPrimaryKey", {
-                  column: objectMapping.primaryKeyColumn,
+                  column: primaryKeyColumn,
+                })}
+              </Tag>
+            ) : objectType.primaryKey ? (
+              <Tag color="orange">
+                {t("knowledgeNetwork.dataImportPrimaryKeyMissing", {
+                  property: objectType.primaryKey,
                 })}
               </Tag>
             ) : null}
@@ -579,15 +949,65 @@ export function DataImportWizard({ networkId, onClose, onImported, open }: DataI
         children: (
           <Table
             columns={columns}
-            dataSource={objectMapping.fields}
+            dataSource={sourceFields}
             pagination={false}
-            rowKey={(field) => field.sourceColumn}
+            rowKey="name"
+            scroll={{ x: "max-content" }}
             size="small"
           />
         ),
       };
     });
-  }, [excluded, preview, propertyNames, t]);
+  }, [identityMode, preview, propertyNames, selectedObjectTypes, sourceFields, t]);
+
+  const mappingPreviewRows = useMemo(() => {
+    if (!mappingPreview) return [];
+    const objectTypeNames = new Map(
+      (preview?.objectTypes ?? []).map((objectType) => [objectType.id, objectType.name]),
+    );
+    return Object.entries(mappingPreview.documents).flatMap(([objectTypeId, documents]) =>
+      documents.slice(0, 5).map((document, index) => ({
+        ...document,
+        __key: `${objectTypeId}:${index}`,
+        __objectType: objectTypeNames.get(objectTypeId) ?? objectTypeId,
+      })),
+    );
+  }, [mappingPreview, preview?.objectTypes]);
+
+  const mappingPreviewFieldNames = useMemo(() => {
+    const names = new Set<string>();
+    for (const row of mappingPreviewRows) {
+      for (const name of Object.keys(row)) {
+        if (!name.startsWith("__")) names.add(name);
+      }
+    }
+    return Array.from(names).slice(0, 8);
+  }, [mappingPreviewRows]);
+
+  const mappingPreviewColumns = useMemo(
+    () => [
+      {
+        dataIndex: "__objectType",
+        key: "__objectType",
+        title: t("knowledgeNetwork.dataImportPreviewObjectType"),
+        width: 180,
+      },
+      ...mappingPreviewFieldNames.map((fieldName) => {
+        const property = preview?.objectTypes
+          .flatMap((objectType) => objectType.properties)
+          .find((item) => item.name === fieldName);
+        return {
+          dataIndex: fieldName,
+          ellipsis: true,
+          key: fieldName,
+          render: displayPreviewValue,
+          title: property?.displayName || fieldName,
+          width: 150,
+        };
+      }),
+    ],
+    [mappingPreviewFieldNames, preview?.objectTypes, t],
+  );
 
   const relationColumns = useMemo(
     () => [
@@ -671,6 +1091,14 @@ export function DataImportWizard({ networkId, onClose, onImported, open }: DataI
       footer={null}
       onCancel={onClose}
       open={open}
+      styles={{
+        body: {
+          // 数据量、字段多时内容会超出视口；限制高度并在弹窗内部滚动，
+          // 避免整页被撑高、底部操作按钮被裁掉。
+          maxHeight: "calc(100vh - 220px)",
+          overflow: "auto",
+        },
+      }}
       title={t("knowledgeNetwork.dataImportTitle")}
       width={860}
     >
@@ -684,7 +1112,9 @@ export function DataImportWizard({ networkId, onClose, onImported, open }: DataI
           <label className={styles.field}>
             <span className={styles.label}>{t("knowledgeNetwork.dataImportSourceType")}</span>
             <Select
-              onChange={(value: "dataset" | "file" | "connection") => setSourceMode(value)}
+              onChange={(value: "dataset" | "file" | "connection") => {
+                setSourceMode(value);
+              }}
               options={[
                 { label: t("knowledgeNetwork.dataImportSourceDataset"), value: "dataset" },
                 { label: t("knowledgeNetwork.dataImportSourceFile"), value: "file" },
@@ -745,6 +1175,9 @@ export function DataImportWizard({ networkId, onClose, onImported, open }: DataI
                     ]}
                     value={sheetName}
                   />
+                  <span className={styles.metaText}>
+                    {t("knowledgeNetwork.dataImportSheetHint", { count: sheets.length })}
+                  </span>
                 </label>
               ) : null}
               {selectedDataset ? (
@@ -834,11 +1267,43 @@ export function DataImportWizard({ networkId, onClose, onImported, open }: DataI
               ) : null}
             </>
           )}
+          {batchResults.length > 0 ? (
+            <div className={styles.batchSummary}>
+              <div className={styles.batchTitle}>
+                {t("knowledgeNetwork.dataImportBatchDone", { count: batchResults.length })}
+              </div>
+              {batchResults.map((item) => (
+                <div className={styles.batchRow} key={item.sheet}>
+                  <span className={styles.batchSheet}>{item.sheet || "--"}</span>
+                  <span>
+                    {t("knowledgeNetwork.dataImportBatchItem", {
+                      written: item.written,
+                      failed: item.failed,
+                    })}
+                  </span>
+                  <span className={styles.batchObjects}>{item.objects.join("、") || "--"}</span>
+                  {item.error ? <span className={styles.batchError}>{item.error}</span> : null}
+                </div>
+              ))}
+            </div>
+          ) : null}
           <div className={styles.actions}>
             <span className={styles.spacer} />
             <AppButton onClick={onClose} size="small" type="text">
               {t("knowledgeNetwork.dataImportCancel")}
             </AppButton>
+            {sourceMode === "dataset" && sheets.length > 1 ? (
+              <AppButton
+                disabled={!datasetId || batchImporting}
+                loading={batchImporting}
+                onClick={() => void handleBatchImport()}
+                size="small"
+              >
+                {batchImporting
+                  ? t("knowledgeNetwork.dataImportBatchRunning")
+                  : t("knowledgeNetwork.dataImportBatchAll", { count: sheets.length })}
+              </AppButton>
+            ) : null}
             <AppButton
               disabled={
                 sourceMode === "dataset"
@@ -938,6 +1403,18 @@ export function DataImportWizard({ networkId, onClose, onImported, open }: DataI
               </div>
             ) : null}
           </div>
+          <span
+            data-autofill-count={relationSuggestions.size}
+            data-autofill-keys={Array.from(relationSuggestions.values())
+              .map((item) => item.source)
+              .join(",")}
+            data-preview-doc-count={Object.keys(preview?.documents ?? {}).length}
+            data-preview-doc-keys={Object.entries(preview?.documents ?? {})
+              .map(([key, rows]) => `${key}:${Object.keys(rows[0] ?? {}).join("|")}`)
+              .join(";")}
+            data-relation-rows={relationRows.length}
+            style={{ display: "none" }}
+          />
           {relationRows.length > 0 ? (
             <div style={{ marginBottom: 12 }}>
               <div>{t("knowledgeNetwork.dataImportRelationMapping")}</div>
@@ -955,6 +1432,13 @@ export function DataImportWizard({ networkId, onClose, onImported, open }: DataI
                   {t("knowledgeNetwork.dataImportAutoCreatePropertyHint")}
                 </span>
               </div>
+              {relationSuggestions.size > 0 ? (
+                <div style={{ color: "#1677ff", fontSize: 12, marginBottom: 8 }}>
+                  {t("knowledgeNetwork.dataImportRelationAutoFillHint", {
+                    count: relationSuggestions.size,
+                  })}
+                </div>
+              ) : null}
               {propertyNotice ? (
                 <Alert
                   className={styles.alert}
@@ -1013,10 +1497,87 @@ export function DataImportWizard({ networkId, onClose, onImported, open }: DataI
               })}
             </div>
           ) : null}
+          <div className={styles.field}>
+            <span className={styles.label}>
+              {t("knowledgeNetwork.dataImportTargetObjectTypes")}
+            </span>
+            <Select
+              mode="multiple"
+              onChange={(values: string[]) =>
+                setExcluded(
+                  Object.fromEntries(
+                    preview.objectTypes.map((objectType) => [
+                      objectType.id,
+                      !values.includes(objectType.id),
+                    ]),
+                  ),
+                )
+              }
+              optionFilterProp="label"
+              options={preview.objectTypes.map((objectType) => ({
+                label: objectType.name,
+                value: objectType.id,
+              }))}
+              placeholder={t("knowledgeNetwork.dataImportTargetObjectTypesPlaceholder")}
+              showSearch
+              value={selectedObjectTypes.map((objectType) => objectType.id)}
+            />
+            <span className={styles.metaText}>{t("knowledgeNetwork.dataImportMappingHelp")}</span>
+          </div>
+          <div className={styles.field}>
+            <span className={styles.label}>{t("knowledgeNetwork.dataImportIdentityStrategy")}</span>
+            <Radio.Group
+              onChange={(event) => setIdentityMode(event.target.value as "system" | "business")}
+              options={[
+                {
+                  label: t("knowledgeNetwork.dataImportIdentitySystemOption"),
+                  value: "system",
+                },
+                {
+                  disabled: !singleObjectType?.primaryKey,
+                  label: t("knowledgeNetwork.dataImportIdentityBusinessOption"),
+                  value: "business",
+                },
+              ]}
+              value={identityMode}
+            />
+            <span className={styles.metaText}>
+              {t(
+                identityMode === "system"
+                  ? "knowledgeNetwork.dataImportIdentitySystemHint"
+                  : "knowledgeNetwork.dataImportIdentityBusinessHint",
+              )}
+            </span>
+          </div>
           <Collapse
-            defaultActiveKey={preview.mapping.objects.map((item) => item.objectTypeId)}
+            defaultActiveKey={selectedObjectTypes.map((item) => item.id)}
             items={mappingItems}
           />
+          <div className={styles.previewPanel}>
+            <div className={styles.previewHeader}>
+              <strong>{t("knowledgeNetwork.dataImportPreviewTitle")}</strong>
+              <Tag color="blue">{t("knowledgeNetwork.dataImportPreviewNotWritten")}</Tag>
+              {mappingPreviewLoading ? <Spin size="small" /> : null}
+            </div>
+            <div className={styles.metaText}>{t("knowledgeNetwork.dataImportPreviewHint")}</div>
+            {mappingPreviewError ? (
+              <Alert message={mappingPreviewError} showIcon type="error" />
+            ) : mappingPreviewRows.length > 0 ? (
+              <Table
+                columns={mappingPreviewColumns}
+                dataSource={mappingPreviewRows}
+                pagination={false}
+                rowKey="__key"
+                scroll={{ x: Math.max(520, mappingPreviewColumns.length * 150) }}
+                size="small"
+              />
+            ) : !mappingPreviewLoading ? (
+              <Empty
+                description={t("knowledgeNetwork.dataImportPreviewEmpty")}
+                image={Empty.PRESENTED_IMAGE_SIMPLE}
+              />
+            ) : null}
+          </div>
           {preview.issues.length > 0 ? (
             <Alert
               className={styles.alert}
@@ -1035,11 +1596,18 @@ export function DataImportWizard({ networkId, onClose, onImported, open }: DataI
             />
           ) : null}
           <div className={styles.actions}>
-            <AppButton onClick={() => setStep(0)} size="small" type="text">
+            <AppButton
+              onClick={() => {
+                setStep(0);
+              }}
+              size="small"
+              type="text"
+            >
               {t("knowledgeNetwork.dataImportBack")}
             </AppButton>
             <span className={styles.spacer} />
             <AppButton
+              disabled={mappingPreviewLoading || Boolean(mappingPreviewError)}
               loading={importing}
               onClick={() => void handleImport()}
               size="small"
@@ -1071,6 +1639,7 @@ export function DataImportWizard({ networkId, onClose, onImported, open }: DataI
             dataSource={report.objects}
             pagination={false}
             rowKey={(item) => item.objectTypeId}
+            scroll={{ x: "max-content" }}
             size="small"
             style={{ marginTop: 16 }}
           />
@@ -1098,6 +1667,7 @@ export function DataImportWizard({ networkId, onClose, onImported, open }: DataI
               dataSource={report.relations}
               pagination={false}
               rowKey={(item) => item.relationTypeId}
+              scroll={{ x: "max-content" }}
               size="small"
               style={{ marginTop: 16 }}
               title={() => t("knowledgeNetwork.dataImportRelations")}
@@ -1122,7 +1692,13 @@ export function DataImportWizard({ networkId, onClose, onImported, open }: DataI
           ) : null}
           <div className={styles.actions}>
             <span className={styles.spacer} />
-            <AppButton onClick={() => setStep(1)} size="small" type="text">
+            <AppButton
+              onClick={() => {
+                setStep(1);
+              }}
+              size="small"
+              type="text"
+            >
               {t("knowledgeNetwork.dataImportBackToMapping")}
             </AppButton>
             <AppButton onClick={onClose} size="small" type="primary">

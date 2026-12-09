@@ -76,6 +76,14 @@ export type DataImportFieldMapping = {
   type: DataImportFieldType;
 };
 
+export type DataImportSourceField = {
+  name: string;
+  type: DataImportFieldType;
+  distinctCount: number;
+  nullRate: number;
+  samples: string[];
+};
+
 export type DataImportObjectMapping = {
   objectTypeId: string;
   objectTypeName: string;
@@ -84,12 +92,15 @@ export type DataImportObjectMapping = {
 };
 
 export type DataImportMapping = {
+  identityMode?: "system" | "business";
   objects: DataImportObjectMapping[];
 };
 
 export type DataImportObjectType = {
   id: string;
   name: string;
+  primaryKey?: string;
+  displayKey?: string;
   properties: Array<{ name: string; displayName: string; type: string }>;
 };
 
@@ -126,6 +137,7 @@ export type DataImportPreview = {
   sheetName?: string;
   mapping: DataImportMapping;
   objectTypes: DataImportObjectType[];
+  sourceFields?: DataImportSourceField[];
   warnings: string[];
   stats: DataImportStats;
   documents: Record<string, Array<Record<string, unknown>>>;
@@ -260,6 +272,7 @@ export type DataImportFilePreview = {
   sampleRows: Array<Record<string, unknown>>;
   mapping: DataImportMapping;
   objectTypes: DataImportObjectType[];
+  sourceFields?: DataImportSourceField[];
   warnings: string[];
   stats: DataImportStats;
   documents: Record<string, Array<Record<string, unknown>>>;
@@ -271,9 +284,11 @@ export type DataImportFilePreview = {
 export async function previewDataFile(input: {
   file: File;
   networkId: string;
+  mapping?: DataImportMapping;
 }): Promise<DataImportFilePreview> {
   const form = new FormData();
   form.append("networkId", input.networkId);
+  if (input.mapping) form.append("mapping", JSON.stringify(input.mapping));
   form.append("file", input.file, input.file.name);
   const payload = await requestMultipart<{ ok: boolean } & DataImportFilePreview>(
     "/api/copilot/data/file/preview",
@@ -336,6 +351,103 @@ export type DataImportRelationMapping = {
   sourceProperty: string;
   targetProperty: string;
 };
+
+const GENERIC_JOIN_KEYS = new Set(["id", "ref"]);
+
+const HIERARCHY_KEY_PATTERN = /(parent|pid|上级|父|ref)/i;
+
+function relationValueSet(
+  rows: Array<Record<string, unknown>>,
+  key: string,
+  limit = 500,
+): Set<string> {
+  const values = new Set<string>();
+  for (const row of rows) {
+    const raw = row[key];
+    if (typeof raw !== "string" && typeof raw !== "number" && typeof raw !== "boolean") continue;
+    const text = String(raw).trim();
+    if (!text) continue;
+    values.add(text);
+    if (values.size >= limit) break;
+  }
+  return values;
+}
+
+export type DataImportRelationJoinSuggestion = {
+  relationId: string;
+  sourceProperty: string;
+  targetProperty: string;
+  column: string;
+  score: number;
+};
+
+/**
+ * 根据预览文档里两端实例的字段值重合度，推断关系的连接字段。
+ * 用于导入前自动补齐「关系连接属性」，避免手工逐条配置。
+ */
+export function suggestRelationJoins(input: {
+  relations: DataImportRelationMapping[];
+  documents: Record<string, Array<Record<string, unknown>>>;
+  objectTypes: Array<{ id: string; primaryKey?: string }>;
+}): DataImportRelationJoinSuggestion[] {
+  const primaryKeys = new Map(input.objectTypes.map((item) => [item.id, item.primaryKey ?? ""]));
+  const suggestions: DataImportRelationJoinSuggestion[] = [];
+  for (const relation of input.relations) {
+    const sourceRows = input.documents[relation.sourceObjectTypeId];
+    const targetRows = input.documents[relation.targetObjectTypeId];
+    if (!sourceRows?.length || !targetRows?.length) continue;
+    const sourceKeys = Object.keys(sourceRows[0]);
+    const targetKeySet = new Set(Object.keys(targetRows[0]));
+    const candidates: Array<{ key: string; score: number }> = [];
+    for (const key of sourceKeys) {
+      if (!targetKeySet.has(key)) continue;
+      const left = relationValueSet(sourceRows, key);
+      const right = relationValueSet(targetRows, key);
+      if (left.size === 0 || right.size === 0) continue;
+      let matched = 0;
+      for (const value of left) {
+        if (right.has(value)) matched += 1;
+      }
+      if (matched === 0) continue;
+      candidates.push({ key, score: matched / Math.min(left.size, right.size) });
+    }
+    candidates.sort((a, b) => {
+      if (b.score !== a.score) return b.score - a.score;
+      const targetPrimary = primaryKeys.get(relation.targetObjectTypeId) ?? "";
+      const aPrimary = a.key === targetPrimary;
+      const bPrimary = b.key === targetPrimary;
+      if (aPrimary !== bPrimary) return aPrimary ? -1 : 1;
+      const aGeneric = GENERIC_JOIN_KEYS.has(a.key);
+      const bGeneric = GENERIC_JOIN_KEYS.has(b.key);
+      if (aGeneric !== bGeneric) return aGeneric ? 1 : -1;
+      return a.key.localeCompare(b.key);
+    });
+    const isSelf = relation.sourceObjectTypeId === relation.targetObjectTypeId;
+    const picked = candidates.find((candidate) => {
+      if (candidate.score < 0.6) return false;
+      const generic = GENERIC_JOIN_KEYS.has(candidate.key);
+      if (isSelf) {
+        if (generic) return false;
+        if (!HIERARCHY_KEY_PATTERN.test(candidate.key)) return false;
+      } else if (generic && candidate.score < 0.999) {
+        return false;
+      }
+      if (relation.sourceProperty === candidate.key && relation.targetProperty === candidate.key) {
+        return false;
+      }
+      return true;
+    });
+    if (!picked) continue;
+    suggestions.push({
+      relationId: relation.id,
+      sourceProperty: picked.key,
+      targetProperty: picked.key,
+      column: picked.key,
+      score: picked.score,
+    });
+  }
+  return suggestions;
+}
 
 export async function listDataImportRelationMappings(
   networkId: string,
@@ -423,6 +535,7 @@ export async function previewDataConnection(input: {
   catalogId: string;
   resourceId: string;
   tableName: string;
+  mapping?: DataImportMapping;
 }): Promise<DataImportConnectionPreview> {
   const payload = await requestJson<{ ok: boolean } & DataImportConnectionPreview>(
     "/api/copilot/data/connection/preview",

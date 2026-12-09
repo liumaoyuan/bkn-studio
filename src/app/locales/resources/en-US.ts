@@ -20,6 +20,7 @@ import { executionFactoryEnUS } from "@/modules/execution-factory/locales/en-US"
 import { homeEnUS } from "@/modules/home/locales/en-US";
 import { knowledgeNetworkEnUS } from "@/modules/knowledge-network/locales/en-US";
 import { modelResourcesEnUS } from "@/modules/model-resources/locales/en-US";
+import { reportGraphEnUS } from "@/modules/report-graph/locales/en-US";
 import { subscriptionEnUS } from "@/modules/subscription/locales/en-US";
 import { systemAdminEnUS } from "@/modules/system-admin/locales/en-US";
 
@@ -31,6 +32,7 @@ export const enUS = {
   ...homeEnUS,
   ...dataConnectEnUS,
   ...dataIngestionEnUS,
+  ...reportGraphEnUS,
   ...dataCatalogEnUS,
   ...knowledgeNetworkEnUS,
   ...executionFactoryEnUS,

@@ -18,6 +18,7 @@ import { agentChatPart } from "./agent-chat";
 import { contextLoaderPanelPart } from "./context-loader-panel";
 import { cypherQueryPart } from "./cypher-query";
 import { copilotPart } from "./copilot";
+import { rulePart } from "./rule";
 
 export const knowledgeNetworkZhCN = {
   knowledgeNetwork: {
@@ -34,5 +35,6 @@ export const knowledgeNetworkZhCN = {
     ...contextLoaderPanelPart,
     ...cypherQueryPart,
     ...copilotPart,
+    ...rulePart,
   },
 } as const;

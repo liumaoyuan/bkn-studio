@@ -32,12 +32,19 @@ export type RelationTypeResourceMappingStore = {
   resourceMappings: RelationTypeResourceRowMapping[];
 };
 
+export type KnowledgeNetworkRelationTypeType = "direct" | "indirect" | "filtered_cross_join";
+
 export type KnowledgeNetworkRelationTypeRecord = {
   color: string;
   description: string;
   id: string;
   mappingMode: "direct" | "resource";
   name: string;
+  /**
+   * Raw backend relation type. Rules may only use `direct` relations; `mappingMode` alone cannot
+   * distinguish `indirect` from `filtered_cross_join`.
+   */
+  type?: KnowledgeNetworkRelationTypeType;
   operations?: string[];
   sourceObjectTypeId: string;
   sourceObjectTypeName: string;

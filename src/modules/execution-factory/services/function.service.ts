@@ -239,7 +239,11 @@ export function buildQuery(input: FunctionAiGenerateInput): string | undefined {
     return input.query;
   }
 
-  return `${input.query}${PYTHON_TOOL_STYLE_DIRECTIVE}${currentTimeNote()}`;
+  // The host context comes first so the model reads the target network before the request itself.
+  const context = input.aiGenerateContext?.trim();
+  const prompt = context ? `${context}\n\n${input.query}` : input.query;
+
+  return `${prompt}${PYTHON_TOOL_STYLE_DIRECTIVE}${currentTimeNote()}`;
 }
 
 export async function generateFunction(

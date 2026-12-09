@@ -17,7 +17,9 @@ const http = vi.hoisted(() => ({
 vi.mock("@/framework/request/http", () => ({ http }));
 
 import {
+  clearDataIngestionSpace,
   dataIngestionService,
+  setDataIngestionGraph,
   setDataIngestionSpace,
 } from "@/modules/data-ingestion/services/data-ingestion.service";
 
@@ -32,11 +34,157 @@ describe("data-ingestion service", () => {
   });
 
   it("uses the dedicated gateway prefix", async () => {
+    http.get.mockResolvedValue({
+      data: { items: [], total: 0, page: 1, page_size: 500 },
+    });
     await dataIngestionService.listDatasets("marine");
 
-    expect(http.get).toHaveBeenCalledWith("/data-ingestion/datasets", {
+    expect(http.get).toHaveBeenCalledWith("/data-ingestion/datasets/page", {
       headers: { "x-data-ingestion-space": "default" },
-      params: { q: "marine" },
+      params: { q: "marine", page: 1, page_size: 200 },
+    });
+  });
+
+  it("preflights and deletes data spaces through control-level endpoints", async () => {
+    http.post.mockResolvedValueOnce({
+      data: {
+        connected: true,
+        schema_initialized: true,
+        database_label: "mysql://db:3306/space",
+      },
+    });
+
+    await dataIngestionService.testDataSpaceConnection(
+      "mysql+pymysql://user:secret@db:3306/space",
+    );
+    await dataIngestionService.deleteDataSpace("space/1");
+
+    expect(http.post).toHaveBeenCalledWith("/data-ingestion/spaces/test-connection", {
+      database_url: "mysql+pymysql://user:secret@db:3306/space",
+    });
+    expect(http.delete).toHaveBeenCalledWith("/data-ingestion/spaces/space%2F1");
+  });
+
+  it("falls back to the persisted data space after an in-memory reset", async () => {
+    http.get.mockResolvedValue({
+      data: { items: [], total: 0, page: 1, page_size: 200 },
+    });
+    setDataIngestionSpace("persisted-space");
+    setDataIngestionSpace("");
+
+    await dataIngestionService.listDatasets();
+
+    expect(http.get).toHaveBeenCalledWith("/data-ingestion/datasets/page", {
+      headers: { "x-data-ingestion-space": "persisted-space" },
+      params: { page: 1, page_size: 200 },
+    });
+
+    clearDataIngestionSpace();
+    await expect(dataIngestionService.listDatasets()).rejects.toThrow("请选择数据空间");
+  });
+
+  it("requests only targetable datasets for Agent batch planning", async () => {
+    http.get.mockResolvedValue({
+      data: { items: [], total: 0, page: 1, page_size: 500 },
+    });
+    await dataIngestionService.listDatasets("", { targetableOnly: true });
+
+    expect(http.get).toHaveBeenCalledWith("/data-ingestion/datasets/page", {
+      headers: { "x-data-ingestion-space": "default" },
+      params: { targetable: true, page: 1, page_size: 200 },
+    });
+  });
+
+  it("forwards the selected graph library to report-aware agent calls", async () => {
+    http.get.mockResolvedValue({
+      data: { items: [], total: 0, page: 1, page_size: 500 },
+    });
+    setDataIngestionGraph("graph-a");
+    await dataIngestionService.listDatasets("marine");
+
+    expect(http.get).toHaveBeenCalledWith("/data-ingestion/datasets/page", {
+      headers: {
+        "x-data-ingestion-space": "default",
+        "x-data-ingestion-graph": "graph-a",
+      },
+      params: { q: "marine", page: 1, page_size: 200 },
+    });
+  });
+
+  it("falls back to the legacy dataset list when pagination is unavailable", async () => {
+    http.get
+      .mockRejectedValueOnce(Object.assign(new Error("not found"), { response: { status: 404 } }))
+      .mockResolvedValueOnce({ data: [{ id: "legacy-1" }] });
+
+    await expect(dataIngestionService.listDatasets("", { targetableOnly: true })).resolves.toEqual([
+      { id: "legacy-1" },
+    ]);
+    expect(http.get).toHaveBeenLastCalledWith("/data-ingestion/datasets", {
+      headers: { "x-data-ingestion-space": "default" },
+      params: { targetable: true },
+    });
+  });
+
+  it("collects every dataset page using the backend's 200 item limit", async () => {
+    http.get
+      .mockResolvedValueOnce({
+        data: {
+          items: [{ id: "dataset-1" }],
+          total: 2,
+          page: 1,
+          page_size: 200,
+        },
+      })
+      .mockResolvedValueOnce({
+        data: {
+          items: [{ id: "dataset-2" }],
+          total: 2,
+          page: 2,
+          page_size: 200,
+        },
+      });
+
+    await expect(dataIngestionService.listDatasets()).resolves.toEqual([
+      { id: "dataset-1" },
+      { id: "dataset-2" },
+    ]);
+    expect(http.get).toHaveBeenNthCalledWith(1, "/data-ingestion/datasets/page", {
+      headers: { "x-data-ingestion-space": "default" },
+      params: { page: 1, page_size: 200 },
+    });
+    expect(http.get).toHaveBeenNthCalledWith(2, "/data-ingestion/datasets/page", {
+      headers: { "x-data-ingestion-space": "default" },
+      params: { page: 2, page_size: 200 },
+    });
+  });
+
+  it("requests a bounded dataset page for large dataset collections", async () => {
+    http.get.mockResolvedValue({
+      data: { items: [], total: 5000, page: 3, page_size: 20 },
+    });
+
+    await dataIngestionService.listDatasetsPage("fleet", {
+      targetableOnly: true,
+      page: 3,
+      pageSize: 20,
+    });
+
+    expect(http.get).toHaveBeenCalledWith("/data-ingestion/datasets/page", {
+      headers: { "x-data-ingestion-space": "default" },
+      params: { q: "fleet", page: 3, page_size: 20, targetable: true },
+    });
+  });
+
+  it("clamps oversized dataset page requests to the backend limit", async () => {
+    http.get.mockResolvedValue({
+      data: { items: [], total: 0, page: 1, page_size: 200 },
+    });
+
+    await dataIngestionService.listDatasetsPage("", { pageSize: 500 });
+
+    expect(http.get).toHaveBeenCalledWith("/data-ingestion/datasets/page", {
+      headers: { "x-data-ingestion-space": "default" },
+      params: { page: 1, page_size: 200 },
     });
   });
 
@@ -70,6 +218,7 @@ describe("data-ingestion service", () => {
     await dataIngestionService.createRun({
       file,
       datasetId: "dataset-1",
+      parsePlan: { header_mode: "manual", header_row: 3 },
       templateCode: "tabular_standard",
     });
 
@@ -78,6 +227,122 @@ describe("data-ingestion service", () => {
     expect(body).toBeInstanceOf(FormData);
     expect(body.get("dataset_id")).toBe("dataset-1");
     expect(body.get("template_code")).toBe("tabular_standard");
+    expect(body.get("parse_plan")).toBe(JSON.stringify({ header_mode: "manual", header_row: 3 }));
+  });
+
+  it("sends selected Excel worksheets through the sheet-split endpoint", async () => {
+    const file = new File(["sheet"], "multi.xlsx", {
+      type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    });
+    http.post.mockResolvedValue({ data: { items: [] } });
+
+    await dataIngestionService.createExcelSheetRuns({
+      datasetId: "base-dataset",
+      file,
+      sheetNames: ["基础信息", "维修记录"],
+      sheetPlans: [
+        { header_mode: "manual", header_row: 2, sheet_name: "基础信息" },
+        { header_mode: "none", sheet_name: "维修记录" },
+      ],
+      templateCode: "tabular_standard",
+    });
+
+    const [path, body] = http.post.mock.calls[0] as [string, FormData];
+    expect(path).toBe("/data-ingestion/runs/excel-sheets");
+    expect(body).toBeInstanceOf(FormData);
+    expect(body.get("dataset_id")).toBe("base-dataset");
+    expect(body.get("sheet_names")).toBe(JSON.stringify(["基础信息", "维修记录"]));
+    expect(body.get("sheet_plans")).toBe(
+      JSON.stringify([
+        { header_mode: "manual", header_row: 2, sheet_name: "基础信息" },
+        { header_mode: "none", sheet_name: "维修记录" },
+      ]),
+    );
+  });
+
+  it("loads scan execution history and item-level events", async () => {
+    http.get
+      .mockResolvedValueOnce({ data: [{ id: "scan-1" }] })
+      .mockResolvedValueOnce({ data: { id: "scan-1", events: [] } });
+
+    await dataIngestionService.listScanRuns({ jobId: "job-1", limit: 25 });
+    await dataIngestionService.getScanRun("scan-1");
+
+    expect(http.get).toHaveBeenNthCalledWith(1, "/data-ingestion/auto-scan/runs", {
+      headers: { "x-data-ingestion-space": "default" },
+      params: { job_id: "job-1", status: undefined, limit: 25 },
+    });
+    expect(http.get).toHaveBeenNthCalledWith(2, "/data-ingestion/auto-scan/runs/scan-1", {
+      headers: { "x-data-ingestion-space": "default" },
+    });
+  });
+
+  it("supports queue pause, resume, concurrency, and item retry", async () => {
+    http.get.mockResolvedValueOnce({
+      data: { max_concurrency: 3, active_jobs: 1 },
+    });
+    http.post
+      .mockResolvedValueOnce({ data: { id: "job-1", status: "paused" } })
+      .mockResolvedValueOnce({ data: { id: "job-1", status: "ready" } })
+      .mockResolvedValueOnce({
+        data: { event: { id: "event-1", status: "succeeded" } },
+      });
+    http.put.mockResolvedValueOnce({
+      data: { max_concurrency: 4, active_jobs: 1 },
+    });
+
+    await dataIngestionService.getScanStatus();
+    await dataIngestionService.pauseScanJob("job-1");
+    await dataIngestionService.resumeScanJob("job-1");
+    await dataIngestionService.updateScanConcurrency(4);
+    await dataIngestionService.retryScanEvent("scan-1", "event-1", {
+      parse_plan: { header_mode: "manual", header_row: 2 },
+    });
+
+    expect(http.get).toHaveBeenCalledWith("/data-ingestion/auto-scan/status", {
+      headers: { "x-data-ingestion-space": "default" },
+    });
+    expect(http.post).toHaveBeenNthCalledWith(
+      1,
+      "/data-ingestion/auto-scan/jobs/job-1/pause",
+      undefined,
+      { headers: { "x-data-ingestion-space": "default" } },
+    );
+    expect(http.post).toHaveBeenNthCalledWith(
+      2,
+      "/data-ingestion/auto-scan/jobs/job-1/resume",
+      undefined,
+      { headers: { "x-data-ingestion-space": "default" } },
+    );
+    expect(http.put).toHaveBeenCalledWith(
+      "/data-ingestion/auto-scan/concurrency",
+      { max_concurrency: 4 },
+      { headers: { "x-data-ingestion-space": "default" } },
+    );
+    expect(http.post).toHaveBeenNthCalledWith(
+      3,
+      "/data-ingestion/auto-scan/runs/scan-1/events/event-1/retry",
+      { parse_plan: { header_mode: "manual", header_row: 2 } },
+      { headers: { "x-data-ingestion-space": "default" } },
+    );
+  });
+
+  it("uses dedicated endpoints for cancellation and compatible video streams", async () => {
+    http.post.mockResolvedValueOnce({
+      data: { id: "run-1", status: "cancelled" },
+    });
+    http.get.mockResolvedValueOnce({ data: new Blob(["mp4"]) });
+
+    await dataIngestionService.cancelRun("run-1");
+    await dataIngestionService.getRunVideoPreview("run-1");
+
+    expect(http.post).toHaveBeenCalledWith("/data-ingestion/runs/run-1/cancel", undefined, {
+      headers: { "x-data-ingestion-space": "default" },
+    });
+    expect(http.get).toHaveBeenCalledWith("/data-ingestion/runs/run-1/asset/stream", {
+      headers: { "x-data-ingestion-space": "default" },
+      responseType: "blob",
+    });
   });
 
   it("sends an Agent attachment together with the user message", async () => {
@@ -292,6 +557,41 @@ describe("data-ingestion service", () => {
     });
   });
 
+  it("lists records with an explicit data space header", async () => {
+    await dataIngestionService.listRecordsForSpace("marine", "dataset-1", {
+      page: 2,
+      pageSize: 20,
+      query: "pump",
+    });
+
+    expect(http.get).toHaveBeenCalledWith("/data-ingestion/datasets/dataset-1/records", {
+      headers: { "x-data-ingestion-space": "marine" },
+      params: {
+        page: 2,
+        page_size: 20,
+        q: "pump",
+      },
+    });
+  });
+
+  it("lists records from one ingestion run", async () => {
+    await dataIngestionService.listRecordsForSpace("default", "dataset-1", {
+      page: 1,
+      pageSize: 20,
+      runId: "run-1",
+    });
+
+    expect(http.get).toHaveBeenCalledWith("/data-ingestion/datasets/dataset-1/records", {
+      headers: { "x-data-ingestion-space": "default" },
+      params: {
+        page: 1,
+        page_size: 20,
+        q: undefined,
+        run_id: "run-1",
+      },
+    });
+  });
+
   it("lists and deletes persisted user pipeline executions", async () => {
     await dataIngestionService.listPipelineExecutions();
     await dataIngestionService.deletePipelineExecution("execution-1");
@@ -325,7 +625,7 @@ describe("data-ingestion service", () => {
   });
 
   it("rejects scoped requests when no data space is selected", () => {
-    setDataIngestionSpace("");
+    clearDataIngestionSpace();
 
     expect(() => dataIngestionService.overview()).toThrow("请选择数据空间");
     expect(http.get).not.toHaveBeenCalled();

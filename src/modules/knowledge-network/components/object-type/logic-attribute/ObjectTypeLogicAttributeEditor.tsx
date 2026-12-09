@@ -15,6 +15,7 @@ import { CAPABILITIES } from "@/framework/entitlement/capabilities";
 import { useCapability } from "@/framework/entitlement/use-entitlement";
 import { AppButton } from "@/framework/ui/common/AppButton";
 import { DEFAULT_RESOURCE_COLOR } from "@/modules/knowledge-network/components/shared/ResourceColorSelect";
+import { KNOWLEDGE_NETWORK_FEATURE_VISIBILITY } from "@/modules/knowledge-network/feature-visibility";
 import { renderResourceIcon } from "@/modules/knowledge-network/components/shared/ResourceIconSelect";
 import { isMetricLogicProperty } from "@/modules/knowledge-network/lib/object-type-trial-metrics";
 import { listObjectTypeLogicMetricModels } from "@/modules/knowledge-network/services/object-type-logic.service";
@@ -69,7 +70,9 @@ export const ObjectTypeLogicAttributeEditor = forwardRef<
 ) {
   const { t } = useTranslation();
   const { message, modal } = useAppServices();
-  const objectMetricsAvailable = useCapability(CAPABILITIES.OBJECT_METRICS) === "available";
+  const objectMetricsCapability = useCapability(CAPABILITIES.OBJECT_METRICS);
+  const objectMetricsAvailable =
+    KNOWLEDGE_NETWORK_FEATURE_VISIBILITY.objectMetrics && objectMetricsCapability === "available";
   const [localLogicProperties, setLocalLogicProperties] =
     useState<ObjectTypeLogicProperty[]>(logicProperties);
   const [drawerOpen, setDrawerOpen] = useState(false);

@@ -11,23 +11,35 @@ import {
   CloseOutlined,
   DatabaseOutlined,
   FileTextOutlined,
+  HistoryOutlined,
   InboxOutlined,
   TableOutlined,
   DeleteOutlined,
   DownloadOutlined,
+  EditOutlined,
   PlusOutlined,
   RedoOutlined,
   RobotOutlined,
+  SafetyOutlined,
   SettingOutlined,
   ThunderboltOutlined,
   UndoOutlined,
   CheckCircleOutlined,
+  SwapOutlined,
   UnorderedListOutlined,
   WarningOutlined,
 } from "@ant-design/icons";
 import { Checkbox, Drawer, Input, Modal, Select, Tag, Upload } from "antd";
 import type { UploadProps } from "antd";
-import { useCallback, useEffect, useRef, useState } from "react";
+import {
+  forwardRef,
+  useCallback,
+  useEffect,
+  useImperativeHandle,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { useTranslation } from "react-i18next";
 
 import { AppButton } from "@/framework/ui/common/AppButton";
@@ -35,16 +47,28 @@ import type {
   AnalyzeCopilotResult,
   CopilotAnalyzeStep,
   CopilotBindingDetails,
+  CopilotIntrospectSampling,
   CopilotIntrospectTarget,
+  CopilotSshConfig,
+  CopilotSslMode,
   CopilotIndexPlan,
   CopilotSchemaStats,
   CopilotBindingStats,
   CopilotEvidenceStats,
   CopilotChatMessage,
   CopilotIr,
+  CopilotIrObjectType,
+  CopilotIrProperty,
   CopilotIrRelation,
+  CopilotSynonymGroup,
+  CopilotSynonymMerge,
+  CopilotMergeMaterialSummary,
+  CopilotExtractionAudit,
+  CopilotSchemaBaseline,
+  CopilotChunkTrace,
 } from "@/modules/knowledge-network/services/ontology-copilot.service";
 import { CopilotProgressPanel, type CopilotProgressSummary } from "./CopilotProgressPanel";
+import { CopilotRunsModal } from "./CopilotRunsModal";
 import {
   analyzeCopilot,
   analyzeCopilotStream,
@@ -55,30 +79,47 @@ import {
   createCopilotSessionId,
   downloadCopilotBindingKit,
   downloadCopilotPackage,
-  introspectCopilotDatabase,
+  findCopilotSynonyms,
+  mergeCopilotMaterial,
+  mergeCopilotSynonyms,
+  introspectCopilotDatabaseStream,
   attachCopilotDataSource,
   compileCopilotAttachPlan,
+  listCopilotDatabaseTables,
   listCopilotEmbeddingModels,
   streamCopilotChat,
   testCopilotDatabaseConnection,
   checkCopilotIr,
 } from "@/modules/knowledge-network/services/ontology-copilot.service";
+import type { CopilotIntrospectTable } from "@/modules/knowledge-network/services/ontology-copilot.service";
 import type { CopilotIngestionDataset } from "@/modules/knowledge-network/services/copilot-ingestion.service";
 import {
   buildCopilotIngestionSample,
   listCopilotIngestionDatasets,
 } from "@/modules/knowledge-network/services/copilot-ingestion.service";
 import { importKnowledgeNetwork } from "@/modules/knowledge-network/services/network.service";
+import type { CopilotSessionSnapshot } from "@/modules/knowledge-network/services/copilot-session.store";
 import {
   listCopilotBaseNetworks,
   loadCopilotBaseDraft,
   type CopilotBaseNetwork,
 } from "@/modules/knowledge-network/services/copilot-base.service";
 import { extractRequestErrorMessage } from "@/framework/request/error-message";
+import {
+  COPILOT_DATABASE_OPTIONS,
+  getCopilotDatabaseMeta,
+} from "@/modules/knowledge-network/lib/copilot-databases";
+import {
+  buildSavedConnection,
+  readSavedConnections,
+  writeSavedConnections,
+  type SavedCopilotConnection,
+} from "../../lib/copilot-connections";
 
 import styles from "./OntologyCopilotDrawer.module.css";
 import { CopilotModelSettingsModal } from "./CopilotModelSettingsModal";
 import { OntologyGraph } from "./OntologyGraph";
+import { OntologyGraphEditor, type GraphPosition } from "./OntologyGraphEditor";
 import { VirtualList } from "./VirtualList";
 
 /** 与后端 bkn id 规则保持一致：小写字母开头，只含小写字母/数字/下划线。 */
@@ -114,6 +155,27 @@ export type OntologyCopilotDrawerProps = {
   onClose: () => void;
   /** 导入成功后回调，用于刷新知识网络列表。 */
   onImported?: () => void;
+  /** 导入成功后跳转打开该知识网络（由列表页传入路由跳转）。 */
+  onOpenNetwork?: (networkId: string) => void;
+  /**
+   * 展示形态：drawer 为右侧抽屉（列表页快速入口），inline 为工作台页面内嵌的一栏。
+   * inline 时不再渲染遮罩与固定定位，整体高度交给父容器。
+   */
+  variant?: "drawer" | "inline";
+  /** 会话历史注入的初始快照；传入时优先于全局草稿缓存（工作台切换会话用）。 */
+  initialSnapshot?: CopilotSessionSnapshot | null;
+  /** 草案 / 消息变化时回写快照；传入后不再写全局草稿缓存，由会话历史负责持久化。 */
+  onSnapshotChange?: (snapshot: CopilotSessionSnapshot) => void;
+  /** 导入成功后回传网络信息，供会话列表标记「已导入」。 */
+  onImportedNetwork?: (payload: { networkId: string; networkName: string }) => void;
+  /** 工作台预览里选中的对象，作为下一轮对话的聚焦上下文。 */
+  focusedObject?: { id: string; name: string } | null;
+  /** 清除聚焦对象（输入框上方的 chip 关闭按钮）。 */
+  onClearFocusedObject?: () => void;
+  /** 草案被模型或手动修改后回传发生变化的对象 id，供预览高亮。 */
+  onChangeApplied?: (objectIds: string[]) => void;
+  /** 工作台内嵌时首次生成草案自动折叠草案卡片，让对话保持主区。 */
+  autoCollapseDraft?: boolean;
 };
 
 /** 上传文件的两类用途：设计报告用于理解业务语义，数据表用于推导结构。 */
@@ -161,10 +223,47 @@ type StoredCopilotDraft = {
   openQuestions?: string[];
   /** 增量演化：草案来自哪个已有知识网络（新建草案时为 null）。 */
   baseNetwork?: CopilotBaseNetwork | null;
+  /** 本次草案对应的抽取 run id（M3b，用于抽取记录高亮）。 */
+  runId?: string | null;
+  /** 图谱编辑器里拖动后的节点位置。 */
+  layout?: Record<string, { x: number; y: number }> | null;
   savedAt: number;
 };
 
-export function OntologyCopilotDrawer({ open, onClose, onImported }: OntologyCopilotDrawerProps) {
+/** 供工作台预览直接编辑草案的句柄（预览图与抽屉共享同一份草案）。 */
+export type OntologyCopilotDrawerHandle = {
+  /** 应用一次草案修改（会进入撤销栈）。 */
+  applyIr: (ir: CopilotIr) => void;
+  /** 应用拖动后的节点位置。 */
+  applyLayout: (positions: Record<string, GraphPosition>) => void;
+  /** 打开某个对象的属性编辑器。 */
+  editObject: (objectId: string) => void;
+  /** 收起草案卡片（工作台预览打开时让出主区）。 */
+  collapseDraft: () => void;
+  /** 触发导入到平台（工作台预览头部复用）。 */
+  importDraft: () => void;
+};
+
+export const OntologyCopilotDrawer = forwardRef<
+  OntologyCopilotDrawerHandle,
+  OntologyCopilotDrawerProps
+>(function OntologyCopilotDrawer(
+  {
+    open,
+    onClose,
+    onImported,
+    onOpenNetwork,
+    variant = "drawer",
+    initialSnapshot,
+    onSnapshotChange,
+    onImportedNetwork,
+    focusedObject = null,
+    onClearFocusedObject,
+    onChangeApplied,
+    autoCollapseDraft = false,
+  },
+  ref,
+) {
   const { t } = useTranslation();
   const sessionIdRef = useRef(createCopilotSessionId());
   const [input, setInput] = useState("");
@@ -210,6 +309,70 @@ export function OntologyCopilotDrawer({ open, onClose, onImported }: OntologyCop
       setSelfChecking(false);
     }
   }, [draft, selfChecking]);
+
+  const [synonymsOpen, setSynonymsOpen] = useState(false);
+  const [synonymGroups, setSynonymGroups] = useState<CopilotSynonymGroup[]>([]);
+  const [synonymBusy, setSynonymBusy] = useState(false);
+  const [synonymError, setSynonymError] = useState("");
+  const [synonymSelected, setSynonymSelected] = useState<Record<string, boolean>>({});
+  const [synonymCanonical, setSynonymCanonical] = useState<Record<string, string>>({});
+  const [audit, setAudit] = useState<CopilotExtractionAudit | null>(null);
+
+  const openSynonyms = useCallback(async () => {
+    if (!draft || synonymBusy) return;
+    setSynonymBusy(true);
+    setSynonymError("");
+    try {
+      const result = await findCopilotSynonyms(draft);
+      if (!result.ok) {
+        setSynonymError(result.errors.join("；"));
+        return;
+      }
+      const selected: Record<string, boolean> = {};
+      const canonical: Record<string, string> = {};
+      for (const group of result.groups) {
+        selected[group.id] = group.confidence !== "low";
+        canonical[group.id] = group.canonicalId;
+      }
+      setSynonymGroups(result.groups);
+      setSynonymSelected(selected);
+      setSynonymCanonical(canonical);
+      setSynonymsOpen(true);
+    } catch (error) {
+      setSynonymError(extractRequestErrorMessage(error) || String(error));
+    } finally {
+      setSynonymBusy(false);
+    }
+  }, [draft, synonymBusy]);
+
+  const pendingSynonymGroups = useMemo(
+    () => synonymGroups.filter((group) => synonymSelected[group.id]),
+    [synonymGroups, synonymSelected],
+  );
+
+  const confirmSynonyms = useCallback(async () => {
+    if (!draft || pendingSynonymGroups.length === 0 || synonymBusy) return;
+    setSynonymBusy(true);
+    setSynonymError("");
+    try {
+      const merges: CopilotSynonymMerge[] = pendingSynonymGroups.map((group) => ({
+        objectIds: group.members.map((member) => member.objectId),
+        canonicalId: synonymCanonical[group.id] ?? group.canonicalId,
+      }));
+      const result = await mergeCopilotSynonyms(draft, merges);
+      if (!result.ok) {
+        setSynonymError(result.errors.join("；"));
+        return;
+      }
+      setDraftState(result.ir);
+      setSynonymsOpen(false);
+    } catch (error) {
+      setSynonymError(extractRequestErrorMessage(error) || String(error));
+    } finally {
+      setSynonymBusy(false);
+    }
+  }, [draft, pendingSynonymGroups, synonymBusy, synonymCanonical]);
+
   const [draftMode, setDraftMode] = useState<"llm" | "heuristic">("heuristic");
   const [binding, setBinding] = useState<CopilotBindingStats | null>(null);
   const [bindingDetails, setBindingDetails] = useState<CopilotBindingDetails | null>(null);
@@ -217,6 +380,11 @@ export function OntologyCopilotDrawer({ open, onClose, onImported }: OntologyCop
   const [evidence, setEvidence] = useState<CopilotEvidenceStats | null>(null);
   const [evidenceOpen, setEvidenceOpen] = useState(false);
   const [schemaStats, setSchemaStats] = useState<CopilotSchemaStats | null>(null);
+  const [baseline, setBaseline] = useState<CopilotSchemaBaseline | null>(null);
+  const [chunkTrace, setChunkTrace] = useState<CopilotChunkTrace | null>(null);
+  const [runId, setRunId] = useState<string | null>(null);
+  const [runsOpen, setRunsOpen] = useState(false);
+  const [masking, setMasking] = useState<{ columns: number; values: number } | null>(null);
   const [openQuestions, setOpenQuestions] = useState<string[]>([]);
   const [baseNetwork, setBaseNetwork] = useState<CopilotBaseNetwork | null>(null);
   const [basePickerOpen, setBasePickerOpen] = useState(false);
@@ -230,6 +398,10 @@ export function OntologyCopilotDrawer({ open, onClose, onImported }: OntologyCop
   const [analyzeSteps, setAnalyzeSteps] = useState<CopilotAnalyzeStep[]>([]);
   const [analyzeSummary, setAnalyzeSummary] = useState<CopilotProgressSummary | null>(null);
   const [analyzeError, setAnalyzeError] = useState<string | null>(null);
+  const extractDegraded =
+    Boolean(analyzeError) ||
+    analyzeSteps.some((step) => Boolean(step.error)) ||
+    Boolean(fallbackNotice);
   const [stepsPersisted, setStepsPersisted] = useState(false);
   const analyzeAbortRef = useRef<AbortController | null>(null);
   const [draftError, setDraftError] = useState<string | null>(null);
@@ -242,10 +414,34 @@ export function OntologyCopilotDrawer({ open, onClose, onImported }: OntologyCop
   const [progress, setProgress] = useState<string | null>(null);
   const [draftCollapsed, setDraftCollapsed] = useState(false);
   const [draftView, setDraftView] = useState<"list" | "graph">("list");
+  const autoCollapsedRef = useRef(false);
+  // 工作台内嵌：首次生成草案后收起草案卡片，把主区留给对话，图谱在右侧预览里看。
+  useEffect(() => {
+    if (!autoCollapseDraft || !draft || autoCollapsedRef.current) {
+      return;
+    }
+    autoCollapsedRef.current = true;
+    setDraftCollapsed(true);
+  }, [autoCollapseDraft, draft]);
   const [graphFullscreen, setGraphFullscreen] = useState(false);
+  const [graphLayout, setGraphLayout] = useState<Record<string, GraphPosition>>({});
   const [importing, setImporting] = useState(false);
   const [importedName, setImportedName] = useState<string | null>(null);
+  const [importedId, setImportedId] = useState<string | null>(null);
   const [importedKind, setImportedKind] = useState<"created" | "updated">("created");
+
+  /** 导入成功后把网络信息回传给会话历史（用于「已导入」状态与回链）。 */
+  const importedNotifiedRef = useRef<string | null>(null);
+  useEffect(() => {
+    if (!importedId || !onImportedNetwork) {
+      return;
+    }
+    if (importedNotifiedRef.current === importedId) {
+      return;
+    }
+    importedNotifiedRef.current = importedId;
+    onImportedNetwork({ networkId: importedId, networkName: importedName ?? importedId });
+  }, [importedId, importedName, onImportedNetwork]);
   const [importError, setImportError] = useState<string | null>(null);
   const [introspectOpen, setIntrospectOpen] = useState(false);
   const [introspectBusy, setIntrospectBusy] = useState(false);
@@ -260,6 +456,24 @@ export function OntologyCopilotDrawer({ open, onClose, onImported }: OntologyCop
   const [indexBusy, setIndexBusy] = useState(false);
   const [indexNotice, setIndexNotice] = useState<string | null>(null);
   const [embeddingModelId, setEmbeddingModelId] = useState("");
+  // 「先选表再生成」：大库一次读 200 张表既慢又杂，先列出来让用户勾选。
+  const [tablePickerOpen, setTablePickerOpen] = useState(false);
+  const [tablePickerLoading, setTablePickerLoading] = useState(false);
+  const [tablePickerError, setTablePickerError] = useState<string | null>(null);
+  const [tableOptions, setTableOptions] = useState<CopilotIntrospectTable[]>([]);
+  const [tableSelected, setTableSelected] = useState<string[]>([]);
+  const [tableQuery, setTableQuery] = useState("");
+  const filteredTableOptions = useMemo(() => {
+    const query = tableQuery.trim().toLowerCase();
+    if (!query) {
+      return tableOptions;
+    }
+    return tableOptions.filter(
+      (table) =>
+        table.name.toLowerCase().includes(query) ||
+        (table.comment ?? "").toLowerCase().includes(query),
+    );
+  }, [tableOptions, tableQuery]);
   const previousDraftIdsRef = useRef<{ objects: string[]; relations: string[] }>({
     objects: [],
     relations: [],
@@ -290,12 +504,26 @@ export function OntologyCopilotDrawer({ open, onClose, onImported }: OntologyCop
   }, [draft]);
   const [introspectForm, setIntrospectForm] = useState<CopilotIntrospectTarget>({
     dialect: "mysql",
+    flavor: "mysql",
     host: "127.0.0.1",
     port: 3306,
     database: "",
     user: "",
     password: "",
+    sampling: "standard",
+    sslMode: "prefer",
   });
+  const [introspectSsh, setIntrospectSsh] = useState<CopilotSshConfig & { enabled: boolean }>({
+    enabled: false,
+    host: "",
+    port: 22,
+    user: "",
+    password: "",
+    privateKey: "",
+  });
+  const [savedConnections, setSavedConnections] = useState<SavedCopilotConnection[]>(() =>
+    readSavedConnections(),
+  );
   const [ingestionOpen, setIngestionOpen] = useState(false);
   const [ingestionLoading, setIngestionLoading] = useState(false);
   const [ingestionBusy, setIngestionBusy] = useState(false);
@@ -336,11 +564,141 @@ export function OntologyCopilotDrawer({ open, onClose, onImported }: OntologyCop
   );
 
   /** 不记历史、直接清空草案（「清空」按钮用）。 */
+  const [relationEditingId, setRelationEditingId] = useState<string | null>(null);
+  const [relationForm, setRelationForm] = useState({
+    name: "",
+    source: "",
+    target: "",
+    cardinality: "",
+    description: "",
+  });
+  const [relationError, setRelationError] = useState("");
+  const [materialOpen, setMaterialOpen] = useState(false);
+  const [materialText, setMaterialText] = useState("");
+  const [materialFiles, setMaterialFiles] = useState<File[]>([]);
+  const [materialBusy, setMaterialBusy] = useState(false);
+  const [materialError, setMaterialError] = useState("");
+  const [materialSummary, setMaterialSummary] = useState<CopilotMergeMaterialSummary | null>(null);
+  const materialUploadRef = useRef<HTMLInputElement | null>(null);
+
+  const editingRelation = draft?.relations.find((item) => item.id === relationEditingId) ?? null;
+
+  const openRelationEditor = useCallback(
+    (relationId: string) => {
+      const relation = draft?.relations.find((item) => item.id === relationId);
+      if (!relation) return;
+      setRelationEditingId(relationId);
+      setRelationError("");
+      setRelationForm({
+        name: relation.name,
+        source: relation.source,
+        target: relation.target,
+        cardinality: relation.cardinality ?? "",
+        description: relation.description ?? "",
+      });
+    },
+    [draft],
+  );
+
+  const closeRelationEditor = useCallback(() => {
+    setRelationEditingId(null);
+    setRelationError("");
+  }, []);
+
+  const saveRelationEditor = useCallback(() => {
+    if (!draft || !relationEditingId) return;
+    const name = relationForm.name.trim();
+    if (!name) {
+      setRelationError(t("knowledgeNetwork.copilotRelationNameRequired"));
+      return;
+    }
+    if (
+      !relationForm.source ||
+      !relationForm.target ||
+      relationForm.source === relationForm.target
+    ) {
+      setRelationError(t("knowledgeNetwork.copilotRelationEndpointInvalid"));
+      return;
+    }
+    setDraft((current) =>
+      current
+        ? {
+            ...current,
+            relations: current.relations.map((item) =>
+              item.id === relationEditingId
+                ? {
+                    ...item,
+                    name,
+                    source: relationForm.source,
+                    target: relationForm.target,
+                    cardinality:
+                      relationForm.cardinality === ""
+                        ? undefined
+                        : (relationForm.cardinality as CopilotIrRelation["cardinality"]),
+                    description: relationForm.description.trim(),
+                  }
+                : item,
+            ),
+          }
+        : current,
+    );
+    closeRelationEditor();
+  }, [draft, relationEditingId, relationForm, setDraft, closeRelationEditor, t]);
+
+  const pickMaterialFile = useCallback((file: File) => {
+    setMaterialFiles((current) =>
+      current.some((item) => item.name === file.name) ? current : [...current, file],
+    );
+    return false;
+  }, []);
+
+  const handleAbsorbMaterial = useCallback(async () => {
+    if (!draft || materialBusy) return;
+    setMaterialBusy(true);
+    setMaterialError("");
+    setMaterialSummary(null);
+    setAnalyzeSteps([]);
+    setAnalyzeSummary(null);
+    setStepsPersisted(false);
+    try {
+      const reportFiles = materialFiles.filter((file) =>
+        /.(docx?|pdf|pptx?|md|markdown|txt|html?)$/i.test(file.name),
+      );
+      const dataFiles = materialFiles.filter((file) =>
+        /.(xlsx?|csv|tsv|json|sql|ya?ml|ddl)$/i.test(file.name),
+      );
+      const analyzed = await analyzeCopilot({
+        dataFiles,
+        networkName: draft.networkName,
+        reportFiles,
+        text: materialText,
+      });
+      if (!analyzed.ok) {
+        setMaterialError(analyzed.errors.join("；"));
+        return;
+      }
+      const merged = await mergeCopilotMaterial(draft, analyzed.ir);
+      if (!merged.ok) {
+        setMaterialError(merged.errors.join("；"));
+        return;
+      }
+      setDraft(merged.ir);
+      setMaterialSummary(merged.summary);
+      setMaterialText("");
+      setMaterialFiles([]);
+    } catch (error) {
+      setMaterialError(extractRequestErrorMessage(error) || String(error));
+    } finally {
+      setMaterialBusy(false);
+    }
+  }, [draft, materialBusy, materialFiles, materialText, setDraft]);
+
   const resetDraft = useCallback(() => {
     draftPastRef.current = [];
     draftFutureRef.current = [];
     draftRef.current = null;
     setDraftState(null);
+    setGraphLayout({});
     syncHistoryState();
     try {
       window.localStorage.removeItem(COPILOT_DRAFT_STORAGE_KEY);
@@ -375,17 +733,44 @@ export function OntologyCopilotDrawer({ open, onClose, onImported }: OntologyCop
     syncHistoryState();
   }, [syncHistoryState]);
 
-  /** 打开抽屉时恢复上次未清空的草案（同浏览器）。 */
+  /** 会话模式下只在挂载时注入一次快照，避免页面回写快照时把编辑中的状态冲掉。 */
+  const hydratedSnapshotRef = useRef(false);
+
+  /** 打开抽屉时恢复上次未清空的草案（同浏览器）；会话模式改用注入快照。 */
   useEffect(() => {
     if (!open || draftRef.current) {
       return;
     }
     try {
-      const raw = window.localStorage.getItem(COPILOT_DRAFT_STORAGE_KEY);
-      if (!raw) {
-        return;
+      let saved: StoredCopilotDraft | null = null;
+      if (onSnapshotChange) {
+        if (hydratedSnapshotRef.current) {
+          return;
+        }
+        hydratedSnapshotRef.current = true;
+        if (!initialSnapshot) {
+          return;
+        }
+        saved = {
+          ...initialSnapshot,
+          draft: initialSnapshot.draft ?? undefined,
+        } as StoredCopilotDraft;
+        if (!initialSnapshot.draft) {
+          // 只有对话、还没有草案的会话：恢复消息即可，不覆盖空草案。
+          setMessages(
+            Array.isArray(initialSnapshot.messages) ? initialSnapshot.messages.slice(-40) : [],
+          );
+          setRunId(initialSnapshot.runId ?? null);
+          setGraphLayout(initialSnapshot.layout ?? {});
+          return;
+        }
+      } else {
+        const raw = window.localStorage.getItem(COPILOT_DRAFT_STORAGE_KEY);
+        if (!raw) {
+          return;
+        }
+        saved = JSON.parse(raw) as StoredCopilotDraft;
       }
-      const saved = JSON.parse(raw) as StoredCopilotDraft;
       if (!saved?.draft || !Array.isArray(saved.draft.objectTypes)) {
         return;
       }
@@ -397,6 +782,10 @@ export function OntologyCopilotDrawer({ open, onClose, onImported }: OntologyCop
       setBindingDetails(saved.bindingDetails ?? null);
       setEvidence(saved.evidence ?? null);
       setSchemaStats(saved.schema ?? null);
+      setBaseline(null);
+      setChunkTrace(null);
+      setRunId(saved.runId ?? null);
+      setGraphLayout(saved.layout ?? {});
       setOpenQuestions(Array.isArray(saved.openQuestions) ? saved.openQuestions : []);
       setBaseNetwork(saved.baseNetwork ?? null);
       const rawSteps = window.localStorage.getItem(COPILOT_STEPS_STORAGE_KEY);
@@ -415,7 +804,7 @@ export function OntologyCopilotDrawer({ open, onClose, onImported }: OntologyCop
     } catch {
       // 损坏的本地缓存直接忽略，不阻塞使用。
     }
-  }, [open]);
+  }, [open, initialSnapshot, onSnapshotChange]);
 
   /** 构建步骤与汇总变化时写入本地缓存，重新打开抽屉仍能看到上次过程。 */
   useEffect(() => {
@@ -434,9 +823,58 @@ export function OntologyCopilotDrawer({ open, onClose, onImported }: OntologyCop
     }
   }, [analyzeSteps, analyzeSummary, open]);
 
-  /** 草案变化时自动保存（非空才存，清空会删除）。 */
+  /** 用 ref 持有回写函数，避免父组件每次渲染传新函数导致自动保存反复触发。 */
+  const onSnapshotChangeRef = useRef(onSnapshotChange);
+  useEffect(() => {
+    onSnapshotChangeRef.current = onSnapshotChange;
+  }, [onSnapshotChange]);
+
+  const onChangeAppliedRef = useRef(onChangeApplied);
+  useEffect(() => {
+    onChangeAppliedRef.current = onChangeApplied;
+  }, [onChangeApplied]);
+
+  /** 草案变化后对比对象 id，把新增/修改的对象回传给工作台做预览高亮。 */
+  const previousDraftRef = useRef<CopilotIr | null>(null);
+  useEffect(() => {
+    const previous = previousDraftRef.current;
+    previousDraftRef.current = draft;
+    if (!previous || !draft) {
+      return;
+    }
+    const before = new Map(previous.objectTypes.map((object) => [object.id, object]));
+    const changed = draft.objectTypes
+      .filter((object) => {
+        const saved = before.get(object.id);
+        return !saved || JSON.stringify(saved) !== JSON.stringify(object);
+      })
+      .map((object) => object.id);
+    if (changed.length > 0) {
+      onChangeAppliedRef.current?.(changed);
+    }
+  }, [draft]);
+
+  /** 草案/消息变化时自动保存：会话模式回写快照，否则写全局草稿缓存（清空会删除）。 */
   useEffect(() => {
     if (!open) {
+      return;
+    }
+    const payload: CopilotSessionSnapshot = {
+      draft,
+      draftMode,
+      messages: messages.slice(-40),
+      binding,
+      bindingDetails,
+      evidence,
+      schema: schemaStats,
+      openQuestions,
+      baseNetwork,
+      runId,
+      layout: graphLayout,
+      savedAt: Date.now(),
+    };
+    if (onSnapshotChangeRef.current) {
+      onSnapshotChangeRef.current(payload);
       return;
     }
     try {
@@ -444,7 +882,7 @@ export function OntologyCopilotDrawer({ open, onClose, onImported }: OntologyCop
         window.localStorage.removeItem(COPILOT_DRAFT_STORAGE_KEY);
         return;
       }
-      const payload: StoredCopilotDraft = {
+      const stored: StoredCopilotDraft = {
         draft,
         draftMode,
         messages: messages.slice(-40),
@@ -454,9 +892,11 @@ export function OntologyCopilotDrawer({ open, onClose, onImported }: OntologyCop
         schema: schemaStats,
         openQuestions,
         baseNetwork,
-        savedAt: Date.now(),
+        runId,
+        layout: graphLayout,
+        savedAt: payload.savedAt,
       };
-      window.localStorage.setItem(COPILOT_DRAFT_STORAGE_KEY, JSON.stringify(payload));
+      window.localStorage.setItem(COPILOT_DRAFT_STORAGE_KEY, JSON.stringify(stored));
     } catch {
       // 存储超限时忽略，不影响主流程。
     }
@@ -471,6 +911,8 @@ export function OntologyCopilotDrawer({ open, onClose, onImported }: OntologyCop
     schemaStats,
     openQuestions,
     baseNetwork,
+    runId,
+    graphLayout,
   ]);
 
   /** Ctrl+Z / Ctrl+Shift+Z / Ctrl+Y 撤销重做（输入框内不拦截）。 */
@@ -535,8 +977,11 @@ export function OntologyCopilotDrawer({ open, onClose, onImported }: OntologyCop
     if (!text || streaming) {
       return;
     }
+    const content = focusedObject
+      ? `${t("knowledgeNetwork.copilotFocusPrefix", { name: focusedObject.name })}\n${text}`
+      : text;
 
-    const outgoing: CopilotChatMessage[] = [...messages, { role: "user", content: text }];
+    const outgoing: CopilotChatMessage[] = [...messages, { role: "user", content }];
     setMessages([...outgoing, { role: "assistant", content: "" }]);
     setInput("");
     setStreaming(true);
@@ -615,7 +1060,7 @@ export function OntologyCopilotDrawer({ open, onClose, onImported }: OntologyCop
       setStreaming(false);
       setProgress(null);
     }
-  }, [draft, input, messages, streaming, t, setDraft]);
+  }, [draft, focusedObject, input, messages, streaming, t, setDraft]);
 
   /** 把一次分析结果整体落到界面状态：上传生成与数据库内省共用。 */
   const applyAnalyzeResult = useCallback(
@@ -628,7 +1073,12 @@ export function OntologyCopilotDrawer({ open, onClose, onImported }: OntologyCop
       setEvidence(result.evidence ?? null);
       setEvidenceOpen(false);
       setSchemaStats(result.schema ?? null);
+      setBaseline(result.schemaBaseline ?? null);
+      setChunkTrace(result.chunkTrace ?? null);
+      setRunId(result.runId ?? null);
+      setMasking(result.masking ?? null);
       setOpenQuestions(result.openQuestions ?? []);
+      setAudit(result.audit ?? null);
       setAnalyzeWarnings(result.warnings);
       setFallbackNotice(result.mode === "heuristic" ? { reason: result.llmError ?? "" } : null);
       setDraftQuery("");
@@ -733,6 +1183,114 @@ export function OntologyCopilotDrawer({ open, onClose, onImported }: OntologyCop
     setIntrospectOpen(true);
   }, []);
 
+  /** 把表单里的 schema 输入拆成多 schema（逗号分隔），供后端跨 schema 读取。 */
+  const buildIntrospectTarget = useCallback(
+    (overrides?: Partial<CopilotIntrospectTarget>): CopilotIntrospectTarget => {
+      const raw = (introspectForm.schema ?? "").trim();
+      const schemaList = raw
+        .split(/[,，]/)
+        .map((item) => item.trim())
+        .filter(Boolean);
+      return {
+        dialect: introspectForm.dialect,
+        flavor: introspectForm.flavor,
+        host: introspectForm.host,
+        port: introspectForm.port,
+        database: introspectForm.database,
+        user: introspectForm.user,
+        password: introspectForm.password,
+        schema: schemaList[0],
+        schemas: schemaList.length > 0 ? schemaList : undefined,
+        sampling: introspectForm.sampling ?? "standard",
+        sslMode: introspectForm.sslMode ?? "prefer",
+        sslCa: (introspectForm.sslCa ?? "").trim() || undefined,
+        ssh:
+          introspectSsh.enabled && introspectSsh.host.trim() && introspectSsh.user.trim()
+            ? {
+                host: introspectSsh.host.trim(),
+                port: introspectSsh.port ?? 22,
+                user: introspectSsh.user.trim(),
+                password: introspectSsh.password || undefined,
+                privateKey: introspectSsh.privateKey?.trim() || undefined,
+                passphrase: introspectSsh.passphrase || undefined,
+              }
+            : undefined,
+        ...overrides,
+      };
+    },
+    [introspectForm, introspectSsh],
+  );
+
+  /** 记住当前连接（不保存密码）。 */
+  const saveCurrentConnection = () => {
+    const target = buildIntrospectTarget();
+    const record = buildSavedConnection(`${target.user}@${target.host}`, {
+      dialect: target.dialect,
+      flavor: target.flavor,
+      host: target.host,
+      port: target.port,
+      database: target.database,
+      schema: introspectForm.schema,
+      user: target.user,
+      sampling: target.sampling,
+      sslMode: target.sslMode,
+      useSsh: introspectSsh.enabled,
+      sshHost: introspectSsh.host,
+      sshPort: introspectSsh.port,
+      sshUser: introspectSsh.user,
+    });
+    const next = [
+      record,
+      ...savedConnections.filter(
+        (item) =>
+          !(
+            item.host === record.host &&
+            item.user === record.user &&
+            item.dialect === record.dialect
+          ),
+      ),
+    ];
+    setSavedConnections(next);
+    writeSavedConnections(next);
+    setIntrospectMessage(t("knowledgeNetwork.copilotConnectionSaved"));
+  };
+
+  /** 选中一条已保存连接，回填表单（密码仍需手输）。 */
+  const applySavedConnection = (item: SavedCopilotConnection) => {
+    setIntrospectForm((prev) => ({
+      ...prev,
+      dialect: item.dialect,
+      flavor: item.flavor,
+      host: item.host,
+      port: item.port,
+      database: item.database ?? "",
+      schema: item.schema ?? "",
+      user: item.user,
+      sampling: item.sampling ?? prev.sampling,
+      sslMode: item.sslMode ?? "prefer",
+    }));
+    setIntrospectSsh((prev) => ({
+      ...prev,
+      enabled: Boolean(item.useSsh),
+      host: item.sshHost ?? "",
+      port: item.sshPort ?? 22,
+      user: item.sshUser ?? "",
+      password: "",
+      privateKey: "",
+    }));
+    setIntrospectMessage(null);
+    setIntrospectError(null);
+  };
+
+  /** 删除一条已保存连接。 */
+  const deleteSavedConnection = (id: string) => {
+    setSavedConnections((prev) => {
+      const next = prev.filter((item) => item.id !== id);
+      writeSavedConnections(next);
+      return next;
+    });
+  };
+
   /** 测试数据库连接（只读，最多读元数据）。 */
   const handleIntrospectTest = useCallback(async () => {
     if (introspectTesting) {
@@ -742,7 +1300,7 @@ export function OntologyCopilotDrawer({ open, onClose, onImported }: OntologyCop
     setIntrospectError(null);
     setIntrospectMessage(null);
     try {
-      const result = await testCopilotDatabaseConnection(introspectForm);
+      const result = await testCopilotDatabaseConnection(buildIntrospectTarget());
       if (!result.ok) {
         setIntrospectError(result.errors.join("；"));
         return;
@@ -758,7 +1316,7 @@ export function OntologyCopilotDrawer({ open, onClose, onImported }: OntologyCop
     } finally {
       setIntrospectTesting(false);
     }
-  }, [introspectForm, introspectTesting, t]);
+  }, [buildIntrospectTarget, introspectTesting, t]);
 
   /** 自动接入：在平台建数据源与资源 → 编译带资源绑定的载荷 → 直接导入。 */
   const attachAndImport = useCallback(
@@ -766,6 +1324,7 @@ export function OntologyCopilotDrawer({ open, onClose, onImported }: OntologyCop
       setAttachNotice(t("knowledgeNetwork.copilotAttachRunning"));
       setImportError(null);
       setImportedName(null);
+      setImportedId(null);
       try {
         const planResult = await compileCopilotAttachPlan(ir, target);
         if (!planResult.ok) {
@@ -836,6 +1395,7 @@ export function OntologyCopilotDrawer({ open, onClose, onImported }: OntologyCop
         }
         setImportedKind(baseNetwork ? "updated" : "created");
         setImportedName(ir.networkName);
+        setImportedId(ir.networkId);
         setAttachNotice(
           bound
             ? t("knowledgeNetwork.copilotAttachOk", {
@@ -848,7 +1408,7 @@ export function OntologyCopilotDrawer({ open, onClose, onImported }: OntologyCop
         if (viewCount > 0) {
           setAttachNotice(`${t("knowledgeNetwork.copilotAlignViewsOk", { count: viewCount })}`);
         }
-        onImported?.();
+        void onImported?.();
         void prepareIndexPlan(ir);
       } catch (cause) {
         setAttachNotice(null);
@@ -860,33 +1420,81 @@ export function OntologyCopilotDrawer({ open, onClose, onImported }: OntologyCop
     },
     [autoAlignViews, baseNetwork, onImported, prepareIndexPlan, t],
   );
-  /** 读取数据库结构并生成本体草案，完成后回到抽屉展示。 */
+  /** 用给定（或全部）表读取数据库结构并生成本体草案。 */
+  const runIntrospectWithTables = useCallback(
+    async (tables?: string[]) => {
+      if (introspectBusy) {
+        return;
+      }
+      setIntrospectBusy(true);
+      setIntrospectError(null);
+      setIntrospectMessage(null);
+      setAnalyzeSteps([]);
+      setAnalyzeSummary(null);
+      setStepsPersisted(false);
+      const mergeStep = (step: CopilotAnalyzeStep) => {
+        setAnalyzeSteps((prev) => [...prev.filter((item) => item.id !== step.id), step]);
+      };
+      try {
+        const target = buildIntrospectTarget(tables && tables.length > 0 ? { tables } : undefined);
+        const result = await introspectCopilotDatabaseStream(target, { onStep: mergeStep });
+        if (!result.ok) {
+          setIntrospectError(
+            result.errors.join("；") || t("knowledgeNetwork.copilotIntrospectFailed"),
+          );
+          return;
+        }
+        setAnalyzeSummary(summarizeIr(result.ir));
+        applyAnalyzeResult(result);
+        setIntrospectOpen(false);
+        if (autoAttach) {
+          void attachAndImport(result.ir, target);
+        }
+      } catch {
+        setIntrospectError(t("knowledgeNetwork.copilotIntrospectFailed"));
+      } finally {
+        setIntrospectBusy(false);
+      }
+    },
+    [applyAnalyzeResult, attachAndImport, autoAttach, buildIntrospectTarget, introspectBusy, t],
+  );
+
+  /** 先列出可读表，让用户勾选后再生成（表很多时避免一次读全库）。 */
   const handleIntrospectRun = useCallback(async () => {
-    if (introspectBusy) {
+    if (introspectBusy || tablePickerLoading) {
       return;
     }
-    setIntrospectBusy(true);
     setIntrospectError(null);
     setIntrospectMessage(null);
+    setTablePickerLoading(true);
+    setTablePickerError(null);
     try {
-      const result = await introspectCopilotDatabase(introspectForm);
-      if (!result.ok) {
+      const listed = await listCopilotDatabaseTables(buildIntrospectTarget());
+      if (!listed.ok) {
         setIntrospectError(
-          result.errors.join("；") || t("knowledgeNetwork.copilotIntrospectFailed"),
+          listed.errors.join("；") || t("knowledgeNetwork.copilotIntrospectFailed"),
         );
         return;
       }
-      applyAnalyzeResult(result);
-      setIntrospectOpen(false);
-      if (autoAttach) {
-        void attachAndImport(result.ir, introspectForm);
-      }
+      setTableOptions(listed.tables);
+      setTableSelected(listed.tables.map((table) => table.name));
+      setTableQuery("");
+      setTablePickerOpen(true);
     } catch {
       setIntrospectError(t("knowledgeNetwork.copilotIntrospectFailed"));
     } finally {
-      setIntrospectBusy(false);
+      setTablePickerLoading(false);
     }
-  }, [applyAnalyzeResult, attachAndImport, autoAttach, introspectBusy, introspectForm, t]);
+  }, [buildIntrospectTarget, introspectBusy, tablePickerLoading, t]);
+
+  const confirmTablePicker = useCallback(() => {
+    if (tableSelected.length === 0) {
+      setTablePickerError(t("knowledgeNetwork.copilotTableNoneSelected"));
+      return;
+    }
+    setTablePickerOpen(false);
+    void runIntrospectWithTables(tableSelected);
+  }, [runIntrospectWithTables, t, tableSelected]);
 
   /** 打开「从数据入库选数据集」弹窗并加载数据集清单。 */
   const openIngestionPicker = useCallback(async () => {
@@ -913,17 +1521,25 @@ export function OntologyCopilotDrawer({ open, onClose, onImported }: OntologyCop
     }
     setIngestionBusy(true);
     setIngestionError(null);
+    setAnalyzeSteps([]);
+    setAnalyzeSummary(null);
+    setStepsPersisted(false);
+    const mergeStep = (step: CopilotAnalyzeStep) => {
+      setAnalyzeSteps((prev) => [...prev.filter((item) => item.id !== step.id), step]);
+    };
     try {
       const sample = await buildCopilotIngestionSample(dataset);
-      const result = await analyzeCopilot({
+      const result = await analyzeCopilotStream({
         text: t("knowledgeNetwork.copilotIngestionPrompt", { name: dataset.name }),
         dataFiles: [sample.file],
         networkName: "",
+        onStep: mergeStep,
       });
       if (!result.ok) {
         setIngestionError(result.errors.join("；"));
         return;
       }
+      setAnalyzeSummary(summarizeIr(result.ir));
       applyAnalyzeResult(result);
       setIngestionOpen(false);
     } catch (error) {
@@ -1018,6 +1634,10 @@ export function OntologyCopilotDrawer({ open, onClose, onImported }: OntologyCop
     setEvidence(null);
     setEvidenceOpen(false);
     setSchemaStats(null);
+    setBaseline(null);
+    setChunkTrace(null);
+    setRunId(null);
+    setMasking(null);
     setOpenQuestions([]);
     setBaseNetwork(null);
     setBaseNetworkId(null);
@@ -1091,6 +1711,8 @@ export function OntologyCopilotDrawer({ open, onClose, onImported }: OntologyCop
       setBindingDetails(null);
       setEvidence(null);
       setSchemaStats(null);
+      setBaseline(null);
+      setChunkTrace(null);
       setOpenQuestions([]);
       setAnalyzeWarnings([]);
       setFallbackNotice(null);
@@ -1115,9 +1737,37 @@ export function OntologyCopilotDrawer({ open, onClose, onImported }: OntologyCop
       setImporting(true);
       setImportError(null);
       setImportedName(null);
+      setImportedId(null);
       setImportedKind(mode === "overwrite" && baseNetwork ? "updated" : "created");
       try {
-        const filteredDraft = buildSelectedDraft(draft);
+        // 导入前先在本地做确定性检查：能自动修复的直接修掉，修不了的错误拦在这里，
+        // 避免把明显不合法（关系端点缺失、ID 重复、主键非法）的草案推到平台再吃 400。
+        const preflight = await checkCopilotIr(draft);
+        if (!preflight.ok) {
+          setImportError(
+            t("knowledgeNetwork.copilotPreflightFailed", {
+              error: preflight.errors.join("；"),
+            }),
+          );
+          return;
+        }
+        if (preflight.changed) {
+          setDraftState(preflight.ir);
+        }
+        const blocking = preflight.issues.filter(
+          (issue) => !issue.fixed && issue.level === "error",
+        );
+        if (blocking.length > 0) {
+          const detail = blocking
+            .slice(0, 5)
+            .map((issue) => `- ${issue.message}`)
+            .join("\n");
+          setImportError(
+            `${t("knowledgeNetwork.copilotPreflightBlocked", { count: blocking.length })}\n${detail}`,
+          );
+          return;
+        }
+        const filteredDraft = buildSelectedDraft(preflight.ir);
         if (filteredDraft.objectTypes.length === 0) {
           setImportError(t("knowledgeNetwork.copilotImportNothingSelected"));
           return;
@@ -1131,22 +1781,37 @@ export function OntologyCopilotDrawer({ open, onClose, onImported }: OntologyCop
           // 另存为新网络：换 id 和名称，避免和原网络冲突。
           const suffix = Date.now().toString(36).slice(-5);
           const copyName = t("knowledgeNetwork.copilotCopyName", { name: draft.networkName });
+          const copyId = `${draft.networkId}_copy_${suffix}`;
           const payload = {
             ...compiled.payload,
-            id: `${draft.networkId}_copy_${suffix}`,
+            id: copyId,
             name: copyName,
           };
           await importKnowledgeNetwork(payload, undefined, "detach");
+          setImportedId(copyId);
           setImportedName(copyName);
         } else {
-          await importKnowledgeNetwork(
-            compiled.payload,
-            baseNetwork ? "overwrite" : undefined,
-            "detach",
-          );
-          setImportedName(draft.networkName);
+          // 平台对同一 id 只做新增时会返回 400（already exists）。首次导入且没有基准网络时，
+          // 自动补一个短后缀重试一次，避免用户只看到一条原始英文报错。
+          const sendImport = (payload: typeof compiled.payload) =>
+            importKnowledgeNetwork(payload, baseNetwork ? "overwrite" : undefined, "detach");
+          try {
+            await sendImport(compiled.payload);
+            setImportedId(draft.networkId);
+            setImportedName(draft.networkName);
+          } catch (cause) {
+            const message = extractRequestErrorMessage(cause) ?? "";
+            if (baseNetwork || !/(KNIDExisted|already\s*exists|已(经)?存在)/i.test(message)) {
+              throw cause;
+            }
+            const suffix = Date.now().toString(36).slice(-5);
+            const uniqueId = `${draft.networkId}_${suffix}`;
+            await sendImport({ ...compiled.payload, id: uniqueId });
+            setImportedId(uniqueId);
+            setImportedName(draft.networkName);
+          }
         }
-        onImported?.();
+        void onImported?.();
         void prepareIndexPlan(filteredDraft);
       } catch (cause) {
         setImportError(
@@ -1159,7 +1824,13 @@ export function OntologyCopilotDrawer({ open, onClose, onImported }: OntologyCop
     [baseNetwork, buildSelectedDraft, draft, importing, onImported, prepareIndexPlan, t],
   );
 
-  const handleImport = useCallback(() => runImport("overwrite"), [runImport]);
+  const handleImport = useCallback(() => {
+    if (extractDegraded) {
+      setDraftError(t("knowledgeNetwork.copilotImportBlockedDegraded"));
+      return;
+    }
+    void runImport("overwrite");
+  }, [extractDegraded, runImport, t]);
 
   const handleSaveAsNew = useCallback(() => runImport("create"), [runImport]);
 
@@ -1321,6 +1992,121 @@ export function OntologyCopilotDrawer({ open, onClose, onImported }: OntologyCop
     [setDraft],
   );
 
+  // ---- 属性级编辑 ----
+  const [propertyEditingId, setPropertyEditingId] = useState<string | null>(null);
+  const [propertyRows, setPropertyRows] = useState<CopilotIrProperty[]>([]);
+  const [propertyPrimaryKey, setPropertyPrimaryKey] = useState("");
+  const [propertyDisplayKey, setPropertyDisplayKey] = useState("");
+
+  const propertyEditingObject =
+    draft?.objectTypes.find((item) => item.id === propertyEditingId) ?? null;
+
+  const openPropertyEditor = useCallback((object: CopilotIrObjectType) => {
+    setPropertyEditingId(object.id);
+    setPropertyRows(object.properties.map((property) => ({ ...property })));
+    setPropertyPrimaryKey(object.primaryKey ?? "");
+    setPropertyDisplayKey(object.displayKey ?? "");
+  }, []);
+
+  useImperativeHandle(
+    ref,
+    () => ({
+      applyIr: (next: CopilotIr) => {
+        setDraft(next);
+      },
+      applyLayout: (positions: Record<string, GraphPosition>) => {
+        setGraphLayout(positions);
+      },
+      editObject: (objectId: string) => {
+        const object = draftRef.current?.objectTypes.find((item) => item.id === objectId);
+        if (object) {
+          openPropertyEditor(object);
+        }
+      },
+      collapseDraft: () => {
+        setDraftCollapsed(true);
+      },
+      importDraft: () => {
+        void handleImport();
+      },
+    }),
+    [handleImport, openPropertyEditor, setDraft],
+  );
+
+  const closePropertyEditor = useCallback(() => {
+    setPropertyEditingId(null);
+    setPropertyRows([]);
+    setPropertyPrimaryKey("");
+    setPropertyDisplayKey("");
+  }, []);
+
+  const updatePropertyRow = useCallback((index: number, patch: Partial<CopilotIrProperty>) => {
+    setPropertyRows((current) =>
+      current.map((row, itemIndex) => (itemIndex === index ? { ...row, ...patch } : row)),
+    );
+  }, []);
+
+  const addPropertyRow = useCallback(() => {
+    setPropertyRows((current) => {
+      const used = new Set(current.map((row) => row.name));
+      let index = current.length + 1;
+      while (used.has(`property_${index}`)) {
+        index += 1;
+      }
+      return [
+        ...current,
+        {
+          name: `property_${index}`,
+          displayName: `${t("knowledgeNetwork.copilotNewProperty")} ${index}`,
+          type: "string",
+        },
+      ];
+    });
+  }, [t]);
+
+  const removePropertyRow = useCallback((index: number) => {
+    setPropertyRows((current) => current.filter((_, itemIndex) => itemIndex !== index));
+  }, []);
+
+  const savePropertyEditor = useCallback(() => {
+    if (!propertyEditingId) {
+      return;
+    }
+    const cleaned = propertyRows
+      .map((row) => ({
+        ...row,
+        name: row.name.trim(),
+        displayName: row.displayName?.trim() || undefined,
+      }))
+      .filter((row) => row.name.length > 0);
+    const names = new Set(cleaned.map((row) => row.name));
+    setDraft((current) =>
+      current
+        ? {
+            ...current,
+            objectTypes: current.objectTypes.map((item) =>
+              item.id === propertyEditingId
+                ? {
+                    ...item,
+                    properties: cleaned,
+                    primaryKey: names.has(propertyPrimaryKey) ? propertyPrimaryKey : undefined,
+                    displayKey: names.has(propertyDisplayKey) ? propertyDisplayKey : undefined,
+                  }
+                : item,
+            ),
+          }
+        : current,
+    );
+    closePropertyEditor();
+  }, [
+    propertyEditingId,
+    propertyRows,
+    propertyPrimaryKey,
+    propertyDisplayKey,
+    setDraft,
+    closePropertyEditor,
+  ]);
+
   const objectOptions =
     draft?.objectTypes.map((item) => ({ label: item.name, value: item.id })) ?? [];
 
@@ -1328,6 +2114,14 @@ export function OntologyCopilotDrawer({ open, onClose, onImported }: OntologyCop
     { label: t("knowledgeNetwork.copilotActionTypeAdd"), value: "add" },
     { label: t("knowledgeNetwork.copilotActionTypeModify"), value: "modify" },
     { label: t("knowledgeNetwork.copilotActionTypeDelete"), value: "delete" },
+  ];
+
+  const propertyTypeOptions: Array<{ label: string; value: CopilotIrProperty["type"] }> = [
+    { label: "string", value: "string" },
+    { label: "integer", value: "integer" },
+    { label: "number", value: "number" },
+    { label: "boolean", value: "boolean" },
+    { label: "datetime", value: "datetime" },
   ];
 
   const boundObjectCount =
@@ -1417,11 +2211,42 @@ export function OntologyCopilotDrawer({ open, onClose, onImported }: OntologyCop
     setSelectedRelations([]);
   }, [selectedRelations, setDraft]);
 
+  /** 分块抽取的运行信息：纯文本文档没有库表基线，也必须在界面上可见。 */
+  const chunkTraceLine = chunkTrace ? (
+    <>
+      {t("knowledgeNetwork.copilotChunkTrace", {
+        chunks: chunkTrace.chunks,
+        covered: chunkTrace.coveredChars,
+        total: chunkTrace.totalChars,
+        failed: chunkTrace.failedChunks,
+      })}
+      {(chunkTrace.candidates ?? 0) > 0 || (chunkTrace.mergedObjects ?? 0) > 0
+        ? ` · ${t("knowledgeNetwork.copilotChunkCandidates", {
+            candidates: chunkTrace.candidates ?? 0,
+            merged: chunkTrace.mergedObjects ?? 0,
+            dropped: chunkTrace.selfRelationsDropped ?? 0,
+          })}`
+        : ""}
+    </>
+  ) : null;
+
   return (
     <Drawer
       className={styles.drawer}
+      closable={variant === "drawer"}
+      getContainer={variant === "inline" ? false : undefined}
+      mask={variant === "inline" ? false : undefined}
       onClose={onClose}
       open={open}
+      rootClassName={variant === "inline" ? styles.drawerRootInline : undefined}
+      styles={
+        variant === "inline"
+          ? {
+              content: { height: "100%" },
+              wrapper: { boxShadow: "none", height: "100%", position: "relative", width: "100%" },
+            }
+          : undefined
+      }
       title={
         <span className={styles.titleRow}>
           {t("knowledgeNetwork.copilotTitle")}
@@ -1434,7 +2259,7 @@ export function OntologyCopilotDrawer({ open, onClose, onImported }: OntologyCop
           />
         </span>
       }
-      width={520}
+      width={variant === "inline" ? "100%" : 520}
     >
       <div className={styles.body}>
         <CopilotProgressPanel
@@ -1461,7 +2286,11 @@ export function OntologyCopilotDrawer({ open, onClose, onImported }: OntologyCop
               {messages.length === 0 ? (
                 <div className={styles.emptyState}>
                   <RobotOutlined className={styles.emptyIcon} />
-                  <span className={styles.placeholder}>{t("knowledgeNetwork.copilotEmpty")}</span>
+                  <span className={styles.placeholder}>
+                    {draft
+                      ? t("knowledgeNetwork.copilotDraftReadyHint")
+                      : t("knowledgeNetwork.copilotEmpty")}
+                  </span>
                 </div>
               ) : (
                 <>
@@ -1497,7 +2326,7 @@ export function OntologyCopilotDrawer({ open, onClose, onImported }: OntologyCop
           </section>
 
           {draft ? (
-            <section className={styles.draft}>
+            <section className={styles.draft} data-collapsed={draftCollapsed ? "true" : "false"}>
               <header className={styles.draftHeader}>
                 <span className={styles.draftTitle}>{t("knowledgeNetwork.copilotDraftTitle")}</span>
                 <span className={styles.draftHeaderActions}>
@@ -1522,12 +2351,56 @@ export function OntologyCopilotDrawer({ open, onClose, onImported }: OntologyCop
                     <RedoOutlined />
                   </AppButton>
                   <AppButton
+                    aria-label={t("knowledgeNetwork.copilotAbsorbMaterial")}
+                    icon={<CloudUploadOutlined />}
+                    onClick={() => {
+                      setMaterialOpen(true);
+                    }}
+                    size="small"
+                    title={t("knowledgeNetwork.copilotAbsorbMaterial")}
+                    type="text"
+                  />
+                  <AppButton
+                    aria-label={t("knowledgeNetwork.copilotSynonyms")}
+                    icon={<SwapOutlined />}
+                    loading={synonymBusy}
+                    onClick={() => {
+                      void openSynonyms();
+                    }}
+                    size="small"
+                    title={t("knowledgeNetwork.copilotSynonyms")}
+                    type="text"
+                  />
+                  <AppButton
                     aria-label={t("knowledgeNetwork.copilotSelfCheck")}
                     icon={<CheckCircleOutlined />}
                     loading={selfChecking}
-                    onClick={runSelfCheck}
+                    onClick={() => {
+                      void runSelfCheck();
+                    }}
                     size="small"
                     title={t("knowledgeNetwork.copilotSelfCheck")}
+                    type="text"
+                  />
+                  <AppButton
+                    aria-label={t("knowledgeNetwork.copilotGraphEdit")}
+                    icon={<EditOutlined />}
+                    onClick={() => {
+                      setDraftView("graph");
+                      setGraphFullscreen(true);
+                    }}
+                    size="small"
+                    title={t("knowledgeNetwork.copilotGraphEdit")}
+                    type="text"
+                  />
+                  <AppButton
+                    aria-label={t("knowledgeNetwork.copilotRunsOpen")}
+                    icon={<HistoryOutlined />}
+                    onClick={() => {
+                      setRunsOpen(true);
+                    }}
+                    size="small"
+                    title={t("knowledgeNetwork.copilotRunsOpen")}
                     type="text"
                   />{" "}
                   <Tag color={draftMode === "llm" ? "blue" : "default"}>
@@ -1630,6 +2503,39 @@ export function OntologyCopilotDrawer({ open, onClose, onImported }: OntologyCop
                   ))}
                 </div>
               ) : null}
+              {audit ? (
+                <div
+                  className={
+                    audit.verdict === "too-fine"
+                      ? styles.auditBarTooFine
+                      : audit.verdict === "too-coarse"
+                        ? styles.auditBarTooCoarse
+                        : styles.auditBarFine
+                  }
+                >
+                  <div className={styles.auditHeader}>
+                    <WarningOutlined />
+                    <span>
+                      {audit.verdict === "too-fine"
+                        ? t("knowledgeNetwork.copilotAuditTooFine")
+                        : audit.verdict === "too-coarse"
+                          ? t("knowledgeNetwork.copilotAuditTooCoarse")
+                          : t("knowledgeNetwork.copilotAuditFine")}
+                    </span>
+                  </div>
+                  <div className={styles.auditMetrics}>
+                    {t("knowledgeNetwork.copilotAuditMetrics", {
+                      ratio: audit.metrics.propertiesPerObject,
+                      thin: audit.metrics.singlePropertyObjects,
+                      objects: audit.metrics.objects,
+                    })}
+                  </div>
+                  {audit.reasons[0] ? (
+                    <div className={styles.auditReason}>{audit.reasons[0]}</div>
+                  ) : null}
+                  <div className={styles.auditHint}>{t("knowledgeNetwork.copilotAuditHint")}</div>
+                </div>
+              ) : null}
               {schemaStats ? (
                 <div className={styles.schemaBox}>
                   <div className={styles.schemaTitle}>
@@ -1662,6 +2568,51 @@ export function OntologyCopilotDrawer({ open, onClose, onImported }: OntologyCop
                       </ul>
                     </div>
                   ) : null}
+                </div>
+              ) : null}
+              {baseline ? (
+                <div className={styles.qualityBox}>
+                  <div className={styles.qualityHeader}>
+                    <span className={styles.qualityTitle}>
+                      {t("knowledgeNetwork.copilotQualityTitle")}
+                    </span>
+                  </div>
+                  <div className={styles.qualityMetrics}>
+                    {t("knowledgeNetwork.copilotQualityMetrics", {
+                      objects: Math.round(baseline.quality.objectCoverage * 100),
+                      relations: Math.round(baseline.quality.relationRecall * 100),
+                      properties: Math.round(baseline.quality.propertyCoverage * 100),
+                      ungrounded: Math.round(baseline.quality.ungroundedRatio * 100),
+                    })}
+                  </div>
+                  <div className={styles.qualityAdjust}>
+                    {t("knowledgeNetwork.copilotQualityAdjust", {
+                      extra: baseline.quality.extraObjects,
+                      demoted: baseline.quality.demotedTables,
+                      ignored: baseline.quality.ignoredTables,
+                    })}
+                  </div>
+                </div>
+              ) : null}
+              {chunkTrace ? (
+                <div className={styles.qualityBox}>
+                  <div className={styles.qualityHeader}>
+                    <span className={styles.qualityTitle}>
+                      {t("knowledgeNetwork.copilotChunkTitle")}
+                    </span>
+                  </div>
+                  <div className={styles.qualityChunks}>{chunkTraceLine}</div>
+                </div>
+              ) : null}
+              {masking && (masking.columns > 0 || masking.values > 0) ? (
+                <div className={styles.maskNote}>
+                  <SafetyOutlined />
+                  <span>
+                    {t("knowledgeNetwork.copilotMaskedHint", {
+                      columns: masking.columns,
+                      values: masking.values,
+                    })}
+                  </span>
                 </div>
               ) : null}
               {binding && binding.boundObjects > 0 ? (
@@ -1872,6 +2823,14 @@ export function OntologyCopilotDrawer({ open, onClose, onImported }: OntologyCop
                           />
                           <span className={styles.draftRowMeta}>{object.id}</span>
                           <AppButton
+                            aria-label={`${t("knowledgeNetwork.copilotEditProperties")} ${object.name}`}
+                            className={styles.draftDelete}
+                            icon={<SettingOutlined />}
+                            onClick={() => openPropertyEditor(object)}
+                            size="small"
+                            type="text"
+                          />
+                          <AppButton
                             aria-label={`${t("knowledgeNetwork.copilotDelete")} ${object.name}`}
                             className={styles.draftDelete}
                             icon={<DeleteOutlined />}
@@ -1977,6 +2936,14 @@ export function OntologyCopilotDrawer({ open, onClose, onImported }: OntologyCop
                             value={relation.target}
                           />
                           <AppButton
+                            aria-label={`${t("knowledgeNetwork.copilotEditRelation")} ${relation.name}`}
+                            className={styles.draftDelete}
+                            icon={<EditOutlined />}
+                            onClick={() => openRelationEditor(relation.id)}
+                            size="small"
+                            type="text"
+                          />
+                          <AppButton
                             aria-label={`${t("knowledgeNetwork.copilotDelete")} ${relation.name}`}
                             className={styles.draftDelete}
                             icon={<DeleteOutlined />}
@@ -1990,7 +2957,7 @@ export function OntologyCopilotDrawer({ open, onClose, onImported }: OntologyCop
                   )}
                 </>
               )}
-              {draft.actionTypes && draft.actionTypes.length > 0 ? (
+              {!draftCollapsed && draft.actionTypes && draft.actionTypes.length > 0 ? (
                 <div className={styles.draftList}>
                   <div className={styles.draftListHeader}>
                     <span>
@@ -2085,7 +3052,7 @@ export function OntologyCopilotDrawer({ open, onClose, onImported }: OntologyCop
                   ))}
                 </div>
               ) : null}
-              {draft.riskTypes && draft.riskTypes.length > 0 ? (
+              {!draftCollapsed && draft.riskTypes && draft.riskTypes.length > 0 ? (
                 <div className={styles.draftList}>
                   <div className={styles.draftListHeader}>
                     <span>
@@ -2145,12 +3112,24 @@ export function OntologyCopilotDrawer({ open, onClose, onImported }: OntologyCop
               <div className={styles.draftHint}>{t("knowledgeNetwork.copilotDraftHint")}</div>
               {importedName ? (
                 <div className={styles.importOk}>
-                  {t(
-                    importedKind === "updated"
-                      ? "knowledgeNetwork.copilotImportOverwriteOk"
-                      : "knowledgeNetwork.copilotImportOk",
-                    { name: importedName },
-                  )}
+                  <span>
+                    {t(
+                      importedKind === "updated"
+                        ? "knowledgeNetwork.copilotImportOverwriteOk"
+                        : "knowledgeNetwork.copilotImportOk",
+                      { name: importedName },
+                    )}
+                  </span>
+                  {importedId && onOpenNetwork ? (
+                    <AppButton
+                      className={styles.importOkAction}
+                      onClick={() => onOpenNetwork(importedId)}
+                      size="small"
+                      type="text"
+                    >
+                      {t("knowledgeNetwork.copilotOpenNetwork")}
+                    </AppButton>
+                  ) : null}
                 </div>
               ) : null}
               {attachNotice ? <div className={styles.attachNotice}>{attachNotice}</div> : null}
@@ -2193,8 +3172,13 @@ export function OntologyCopilotDrawer({ open, onClose, onImported }: OntologyCop
                     {t("knowledgeNetwork.copilotSaveAsNew")}
                   </AppButton>
                 ) : null}
+                {extractDegraded ? (
+                  <div className={styles.bindHint}>
+                    {t("knowledgeNetwork.copilotImportBlockedDegraded")}
+                  </div>
+                ) : null}
                 <AppButton
-                  disabled={importing}
+                  disabled={importing || extractDegraded}
                   icon={<CloudUploadOutlined />}
                   loading={importing}
                   onClick={() => void handleImport()}
@@ -2270,6 +3254,18 @@ export function OntologyCopilotDrawer({ open, onClose, onImported }: OntologyCop
               <span className={styles.hint}>{t("knowledgeNetwork.copilotFileHint")}</span>
             )}
           </div>
+          {focusedObject ? (
+            <div className={styles.focusChip}>
+              <span>{t("knowledgeNetwork.copilotFocusChip", { name: focusedObject.name })}</span>
+              <AppButton
+                aria-label={t("knowledgeNetwork.copilotFocusClear")}
+                icon={<CloseOutlined />}
+                onClick={() => onClearFocusedObject?.()}
+                size="small"
+                type="text"
+              />
+            </div>
+          ) : null}
           {files.some((item) => item.kind === "report") &&
           files.some((item) => item.kind === "data") ? (
             <span className={styles.bothReady}>{t("knowledgeNetwork.copilotBothReady")}</span>
@@ -2305,6 +3301,14 @@ export function OntologyCopilotDrawer({ open, onClose, onImported }: OntologyCop
         </section>
 
         <CopilotModelSettingsModal onClose={() => setSettingsOpen(false)} open={settingsOpen} />
+
+        <CopilotRunsModal
+          highlightRunId={runId ?? undefined}
+          onClose={() => {
+            setRunsOpen(false);
+          }}
+          open={runsOpen}
+        />
 
         <Modal
           destroyOnHidden
@@ -2349,11 +3353,26 @@ export function OntologyCopilotDrawer({ open, onClose, onImported }: OntologyCop
           footer={null}
           onCancel={() => setGraphFullscreen(false)}
           open={graphFullscreen}
-          style={{ top: 16 }}
+          style={{ top: 24 }}
           title={draft?.networkName ?? t("knowledgeNetwork.copilotViewGraph")}
-          width="94vw"
+          width="min(1180px, 96vw)"
         >
-          {draft ? <OntologyGraph height={700} ir={draft} width={1400} /> : null}
+          {draft ? (
+            <div className={styles.graphEditorBody}>
+              <OntologyGraphEditor
+                height={600}
+                ir={draft}
+                layout={graphLayout}
+                onChange={setDraft}
+                onEditProperties={(object) => {
+                  setGraphFullscreen(false);
+                  openPropertyEditor(object);
+                }}
+                onLayoutChange={setGraphLayout}
+                width={1160}
+              />
+            </div>
+          ) : null}
         </Modal>
 
         <Modal
@@ -2363,26 +3382,49 @@ export function OntologyCopilotDrawer({ open, onClose, onImported }: OntologyCop
           open={introspectOpen}
           style={{ top: 100 }}
           title={t("knowledgeNetwork.copilotIntrospectTitle")}
-          width={520}
+          width={588}
         >
           <div className={styles.introspectBody}>
             <div className={styles.introspectHint}>
               {t("knowledgeNetwork.copilotIntrospectHint")}
             </div>
+            {savedConnections.length > 0 ? (
+              <div className={styles.savedRow}>
+                {savedConnections.map((item) => (
+                  <Tag
+                    className={styles.savedTag}
+                    closable
+                    key={item.id}
+                    onClose={(event) => {
+                      event.preventDefault();
+                      deleteSavedConnection(item.id);
+                    }}
+                  >
+                    <button
+                      className={styles.savedName}
+                      onClick={() => applySavedConnection(item)}
+                      type="button"
+                    >
+                      {item.name}
+                    </button>
+                  </Tag>
+                ))}
+              </div>
+            ) : null}
             <div className={styles.introspectRow}>
               <Select
-                onChange={(value: "mysql" | "postgres") =>
+                onChange={(value: string) => {
+                  const meta = getCopilotDatabaseMeta(value as never);
                   setIntrospectForm((prev) => ({
                     ...prev,
-                    dialect: value,
-                    port: value === "mysql" ? 3306 : 5432,
-                  }))
-                }
-                options={[
-                  { label: "MySQL / MariaDB", value: "mysql" },
-                  { label: "PostgreSQL", value: "postgres" },
-                ]}
-                value={introspectForm.dialect}
+                    dialect: meta.dialect,
+                    flavor: meta.flavor,
+                    port: meta.defaultPort,
+                  }));
+                }}
+                options={COPILOT_DATABASE_OPTIONS}
+                style={{ minWidth: 168 }}
+                value={introspectForm.flavor ?? "mysql"}
               />
               <Input
                 onChange={(event) =>
@@ -2408,16 +3450,33 @@ export function OntologyCopilotDrawer({ open, onClose, onImported }: OntologyCop
                 onChange={(event) =>
                   setIntrospectForm((prev) => ({ ...prev, database: event.target.value }))
                 }
-                placeholder={t("knowledgeNetwork.copilotIntrospectDatabase")}
+                placeholder={t(getCopilotDatabaseMeta(introspectForm.flavor).databaseLabelKey)}
                 value={introspectForm.database}
               />
               <Input
                 onChange={(event) =>
                   setIntrospectForm((prev) => ({ ...prev, schema: event.target.value }))
                 }
-                placeholder={t("knowledgeNetwork.copilotIntrospectSchema")}
+                placeholder={t(getCopilotDatabaseMeta(introspectForm.flavor).schemaLabelKey)}
                 value={introspectForm.schema ?? ""}
               />
+            </div>
+            <div className={styles.introspectRow}>
+              <Select
+                onChange={(value: CopilotIntrospectSampling) =>
+                  setIntrospectForm((prev) => ({ ...prev, sampling: value }))
+                }
+                options={[
+                  { value: "fast", label: t("knowledgeNetwork.copilotSamplingFast") },
+                  { value: "standard", label: t("knowledgeNetwork.copilotSamplingStandard") },
+                  { value: "deep", label: t("knowledgeNetwork.copilotSamplingDeep") },
+                ]}
+                style={{ width: 220 }}
+                value={introspectForm.sampling ?? "standard"}
+              />
+              <span className={styles.introspectHint}>
+                {t("knowledgeNetwork.copilotSamplingHint")}
+              </span>
             </div>
             <div className={styles.introspectRow}>
               <Input
@@ -2434,6 +3493,115 @@ export function OntologyCopilotDrawer({ open, onClose, onImported }: OntologyCop
                 placeholder={t("knowledgeNetwork.copilotIntrospectPassword")}
                 value={introspectForm.password}
               />
+            </div>
+            <div className={styles.introspectRow}>
+              <Select
+                onChange={(value: CopilotSslMode) =>
+                  setIntrospectForm((prev) => ({ ...prev, sslMode: value }))
+                }
+                options={[
+                  { label: t("knowledgeNetwork.copilotSslDisable"), value: "disable" },
+                  { label: t("knowledgeNetwork.copilotSslPrefer"), value: "prefer" },
+                  { label: t("knowledgeNetwork.copilotSslRequire"), value: "require" },
+                  { label: t("knowledgeNetwork.copilotSslVerifyCa"), value: "verify-ca" },
+                  { label: t("knowledgeNetwork.copilotSslVerifyFull"), value: "verify-full" },
+                ]}
+                style={{ minWidth: 168 }}
+                value={introspectForm.sslMode ?? "prefer"}
+              />
+              <span className={styles.introspectFieldHint}>
+                {t("knowledgeNetwork.copilotSslHint")}
+              </span>
+            </div>
+            {(introspectForm.sslMode ?? "prefer") !== "disable" ? (
+              <div className={styles.introspectRow}>
+                <Input.TextArea
+                  autoSize={{ minRows: 1, maxRows: 3 }}
+                  onChange={(event) =>
+                    setIntrospectForm((prev) => ({ ...prev, sslCa: event.target.value }))
+                  }
+                  placeholder={t("knowledgeNetwork.copilotSslCa")}
+                  value={introspectForm.sslCa ?? ""}
+                />
+              </div>
+            ) : null}
+            <div className={styles.introspectAttachRow}>
+              <Checkbox
+                checked={introspectSsh.enabled}
+                onChange={(event) =>
+                  setIntrospectSsh((prev) => ({ ...prev, enabled: event.target.checked }))
+                }
+              >
+                {t("knowledgeNetwork.copilotSshEnable")}
+              </Checkbox>
+            </div>
+            {introspectSsh.enabled ? (
+              <>
+                <div className={styles.introspectRow}>
+                  <Input
+                    onChange={(event) =>
+                      setIntrospectSsh((prev) => ({ ...prev, host: event.target.value }))
+                    }
+                    placeholder={t("knowledgeNetwork.copilotSshHost")}
+                    value={introspectSsh.host}
+                  />
+                  <Input
+                    onChange={(event) =>
+                      setIntrospectSsh((prev) => ({
+                        ...prev,
+                        port: Number(event.target.value) || 22,
+                      }))
+                    }
+                    placeholder={t("knowledgeNetwork.copilotSshPort")}
+                    value={introspectSsh.port ?? 22}
+                  />
+                </div>
+                <div className={styles.introspectRow}>
+                  <Input
+                    onChange={(event) =>
+                      setIntrospectSsh((prev) => ({ ...prev, user: event.target.value }))
+                    }
+                    placeholder={t("knowledgeNetwork.copilotSshUser")}
+                    value={introspectSsh.user}
+                  />
+                  <Input.Password
+                    onChange={(event) =>
+                      setIntrospectSsh((prev) => ({
+                        ...prev,
+                        password: event.target.value,
+                      }))
+                    }
+                    placeholder={t("knowledgeNetwork.copilotSshPassword")}
+                    value={introspectSsh.password ?? ""}
+                  />
+                </div>
+                <div className={styles.introspectRow}>
+                  <Input.TextArea
+                    autoSize={{ minRows: 2, maxRows: 4 }}
+                    onChange={(event) =>
+                      setIntrospectSsh((prev) => ({
+                        ...prev,
+                        privateKey: event.target.value,
+                      }))
+                    }
+                    placeholder={t("knowledgeNetwork.copilotSshPrivateKey")}
+                    value={introspectSsh.privateKey ?? ""}
+                  />
+                </div>
+                <div className={styles.introspectAttachRow}>
+                  <span className={styles.introspectFieldHint}>
+                    {t("knowledgeNetwork.copilotSshHint")}
+                  </span>
+                </div>
+              </>
+            ) : null}
+            <div className={styles.introspectAttachRow}>
+              <AppButton onClick={saveCurrentConnection}>
+                {t("knowledgeNetwork.copilotConnectionSave")}
+              </AppButton>
+              <span className={styles.introspectFieldHint}>
+                {t("knowledgeNetwork.copilotConnectionSaveHint")}
+              </span>
             </div>
             {introspectMessage ? (
               <div className={styles.introspectOk}>{introspectMessage}</div>
@@ -2472,6 +3640,90 @@ export function OntologyCopilotDrawer({ open, onClose, onImported }: OntologyCop
                 type="primary"
               >
                 {t("knowledgeNetwork.copilotIntrospectRun")}
+              </AppButton>
+            </div>
+          </div>
+        </Modal>
+
+        <Modal
+          destroyOnHidden
+          footer={null}
+          onCancel={() => setTablePickerOpen(false)}
+          open={tablePickerOpen}
+          style={{ top: 80 }}
+          title={t("knowledgeNetwork.copilotTablePickerTitle")}
+          width={640}
+        >
+          <div className={styles.introspectBody}>
+            <div className={styles.introspectHint}>
+              {t("knowledgeNetwork.copilotTablePickerHint", {
+                count: tableOptions.length,
+                selected: tableSelected.length,
+              })}
+            </div>
+            <div className={styles.tablePickerToolbar}>
+              <Input
+                allowClear
+                onChange={(event) => setTableQuery(event.target.value)}
+                placeholder={t("knowledgeNetwork.copilotTableSearch")}
+                value={tableQuery}
+              />
+              <AppButton
+                onClick={() =>
+                  setTableSelected(
+                    tableOptions
+                      .filter((table) =>
+                        table.name.toLowerCase().includes(tableQuery.trim().toLowerCase()),
+                      )
+                      .map((table) => table.name),
+                  )
+                }
+              >
+                {t("knowledgeNetwork.copilotTableSelectAll")}
+              </AppButton>
+              <AppButton onClick={() => setTableSelected([])}>
+                {t("knowledgeNetwork.copilotTableClear")}
+              </AppButton>
+            </div>
+            <div className={styles.tablePickerList}>
+              {filteredTableOptions.length === 0 ? (
+                <div className={styles.introspectHint}>
+                  {t("knowledgeNetwork.copilotTableEmpty")}
+                </div>
+              ) : (
+                filteredTableOptions.map((table) => (
+                  <Checkbox
+                    checked={tableSelected.includes(table.name)}
+                    className={styles.tablePickerItem}
+                    key={table.name}
+                    onChange={(event) =>
+                      setTableSelected((current) =>
+                        event.target.checked
+                          ? Array.from(new Set([...current, table.name]))
+                          : current.filter((name) => name !== table.name),
+                      )
+                    }
+                  >
+                    <span className={styles.tablePickerName}>{table.name}</span>
+                    {table.comment ? (
+                      <span className={styles.tablePickerComment}>{table.comment}</span>
+                    ) : null}
+                    <span className={styles.tablePickerMeta}>
+                      {t("knowledgeNetwork.copilotTableColumns", { count: table.columns })}
+                    </span>
+                  </Checkbox>
+                ))
+              )}
+            </div>
+            {tablePickerError ? (
+              <div className={styles.introspectError}>{tablePickerError}</div>
+            ) : null}
+            <div className={styles.introspectActions}>
+              <AppButton onClick={() => setTablePickerOpen(false)}>
+                {t("knowledgeNetwork.copilotIntrospectCancel")}
+              </AppButton>
+              <AppButton type="primary" onClick={confirmTablePicker}>
+                {t("knowledgeNetwork.copilotTableConfirm")}
               </AppButton>
             </div>
           </div>
@@ -2529,7 +3781,366 @@ export function OntologyCopilotDrawer({ open, onClose, onImported }: OntologyCop
             </div>
           </div>
         </Modal>
+
+        <Modal
+          destroyOnHidden
+          footer={null}
+          onCancel={closePropertyEditor}
+          open={Boolean(propertyEditingObject)}
+          style={{ top: 80 }}
+          title={t("knowledgeNetwork.copilotPropertiesTitle", {
+            name: propertyEditingObject?.name ?? "",
+          })}
+          width={660}
+        >
+          <div className={styles.propertyBody}>
+            <div className={styles.introspectHint}>
+              {t("knowledgeNetwork.copilotPropertiesHint")}
+            </div>
+            <div className={styles.propertyKeyRow}>
+              <Select
+                aria-label={t("knowledgeNetwork.copilotPrimaryKey")}
+                onChange={(value: string) => setPropertyPrimaryKey(value)}
+                options={[
+                  { label: t("knowledgeNetwork.copilotUnsetKey"), value: "" },
+                  ...propertyRows
+                    .filter((row) => row.name.trim().length > 0)
+                    .map((row) => ({ label: row.name, value: row.name })),
+                ]}
+                placeholder={t("knowledgeNetwork.copilotPrimaryKey")}
+                size="small"
+                value={propertyPrimaryKey}
+              />
+              <Select
+                aria-label={t("knowledgeNetwork.copilotDisplayKey")}
+                onChange={(value: string) => setPropertyDisplayKey(value)}
+                options={[
+                  { label: t("knowledgeNetwork.copilotUnsetKey"), value: "" },
+                  ...propertyRows
+                    .filter((row) => row.name.trim().length > 0)
+                    .map((row) => ({ label: row.name, value: row.name })),
+                ]}
+                placeholder={t("knowledgeNetwork.copilotDisplayKey")}
+                size="small"
+                value={propertyDisplayKey}
+              />
+            </div>
+            <div className={styles.propertyTable}>
+              {propertyRows.length === 0 ? (
+                <span className={styles.draftHint}>
+                  {t("knowledgeNetwork.copilotNoProperties")}
+                </span>
+              ) : (
+                propertyRows.map((row, index) => (
+                  <div className={styles.propertyRow} key={`${index}-${row.name}`}>
+                    <Input
+                      onChange={(event) => updatePropertyRow(index, { name: event.target.value })}
+                      placeholder={t("knowledgeNetwork.copilotPropertyName")}
+                      size="small"
+                      value={row.name}
+                    />
+                    <Input
+                      onChange={(event) =>
+                        updatePropertyRow(index, {
+                          displayName: event.target.value || undefined,
+                        })
+                      }
+                      placeholder={t("knowledgeNetwork.copilotPropertyDisplayName")}
+                      size="small"
+                      value={row.displayName ?? ""}
+                    />
+                    <Select
+                      aria-label={t("knowledgeNetwork.copilotPropertyType")}
+                      onChange={(value: CopilotIrProperty["type"]) =>
+                        updatePropertyRow(index, { type: value })
+                      }
+                      options={propertyTypeOptions}
+                      size="small"
+                      value={row.type}
+                    />
+                    <AppButton
+                      aria-label={`${t("knowledgeNetwork.copilotDelete")} ${row.name}`}
+                      danger
+                      icon={<DeleteOutlined />}
+                      onClick={() => removePropertyRow(index)}
+                      size="small"
+                      type="text"
+                    />
+                  </div>
+                ))
+              )}
+            </div>
+            <div className={styles.propertyActions}>
+              <AppButton icon={<PlusOutlined />} onClick={addPropertyRow} size="small" type="text">
+                {t("knowledgeNetwork.copilotAddProperty")}
+              </AppButton>
+              <AppButton onClick={closePropertyEditor}>
+                {t("knowledgeNetwork.copilotIntrospectCancel")}
+              </AppButton>
+              <AppButton onClick={savePropertyEditor} type="primary">
+                {t("knowledgeNetwork.copilotSaveProperties")}
+              </AppButton>
+            </div>
+          </div>
+        </Modal>
+        <Modal
+          footer={null}
+          onCancel={() => setSynonymsOpen(false)}
+          open={synonymsOpen}
+          title={t("knowledgeNetwork.copilotSynonymTitle")}
+          width={680}
+        >
+          <div className={styles.synonymBody}>
+            <p className={styles.synonymHint}>
+              {t("knowledgeNetwork.copilotSynonymHint", { count: synonymGroups.length })}
+            </p>
+            {synonymError ? <div className={styles.importError}>{synonymError}</div> : null}
+            {synonymGroups.length === 0 ? (
+              <p className={styles.synonymHint}>{t("knowledgeNetwork.copilotSynonymEmpty")}</p>
+            ) : (
+              <div className={styles.synonymList}>
+                {synonymGroups.map((group) => (
+                  <div className={styles.synonymItem} key={group.id}>
+                    <div className={styles.synonymHeader}>
+                      <Checkbox
+                        checked={Boolean(synonymSelected[group.id])}
+                        onChange={(event) =>
+                          setSynonymSelected((current) => ({
+                            ...current,
+                            [group.id]: event.target.checked,
+                          }))
+                        }
+                      >
+                        <span className={styles.synonymNames}>
+                          {group.members.map((member) => member.name).join(" / ")}
+                        </span>
+                      </Checkbox>
+                      <Tag
+                        color={
+                          group.confidence === "high"
+                            ? "green"
+                            : group.confidence === "medium"
+                              ? "gold"
+                              : "default"
+                        }
+                      >
+                        {group.confidence === "high"
+                          ? t("knowledgeNetwork.copilotSynonymHigh")
+                          : group.confidence === "medium"
+                            ? t("knowledgeNetwork.copilotSynonymMedium")
+                            : t("knowledgeNetwork.copilotSynonymLow")}
+                      </Tag>
+                    </div>
+                    <div className={styles.synonymKeepRow}>
+                      <span>{t("knowledgeNetwork.copilotSynonymKeep")}</span>
+                      <Select
+                        onChange={(value) =>
+                          setSynonymCanonical((current) => ({ ...current, [group.id]: value }))
+                        }
+                        options={group.members.map((member) => ({
+                          label: member.name,
+                          value: member.objectId,
+                        }))}
+                        size="small"
+                        style={{ width: 160 }}
+                        value={synonymCanonical[group.id] ?? group.canonicalId}
+                      />
+                      <span className={styles.synonymReason}>
+                        {group.members
+                          .filter(
+                            (member) =>
+                              member.objectId !== (synonymCanonical[group.id] ?? group.canonicalId),
+                          )
+                          .map((member) => `${member.name}：${member.reason}`)
+                          .join("；")}
+                      </span>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+            <div className={styles.propertyActions}>
+              <span className={styles.synonymSelectedCount}>
+                {t("knowledgeNetwork.copilotSynonymSelected", {
+                  count: pendingSynonymGroups.length,
+                })}
+              </span>
+              <AppButton onClick={() => setSynonymsOpen(false)}>
+                {t("knowledgeNetwork.copilotIntrospectCancel")}
+              </AppButton>
+              <AppButton
+                disabled={pendingSynonymGroups.length === 0}
+                loading={synonymBusy}
+                onClick={() => {
+                  void confirmSynonyms();
+                }}
+                type="primary"
+              >
+                {t("knowledgeNetwork.copilotSynonymConfirm")}
+              </AppButton>
+            </div>
+          </div>
+        </Modal>
+        <Modal
+          footer={null}
+          onCancel={closeRelationEditor}
+          open={Boolean(relationEditingId)}
+          title={`${t("knowledgeNetwork.copilotRelationTitle")}：${editingRelation?.name ?? ""}`}
+          width={560}
+        >
+          <div className={styles.relationBody}>
+            <label className={styles.relationField}>
+              <span>{t("knowledgeNetwork.copilotRelationName")}</span>
+              <Input
+                onChange={(event) =>
+                  setRelationForm((current) => ({ ...current, name: event.target.value }))
+                }
+                value={relationForm.name}
+              />
+            </label>
+            <div className={styles.relationRow}>
+              <label className={styles.relationField}>
+                <span>{t("knowledgeNetwork.copilotRelationSource")}</span>
+                <Select
+                  onChange={(value: string) =>
+                    setRelationForm((current) => ({ ...current, source: value }))
+                  }
+                  options={objectOptions}
+                  value={relationForm.source}
+                />
+              </label>
+              <label className={styles.relationField}>
+                <span>{t("knowledgeNetwork.copilotRelationTarget")}</span>
+                <Select
+                  onChange={(value: string) =>
+                    setRelationForm((current) => ({ ...current, target: value }))
+                  }
+                  options={objectOptions}
+                  value={relationForm.target}
+                />
+              </label>
+            </div>
+            <label className={styles.relationField}>
+              <span>{t("knowledgeNetwork.copilotRelationCardinality")}</span>
+              <Select
+                onChange={(value: string) =>
+                  setRelationForm((current) => ({ ...current, cardinality: value }))
+                }
+                options={[
+                  { label: t("knowledgeNetwork.copilotRelationCardinalityUnset"), value: "" },
+                  { label: "1:1", value: "1:1" },
+                  { label: "1:N", value: "1:N" },
+                  { label: "N:1", value: "N:1" },
+                  { label: "N:N", value: "N:N" },
+                ]}
+                value={relationForm.cardinality}
+              />
+            </label>
+            <label className={styles.relationField}>
+              <span>{t("knowledgeNetwork.copilotRelationDescription")}</span>
+              <Input.TextArea
+                autoSize={{ maxRows: 4, minRows: 2 }}
+                onChange={(event) =>
+                  setRelationForm((current) => ({ ...current, description: event.target.value }))
+                }
+                placeholder={t("knowledgeNetwork.copilotRelationDescription")}
+                value={relationForm.description}
+              />
+            </label>
+            {relationError ? <div className={styles.importError}>{relationError}</div> : null}
+            <div className={styles.propertyActions}>
+              <AppButton onClick={closeRelationEditor}>
+                {t("knowledgeNetwork.copilotIntrospectCancel")}
+              </AppButton>
+              <AppButton onClick={saveRelationEditor} type="primary">
+                {t("knowledgeNetwork.copilotSaveProperties")}
+              </AppButton>
+            </div>
+          </div>
+        </Modal>
+        <Modal
+          footer={null}
+          onCancel={() => setMaterialOpen(false)}
+          open={materialOpen}
+          title={t("knowledgeNetwork.copilotAbsorbTitle")}
+          width={640}
+        >
+          <div className={styles.relationBody}>
+            <p className={styles.synonymHint}>{t("knowledgeNetwork.copilotAbsorbHint")}</p>
+            <Input.TextArea
+              autoSize={{ maxRows: 6, minRows: 3 }}
+              onChange={(event) => setMaterialText(event.target.value)}
+              placeholder={t("knowledgeNetwork.copilotAbsorbText")}
+              value={materialText}
+            />
+            <div className={styles.materialFileRow}>
+              <AppButton
+                icon={<CloudUploadOutlined />}
+                onClick={() => materialUploadRef.current?.click()}
+                size="small"
+              >
+                {t("knowledgeNetwork.copilotAbsorbFile")}
+              </AppButton>
+              {materialFiles.map((file) => (
+                <Tag
+                  closable
+                  key={file.name}
+                  onClose={() =>
+                    setMaterialFiles((current) => current.filter((item) => item.name !== file.name))
+                  }
+                >
+                  {file.name}
+                </Tag>
+              ))}
+              <input
+                hidden
+                onChange={(event) => {
+                  const file = event.target.files?.[0];
+                  if (file) pickMaterialFile(file);
+                  event.target.value = "";
+                }}
+                ref={materialUploadRef}
+                type="file"
+              />
+            </div>
+            {materialError ? <div className={styles.importError}>{materialError}</div> : null}
+            {materialSummary ? (
+              <div className={styles.importOk}>
+                <span>
+                  {t("knowledgeNetwork.copilotAbsorbSummary", {
+                    actions: materialSummary.addedActions,
+                    conceptGroups: materialSummary.addedConceptGroups,
+                    objects: materialSummary.addedObjects,
+                    properties: materialSummary.addedProperties,
+                    relations: materialSummary.addedRelations,
+                    risks: materialSummary.addedRisks,
+                  })}
+                </span>
+                <span className={styles.importOkAction}>
+                  {t("knowledgeNetwork.copilotAbsorbKept")}
+                </span>
+              </div>
+            ) : null}
+            <div className={styles.propertyActions}>
+              <AppButton onClick={() => setMaterialOpen(false)}>
+                {t("knowledgeNetwork.copilotIntrospectCancel")}
+              </AppButton>
+              <AppButton
+                disabled={materialText.trim() === "" && materialFiles.length === 0}
+                loading={materialBusy}
+                onClick={() => {
+                  void handleAbsorbMaterial();
+                }}
+                type="primary"
+              >
+                {t("knowledgeNetwork.copilotAbsorbRun")}
+              </AppButton>
+            </div>
+          </div>
+        </Modal>
       </div>
     </Drawer>
   );
-}
+});
+
+OntologyCopilotDrawer.displayName = "OntologyCopilotDrawer";

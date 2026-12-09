@@ -137,7 +137,11 @@ export function CopilotModelSettingsModal({
       setTesting(true);
       setFeedback(null);
       try {
-        const result = await testCopilotModelSettings({ mode: "platform", platformModel });
+        const result = await testCopilotModelSettings({
+          mode: "platform",
+          platformModel,
+          platformModelName: selectedPlatformModel?.name ?? platformModel,
+        });
         setFeedback(
           result.ok
             ? {
@@ -182,7 +186,7 @@ export function CopilotModelSettingsModal({
     } finally {
       setTesting(false);
     }
-  }, [apiKey, baseUrl, mode, model, platformModel, t]);
+  }, [apiKey, baseUrl, mode, model, platformModel, selectedPlatformModel, t]);
 
   const handleSave = useCallback(async () => {
     if (mode === "platform") {
@@ -276,7 +280,10 @@ export function CopilotModelSettingsModal({
       <div className={styles.field}>
         <span className={styles.label}>{t("knowledgeNetwork.copilotSettingsMode")}</span>
         <Radio.Group
-          onChange={(event) => setMode(event.target.value as "platform" | "manual")}
+          onChange={(event) => {
+            setFeedback(null);
+            setMode(event.target.value as "platform" | "manual");
+          }}
           value={mode}
         >
           <Radio value="platform">{t("knowledgeNetwork.copilotSettingsModePlatform")}</Radio>
@@ -299,7 +306,10 @@ export function CopilotModelSettingsModal({
                   </span>
                 )
               }
-              onChange={(value: string) => setPlatformModel(value)}
+              onChange={(value: string) => {
+                setFeedback(null);
+                setPlatformModel(value);
+              }}
               options={platformModels.map((item) => ({
                 label: item.name ? `${item.name}（${item.id}）` : item.id,
                 value: item.id,
@@ -320,7 +330,10 @@ export function CopilotModelSettingsModal({
           <label className={styles.field}>
             <span className={styles.label}>{t("knowledgeNetwork.copilotSettingsBaseUrl")}</span>
             <Input
-              onChange={(event) => setBaseUrl(event.target.value)}
+              onChange={(event) => {
+                setFeedback(null);
+                setBaseUrl(event.target.value);
+              }}
               placeholder={t("knowledgeNetwork.copilotSettingsBaseUrlHint")}
               value={baseUrl}
             />
@@ -329,7 +342,10 @@ export function CopilotModelSettingsModal({
           <label className={styles.field}>
             <span className={styles.label}>{t("knowledgeNetwork.copilotSettingsModel")}</span>
             <Input
-              onChange={(event) => setModel(event.target.value)}
+              onChange={(event) => {
+                setFeedback(null);
+                setModel(event.target.value);
+              }}
               placeholder={t("knowledgeNetwork.copilotSettingsModelHint")}
               value={model}
             />
@@ -339,7 +355,10 @@ export function CopilotModelSettingsModal({
             <span className={styles.label}>{t("knowledgeNetwork.copilotSettingsApiKey")}</span>
             <Input.Password
               disabled={loading}
-              onChange={(event) => setApiKey(event.target.value)}
+              onChange={(event) => {
+                setFeedback(null);
+                setApiKey(event.target.value);
+              }}
               placeholder={
                 settings?.apiKeyMasked
                   ? t("knowledgeNetwork.copilotSettingsApiKeyHint", {

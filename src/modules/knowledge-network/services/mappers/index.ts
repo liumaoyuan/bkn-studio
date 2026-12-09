@@ -452,12 +452,15 @@ export function mapConceptGroupDetail(item: BackendConceptGroup): ConceptGroupDe
 }
 
 export function mapRelationType(item: BackendRelationType): KnowledgeNetworkRelationTypeRecord {
-  const mappingMode =
-    item.mapping_mode === "indirect" || item.type === "indirect" ? "resource" : "direct";
+  // `type` is authoritative when present. Only `direct` relations can join rule conditions, so the
+  // raw type must survive: `filtered_cross_join` used to be mis-reported as a direct relation.
+  const type = item.type ?? (item.mapping_mode === "indirect" ? "indirect" : "direct");
+  const mappingMode = type === "direct" ? "direct" : "resource";
 
   return {
     id: item.id,
     name: item.name,
+    type,
     operations: item.operations,
     description: item.comment ?? "",
     color: item.color?.trim() || "#7c3aed",

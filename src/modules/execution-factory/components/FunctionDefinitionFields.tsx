@@ -12,22 +12,32 @@ import { useAppServices } from "@/framework/context/use-app-services";
 import { FunctionCodeField } from "@/modules/execution-factory/components/FunctionCodeField";
 import { FunctionParameterEditor } from "@/modules/execution-factory/components/FunctionParameterEditor";
 import type { FunctionAiApplyResult } from "@/modules/execution-factory/utils/function-ai-content";
+import { applyFunctionAiMetadata } from "@/modules/execution-factory/utils/function-ai-metadata";
 
 type FunctionDefinitionFieldsProps = {
+  /** Host-owned localized context forwarded to AI generation; omitted by the factory's own forms. */
+  aiGenerateContext?: string;
+  /** Fill metadata inferred from generated code into blank fields after the code is applied. */
+  autoFillMetadata?: boolean;
   codeFieldName?: string | (string | number)[];
   descriptionNamePath?: (string | number)[];
   inputsNamePath?: (string | number)[];
   nameNamePath?: (string | number)[];
   outputsNamePath?: (string | number)[];
+  /** Hosts that own the AI entry point themselves hide the code field's own button. */
+  showAiGenerate?: boolean;
   useRuleNamePath?: (string | number)[];
 };
 
 export function FunctionDefinitionFields({
+  aiGenerateContext,
+  autoFillMetadata,
   codeFieldName = "functionCode",
   descriptionNamePath = ["description"],
   inputsNamePath = ["functionInputs"],
   nameNamePath = ["name"],
   outputsNamePath = ["functionOutputs"],
+  showAiGenerate = true,
   useRuleNamePath = ["useRule"],
 }: FunctionDefinitionFieldsProps) {
   const { t } = useTranslation();
@@ -35,25 +45,19 @@ export function FunctionDefinitionFields({
   const form = Form.useFormInstance();
 
   const applyMetadata = (result: Extract<FunctionAiApplyResult, { type: "metadata" }>) => {
-    const applied: Array<[(string | number)[], unknown]> = [];
+    const applied = applyFunctionAiMetadata(form, result, {
+      description: descriptionNamePath,
+      inputs: inputsNamePath,
+      name: nameNamePath,
+      outputs: outputsNamePath,
+      useRule: useRuleNamePath,
+    });
 
-    if (result.name) {
-      applied.push([nameNamePath, result.name]);
-    }
-    if (result.description) {
-      applied.push([descriptionNamePath, result.description]);
-    }
-    if (result.useRule) {
-      applied.push([useRuleNamePath, result.useRule]);
-    }
-    if (result.inputs) {
-      applied.push([inputsNamePath, result.inputs]);
-    }
-    if (result.outputs) {
-      applied.push([outputsNamePath, result.outputs]);
+    // Auto-fill silently skips fields the user already filled; do not claim anything was applied.
+    if (applied === 0) {
+      return;
     }
 
-    applied.forEach(([path, value]) => form.setFieldValue(path, value));
     void message.success(t("executionFactory.functionAiParamsApplied"));
   };
 
@@ -69,7 +73,12 @@ export function FunctionDefinitionFields({
           name={codeFieldName}
           rules={[{ required: true, message: t("common.required") }]}
         >
-          <FunctionCodeField onMetadataApply={applyMetadata} />
+          <FunctionCodeField
+            aiGenerateContext={aiGenerateContext}
+            autoFillMetadata={autoFillMetadata}
+            onMetadataApply={applyMetadata}
+            showAiGenerate={showAiGenerate}
+          />
         </Form.Item>
       </div>
       <div id="function-outputs">

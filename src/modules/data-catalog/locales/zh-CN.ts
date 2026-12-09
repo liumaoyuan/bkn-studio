@@ -132,6 +132,8 @@ export const dataCatalogZhCN = {
         notApplied: "未应用",
       },
       moreFilters: "更多筛选",
+      showUnavailable: "显示停用/失效资源",
+      hideUnavailable: "隐藏停用/失效资源",
       moreFiltersWithCount: "更多筛选（{{count}}）",
       clearAdvancedFilters: "清空更多筛选",
       semanticStatus: {

@@ -38,6 +38,10 @@ import {
   getInputParamsFromToolOpenAPISpec,
   type ActionTypeToolInputParam,
 } from "@/modules/knowledge-network/utils/tool-input-params";
+import {
+  getResultPathOptionsFromToolApiSpec,
+  type ToolResultPathOption,
+} from "@/modules/knowledge-network/utils/tool-result-paths";
 
 /** Backend validates PageSize with a max tag; Vega uses 100. */
 const CATALOG_PAGE_SIZE = 100;
@@ -529,13 +533,24 @@ async function fetchMcpToolInputSchema(
     });
 }
 
-export async function resolveActionTypeToolInputSchema(
+export type ActionTypeToolSchemaBundle = {
+  inputParams: ActionTypeToolInputParam[];
+  resultPathOptions: ToolResultPathOption[];
+};
+
+/**
+ * Reads a tool's api_spec once and returns both the input parameters and the result-path
+ * suggestions derived from its success response. Keeping them together avoids fetching the
+ * tool detail twice when the logic-property drawer opens.
+ */
+export async function resolveActionTypeToolSchemaBundle(
   actionSource: ActionTypeActionSource,
-): Promise<ActionTypeToolInputParam[]> {
+): Promise<ActionTypeToolSchemaBundle> {
+  const emptyBundle: ActionTypeToolSchemaBundle = { inputParams: [], resultPathOptions: [] };
   const mockParameters = findCatalogTool(MOCK_EXECUTION_FACTORY_CATALOG, actionSource)?.parameters;
 
   if (useMock) {
-    return mapFlatCatalogParameters(mockParameters ?? []);
+    return { inputParams: mapFlatCatalogParameters(mockParameters ?? []), resultPathOptions: [] };
   }
 
   if (actionSource.type === "tool" && actionSource.boxId && actionSource.toolId) {
@@ -543,37 +558,44 @@ export async function resolveActionTypeToolInputSchema(
       const detail = await getToolDetail(actionSource.boxId, actionSource.toolId, {
         skipErrorToast: true,
       });
-      const schema = getInputParamsFromToolOpenAPISpec(detail.apiSpec);
-      if (schema.length > 0) {
-        return schema;
-      }
+      return {
+        inputParams: getInputParamsFromToolOpenAPISpec(detail.apiSpec),
+        resultPathOptions: getResultPathOptionsFromToolApiSpec(detail.apiSpec),
+      };
     } catch (error) {
       logServiceFallback(
-        "resolveActionTypeToolInputSchema.toolDetail",
+        "resolveActionTypeToolSchemaBundle.toolDetail",
         error,
         `boxId=${actionSource.boxId} toolId=${actionSource.toolId}`,
       );
-      return [];
+      return emptyBundle;
     }
   }
 
   if (actionSource.type === "mcp" && actionSource.mcpId && actionSource.toolName) {
     try {
-      const schema = await fetchMcpToolInputSchema(actionSource.mcpId, actionSource.toolName);
-      if (schema.length > 0) {
-        return schema;
-      }
+      return {
+        inputParams: await fetchMcpToolInputSchema(actionSource.mcpId, actionSource.toolName),
+        resultPathOptions: [],
+      };
     } catch (error) {
       logServiceFallback(
-        "resolveActionTypeToolInputSchema.mcpProxy",
+        "resolveActionTypeToolSchemaBundle.mcpProxy",
         error,
         `mcpId=${actionSource.mcpId} toolName=${actionSource.toolName}`,
       );
-      return [];
+      return emptyBundle;
     }
   }
 
-  return [];
+  return emptyBundle;
+}
+
+export async function resolveActionTypeToolInputSchema(
+  actionSource: ActionTypeActionSource,
+): Promise<ActionTypeToolInputParam[]> {
+  const bundle = await resolveActionTypeToolSchemaBundle(actionSource);
+  return bundle.inputParams;
 }
 
 export async function resolveActionTypeToolParameters(

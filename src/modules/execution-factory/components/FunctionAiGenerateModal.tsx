@@ -9,6 +9,7 @@ import { Alert, Collapse, Form, Input, Modal, Select, Spin } from "antd";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
+import { useAppServices } from "@/framework/context/use-app-services";
 import { extractRequestErrorMessage } from "@/framework/request/error-message";
 import { AppButton } from "@/framework/ui/common/AppButton";
 import {
@@ -26,6 +27,10 @@ import {
 } from "@/modules/execution-factory/utils/function-ai-content";
 
 type FunctionAiGenerateModalProps = {
+  /** Host-owned localized context prepended to the generation query; omitted by the factory's own entries. */
+  aiGenerateContext?: string;
+  /** After applying generated code, infer metadata and fill blank sibling fields. */
+  autoFillMetadata?: boolean;
   initialCode?: string;
   onApply?: (result: FunctionAiApplyResult) => void;
   onClose: () => void;
@@ -44,13 +49,17 @@ type GenerateOutcome = {
 };
 
 export function FunctionAiGenerateModal({
+  aiGenerateContext,
+  autoFillMetadata,
   initialCode,
   onApply,
   onClose,
   open,
 }: FunctionAiGenerateModalProps) {
   const { t } = useTranslation();
+  const { message } = useAppServices();
   const [form] = Form.useForm<GenerateFormValues>();
+  const [applying, setApplying] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [outcome, setOutcome] = useState<GenerateOutcome | null>(null);
@@ -110,6 +119,7 @@ export function FunctionAiGenerateModal({
       abortRef.current?.abort();
       abortRef.current = null;
       form.resetFields();
+      setApplying(false);
       setError(null);
       setOutcome(null);
       setStreamContent("");
@@ -141,6 +151,7 @@ export function FunctionAiGenerateModal({
     try {
       const values = await form.validateFields();
       const input = {
+        aiGenerateContext,
         code: values.code,
         query: values.query,
         type: values.type,
@@ -187,20 +198,46 @@ export function FunctionAiGenerateModal({
     }
   };
 
-  const handleApply = () => {
-    if (!applyResult) {
+  const handleApply = async () => {
+    if (!applyResult || applying) {
       return;
     }
 
+    if (applyResult.type !== "code" || !autoFillMetadata) {
+      onApply?.(applyResult);
+      onClose();
+      return;
+    }
+
+    setApplying(true);
+    // Apply the code first so a metadata failure still leaves the generated function usable.
     onApply?.(applyResult);
-    onClose();
+    try {
+      const generated = await generateFunction({
+        code: applyResult.code,
+        type: "metadata_param_generator",
+      });
+      const metadata = parseFunctionAiContent(
+        "metadata_param_generator",
+        generated.content ?? generated,
+      );
+
+      if (metadata?.type === "metadata") {
+        onApply?.({ ...metadata, fillMode: "empty-only" });
+      }
+    } catch {
+      void message.warning(t("executionFactory.functionAiMetadataAutofillFailed"));
+    } finally {
+      setApplying(false);
+      onClose();
+    }
   };
 
   return (
     <Modal
       destroyOnHidden
       footer={null}
-      onCancel={onClose}
+      onCancel={applying ? undefined : onClose}
       open={open}
       title={t("executionFactory.functionAiGenerateTitle")}
       width={760}
@@ -308,9 +345,20 @@ export function FunctionAiGenerateModal({
           type="warning"
         />
       ) : null}
+      {applying ? (
+        <div style={{ alignItems: "center", display: "flex", gap: 8, marginBottom: 12 }}>
+          <Spin size="small" />
+          <span style={{ color: "var(--color-text-secondary)", fontSize: 13 }}>
+            {t("executionFactory.functionAiMetadataAutofilling")}
+          </span>
+        </div>
+      ) : null}
       <div style={{ display: "flex", gap: 12, justifyContent: "flex-end" }}>
-        <AppButton onClick={onClose}>{t("common.cancel")}</AppButton>
+        <AppButton disabled={applying} onClick={onClose}>
+          {t("common.cancel")}
+        </AppButton>
         <AppButton
+          disabled={applying}
           loading={submitting}
           onClick={() => {
             void handleGenerate();
@@ -320,7 +368,13 @@ export function FunctionAiGenerateModal({
           {t("executionFactory.functionAiGenerate")}
         </AppButton>
         {applyResult ? (
-          <AppButton onClick={handleApply} type="primary">
+          <AppButton
+            loading={applying}
+            onClick={() => {
+              void handleApply();
+            }}
+            type="primary"
+          >
             {t("executionFactory.functionAiGenerateApply")}
           </AppButton>
         ) : null}

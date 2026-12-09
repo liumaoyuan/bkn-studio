@@ -31,6 +31,7 @@ import {
   ObjectTypeResourceGraph,
   type ObjectTypeGraphSelectedResource,
 } from "@/modules/knowledge-network/components/object-type/ObjectTypeResourceGraph";
+import { KNOWLEDGE_NETWORK_FEATURE_VISIBILITY } from "@/modules/knowledge-network/feature-visibility";
 import { formatKnowledgeNetworkObjectTypeIndexStateLabel } from "@/modules/knowledge-network/utils/resource-index-state";
 import { useKnowledgeNetworkCanOperate } from "@/modules/knowledge-network/hooks/useKnowledgeNetworkCanModify";
 import {
@@ -38,6 +39,7 @@ import {
   writeKnowledgeNetworkGraphSelection,
   type KnowledgeNetworkGraphSelection,
 } from "@/modules/knowledge-network/lib/knowledge-network-navigation";
+import { isMediaEvidenceObjectType } from "@/modules/knowledge-network/lib/media-evidence-preview";
 import { renderResourceIcon } from "@/modules/knowledge-network/components/shared/ResourceIconSelect";
 import { KnowledgeNetworkAuthorizationActionLabel } from "@/modules/knowledge-network/components/shared/KnowledgeNetworkAuthorizationActionLabel";
 import { ResourceTagList } from "@/modules/knowledge-network/components/shared/ResourceTagList";
@@ -100,7 +102,9 @@ export function ObjectTypeListPanel({
 }: ObjectTypeListPanelProps) {
   const entitlement = useEntitlement();
   const policyScopeCapability = useCapability(CAPABILITIES.PERM_OBJECT_LEVEL);
-  const objectMetricsAvailable = useCapability(CAPABILITIES.OBJECT_METRICS) === "available";
+  const objectMetricsCapability = useCapability(CAPABILITIES.OBJECT_METRICS);
+  const objectMetricsAvailable =
+    KNOWLEDGE_NETWORK_FEATURE_VISIBILITY.objectMetrics && objectMetricsCapability === "available";
   const permissionRequestsEnabled = !isCommunityBuild(entitlement);
   const policyScopePreviewsEnabled =
     canPreviewObjectTypePolicyScope(policyScopeCapability) &&
@@ -165,15 +169,20 @@ export function ObjectTypeListPanel({
         if (cancelled) {
           return;
         }
-        const maxPage = Math.max(1, Math.ceil(result.totalCount / pageSize));
+        const technicalObjectTypeCount = result.entries.filter((item) =>
+          isMediaEvidenceObjectType(item.id),
+        ).length;
+        const visibleEntries = result.entries.filter((item) => !isMediaEvidenceObjectType(item.id));
+        const visibleTotalCount = Math.max(0, result.totalCount - technicalObjectTypeCount);
+        const maxPage = Math.max(1, Math.ceil(visibleTotalCount / pageSize));
         if (page > maxPage) {
           setItems([]);
-          setTotalCount(result.totalCount);
+          setTotalCount(visibleTotalCount);
           setPage(maxPage);
           return;
         }
-        setItems(result.entries);
-        setTotalCount(result.totalCount);
+        setItems(visibleEntries);
+        setTotalCount(visibleTotalCount);
         setSelectedRowKeys([]);
       })
       .catch(() => {

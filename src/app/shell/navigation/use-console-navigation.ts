@@ -35,9 +35,9 @@ export function useConsoleNavigation(): ConsoleNavItem[] {
         filterNavByPermission(
           filterConsoleNavigation(consoleNavigation, {
             hideCatalog: !features.catalog,
-            // Keep the execution-factory menu visible; it no longer follows the capabilities-lab
-            // hide_legacy_execution_factory_menu flag.
-            hideLegacyExecutionFactory: false,
+            // The execution-factory entry is hidden from the sidebar. Its routes stay registered
+            // because knowledge-network capability links and direct URLs still resolve to it.
+            hideLegacyExecutionFactory: true,
             // The market catalog is not enabled yet and overlaps with Execution Unit Management.
             hideMarketCatalog: !isMarketCatalogEnabled(),
           }),

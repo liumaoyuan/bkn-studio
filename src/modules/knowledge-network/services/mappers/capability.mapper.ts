@@ -37,8 +37,10 @@ export type BackendCapabilityBinding = {
   creator?: BackendAccountInfo;
   description?: string;
   id?: string;
+  input_parameters?: string[];
   kn_id?: string;
   metadata_type?: string;
+  output_parameters?: string[];
   name?: string;
   owner_name?: string;
   sources?: BackendCapabilitySource[];
@@ -123,11 +125,14 @@ export function mapCapabilityBinding(item: BackendCapabilityBinding): Capability
     creatorName: item.creator?.name ?? item.creator?.id ?? "-",
     description: item.description ?? "",
     id: item.id ?? "",
+    // Absent means "none declared", which the list shows as "-"; do not invent empty entries.
+    inputParameters: item.input_parameters ?? [],
     metadataType:
       item.metadata_type === "openapi" || item.metadata_type === "function"
         ? item.metadata_type
         : "",
     name: item.name ?? "",
+    outputParameters: item.output_parameters ?? [],
     sources: mapCapabilitySources(item.sources),
     status: item.status ?? "",
     updateTime: formatTimestamp(item.update_time),
