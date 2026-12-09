@@ -5,11 +5,17 @@
  * Conditions. See LICENSE for the full text.
  */
 
-import { CheckCircleFilled, RobotOutlined, ThunderboltOutlined } from "@ant-design/icons";
-import { Button, Card, Space, Tag, Typography } from "antd";
-import type { ReactNode } from "react";
+import {
+  CheckCircleFilled,
+  FileSearchOutlined,
+  RobotOutlined,
+  ThunderboltOutlined,
+} from "@ant-design/icons";
+import { Button, Card, Segmented, Space, Tag, Typography } from "antd";
+import { useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 
+import { ReportExtractionFlowDrawer } from "./ReportExtractionFlowDrawer";
 import styles from "./ReportExtractionModeGuide.module.css";
 
 export type ReportExtractionExecutionMode = "agent" | "no_agent";
@@ -24,6 +30,7 @@ export function ReportExtractionModeGuide({
   selectable?: boolean;
 }) {
   const { t } = useTranslation();
+  const [detailMode, setDetailMode] = useState<ReportExtractionExecutionMode | null>(null);
   const modes: Array<{
     key: ReportExtractionExecutionMode;
     icon: ReactNode;
@@ -75,6 +82,34 @@ export function ReportExtractionModeGuide({
           {t("dataIngestion.reportExtractionModes.description")}
         </Typography.Paragraph>
       </div>
+      {selectable && onSelect ? (
+        <Segmented
+          block
+          data-testid="report-extraction-mode-entry"
+          options={[
+            {
+              label: (
+                <Space>
+                  <RobotOutlined />
+                  {t("dataIngestion.reportExtractionModes.agent.title")}
+                </Space>
+              ),
+              value: "agent",
+            },
+            {
+              label: (
+                <Space>
+                  <ThunderboltOutlined />
+                  {t("dataIngestion.reportExtractionModes.noAgent.title")}
+                </Space>
+              ),
+              value: "no_agent",
+            },
+          ]}
+          value={currentMode}
+          onChange={(value) => onSelect(value as ReportExtractionExecutionMode)}
+        />
+      ) : null}
       <div className={styles.grid}>
         {modes.map((mode) => {
           const selected = currentMode === mode.key;
@@ -123,23 +158,35 @@ export function ReportExtractionModeGuide({
                     </div>
                   ))}
                 </div>
-                {selectable && onSelect ? (
+                <Space className={styles.actions} wrap>
                   <Button
-                    block
-                    disabled={selected}
-                    onClick={() => onSelect(mode.key)}
-                    type={selected ? "default" : "primary"}
+                    icon={<FileSearchOutlined />}
+                    onClick={() => setDetailMode(mode.key)}
                   >
-                    {selected
-                      ? t("dataIngestion.reportExtractionModes.selected")
-                      : t("dataIngestion.reportExtractionModes.select")}
+                    {t("dataIngestion.reportExtractionModes.viewDetails")}
                   </Button>
-                ) : null}
+                  {selectable && onSelect ? (
+                    <Button
+                      disabled={selected}
+                      onClick={() => onSelect(mode.key)}
+                      type={selected ? "default" : "primary"}
+                    >
+                      {selected
+                        ? t("dataIngestion.reportExtractionModes.selected")
+                        : t("dataIngestion.reportExtractionModes.enterMode")}
+                    </Button>
+                  ) : null}
+                </Space>
               </Space>
             </Card>
           );
         })}
       </div>
+      <ReportExtractionFlowDrawer
+        mode={detailMode}
+        open={detailMode !== null}
+        onClose={() => setDetailMode(null)}
+      />
     </Space>
   );
 }

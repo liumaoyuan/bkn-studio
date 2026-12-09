@@ -13,6 +13,7 @@ import { useSearchParams } from "react-router-dom";
 import { IndexBuildListScene } from "@/modules/data-catalog/scenes/IndexBuildListScene";
 
 import { IngestionRunTaskPanel } from "../components/IngestionRunTaskPanel";
+import { ReportExtractionTaskPanel } from "../components/ReportExtractionTaskPanel";
 import {
   DiscoverTaskListPanel,
   SemanticUnderstandingTaskListPanel,
@@ -54,7 +55,12 @@ export function TaskManagementScene() {
           {
             key: "data-ingestion",
             label: t("dataCatalog.taskManagement.tabs.dataIngestion"),
-            children: <IngestionRunTaskPanel />,
+            children: (
+              <div>
+                <IngestionRunTaskPanel />
+                <ReportExtractionTaskPanel />
+              </div>
+            ),
           },
           {
             key: "discover",

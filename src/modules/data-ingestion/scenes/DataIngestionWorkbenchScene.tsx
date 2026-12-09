@@ -105,7 +105,6 @@ import type {
   DataIngestionAgentManifest,
   DataIngestionControlDatabaseStatus,
   DataIngestionDataAsset,
-  DataIngestionDataTaskQueue,
   DataIngestionDatabaseCatalog,
   DataIngestionDataSource,
   DataIngestionDataset,
@@ -126,7 +125,6 @@ import type {
   DataIngestionSpace,
   DataIngestionStage,
   DataIngestionStorageInfo,
-  DataIngestionUnifiedTask,
 } from "@/modules/data-ingestion/types/data-ingestion";
 
 import styles from "./DataIngestionWorkbenchScene.module.css";
@@ -763,18 +761,16 @@ export function DataIngestionWorkbenchScene({
     upsert_keys: "",
   });
 
-  const [importPurpose, setImportPurpose] = useState<ImportPurpose>("ingestion");
+  const [importPurpose, setImportPurpose] = useState<ImportPurpose>(() =>
+    searchParams.get("purpose") === "report_extraction" ? "report_extraction" : "ingestion",
+  );
   const [importMode, setImportMode] = useState<ImportMode>("files");
+  const [catalogView, setCatalogView] = useState<"assets" | "datasets">("assets");
   const [dataAssets, setDataAssets] = useState<DataIngestionDataAsset[]>([]);
-  const [dataAssetTasks, setDataAssetTasks] = useState<DataIngestionUnifiedTask[]>([]);
   const [dataAssetsLoading, setDataAssetsLoading] = useState(false);
   const [dataAssetsPage, setDataAssetsPage] = useState(1);
   const [dataAssetsPageSize, setDataAssetsPageSize] = useState(20);
   const [dataAssetsTotal, setDataAssetsTotal] = useState(0);
-  const [dataAssetTasksPage, setDataAssetTasksPage] = useState(1);
-  const [dataAssetTasksPageSize, setDataAssetTasksPageSize] = useState(20);
-  const [dataAssetTasksTotal, setDataAssetTasksTotal] = useState(0);
-  const [dataTaskQueue, setDataTaskQueue] = useState<DataIngestionDataTaskQueue | null>(null);
   const [uploadItems, setUploadItems] = useState<UploadQueueItem[]>([]);
   const [activeUploadId, setActiveUploadId] = useState("");
   const [activeSheetIndex, setActiveSheetIndex] = useState(0);
@@ -880,6 +876,9 @@ export function DataIngestionWorkbenchScene({
   const dataIngestionTemplates = templates.filter(
     (template) => template.code !== REPORT_GRAPH_PIPELINE_CODE,
   );
+  const legacyPipelineTemplates = templates.filter(
+    (template) => template.code === REPORT_GRAPH_PIPELINE_CODE,
+  );
   const selectedTemplate = dataIngestionTemplates.find(
     (template) => template.code === selectedTemplateCode,
   );
@@ -942,41 +941,25 @@ export function DataIngestionWorkbenchScene({
       `${dataset.name} ${dataset.description}`.toLowerCase().includes(keyword),
     );
   }, [datasetSearch, datasets]);
-  const hasActiveDataAssetTasks = useMemo(
-    () => dataAssetTasks.some((task) => ["queued", "running"].includes(task.status)),
-    [dataAssetTasks],
-  );
-
   const loadDataAssets = useCallback(
-    async (assetPage = 1, assetPageSize = 20, taskPage = 1, taskPageSize = 20, silent = false) => {
+    async (assetPage = 1, assetPageSize = 20, silent = false) => {
       if (!activeSpaceId) {
         setDataAssets([]);
-        setDataAssetTasks([]);
         return;
       }
       if (!silent) {
         setDataAssetsLoading(true);
       }
       try {
-        const [assets, tasks] = await Promise.all([
-          dataIngestionService.listDataAssets({
-            page: assetPage,
-            pageSize: assetPageSize,
-          }),
-          dataIngestionService.listDataAssetTasks({
-            page: taskPage,
-            pageSize: taskPageSize,
-          }),
-        ]);
+        const assets = await dataIngestionService.listDataAssets({
+          q: datasetSearch.trim() || undefined,
+          page: assetPage,
+          pageSize: assetPageSize,
+        });
         setDataAssets(assets.items);
         setDataAssetsTotal(assets.total);
         setDataAssetsPage(assets.page);
         setDataAssetsPageSize(assets.page_size);
-        setDataAssetTasks(tasks.items);
-        setDataAssetTasksTotal(tasks.total);
-        setDataAssetTasksPage(tasks.page);
-        setDataAssetTasksPageSize(tasks.page_size);
-        setDataTaskQueue(tasks.queue);
       } catch (error) {
         if (!silent) {
           message.error(
@@ -991,23 +974,16 @@ export function DataIngestionWorkbenchScene({
         }
       }
     },
-    [activeSpaceId, message, t],
+    [activeSpaceId, datasetSearch, message, t],
   );
 
   useEffect(() => {
     if (spacesReady && activeSpaceId && activeView === "catalog") {
-      void loadDataAssets(
-        dataAssetsPage,
-        dataAssetsPageSize,
-        dataAssetTasksPage,
-        dataAssetTasksPageSize,
-      );
+      void loadDataAssets(dataAssetsPage, dataAssetsPageSize);
     }
   }, [
     activeSpaceId,
     activeView,
-    dataAssetTasksPage,
-    dataAssetTasksPageSize,
     dataAssetsPage,
     dataAssetsPageSize,
     loadDataAssets,
@@ -1016,33 +992,17 @@ export function DataIngestionWorkbenchScene({
 
   useEffect(() => {
     setDataAssetsPage(1);
-    setDataAssetTasksPage(1);
   }, [activeSpaceId]);
 
   useEffect(() => {
-    if (activeView !== "catalog" || !activeSpaceId || !hasActiveDataAssetTasks) {
-      return;
+    setDataAssetsPage(1);
+  }, [datasetSearch]);
+
+  useEffect(() => {
+    if (searchParams.get("purpose") === "report_extraction") {
+      setImportPurpose("report_extraction");
     }
-    const timer = window.setInterval(() => {
-      void loadDataAssets(
-        dataAssetsPage,
-        dataAssetsPageSize,
-        dataAssetTasksPage,
-        dataAssetTasksPageSize,
-        true,
-      );
-    }, 2_000);
-    return () => window.clearInterval(timer);
-  }, [
-    activeSpaceId,
-    activeView,
-    dataAssetTasksPage,
-    dataAssetTasksPageSize,
-    dataAssetsPage,
-    dataAssetsPageSize,
-    hasActiveDataAssetTasks,
-    loadDataAssets,
-  ]);
+  }, [searchParams]);
 
   useEffect(() => {
     if (importMode !== "files" || !requiredUploadDatasetType || selectedDatasetCompatible) {
@@ -3206,147 +3166,44 @@ export function DataIngestionWorkbenchScene({
     },
     {
       key: "actions",
-      width: 100,
-      render: (_, item) => (
-        <Button
-          onClick={() => {
-            if (item.asset_type === "report_graph_collection") {
+      width: 210,
+      render: (_, item) =>
+        item.asset_type === "report_graph_collection" ? (
+          <Button
+            onClick={() => {
               reportGraphService.setActiveSpace(activeSpaceId);
               reportGraphService.setActiveGraph(item.id);
               setDataIngestionGraph(item.id);
               void navigate("/report-graph");
-              return;
-            }
-            setSelectedCatalogDatasetId(item.id);
-            setProvenanceRecord(null);
-            setRecordsPage(1);
-            void loadRecords(item.id, 1);
-          }}
-          type="link"
-        >
-          {t("dataIngestion.assets.open")}
-        </Button>
-      ),
-    },
-  ];
-
-  const dataAssetTaskColumns: ColumnsType<DataIngestionUnifiedTask> = [
-    {
-      title: t("dataIngestion.assets.taskType"),
-      dataIndex: "task_type",
-      key: "taskType",
-      width: 150,
-      render: (value: DataIngestionUnifiedTask["task_type"]) => (
-        <Tag color={value === "ingestion" ? "blue" : "purple"}>
-          {t(`dataIngestion.assets.taskTypes.${value}`)}
-        </Tag>
-      ),
-    },
-    {
-      title: t("dataIngestion.assets.taskFile"),
-      dataIndex: "filename",
-      key: "filename",
-      ellipsis: true,
-    },
-    {
-      title: t("dataIngestion.assets.taskTarget"),
-      key: "target",
-      render: (_, item) => item.asset_name || item.asset_id,
-    },
-    {
-      title: t("dataIngestion.assets.taskStatus"),
-      key: "status",
-      width: 160,
-      render: (_, item) => (
-        <Space direction="vertical" size={0}>
-          <Tag color={statusColor(item.status)}>{item.status}</Tag>
-          <Text type="secondary">{item.current_stage || "-"}</Text>
-          <Progress percent={item.progress} showInfo={false} size="small" />
-        </Space>
-      ),
-    },
-    {
-      title: t("dataIngestion.assets.taskCounts"),
-      key: "counts",
-      render: (_, item) => (
-        <Text type="secondary">
-          {Object.entries(item.counts)
-            .map(([key, value]) => `${key}: ${value}`)
-            .join(" · ") || "-"}
-        </Text>
-      ),
-    },
-    {
-      title: t("dataIngestion.assets.taskRule"),
-      key: "rule",
-      render: (_, item) =>
-        item.task_type === "report_extraction"
-          ? [item.rule_source, item.rule_version, item.model_name].filter(Boolean).join(" · ") ||
-            "-"
-          : "-",
-    },
-    {
-      title: t("dataIngestion.assets.taskCreatedAt"),
-      dataIndex: "created_at",
-      key: "createdAt",
-      width: 170,
-      render: formatTime,
-    },
-    {
-      title: t("dataIngestion.assets.taskActions"),
-      key: "taskActions",
-      width: 150,
-      render: (_, item) =>
-        item.task_type === "report_extraction" ? (
-          <Space direction="vertical" size={0}>
+            }}
+            type="link"
+          >
+            {t("dataIngestion.assets.open")}
+          </Button>
+        ) : (
+          <Space size={2} wrap>
             <Button
-              danger
-              disabled={!item.can_cancel}
               onClick={() => {
-                void reportGraphService
-                  .cancelRun(item.id, t("dataIngestion.assets.cancelTaskReason"))
-                  .then(() => {
-                    message.success(t("dataIngestion.assets.taskCancelledCooperative"));
-                    return loadDataAssets(
-                      dataAssetsPage,
-                      dataAssetsPageSize,
-                      dataAssetTasksPage,
-                      dataAssetTasksPageSize,
-                      true,
-                    );
-                  })
-                  .catch((error) => message.error(extractRequestErrorMessage(error)));
+                setSelectedCatalogDatasetId(item.id);
+                setProvenanceRecord(null);
+                setRecordsPage(1);
+                void loadRecords(item.id, 1);
               }}
-              size="small"
               type="link"
             >
-              {t("dataIngestion.assets.cancelTask")}
+              {t("dataIngestion.assets.openRecords")}
             </Button>
             <Button
-              disabled={!item.can_requeue}
               onClick={() => {
-                void dataIngestionService
-                  .requeueDataAssetTask(item.id)
-                  .then(() => {
-                    message.success(t("dataIngestion.assets.taskResumed"));
-                    return loadDataAssets(
-                      dataAssetsPage,
-                      dataAssetsPageSize,
-                      dataAssetTasksPage,
-                      dataAssetTasksPageSize,
-                      true,
-                    );
-                  })
-                  .catch((error) => message.error(extractRequestErrorMessage(error)));
+                setSelectedCatalogDatasetId(item.id);
+                setCatalogView("datasets");
+                setDatasetSearch(item.name);
               }}
-              size="small"
               type="link"
             >
-              {t("dataIngestion.assets.resumeTask")}
+              {t("dataIngestion.assets.manageDataset")}
             </Button>
           </Space>
-        ) : (
-          "-"
         ),
     },
   ];
@@ -4743,9 +4600,9 @@ export function DataIngestionWorkbenchScene({
         title={t("dataIngestion.pipelines.title")}
       >
         <Paragraph type="secondary">{t("dataIngestion.pipelines.description")}</Paragraph>
-        {templates.length ? (
+        {dataIngestionTemplates.length ? (
           <Row gutter={[16, 16]}>
-            {templates.map((template) => (
+            {dataIngestionTemplates.map((template) => (
               <Col key={template.code} lg={8} xs={24}>
                 <Card
                   className={styles.pipelineCard}
@@ -4786,23 +4643,7 @@ export function DataIngestionWorkbenchScene({
                             </Button>
                           </Popconfirm>,
                         ]
-                      : template.code === REPORT_GRAPH_PIPELINE_CODE
-                        ? [
-                            <Button
-                              key="agent"
-                              onClick={() => {
-                                setImportPurpose("report_extraction");
-                                onViewChange("import");
-                              }}
-                              type="link"
-                            >
-                              {t("dataIngestion.pipelines.goToReportAgent")}
-                            </Button>,
-                            <Tag key="compatibility" color="gold">
-                              {t("dataIngestion.pipelines.reportGraphAgentOnly")}
-                            </Tag>,
-                          ]
-                        : [
+                      : [
                             <Button
                               key="use"
                               onClick={() => {
@@ -4838,6 +4679,32 @@ export function DataIngestionWorkbenchScene({
         ) : (
           <Empty description={t("dataIngestion.pipelines.empty")} />
         )}
+        {legacyPipelineTemplates.length ? (
+          <Card
+            className={styles.pipelineCard}
+            size="small"
+            title={t("dataIngestion.pipelines.legacyTitle")}
+            type="inner"
+          >
+            <Alert
+              description={t("dataIngestion.pipelines.legacyDescription")}
+              message={t("dataIngestion.pipelines.legacyRetired")}
+              showIcon
+              type="warning"
+            />
+            <Space direction="vertical" size={8} style={{ marginTop: 12, width: "100%" }}>
+              {legacyPipelineTemplates.map((template) => (
+                <Space key={template.code} wrap>
+                  <Tag color="gold">{template.code}</Tag>
+                  <Typography.Text>{template.name}</Typography.Text>
+                  <Button onClick={() => setPipelineDrawer(template)} type="link">
+                    {t("dataIngestion.pipelines.viewDefinition")}
+                  </Button>
+                </Space>
+              ))}
+            </Space>
+          </Card>
+        ) : null}
       </Card>
     );
   }
@@ -4926,82 +4793,78 @@ export function DataIngestionWorkbenchScene({
   function renderCatalog() {
     return (
       <Space direction="vertical" size={16} style={{ width: "100%" }}>
-        <Card
-          extra={
-            <Button
-              icon={<ReloadOutlined spin={dataAssetsLoading} />}
-              loading={dataAssetsLoading}
-              onClick={() =>
-                void loadDataAssets(
-                  dataAssetsPage,
-                  dataAssetsPageSize,
-                  dataAssetTasksPage,
-                  dataAssetTasksPageSize,
-                  true,
-                )
-              }
-            >
-              {t("dataIngestion.actions.refresh")}
-            </Button>
-          }
-          title={t("dataIngestion.assets.title")}
-        >
-          <Paragraph type="secondary">{t("dataIngestion.assets.description")}</Paragraph>
-          <Table
-            columns={dataAssetColumns}
-            dataSource={dataAssets}
-            loading={dataAssetsLoading}
-            locale={{ emptyText: t("dataIngestion.assets.empty") }}
-            pagination={{
-              current: dataAssetsPage,
-              pageSize: dataAssetsPageSize,
-              total: dataAssetsTotal,
-              showSizeChanger: true,
-              pageSizeOptions: [20, 50, 100],
-              onChange: (page, pageSize) => {
-                setDataAssetsPage(page);
-                setDataAssetsPageSize(pageSize);
-              },
-            }}
-            rowKey="asset_key"
-            scroll={{ x: 1450 }}
+        <Space wrap>
+          <Segmented
+            options={[
+              { label: t("dataIngestion.assets.title"), value: "assets" },
+              { label: t("dataIngestion.catalog.title"), value: "datasets" },
+            ]}
+            value={catalogView}
+            onChange={(value) => setCatalogView(value as "assets" | "datasets")}
           />
-        </Card>
-        <Card title={t("dataIngestion.assets.tasksTitle")}>
-          {dataTaskQueue ? (
-            <Alert
-              message={t("dataIngestion.assets.queueBoundary", {
-                ingestion: dataTaskQueue.ingestion_workers,
-                extraction: dataTaskQueue.report_extraction_workers,
-                files: dataTaskQueue.max_report_batch_files,
-              })}
-              showIcon
-              style={{ marginBottom: 12 }}
-              type="info"
+          <Button icon={<ApartmentOutlined />} onClick={() => navigate("/task-management?tab=data-ingestion")}>
+            {t("dataIngestion.assets.openTasks")}
+          </Button>
+        </Space>
+        <Alert
+          message={t("dataIngestion.assets.tasksMovedHint")}
+          showIcon
+          type="info"
+        />
+        {catalogView === "assets" ? (
+          <Card
+            extra={
+              <Space wrap>
+                <Button
+                  disabled={!can("data_ingestion:create")}
+                  icon={<PlusOutlined />}
+                  onClick={openDatasetCreator}
+                >
+                  {t("dataIngestion.actions.createDataset")}
+                </Button>
+                <Button
+                  icon={<ReloadOutlined spin={dataAssetsLoading} />}
+                  loading={dataAssetsLoading}
+                  onClick={() => void loadDataAssets(dataAssetsPage, dataAssetsPageSize, true)}
+                >
+                  {t("dataIngestion.actions.refresh")}
+                </Button>
+              </Space>
+            }
+            title={t("dataIngestion.assets.title")}
+          >
+            <Paragraph type="secondary">{t("dataIngestion.assets.description")}</Paragraph>
+            <Input
+              allowClear
+              onChange={(event) => setDatasetSearch(event.target.value)}
+              placeholder={t("dataIngestion.catalog.search")}
+              prefix={<SearchOutlined />}
+              style={{ marginBottom: 16, maxWidth: 420 }}
+              value={datasetSearch}
             />
-          ) : null}
-          <Table
-            columns={dataAssetTaskColumns}
-            dataSource={dataAssetTasks}
-            loading={dataAssetsLoading}
-            locale={{ emptyText: t("dataIngestion.assets.tasksEmpty") }}
-            pagination={{
-              current: dataAssetTasksPage,
-              pageSize: dataAssetTasksPageSize,
-              total: dataAssetTasksTotal,
-              showSizeChanger: true,
-              pageSizeOptions: [20, 50, 100],
-              onChange: (page, pageSize) => {
-                setDataAssetTasksPage(page);
-                setDataAssetTasksPageSize(pageSize);
-              },
-            }}
-            rowKey="task_key"
-            scroll={{ x: 1350 }}
-            size="small"
-          />
-        </Card>
-        <Card
+            <Table
+              columns={dataAssetColumns}
+              dataSource={dataAssets}
+              loading={dataAssetsLoading}
+              locale={{ emptyText: t("dataIngestion.assets.empty") }}
+              pagination={{
+                current: dataAssetsPage,
+                pageSize: dataAssetsPageSize,
+                total: dataAssetsTotal,
+                showSizeChanger: true,
+                pageSizeOptions: [20, 50, 100],
+                onChange: (page, pageSize) => {
+                  setDataAssetsPage(page);
+                  setDataAssetsPageSize(pageSize);
+                },
+              }}
+              rowKey="asset_key"
+              scroll={{ x: 1450 }}
+            />
+          </Card>
+        ) : null}
+        {catalogView === "datasets" ? (
+          <Card
           extra={
             <Space wrap>
               <Button
@@ -5050,7 +4913,8 @@ export function DataIngestionWorkbenchScene({
             rowKey="id"
             scroll={{ x: 1450 }}
           />
-        </Card>
+          </Card>
+        ) : null}
         <Card
           extra={
             <Space wrap>

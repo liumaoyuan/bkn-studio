@@ -412,9 +412,43 @@ export const dataIngestionService = {
         items: r.data.items.map((item) => ({
           ...item,
           can_cancel: item.can_cancel || ["queued", "running"].includes(item.status),
-          can_requeue:
-            Boolean(item.can_requeue ?? item.can_resume) ||
-            ["failed", "cancelled"].includes(item.status),
+          can_requeue: Boolean(item.can_requeue ?? item.can_resume),
+        })),
+      })),
+
+  listDataAssetTasksForSpace: (
+    spaceId: string,
+    params: {
+      q?: string;
+      taskType?: "ingestion" | "report_extraction";
+      status?: string;
+      page?: number;
+      pageSize?: number;
+    } = {},
+  ) =>
+    http
+      .get<{
+        items: DataIngestionUnifiedTask[];
+        total: number;
+        page: number;
+        page_size: number;
+        queue: DataIngestionDataTaskQueue;
+      }>(`${PREFIX}/data-assets/tasks`, {
+        headers: { "x-data-ingestion-space": spaceId },
+        params: {
+          q: params.q || undefined,
+          task_type: params.taskType || undefined,
+          status: params.status || undefined,
+          page: params.page ?? 1,
+          page_size: params.pageSize ?? 20,
+        },
+      })
+      .then((r) => ({
+        ...r.data,
+        items: r.data.items.map((item) => ({
+          ...item,
+          can_cancel: item.can_cancel || ["queued", "running"].includes(item.status),
+          can_requeue: Boolean(item.can_requeue ?? item.can_resume),
         })),
       })),
 
@@ -422,6 +456,15 @@ export const dataIngestionService = {
     scopedHttp
       .post<{ run_id: string; status: string }>(
         `${PREFIX}/data-assets/tasks/report_extraction/${encodeURIComponent(runId)}/cancel`,
+      )
+      .then((r) => r.data),
+
+  cancelDataAssetTaskForSpace: (spaceId: string, runId: string) =>
+    http
+      .post<{ run_id: string; status: string }>(
+        `${PREFIX}/data-assets/tasks/report_extraction/${encodeURIComponent(runId)}/cancel`,
+        undefined,
+        { headers: { "x-data-ingestion-space": spaceId } },
       )
       .then((r) => r.data),
 
@@ -435,7 +478,16 @@ export const dataIngestionService = {
   requeueDataAssetTask: (runId: string) =>
     scopedHttp
       .post<{ run_id: string; status: string }>(
-        `${PREFIX}/data-assets/tasks/report_extraction/${encodeURIComponent(runId)}/resume`,
+        `${PREFIX}/data-assets/tasks/report_extraction/${encodeURIComponent(runId)}/requeue`,
+      )
+      .then((r) => r.data),
+
+  requeueDataAssetTaskForSpace: (spaceId: string, runId: string) =>
+    http
+      .post<{ run_id: string; status: string }>(
+        `${PREFIX}/data-assets/tasks/report_extraction/${encodeURIComponent(runId)}/requeue`,
+        undefined,
+        { headers: { "x-data-ingestion-space": spaceId } },
       )
       .then((r) => r.data),
 

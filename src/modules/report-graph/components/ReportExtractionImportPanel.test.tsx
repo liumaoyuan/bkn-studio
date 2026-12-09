@@ -5,7 +5,7 @@
  * Conditions. See LICENSE for the full text.
  */
 
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import "@/app/locales/i18n";
@@ -111,6 +111,8 @@ describe("ReportExtractionImportPanel", () => {
     await waitFor(() => {
       expect(mocks.listGraphCollections).toHaveBeenCalled();
     });
+    const modeEntry = screen.getByTestId("report-extraction-mode-entry");
+    fireEvent.click(within(modeEntry).getByText("无 Agent 基础抽取"));
     expect(await screen.findByText("当前内置规则详情")).toBeInTheDocument();
     expect(screen.getByText("report-graph-default-rules-v4")).toBeInTheDocument();
     expect(screen.getByText("rules-report-extractor-v3")).toBeInTheDocument();

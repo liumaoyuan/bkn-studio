@@ -1,0 +1,365 @@
+/**
+ * Copyright (c) 2026 OpenBKN
+ * SPDX-License-Identifier: LicenseRef-OpenBKN
+ * Licensed under the OpenBKN License, a modified Apache 2.0 with Additional
+ * Conditions. See LICENSE for the full text.
+ */
+
+import { ReloadOutlined } from "@ant-design/icons";
+import {
+  Alert,
+  Button,
+  Card,
+  Descriptions,
+  Drawer,
+  Input,
+  Progress,
+  Select,
+  Space,
+  Table,
+  Tag,
+  Typography,
+} from "antd";
+import type { ColumnsType } from "antd/es/table";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { useTranslation } from "react-i18next";
+import { useNavigate } from "react-router-dom";
+
+import { useAppServices } from "@/framework/context/use-app-services";
+import { extractRequestErrorMessage } from "@/framework/request/error-message";
+import { dataIngestionService } from "@/modules/data-ingestion/services/data-ingestion.service";
+import type {
+  DataIngestionDataTaskQueue,
+  DataIngestionSpace,
+  DataIngestionUnifiedTask,
+} from "@/modules/data-ingestion/types/data-ingestion";
+import { reportGraphService } from "@/modules/report-graph/services/report-graph.service";
+
+const PAGE_SIZE = 20;
+
+function taskMode(task: DataIngestionUnifiedTask) {
+  return task.model_name || task.rule_source === "user" ? "agent" : "no_agent";
+}
+
+export function ReportExtractionTaskPanel() {
+  const { t } = useTranslation();
+  const { message } = useAppServices();
+  const navigate = useNavigate();
+  const [spaces, setSpaces] = useState<DataIngestionSpace[]>([]);
+  const [spaceId, setSpaceId] = useState("");
+  const [items, setItems] = useState<DataIngestionUnifiedTask[]>([]);
+  const [total, setTotal] = useState(0);
+  const [page, setPage] = useState(1);
+  const [status, setStatus] = useState("");
+  const [query, setQuery] = useState("");
+  const [loading, setLoading] = useState(false);
+  const [queue, setQueue] = useState<DataIngestionDataTaskQueue | null>(null);
+  const [detail, setDetail] = useState<DataIngestionUnifiedTask | null>(null);
+  const requestRef = useRef(false);
+
+  useEffect(() => {
+    void dataIngestionService.listDataSpaces().then((nextSpaces) => {
+      setSpaces(nextSpaces);
+      setSpaceId((current) => {
+        if (current && nextSpaces.some((space) => space.id === current)) return current;
+        return (
+          window.localStorage.getItem("data-ingestion.active-space") ||
+          nextSpaces.find((space) => space.is_default)?.id ||
+          nextSpaces[0]?.id ||
+          ""
+        );
+      });
+    });
+  }, []);
+
+  const load = useCallback(
+    async (silent = false, nextPage = page) => {
+      if (!spaceId || requestRef.current) return;
+      requestRef.current = true;
+      if (!silent) setLoading(true);
+      try {
+        const result = await dataIngestionService.listDataAssetTasksForSpace(spaceId, {
+          taskType: "report_extraction",
+          status: status || undefined,
+          q: query || undefined,
+          page: nextPage,
+          pageSize: PAGE_SIZE,
+        });
+        setItems(result.items);
+        setTotal(result.total);
+        setPage(result.page);
+        setQueue(result.queue);
+        setDetail((current) =>
+          current
+            ? (result.items.find((item) => item.task_key === current.task_key) ?? current)
+            : null,
+        );
+      } catch (error) {
+        if (!silent) message.error(extractRequestErrorMessage(error));
+      } finally {
+        requestRef.current = false;
+        if (!silent) setLoading(false);
+      }
+    },
+    [message, page, query, spaceId, status],
+  );
+
+  useEffect(() => {
+    void load(false, 1);
+  }, [load]);
+
+  const hasActive = items.some((item) => ["queued", "running", "cancelling"].includes(item.status));
+  useEffect(() => {
+    if (!hasActive) return;
+    const timer = window.setInterval(() => void load(true), 2_000);
+    return () => window.clearInterval(timer);
+  }, [hasActive, load]);
+
+  async function cancelTask(task: DataIngestionUnifiedTask) {
+    try {
+      await dataIngestionService.cancelDataAssetTaskForSpace(spaceId, task.id);
+      message.success(t("dataCatalog.taskManagement.reportExtraction.cancelled"));
+      await load(true);
+    } catch (error) {
+      message.error(extractRequestErrorMessage(error));
+    }
+  }
+
+  async function requeueTask(task: DataIngestionUnifiedTask) {
+    try {
+      await dataIngestionService.requeueDataAssetTaskForSpace(spaceId, task.id);
+      message.success(t("dataCatalog.taskManagement.reportExtraction.requeued"));
+      await load(true);
+    } catch (error) {
+      message.error(extractRequestErrorMessage(error));
+    }
+  }
+
+  function openResult(task: DataIngestionUnifiedTask) {
+    reportGraphService.setActiveSpace(spaceId);
+    reportGraphService.setActiveGraph(task.asset_id);
+    navigate("/report-graph");
+  }
+
+  const columns: ColumnsType<DataIngestionUnifiedTask> = [
+      {
+        title: t("dataIngestion.assets.taskFile"),
+        key: "file",
+        render: (_, item) => (
+          <Space direction="vertical" size={0}>
+            <Typography.Text strong>{item.filename}</Typography.Text>
+            <Typography.Text code>{item.id}</Typography.Text>
+          </Space>
+        ),
+      },
+      {
+        title: t("dataIngestion.reportExtractionModes.title"),
+        key: "mode",
+        width: 150,
+        render: (_, item) => (
+          <Tag color={taskMode(item) === "agent" ? "blue" : "green"}>
+            {t(
+              taskMode(item) === "agent"
+                ? "dataIngestion.reportExtractionModes.agent.title"
+                : "dataIngestion.reportExtractionModes.noAgent.title",
+            )}
+          </Tag>
+        ),
+      },
+      {
+        title: t("dataIngestion.assets.taskTarget"),
+        dataIndex: "asset_name",
+        key: "target",
+      },
+      {
+        title: t("dataIngestion.assets.taskStatus"),
+        key: "status",
+        width: 190,
+        render: (_, item) => (
+          <Space direction="vertical" size={0}>
+            <Tag color={item.status === "failed" ? "red" : item.status === "success" ? "green" : "blue"}>
+              {item.status}
+            </Tag>
+            <Typography.Text type="secondary">{item.current_stage || "-"}</Typography.Text>
+            <Progress percent={item.progress} showInfo={false} size="small" />
+          </Space>
+        ),
+      },
+      {
+        title: t("dataIngestion.assets.taskRule"),
+        key: "rule",
+        ellipsis: true,
+        render: (_, item) =>
+          [item.rule_source, item.rule_version, item.model_name].filter(Boolean).join(" · ") || "-",
+      },
+      {
+        title: t("dataIngestion.assets.taskCreatedAt"),
+        dataIndex: "created_at",
+        key: "created",
+        width: 170,
+        render: (value: string | null) => value?.replace("T", " ").replace(/\.\d+Z?$/, "") || "-",
+      },
+      {
+        title: t("dataIngestion.assets.taskActions"),
+        key: "actions",
+        width: 260,
+        render: (_, item) => (
+          <Space wrap size={4}>
+            <Button onClick={() => setDetail(item)} size="small" type="link">
+              {t("dataIngestion.runs.detail")}
+            </Button>
+            <Button
+              disabled={!item.can_cancel}
+              onClick={() => void cancelTask(item)}
+              size="small"
+              type="link"
+            >
+              {t("dataIngestion.assets.cancelTask")}
+            </Button>
+            <Button
+              disabled={!item.can_requeue}
+              onClick={() => void requeueTask(item)}
+              size="small"
+              type="link"
+            >
+              {t("dataIngestion.assets.resumeTask")}
+            </Button>
+            <Button
+              disabled={!item.asset_id}
+              onClick={() => openResult(item)}
+              size="small"
+              type="link"
+            >
+              {t("dataCatalog.taskManagement.reportExtraction.openResult")}
+            </Button>
+          </Space>
+        ),
+      },
+    ];
+
+  return (
+    <Card
+      extra={
+        <Space wrap>
+          <Select
+            onChange={(value) => {
+              setSpaceId(value);
+              setPage(1);
+            }}
+            options={spaces.map((space) => ({ label: space.name, value: space.id }))}
+            placeholder={t("dataIngestion.spaces.current")}
+            style={{ minWidth: 180 }}
+            value={spaceId || undefined}
+          />
+          <Select
+            allowClear
+            onChange={(value) => setStatus(value ?? "")}
+            options={[
+              { label: "queued", value: "queued" },
+              { label: "running", value: "running" },
+              { label: "cancelling", value: "cancelling" },
+              { label: "success", value: "success" },
+              { label: "failed", value: "failed" },
+              { label: "cancelled", value: "cancelled" },
+            ]}
+            placeholder={t("dataIngestion.runs.status")}
+            style={{ minWidth: 150 }}
+            value={status || undefined}
+          />
+          <Input.Search
+            allowClear
+            onSearch={(value) => {
+              setQuery(value.trim());
+              setPage(1);
+            }}
+            placeholder={t("dataIngestion.runs.fileName")}
+          />
+          <Button icon={<ReloadOutlined />} onClick={() => void load()}>
+            {t("dataIngestion.actions.refresh")}
+          </Button>
+        </Space>
+      }
+      title={t("dataCatalog.taskManagement.reportExtraction.title")}
+    >
+      <Space direction="vertical" size={12} style={{ width: "100%" }}>
+        {queue ? (
+          <Alert
+            message={t("dataCatalog.taskManagement.reportExtraction.queue", {
+              workers: queue.report_extraction_workers,
+              files: queue.max_report_batch_files,
+            })}
+            showIcon
+            type="info"
+          />
+        ) : null}
+        <Table
+          columns={columns}
+          dataSource={items}
+          loading={loading}
+          pagination={{
+            current: page,
+            pageSize: PAGE_SIZE,
+            total,
+            onChange: (nextPage) => void load(false, nextPage),
+            showSizeChanger: false,
+          }}
+          rowKey="task_key"
+          scroll={{ x: 1300 }}
+          size="small"
+        />
+      </Space>
+      <Drawer
+        destroyOnHidden
+        open={detail !== null}
+        title={t("dataCatalog.taskManagement.reportExtraction.detailTitle")}
+        width={620}
+        onClose={() => setDetail(null)}
+      >
+        {detail ? (
+          <Space direction="vertical" size={14} style={{ width: "100%" }}>
+            <Descriptions bordered column={1} size="small">
+              <Descriptions.Item label="Run ID">{detail.id}</Descriptions.Item>
+              <Descriptions.Item label={t("dataIngestion.assets.taskFile")}>
+                {detail.filename}
+              </Descriptions.Item>
+              <Descriptions.Item label={t("dataIngestion.assets.taskTarget")}>
+                {detail.asset_name || detail.asset_id}
+              </Descriptions.Item>
+              <Descriptions.Item label={t("dataIngestion.reportExtractionModes.title")}>
+                {t(
+                  taskMode(detail) === "agent"
+                    ? "dataIngestion.reportExtractionModes.agent.title"
+                    : "dataIngestion.reportExtractionModes.noAgent.title",
+                )}
+              </Descriptions.Item>
+              <Descriptions.Item label={t("dataIngestion.assets.taskRule")}>
+                {[detail.rule_source, detail.rule_version, detail.model_name]
+                  .filter(Boolean)
+                  .join(" · ") || "-"}
+              </Descriptions.Item>
+              <Descriptions.Item label={t("dataIngestion.assets.taskStatus")}>
+                {detail.status} · {detail.current_stage || "-"}
+              </Descriptions.Item>
+              <Descriptions.Item label={t("dataIngestion.assets.taskCounts")}>
+                {Object.entries(detail.counts)
+                  .map(([key, value]) => `${key}: ${value}`)
+                  .join(" · ") || "-"}
+              </Descriptions.Item>
+              <Descriptions.Item label={t("dataIngestion.assets.taskOwner")}>
+                {detail.owner_subject || "-"}
+              </Descriptions.Item>
+              <Descriptions.Item label={t("dataIngestion.assets.taskError")}>
+                {detail.error_message || "-"}
+              </Descriptions.Item>
+            </Descriptions>
+            <Alert
+              message={t("dataCatalog.taskManagement.reportExtraction.restartHint")}
+              showIcon
+              type="warning"
+            />
+          </Space>
+        ) : null}
+      </Drawer>
+    </Card>
+  );
+}

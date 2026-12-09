@@ -45,6 +45,10 @@ vi.mock("../components/IngestionRunTaskPanel", () => ({
   IngestionRunTaskPanel: () => <div>ingestion run panel</div>,
 }));
 
+vi.mock("../components/ReportExtractionTaskPanel", () => ({
+  ReportExtractionTaskPanel: () => <div>report extraction panel</div>,
+}));
+
 vi.mock("./TaskManagementTaskPanels", () => ({
   DiscoverTaskListPanel: () => <div>discover panel</div>,
   SemanticUnderstandingTaskListPanel: () => <div>semantic panel</div>,
@@ -67,6 +71,7 @@ describe("TaskManagementScene", () => {
 
     expect(screen.getByTestId("active-tab").textContent).toBe("data-ingestion");
     expect(screen.getByText("ingestion run panel")).toBeTruthy();
+    expect(screen.getByText("report extraction panel")).toBeTruthy();
   });
 
   it("restores the active tab from the URL and updates it when switching tabs", () => {

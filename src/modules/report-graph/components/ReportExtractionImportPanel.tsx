@@ -43,7 +43,17 @@ export function ReportExtractionImportPanel({
 }) {
   const { t } = useTranslation();
   const { message } = useAppServices();
-  const [mode, setMode] = useState<ReportExtractionExecutionMode>("no_agent");
+  const requestedMode =
+    typeof window === "undefined"
+      ? null
+      : new URLSearchParams(window.location.search).get("mode");
+  const initialMode: ReportExtractionExecutionMode =
+    requestedMode === "agent" || requestedMode === "no_agent"
+      ? requestedMode
+      : canUseAgent
+        ? "agent"
+        : "no_agent";
+  const [mode, setMode] = useState<ReportExtractionExecutionMode>(initialMode);
   const [graphs, setGraphs] = useState<ReportGraphCollection[]>([]);
   const [graphId, setGraphId] = useState("");
   const [files, setFiles] = useState<File[]>([]);
@@ -83,6 +93,21 @@ export function ReportExtractionImportPanel({
     void loadGraphs();
   }, [loadGraphs]);
 
+  const selectMode = useCallback((nextMode: ReportExtractionExecutionMode) => {
+    setMode(nextMode);
+    if (typeof window !== "undefined") {
+      const url = new URL(window.location.href);
+      url.searchParams.set("mode", nextMode);
+      window.history.replaceState(window.history.state, "", url);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (!canUseAgent && mode === "agent") {
+      selectMode("no_agent");
+    }
+  }, [canUseAgent, mode, selectMode]);
+
   async function submitNoAgent() {
     if (!files.length) {
       message.warning(t("dataIngestion.reportExtractionModes.noAgent.fileRequired"));
@@ -108,7 +133,7 @@ export function ReportExtractionImportPanel({
 
   return (
     <Space direction="vertical" size={16} style={{ width: "100%" }}>
-      <ReportExtractionModeGuide currentMode={mode} onSelect={setMode} selectable />
+      <ReportExtractionModeGuide currentMode={mode} onSelect={selectMode} selectable />
       {mode === "agent" ? (
         <Card
           extra={

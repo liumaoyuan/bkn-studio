@@ -16,6 +16,18 @@
   gap: 12px;
 }
 
+.actions {
+  width: 100%;
+}
+
+.actions > :global(.ant-space-item):last-child {
+  flex: 1;
+}
+
+.actions > :global(.ant-space-item):last-child :global(.ant-btn) {
+  width: 100%;
+}
+
 .modeCard {
   border-color: var(--ant-color-border-secondary);
 }

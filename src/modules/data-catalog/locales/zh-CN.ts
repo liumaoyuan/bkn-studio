@@ -100,10 +100,20 @@ export const dataCatalogZhCN = {
     indexBuildDescription: "管理数据资源相关任务，支持任务查看，暂停，重启，删除等操作。",
     taskManagement: {
       tabs: {
-        dataIngestion: "数据入库任务",
+        dataIngestion: "数据入库与报文抽取",
         indexBuild: "索引构建任务",
         discover: "探查任务",
         semanticUnderstanding: "语义理解任务",
+      },
+      reportExtraction: {
+        title: "报文抽取任务",
+        openResult: "查看图谱结果",
+        cancelled: "已提交取消请求，任务会在安全批次边界停止",
+        requeued: "任务已重新执行（全量重跑）",
+        queue: "报文抽取并发 {{workers}}，单批最多 {{files}} 份报文",
+        detailTitle: "报文抽取任务详情",
+        restartHint:
+          "重新执行会从报文接收阶段完整重跑，不提供检查点续跑。运行中的取消会在当前安全批次完成后生效。",
       },
       ingestionRunsTitle: "数据入库任务（{{spaces}} 个数据空间）",
       pipelineExecutionsTitle: "用户管线执行记录",

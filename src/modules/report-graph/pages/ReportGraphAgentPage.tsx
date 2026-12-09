@@ -178,7 +178,17 @@ export function ReportGraphAgentPage() {
         <Title level={2}>{t("reportGraph.agent.title")}</Title>
         <Paragraph type="secondary">{t("reportGraph.agent.description")}</Paragraph>
       </div>
-      <ReportExtractionModeGuide currentMode="agent" />
+      <ReportExtractionModeGuide
+        currentMode="agent"
+        onSelect={(mode) => {
+          if (mode === "no_agent") {
+            window.location.assign(
+              "/data-ingestion/import?purpose=report_extraction&mode=no_agent",
+            );
+          }
+        }}
+        selectable
+      />
       {error || workspaceError ? (
         <Alert message={error || workspaceError} showIcon type="error" />
       ) : null}
