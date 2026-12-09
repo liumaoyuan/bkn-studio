@@ -6,7 +6,7 @@
  */
 
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
   listSpaces: vi.fn(),
@@ -98,6 +98,7 @@ vi.mock("@/modules/report-graph/components/ReportExtractionRulesPanel", async ()
 });
 
 import { ReportGraphAgentPage } from "@/modules/report-graph/pages/ReportGraphAgentPage";
+import { buildNoAgentImportPath } from "@/modules/report-graph/paths";
 import { WorkspaceScopeProvider } from "@/modules/report-graph/context/WorkspaceScopeProvider";
 
 function renderPage() {
@@ -109,6 +110,10 @@ function renderPage() {
 }
 
 describe("ReportGraphAgentPage", () => {
+  afterEach(() => {
+    window.__BKN_STUDIO_RUNTIME__ = undefined;
+  });
+
   beforeEach(() => {
     vi.clearAllMocks();
     mocks.rulesMounts = 0;
@@ -141,6 +146,14 @@ describe("ReportGraphAgentPage", () => {
       },
     ]);
     mocks.rememberedGraphId.mockReturnValue("graph-test");
+  });
+
+  it("keeps the no-Agent entry under the deployment basename", () => {
+    window.__BKN_STUDIO_RUNTIME__ = { router: { basename: "/studio" } };
+
+    expect(buildNoAgentImportPath()).toBe(
+      "/studio/data-ingestion/import?purpose=report_extraction&mode=no_agent",
+    );
   });
 
   it("binds the selected space to both report graph and Agent services", async () => {

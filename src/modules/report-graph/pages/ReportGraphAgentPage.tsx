@@ -33,6 +33,7 @@ import { ReportExtractionModeGuide } from "@/modules/report-graph/components/Rep
 import { ReportExtractionRulesPanel } from "@/modules/report-graph/components/ReportExtractionRulesPanel";
 import { useWorkspaceScope } from "@/modules/report-graph/context/useWorkspaceScope";
 import styles from "@/modules/report-graph/pages/ReportGraphAgentPage.module.css";
+import { buildNoAgentImportPath } from "@/modules/report-graph/paths";
 import { reportGraphService } from "@/modules/report-graph/services/report-graph.service";
 import type {
   ReportGraphRuleProfile,
@@ -182,9 +183,7 @@ export function ReportGraphAgentPage() {
         currentMode="agent"
         onSelect={(mode) => {
           if (mode === "no_agent") {
-            window.location.assign(
-              "/data-ingestion/import?purpose=report_extraction&mode=no_agent",
-            );
+            window.location.assign(buildNoAgentImportPath());
           }
         }}
         selectable
