@@ -1226,6 +1226,8 @@ export const dataIngestionEnUS = {
       duplicates: "Duplicates",
       size: "Size",
       createdAt: "Created",
+      startedAt: "Started",
+      finishedAt: "Finished",
       detail: "Run Detail",
       statusFilter: "All statuses",
       stages: "Stages",

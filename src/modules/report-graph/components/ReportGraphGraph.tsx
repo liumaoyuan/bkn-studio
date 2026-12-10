@@ -295,7 +295,7 @@ export function ReportGraphGraph({
   const [positions, setPositions] = useState<Record<string, Position>>({});
   const [view, setView] = useState<ViewTransform>({ x: 0, y: 0, zoom: 1 });
   const [hoveredNodeId, setHoveredNodeId] = useState("");
-  const [showAllLabels, setShowAllLabels] = useState(false);
+  const [showAllLabels, setShowAllLabels] = useState(true);
   const [showIsolatedNodes, setShowIsolatedNodes] = useState(false);
   const evidenceExpandedGraph = nodes.some((node) => !["entity", "event"].includes(node.kind));
   const evidenceOverviewLayout = evidenceExpandedGraph && !rootEntityId;
@@ -311,7 +311,7 @@ export function ReportGraphGraph({
     );
     setView({ x: 0, y: 0, zoom: 1 });
     setHoveredNodeId("");
-    setShowAllLabels(false);
+    setShowAllLabels(true);
     setShowIsolatedNodes(false);
     pointerSelectedNodeRef.current = "";
   }, [edges, evidenceExpandedGraph, evidenceOverviewLayout, nodes, rootEntityId]);
@@ -531,7 +531,9 @@ export function ReportGraphGraph({
       <svg
         ref={svgRef}
         aria-label="Report graph neighborhood"
-        className={`${styles.graph} ${evidenceOverviewLayout ? styles.evidenceGraph : ""}`}
+        className={`${styles.graph} ${evidenceOverviewLayout ? styles.evidenceGraph : ""} ${
+          denseGraph ? styles.denseGraph : ""
+        }`}
         role="img"
         viewBox={`0 0 ${VIEW_WIDTH} ${VIEW_HEIGHT}`}
         onPointerDown={beginCanvasDrag}
@@ -725,14 +727,16 @@ export function ReportGraphGraph({
                   <circle className={styles.nodeCircle} fill={color} r={nodeRadius} />
                   {showLabel ? (
                     <>
-                      <rect
-                        className={styles.nodeLabelBackground}
-                        height={labelHeight}
-                        rx={7}
-                        width={labelWidth}
-                        x={-labelWidth / 2}
-                        y={firstLineY - 14}
-                      />
+                      {expandedLabel || isRoot ? (
+                        <rect
+                          className={styles.nodeLabelBackground}
+                          height={labelHeight}
+                          rx={7}
+                          width={labelWidth}
+                          x={-labelWidth / 2}
+                          y={firstLineY - 14}
+                        />
+                      ) : null}
                       <text className={styles.nodeLabel} textAnchor="middle" y={firstLineY}>
                         {labelLines.map((line, lineIndex) => (
                           <tspan

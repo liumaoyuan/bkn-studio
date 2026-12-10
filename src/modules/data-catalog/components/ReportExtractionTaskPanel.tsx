@@ -35,6 +35,7 @@ import type {
   DataIngestionUnifiedTask,
 } from "@/modules/data-ingestion/types/data-ingestion";
 import { ReportWarningDetails } from "@/modules/report-graph/components/ReportWarningDetails";
+import { warningTitleKey } from "@/modules/report-graph/components/warning-details";
 import { reportGraphService } from "@/modules/report-graph/services/report-graph.service";
 
 const PAGE_SIZE = 20;
@@ -232,11 +233,18 @@ export function ReportExtractionTaskPanel() {
             <Typography.Text type="secondary">{item.current_stage || "-"}</Typography.Text>
             <Progress percent={item.progress} showInfo={false} size="small" />
             {item.warnings?.length ? (
-              <Button onClick={() => setDetail(item)} size="small" type="link">
-                {t("reportGraph.warnings.openDetails", {
-                  count: item.warnings.length,
-                })}
-              </Button>
+              <>
+                <Typography.Text
+                  type={item.warnings[0].severity === "info" ? "secondary" : "warning"}
+                >
+                  {t(warningTitleKey(item.warnings[0].code))}
+                </Typography.Text>
+                <Button onClick={() => setDetail(item)} size="small" type="link">
+                  {t("reportGraph.warnings.openDetails", {
+                    count: item.warnings.length,
+                  })}
+                </Button>
+              </>
             ) : null}
           </Space>
         );

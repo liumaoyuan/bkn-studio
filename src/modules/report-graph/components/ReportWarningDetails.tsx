@@ -7,41 +7,11 @@ import { Alert, Button, Card, Space, Tag, Typography } from "antd";
 import { useTranslation } from "react-i18next";
 
 import type { ReportGraphWarning } from "@/modules/report-graph/types/report-graph";
-
-type WarningAction = "review" | "retry" | "report" | "rules";
-
-const WARNING_META: Record<
-  string,
-  { key: string; action?: WarningAction; informational?: boolean }
-> = {
-  document_empty: { key: "documentEmpty", action: "report" },
-  ocr_required: { key: "ocrRequired", action: "report" },
-  pdf_ocr: { key: "pdfOcr", action: "report" },
-  pdf_table_warning: { key: "pdfTableWarning", action: "report" },
-  pdf_table_redundant: { key: "pdfTableRedundant", informational: true },
-  pdf_page_limit: { key: "pdfPageLimit", action: "report" },
-  chunk_limit: { key: "chunkLimit", action: "report" },
-  model_rule_fallback: { key: "modelRuleFallback", action: "retry" },
-  model_extraction_fallback: {
-    key: "modelExtractionFallback",
-    action: "retry",
-  },
-  quality_gate_nonblocking: {
-    key: "qualityGateNonblocking",
-    informational: true,
-  },
-  non_canonical_entities_filtered: {
-    key: "nonCanonicalEntitiesFiltered",
-    informational: true,
-  },
-  entities_without_facts: { key: "entitiesWithoutFacts", action: "report" },
-  facts_require_review: { key: "factsRequireReview", action: "review" },
-  user_structured_rules_replaced_builtin: {
-    key: "structuredRulesReplaced",
-    action: "rules",
-    informational: true,
-  },
-};
+import {
+  WARNING_META,
+  warningMeta,
+  type WarningAction,
+} from "@/modules/report-graph/components/warning-details";
 
 export function ReportWarningDetails({
   warnings,
@@ -90,7 +60,7 @@ export function ReportWarningDetails({
       <Space direction="vertical" size={12} style={{ width: "100%" }}>
         {warnings.map((warning, index) => {
           const code = warning.code || "unknown";
-          const meta = WARNING_META[code];
+          const meta = warningMeta(code);
           const key = meta?.key ?? "unknown";
           const reviewResolved = code === "facts_require_review" && pendingReviewCount === 0;
           const informational = Boolean(meta?.informational);

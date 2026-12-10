@@ -250,8 +250,16 @@
   fill: var(--openbkn-color-text, #262626);
   font-size: 12px;
   font-weight: 550;
+  paint-order: stroke;
+  stroke: color-mix(in srgb, var(--openbkn-color-bg-container, #fff) 88%, transparent);
+  stroke-linejoin: round;
+  stroke-width: 4px;
   cursor: pointer;
   pointer-events: auto;
+}
+
+.denseGraph .nodeLabel {
+  font-size: 11px;
 }
 
 .nodeLabelBackground {

@@ -1172,6 +1172,8 @@ export const dataIngestionZhCN = {
       duplicates: "重复",
       size: "大小",
       createdAt: "创建时间",
+      startedAt: "开始时间",
+      finishedAt: "完成时间",
       detail: "任务详情",
       statusFilter: "全部状态",
       stages: "阶段",

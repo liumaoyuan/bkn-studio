@@ -236,7 +236,7 @@ export const reportGraphEnUS = {
     },
     warnings: {
       title: "Warning details ({{count}})",
-      openDetails: "View warnings ({{count}})",
+      openDetails: "View cause and resolution ({{count}})",
       reasonLabel: "Cause",
       impactLabel: "Impact",
       actionLabel: "Next action",

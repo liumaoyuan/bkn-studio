@@ -180,7 +180,7 @@ describe("ReportGraphGraph", () => {
     expect(container.querySelectorAll('[data-root="true"]')).toHaveLength(0);
   });
 
-  it("starts dense graphs with key labels and can show every label", () => {
+  it("shows every label in dense graphs by default and can reduce clutter", () => {
     const nodes = Array.from({ length: 21 }, (_, index) => ({
       id: `entity-${index}`,
       kind: "entity" as const,
@@ -207,11 +207,11 @@ describe("ReportGraphGraph", () => {
     }));
     render(<ReportGraphGraph edges={edges} emptyText="empty" nodes={nodes} rootEntityId="" />);
 
-    expect(screen.queryByText("节点20")).not.toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "显示全部名称" }));
     expect(screen.getByText("节点20")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "精简名称" }));
     expect(screen.queryByText("节点20")).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "显示全部名称" }));
+    expect(screen.getByText("节点20")).toBeInTheDocument();
   });
 
   it("opens node details when the visible label is clicked", () => {
@@ -286,6 +286,8 @@ describe("ReportGraphGraph", () => {
 
     expect(yFromTransform(evidenceNode)).toBeLessThan(yFromTransform(assertionNode));
     expect(yFromTransform(assertionNode)).toBeLessThan(yFromTransform(entityNode));
+    expect(screen.getByText("原文证据")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "精简名称" }));
     expect(screen.queryByText("原文证据")).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "显示全部名称" }));
     expect(screen.getByText("原文证据")).toBeInTheDocument();

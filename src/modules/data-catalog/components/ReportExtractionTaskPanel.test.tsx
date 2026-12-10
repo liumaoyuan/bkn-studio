@@ -5,7 +5,7 @@
  * Conditions. See LICENSE for the full text.
  */
 
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -171,12 +171,13 @@ describe("ReportExtractionTaskPanel", () => {
         { timeout: 5_000 },
       ),
     );
+    const dialog = await screen.findByRole("dialog");
     expect(
-      await screen.findByText("reportGraph.warnings.factsRequireReview.title"),
+      await within(dialog).findByText("reportGraph.warnings.factsRequireReview.title"),
     ).toBeInTheDocument();
-    expect(screen.getByText(/reportGraph\.warnings\.reasonLabel/)).toBeInTheDocument();
-    expect(screen.getByText(/reportGraph\.warnings\.impactLabel/)).toBeInTheDocument();
-    expect(screen.getByText(/reportGraph\.warnings\.actionLabel/)).toBeInTheDocument();
+    expect(within(dialog).getByText(/reportGraph\.warnings\.reasonLabel/)).toBeInTheDocument();
+    expect(within(dialog).getByText(/reportGraph\.warnings\.impactLabel/)).toBeInTheDocument();
+    expect(within(dialog).getByText(/reportGraph\.warnings\.actionLabel/)).toBeInTheDocument();
   });
 
   it("keeps the selected page after pagination", async () => {

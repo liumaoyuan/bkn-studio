@@ -230,7 +230,7 @@ export const reportGraphZhCN = {
     },
     warnings: {
       title: "警告说明（{{count}} 项）",
-      openDetails: "查看警告（{{count}}）",
+      openDetails: "查看原因与处理（{{count}}）",
       reasonLabel: "原因",
       impactLabel: "影响",
       actionLabel: "处理方式",
