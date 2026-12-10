@@ -414,6 +414,9 @@ describe("ReportGraphAgentPage", () => {
 
     const ruleSelect = await screen.findByTestId("agent-rule-select");
     fireEvent.mouseDown(ruleSelect.querySelector(".ant-select-selector") ?? ruleSelect);
+    expect(
+      screen.queryByText("无 Agent 结构化规则 · structured.yaml"),
+    ).not.toBeInTheDocument();
     fireEvent.click(await screen.findByText("舰船规则 · ships.md"));
 
     await waitFor(() => {
@@ -422,20 +425,5 @@ describe("ReportGraphAgentPage", () => {
         expect.stringContaining("rule_profile_id=rule-1"),
       );
     });
-  });
-
-  it("shows the system default rule content in the Agent workbench", async () => {
-    window.localStorage.setItem(
-      "report-graph.storage-confirmation:space-test:graph-test",
-      "confirmed",
-    );
-    renderPage();
-
-    fireEvent.click(await screen.findByText(/viewDefaultRules|查看系统默认规则/));
-    expect(await screen.findByText(/默认规则：保留原文证据/)).toBeInTheDocument();
-
-    const ruleSelect = await screen.findByTestId("agent-rule-select");
-    fireEvent.mouseDown(ruleSelect.querySelector(".ant-select-selector") ?? ruleSelect);
-    expect(screen.queryByText("无 Agent 结构化规则 · structured.yaml")).not.toBeInTheDocument();
   });
 });

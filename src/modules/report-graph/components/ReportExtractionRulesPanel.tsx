@@ -50,7 +50,6 @@ function ruleContent(content: string, structured: boolean) {
 
 export function ReportExtractionRulesPanel({
   canManage = true,
-  compact = false,
   spaceId = "",
   onChanged,
   onCatalogLoaded,
@@ -159,7 +158,7 @@ export function ReportExtractionRulesPanel({
           </Space>
         ) : null}
         <Collapse
-          defaultActiveKey={compact ? [] : ["effective"]}
+          defaultActiveKey={["effective"]}
           items={[
             {
               key: "effective",

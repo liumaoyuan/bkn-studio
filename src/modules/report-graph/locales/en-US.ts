@@ -19,7 +19,6 @@ export const reportGraphEnUS = {
       ruleContextPlaceholder: "Not selected: use the platform default",
       ruleContextHint:
         "Only Markdown natural-language rules are listed here and executed by the Agent model. Structured JSON/YAML rules are for no-Agent extraction. The platform default applies when none is selected.",
-      viewDefaultRules: "View system default rules",
     },
     title: "Report Knowledge and Event Graph",
     description:
@@ -138,7 +137,7 @@ export const reportGraphEnUS = {
       sourceUser: "Selected user rule",
       sourceDefault: "Platform default",
       sourceFallback: "Built-in fallback",
-      effectiveRules: "Rule used when none is selected",
+      effectiveRules: "System default rule (used when no user rule is selected)",
       defaultRules: "Platform default extraction scheme",
       userProfiles: "Uploaded user rules (select during report import)",
       active: "Active",

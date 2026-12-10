@@ -19,7 +19,6 @@ export const reportGraphZhCN = {
       ruleContextPlaceholder: "未选择：使用平台默认规则",
       ruleContextHint:
         "这里只列出 Markdown 自然语言规则，由 Agent 模型执行；结构化 JSON/YAML 规则用于无 Agent 抽取。未选择时使用平台默认规则。",
-      viewDefaultRules: "查看系统默认规则",
     },
     title: "报文知识与事件图谱",
     description:
@@ -135,7 +134,7 @@ export const reportGraphZhCN = {
       sourceUser: "本次指定用户规则",
       sourceDefault: "平台默认规则",
       sourceFallback: "内置规则兜底",
-      effectiveRules: "未指定规则时采用的方案",
+      effectiveRules: "系统默认规则（未指定用户规则时使用）",
       defaultRules: "平台默认抽取方案",
       userProfiles: "已上传的用户规则（仅在导入时报文中选择）",
       active: "已启用",

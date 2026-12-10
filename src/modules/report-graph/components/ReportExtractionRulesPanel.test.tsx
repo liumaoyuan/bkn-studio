@@ -91,5 +91,6 @@ describe("ReportExtractionRulesPanel", () => {
       expect(screen.queryByText("space-a rules")).not.toBeInTheDocument();
     });
     expect(screen.getByText("space-b rules")).toBeInTheDocument();
+    expect(screen.getByText("content-space-b rules")).toBeInTheDocument();
   });
 });

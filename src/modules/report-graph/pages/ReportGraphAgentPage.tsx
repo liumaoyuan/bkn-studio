@@ -15,7 +15,6 @@ import {
   Alert,
   Button,
   Card,
-  Collapse,
   Form,
   Input,
   Modal,
@@ -30,7 +29,6 @@ import { useCallback, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { AgentWorkbenchScene } from "@/modules/data-ingestion";
-import { MarkdownText } from "@/framework/ui/common/MarkdownText";
 import { ReportExtractionModeGuide } from "@/modules/report-graph/components/ReportExtractionModeGuide";
 import { ReportExtractionRulesPanel } from "@/modules/report-graph/components/ReportExtractionRulesPanel";
 import { useWorkspaceScope } from "@/modules/report-graph/context/useWorkspaceScope";
@@ -359,23 +357,6 @@ export function ReportGraphAgentPage() {
                 <Typography.Text type="secondary">
                   {t("reportGraph.agent.ruleContextHint")}
                 </Typography.Text>
-                {agentDefaultRule ? (
-                  <Collapse
-                    ghost
-                    items={[
-                      {
-                        key: "default-rule",
-                        label: t("reportGraph.agent.viewDefaultRules"),
-                        children: (
-                          <div style={{ maxHeight: 320, overflow: "auto" }}>
-                            <MarkdownText text={agentDefaultRule.content} />
-                          </div>
-                        ),
-                      },
-                    ]}
-                    size="small"
-                  />
-                ) : null}
               </Space>
             </Card>
           ) : null}
