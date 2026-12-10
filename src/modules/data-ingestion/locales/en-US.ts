@@ -230,27 +230,100 @@ export const dataIngestionEnUS = {
       },
       flowDetails: {
         title: "Detailed steps",
-        stepsTitle: "User and system execution steps",
+        summaryTitle: "Execution boundaries",
+        stepsTitle: "What happens in each step",
         dependenciesTitle: "Required capabilities",
+        stepOutput: "Step output",
+        summaryLabels: {
+          environment: "Execution environment",
+          rules: "Rule execution",
+          writePath: "Data path",
+          failurePolicy: "Failure handling",
+        },
         agent: {
+          summary: {
+            environment:
+              "An Agent session lets Agent Runtime call the platform default model and MCP tools. Extraction models do not run in the user's browser.",
+            rules:
+              "An explicitly selected user rule takes precedence. If the selected model fails or times out, execution stops instead of silently falling back to built-in rules.",
+            writePath:
+              "Source report and version → chunks and evidence → relational facts and review records → outbox → BKN graph projection.",
+            failurePolicy:
+              "Capability preflight failures block task creation. Runtime failures preserve the current stage and error; reruns start again from report ingestion.",
+          },
           steps: [
-            "Select the data space and graph library",
-            "Upload a TXT, MD, DOCX, or PDF report",
-            "Choose the platform default rule or an explicitly selected user rule",
-            "Check the platform model, Agent Runtime, MCP, storage, and graph capabilities",
-            "Create an Agent session and store the attachment",
-            "The Agent calls the platform default model",
-            "The model chooses capability checks, rule lookup, and report submission tools",
-            "Submit the extraction task and create an ExtractionRun",
-            "Persist the source report, version, fingerprint, and deduplication key",
-            "Parse the report and run OCR when required",
-            "Segment by chapter, paragraph, table, and bounded character window",
-            "Run the built-in rule baseline",
-            "Run structured model extraction for entities, relations, events, and time",
-            "Merge model and rule results and align entities, relations, and events",
-            "Normalize time, validate evidence, and determine fact status",
-            "Persist relational facts, review records, and outbox events",
-            "Project the graph asynchronously, complete human review, and retry failures",
+            {
+              title: "Confirm data space, graph, and rules",
+              description:
+                "Verify that the target data space is available, the graph belongs to that space, and the selected rule can be resolved. User rules also lock their version and checksum.",
+              output: "Execution context, rule name, version, and checksum",
+            },
+            {
+              title: "Upload and inspect the report",
+              description:
+                "Validate file type, size, MIME type, filename, and fingerprint for TXT, MD, DOCX, and PDF. Repeated files retain deduplication evidence rather than being ingested without confirmation.",
+              output: "File inventory, fingerprint, and deduplication key",
+            },
+            {
+              title: "Run capability preflight",
+              description:
+                "Check the platform model, Agent Runtime, MCP tools, object storage, relational database, OCR, and target BKN graph projection. Preflight failures stop before task creation.",
+              output: "Capability statuses and blocking reasons",
+            },
+            {
+              title: "Create the Agent session and attachment",
+              description:
+                "Create a dedicated Agent session and persist the uploaded attachment and conversation context. Tool calls, approvals, and failures remain in the session audit trail.",
+              output: "Agent session, attachment, and audit trail",
+            },
+            {
+              title: "Let the Agent orchestrate and submit extraction",
+              description:
+                "The Agent selects tools for rule lookup, capability checks, and report submission, then creates the Report, ReportVersion, and ExtractionRun without writing facts directly to the graph.",
+              output: "Formal report task and ExtractionRun",
+            },
+            {
+              title: "Parse the document and run OCR",
+              description:
+                "Identify document structure and OCR scanned PDFs or image-only pages. Preserve page numbers, character ranges, and source positions for later evidence links.",
+              output: "Searchable text, page metadata, and source offsets",
+            },
+            {
+              title: "Segment and build extraction context",
+              description:
+                "Split long reports by chapter, paragraph, table, and bounded character window. Neighboring chunks travel together so model inputs stay bounded without losing cross-chunk context.",
+              output: "Chunks, context windows, and chunk evidence",
+            },
+            {
+              title: "Run rule baseline and model extraction",
+              description:
+                "Built-in dictionaries, regular expressions, and relation templates produce a deterministic baseline. The model then extracts structured entities, relations, events, time, and evidence; both sources remain traceable.",
+              output: "Rule candidates, model results, and source evidence",
+            },
+            {
+              title: "Merge, normalize, and align candidates",
+              description:
+                "Deduplicate candidates and normalize names, hull numbers, equipment models, locations, and time. Recall candidates for entities, relations, and events, then check conflicts; uncertain or conflicting items require review.",
+              output: "Normalized candidates, alignments, and conflict reasons",
+            },
+            {
+              title: "Validate and persist facts",
+              description:
+                "Validate time granularity, confidence, direction, participants, and evidence completeness. Persist canonical facts, revisions, review items, and outbox messages; the relational database remains the source of truth.",
+              output: "Entities, relations, events, time, evidence, and review queue",
+            },
+            {
+              title: "Project to the BKN graph asynchronously",
+              description:
+                "Outbox processing projects persisted facts into the selected graph. Projection failures retain retry records and do not roll back source reports or review decisions.",
+              output: "Projection status, failure reason, and retry record",
+            },
+            {
+              title: "Review, correct, and rerun",
+              description:
+                "Reviewers can approve, reject, merge, or correct candidates. Diagnose failures by stage; reruns start from report ingestion and retain the model and rule versions used by every run.",
+              output: "Review decisions, revisions, and a new ExtractionRun",
+            },
           ],
           dependencies: [
             "Platform default LLM",
@@ -261,26 +334,104 @@ export const dataIngestionEnUS = {
             "BKN graph projection gateway",
           ],
           restart:
-            "An explicitly selected user rule fails closed if the model fails. Re-running starts again from report ingestion.",
+            "An explicitly selected user rule fails closed if the model fails. Re-running starts again from report ingestion and preserves the previous stage and error details.",
         },
         noAgent: {
+          summary: {
+            environment:
+              "The data-ingestion report extraction service executes directly. No Agent session, LLM, MCP, or GPU is required.",
+            rules:
+              "Only a fixed built-in rule package, domain lexicon, regular expressions, relation templates, and event triggers are used. Natural-language user rules are not accepted.",
+            writePath:
+              "Source report and version → chunks and evidence → relational facts and review records → outbox → BKN graph projection.",
+            failurePolicy:
+              "Preflight failures block task creation. Parsing, rule, or projection failures preserve stage errors and diagnostics; after correction, the full task can be rerun.",
+          },
           steps: [
-            "Select the data space and graph library",
-            "Upload a TXT, MD, DOCX, or PDF report",
-            "Create no Agent session and call no model",
-            "Submit the no-Agent extraction task directly",
-            "Persist the source report, version, fingerprint, and deduplication key",
-            "Parse the report and run OCR when required",
-            "Segment by chapter, paragraph, table, and bounded character window",
-            "Load the fixed built-in rule package and domain lexicon",
-            "Extract entities with built-in lexicons, regular expressions, and entity patterns",
-            "Extract relations with built-in relation templates and direction constraints",
-            "Extract events and tracks with event triggers and AIS rules",
-            "Align entity, relation, and event candidates",
-            "Normalize time, validate evidence, and determine fact status",
-            "Persist relational facts, review records, and outbox events",
-            "Project the graph asynchronously",
-            "Complete human review, diagnose failures, or perform a full restart",
+            {
+              title: "Confirm data space and graph",
+              description:
+                "Confirm the target data space, graph library, and graph scope. Agent and no-Agent extraction write to the same graph library instead of separate datasets or hidden storage.",
+              output: "Execution context and target graph library",
+            },
+            {
+              title: "Upload and validate the report",
+              description:
+                "Validate TXT, MD, DOCX, and PDF type, size, and readability, then calculate the content fingerprint. Incompatible or oversized files are blocked before task creation.",
+              output: "File inventory, fingerprint, and validation result",
+            },
+            {
+              title: "Submit directly to the backend",
+              description:
+                "Skip Agent sessions, model selection, and MCP tool calls. Create the report, version, and ExtractionRun directly and enqueue the extraction task.",
+              output: "Report, ReportVersion, and ExtractionRun",
+            },
+            {
+              title: "Persist source, version, and deduplication data",
+              description:
+                "Write the source report to configured storage and retain its version, origin, fingerprint, and deduplication key so every fact can link back to the original document.",
+              output: "Source object, version record, and audit data",
+            },
+            {
+              title: "Parse the document and run OCR",
+              description:
+                "Parse text, tables, and document structure. Scanned PDFs use local OCR. Unparsable pages are explicitly marked with their source location.",
+              output: "Text, page structure, and OCR status",
+            },
+            {
+              title: "Segment while preserving source evidence",
+              description:
+                "Split reports by chapter, paragraph, table, and bounded character window. Every chunk keeps its page, character range, and source text for rule-hit tracing.",
+              output: "Chunks, character ranges, and source evidence",
+            },
+            {
+              title: "Load the fixed built-in rule package",
+              description:
+                "Load the rules-report-extractor-v3 package, domain lexicon, relation templates, event triggers, and AIS rules, then verify rule and lexicon versions and checksums.",
+              output: "Rule version, lexicon version, and rule snapshot",
+            },
+            {
+              title: "Extract and normalize entities",
+              description:
+                "Use domain dictionaries, aliases, regular expressions, and entity patterns to detect ships, aircraft, units, equipment, facilities, locations, and time; normalize hull numbers, models, and place names.",
+              output: "Entity candidates, canonical names, aliases, and evidence",
+            },
+            {
+              title: "Extract relations and roles",
+              description:
+                "Apply built-in templates for deployment, affiliation, transit, location, rendezvous, reconnaissance, berthing, and command relations; validate direction, participants, and roles.",
+              output: "Relation candidates, direction, participants, and evidence",
+            },
+            {
+              title: "Extract events, time, and AIS tracks",
+              description:
+                "Use event triggers to identify events and normalize source time into points or intervals. Ordered latitude/longitude points from vessel tracks become observable AIS tracks for the timeline and graph.",
+              output: "Event intervals, time precision, AIS points, and participants",
+            },
+            {
+              title: "Align candidates and validate evidence",
+              description:
+                "Deduplicate and normalize entities, relations, and events. Check type conflicts, time intervals, direction, confidence, and evidence; items without a safe conclusion enter human review.",
+              output: "Alignments, conflict reasons, and review candidates",
+            },
+            {
+              title: "Persist facts and review records",
+              description:
+                "Write validated entities, relations, events, time, evidence, and revisions to the relational database, then create review items and graph-projection outbox messages.",
+              output: "Facts, review queue, and outbox messages",
+            },
+            {
+              title: "Project to the BKN graph asynchronously",
+              description:
+                "A background worker consumes the outbox and projects facts into the target graph. Projection failures affect graph visibility only; facts, source text, and review decisions remain intact.",
+              output: "Projection status, failed batches, and retries",
+            },
+            {
+              title: "Review, diagnose, and rerun the full task",
+              description:
+                "Reviewers approve, reject, or correct candidates and can diagnose the failed stage. Reruns do not depend on model state; the fixed rule package starts again from report ingestion.",
+              output: "Review decisions, revision history, and a new ExtractionRun",
+            },
           ],
           dependencies: [
             "Report extraction backend",
@@ -291,7 +442,7 @@ export const dataIngestionEnUS = {
             "BKN graph projection gateway",
           ],
           restart:
-            "No-Agent extraction calls no model and cannot execute natural-language user rules. Re-running performs a full restart from report ingestion, not checkpoint resume.",
+            "No-Agent extraction calls no model and cannot execute natural-language user rules. Re-running performs a full restart from report ingestion, not checkpoint resume; the previous rule version and error details are retained.",
         },
       },
       agent: {
@@ -839,10 +990,6 @@ export const dataIngestionEnUS = {
       updated: "User pipeline updated",
       deleted: "User pipeline deleted",
       builtInLocked: "System default · Locked",
-      legacyTitle: "Legacy compatibility pipelines",
-      legacyRetired: "No longer available for new tasks",
-      legacyDescription:
-        "These legacy definitions are retained only for historical tasks and compatibility. New report extraction tasks start from New Ingestion → Report entity and relation extraction.",
       viewDefinition: "View definition",
       code: "Pipeline code",
       name: "Pipeline name",

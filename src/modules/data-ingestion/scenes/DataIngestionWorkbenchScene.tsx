@@ -881,9 +881,6 @@ export function DataIngestionWorkbenchScene({
   const dataIngestionTemplates = templates.filter(
     (template) => template.code !== REPORT_GRAPH_PIPELINE_CODE,
   );
-  const legacyPipelineTemplates = templates.filter(
-    (template) => template.code === REPORT_GRAPH_PIPELINE_CODE,
-  );
   const selectedTemplate = dataIngestionTemplates.find(
     (template) => template.code === selectedTemplateCode,
   );
@@ -4733,32 +4730,6 @@ export function DataIngestionWorkbenchScene({
         ) : (
           <Empty description={t("dataIngestion.pipelines.empty")} />
         )}
-        {legacyPipelineTemplates.length ? (
-          <Card
-            className={styles.pipelineCard}
-            size="small"
-            title={t("dataIngestion.pipelines.legacyTitle")}
-            type="inner"
-          >
-            <Alert
-              description={t("dataIngestion.pipelines.legacyDescription")}
-              message={t("dataIngestion.pipelines.legacyRetired")}
-              showIcon
-              type="warning"
-            />
-            <Space direction="vertical" size={8} style={{ marginTop: 12, width: "100%" }}>
-              {legacyPipelineTemplates.map((template) => (
-                <Space key={template.code} wrap>
-                  <Tag color="gold">{template.code}</Tag>
-                  <Typography.Text>{template.name}</Typography.Text>
-                  <Button onClick={() => setPipelineDrawer(template)} type="link">
-                    {t("dataIngestion.pipelines.viewDefinition")}
-                  </Button>
-                </Space>
-              ))}
-            </Space>
-          </Card>
-        ) : null}
       </Card>
     );
   }

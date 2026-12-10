@@ -49,8 +49,23 @@ describe("ReportExtractionModeGuide", () => {
     expect(within(entries).getByText("无 Agent 基础抽取")).toBeInTheDocument();
 
     fireEvent.click(screen.getAllByRole("button", { name: /查看详细步骤/ })[0]);
-    expect(screen.getByText("用户与系统执行步骤")).toBeInTheDocument();
-    expect(screen.getByText("Agent 调用平台默认大模型")).toBeInTheDocument();
+    expect(screen.getByText("执行边界")).toBeInTheDocument();
+    expect(screen.getByText("每一步具体做什么")).toBeInTheDocument();
+    expect(screen.getByText("确认数据空间、图谱库与规则")).toBeInTheDocument();
+    expect(screen.getByText(/运行上下文、规则名称、版本和校验值/)).toBeInTheDocument();
     expect(screen.getByText("MCP 工具服务")).toBeInTheDocument();
+  });
+
+  it("explains the fixed no-Agent rules and each backend step", () => {
+    render(<ReportExtractionModeGuide currentMode="no_agent" />);
+
+    fireEvent.click(screen.getAllByRole("button", { name: /查看详细步骤/ })[1]);
+    expect(
+      screen.getByText(
+        "由数据入库后端的报文抽取服务直接执行；不创建 Agent 会话，不调用大模型，不依赖 MCP 或 GPU。",
+      ),
+    ).toBeInTheDocument();
+    expect(screen.getByText("加载固定内置规则包")).toBeInTheDocument();
+    expect(screen.getByText(/规则版本、词典版本和规则快照/)).toBeInTheDocument();
   });
 });
