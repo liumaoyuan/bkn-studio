@@ -120,6 +120,8 @@ export const dataCatalogZhCN = {
           "重新执行会从报文接收阶段完整重跑，不提供检查点续跑。运行中的取消会在当前安全批次完成后生效。",
       },
       ingestionRunsTitle: "数据入库任务（{{spaces}} 个数据空间）",
+      ingestionBoundedHint:
+        "为保障大数据量下的响应，每个数据空间加载最近 {{count}} 条运行记录和流水线执行；活动任务会额外加载。",
       pipelineExecutionsTitle: "用户管线执行记录",
       columns: {
         task: "任务 ID",

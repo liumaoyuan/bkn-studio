@@ -11,6 +11,7 @@ import {
   collectAllPages,
   entityAlignmentBatchSelection,
   entityAlignmentReviewSelection,
+  loadReviewPage,
   pairBatchReviewFailures,
   type ReviewSelectionItem,
 } from "@/modules/report-graph/scenes/review-selection";
@@ -45,6 +46,19 @@ describe("collectAllPages", () => {
 
     await expect(collectAllPages(loadPage)).resolves.toEqual([1, 2, 3]);
     expect(loadPage).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("loadReviewPage", () => {
+  it("falls back to the last valid page after reviewed rows leave a page empty", async () => {
+    const loadPage = vi
+      .fn()
+      .mockResolvedValueOnce(page([], 21, 3))
+      .mockResolvedValueOnce(page([21], 21, 2));
+
+    await expect(loadReviewPage(loadPage, 3)).resolves.toEqual(page([21], 21, 2));
+    expect(loadPage).toHaveBeenNthCalledWith(1, 3, 20);
+    expect(loadPage).toHaveBeenNthCalledWith(2, 2, 20);
   });
 });
 

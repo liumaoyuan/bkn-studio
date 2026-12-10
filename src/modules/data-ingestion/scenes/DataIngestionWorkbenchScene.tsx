@@ -808,11 +808,16 @@ export function DataIngestionWorkbenchScene({
   );
   const [agentManifest, setAgentManifest] = useState<DataIngestionAgentManifest | null>(null);
   const overviewPollInFlightRef = useRef(false);
+  const scanJobsPollInFlightRef = useRef(false);
   const liveDataPollInFlightRef = useRef(false);
   const previousActiveScanJobsRef = useRef(false);
   const drawerPollInFlightRef = useRef(false);
-  const scanJobsPollInFlightRef = useRef(false);
   const qualityCheckPollInFlightRef = useRef(false);
+  const dataAssetsRequestIdRef = useRef(0);
+  const coreRequestIdRef = useRef(0);
+  const recordsRequestIdRef = useRef(0);
+  const scanJobsRequestIdRef = useRef(0);
+  const liveDataRequestIdRef = useRef(0);
   const autoPublishingDatasetIdsRef = useRef(new Set<string>());
   const autoOpenedDrawerRef = useRef("");
 
@@ -947,6 +952,7 @@ export function DataIngestionWorkbenchScene({
         setDataAssets([]);
         return;
       }
+      const requestId = ++dataAssetsRequestIdRef.current;
       if (!silent) {
         setDataAssetsLoading(true);
       }
@@ -956,12 +962,15 @@ export function DataIngestionWorkbenchScene({
           page: assetPage,
           pageSize: assetPageSize,
         });
+        if (requestId !== dataAssetsRequestIdRef.current) {
+          return;
+        }
         setDataAssets(assets.items);
         setDataAssetsTotal(assets.total);
         setDataAssetsPage(assets.page);
         setDataAssetsPageSize(assets.page_size);
       } catch (error) {
-        if (!silent) {
+        if (!silent && requestId === dataAssetsRequestIdRef.current) {
           message.error(
             t("dataIngestion.errors.load", {
               message: extractRequestErrorMessage(error),
@@ -969,7 +978,7 @@ export function DataIngestionWorkbenchScene({
           );
         }
       } finally {
-        if (!silent) {
+        if (!silent && requestId === dataAssetsRequestIdRef.current) {
           setDataAssetsLoading(false);
         }
       }
@@ -981,14 +990,7 @@ export function DataIngestionWorkbenchScene({
     if (spacesReady && activeSpaceId && activeView === "catalog") {
       void loadDataAssets(dataAssetsPage, dataAssetsPageSize);
     }
-  }, [
-    activeSpaceId,
-    activeView,
-    dataAssetsPage,
-    dataAssetsPageSize,
-    loadDataAssets,
-    spacesReady,
-  ]);
+  }, [activeSpaceId, activeView, dataAssetsPage, dataAssetsPageSize, loadDataAssets, spacesReady]);
 
   useEffect(() => {
     setDataAssetsPage(1);
@@ -1033,6 +1035,7 @@ export function DataIngestionWorkbenchScene({
       if (!activeSpaceId) {
         return;
       }
+      const requestId = ++coreRequestIdRef.current;
       if (!silent) {
         setLoading(true);
       } else {
@@ -1055,6 +1058,9 @@ export function DataIngestionWorkbenchScene({
           templatesResult,
           manifestResult,
         ] = results;
+        if (requestId !== coreRequestIdRef.current) {
+          return;
+        }
         if (overviewResult.status === "fulfilled") {
           setOverview(overviewResult.value);
         }
@@ -1103,14 +1109,18 @@ export function DataIngestionWorkbenchScene({
           throw failed.reason;
         }
       } catch (error) {
-        message.error(
-          t("dataIngestion.errors.load", {
-            message: extractRequestErrorMessage(error),
-          }),
-        );
+        if (requestId === coreRequestIdRef.current) {
+          message.error(
+            t("dataIngestion.errors.load", {
+              message: extractRequestErrorMessage(error),
+            }),
+          );
+        }
       } finally {
-        setLoading(false);
-        setRefreshing(false);
+        if (requestId === coreRequestIdRef.current) {
+          setLoading(false);
+          setRefreshing(false);
+        }
       }
     },
     [activeSpaceId, message, publishPendingDatasets, t],
@@ -1123,9 +1133,10 @@ export function DataIngestionWorkbenchScene({
         setScanRuns([]);
         return;
       }
-      if (scanJobsPollInFlightRef.current) {
+      if (silent && scanJobsPollInFlightRef.current) {
         return;
       }
+      const requestId = ++scanJobsRequestIdRef.current;
       scanJobsPollInFlightRef.current = true;
       try {
         const [next, nextRuns, nextStatus] = await Promise.all([
@@ -1133,12 +1144,15 @@ export function DataIngestionWorkbenchScene({
           dataIngestionService.listScanRuns({ limit: 50 }),
           dataIngestionService.getScanStatus(),
         ]);
+        if (requestId !== scanJobsRequestIdRef.current) {
+          return;
+        }
         setScanJobs(next);
         setScanRuns(nextRuns);
         setScanSchedulerStatus(nextStatus);
         setScanConcurrency(nextStatus.max_concurrency);
       } catch (error) {
-        if (!silent) {
+        if (!silent && requestId === scanJobsRequestIdRef.current) {
           message.error(
             t("dataIngestion.errors.load", {
               message: extractRequestErrorMessage(error),
@@ -1146,47 +1160,75 @@ export function DataIngestionWorkbenchScene({
           );
         }
       } finally {
-        scanJobsPollInFlightRef.current = false;
+        if (requestId === scanJobsRequestIdRef.current) {
+          scanJobsPollInFlightRef.current = false;
+        }
       }
     },
     [activeSpaceId, message, t],
   );
 
-  const loadLiveIngestionData = useCallback(async () => {
-    if (!activeSpaceId || liveDataPollInFlightRef.current) {
-      return;
-    }
-    liveDataPollInFlightRef.current = true;
-    try {
-      const [nextOverview, nextDatasets] = await Promise.all([
-        dataIngestionService.overview(),
-        dataIngestionService.listDatasets(),
-      ]);
-      setOverview(nextOverview);
-      setDatasets(nextDatasets);
-      void publishPendingDatasets(nextDatasets);
-      if (activeView === "catalog" && selectedCatalogDatasetId) {
-        const nextRecords = await dataIngestionService.listRecords(selectedCatalogDatasetId, {
-          page: recordsPage,
-          pageSize: DEFAULT_PAGE_SIZE,
-          query: recordSearch,
-        });
-        setRecords(nextRecords.items);
-        setRecordsTotal(nextRecords.total);
+  const loadLiveIngestionData = useCallback(
+    async (silent = false, includeDatasets = true, includeOverview = true) => {
+      if (!activeSpaceId) {
+        return;
       }
-    } catch {
-      // A later poll retries transient failures while the task is active.
-    } finally {
-      liveDataPollInFlightRef.current = false;
-    }
-  }, [
-    activeSpaceId,
-    activeView,
-    publishPendingDatasets,
-    recordSearch,
-    recordsPage,
-    selectedCatalogDatasetId,
-  ]);
+      if (
+        !includeOverview &&
+        !includeDatasets &&
+        !(activeView === "catalog" && selectedCatalogDatasetId)
+      ) {
+        return;
+      }
+      if (silent && liveDataPollInFlightRef.current) {
+        return;
+      }
+      const requestId = ++liveDataRequestIdRef.current;
+      liveDataPollInFlightRef.current = true;
+      try {
+        const [nextOverview, nextDatasets] = await Promise.all([
+          includeOverview ? dataIngestionService.overview() : Promise.resolve(null),
+          includeDatasets ? dataIngestionService.listDatasets() : Promise.resolve(null),
+        ]);
+        if (requestId !== liveDataRequestIdRef.current) {
+          return;
+        }
+        if (nextOverview !== null) {
+          setOverview(nextOverview);
+        }
+        if (nextDatasets !== null) {
+          setDatasets(nextDatasets);
+          void publishPendingDatasets(nextDatasets);
+        }
+        if (activeView === "catalog" && selectedCatalogDatasetId) {
+          const nextRecords = await dataIngestionService.listRecords(selectedCatalogDatasetId, {
+            page: recordsPage,
+            pageSize: DEFAULT_PAGE_SIZE,
+            query: recordSearch,
+          });
+          if (requestId !== liveDataRequestIdRef.current) {
+            return;
+          }
+          setRecords(nextRecords.items);
+          setRecordsTotal(nextRecords.total);
+        }
+      } catch {
+        // A later poll retries transient failures while the task is active.
+      } finally {
+        if (requestId === liveDataRequestIdRef.current) {
+          liveDataPollInFlightRef.current = false;
+        }
+      }
+    },
+    [
+      activeSpaceId,
+      activeView,
+      publishPendingDatasets,
+      recordSearch,
+      recordsPage,
+      selectedCatalogDatasetId,
+    ],
+  );
 
   const loadRecords = useCallback(
     async (datasetId = selectedCatalogDatasetId, page = recordsPage) => {
@@ -1195,6 +1237,7 @@ export function DataIngestionWorkbenchScene({
         setRecordsTotal(0);
         return;
       }
+      const requestId = ++recordsRequestIdRef.current;
       setRecordsLoading(true);
       try {
         const result = await dataIngestionService.listRecords(datasetId, {
@@ -1202,9 +1245,15 @@ export function DataIngestionWorkbenchScene({
           pageSize: DEFAULT_PAGE_SIZE,
           query: recordSearch,
         });
+        if (requestId !== recordsRequestIdRef.current) {
+          return;
+        }
         setRecords(result.items);
         setRecordsTotal(result.total);
       } catch (error) {
+        if (requestId !== recordsRequestIdRef.current) {
+          return;
+        }
         if (isNotFoundError(error)) {
           setRecords([]);
           setRecordsTotal(0);
@@ -1220,7 +1269,9 @@ export function DataIngestionWorkbenchScene({
           }),
         );
       } finally {
-        setRecordsLoading(false);
+        if (requestId === recordsRequestIdRef.current) {
+          setRecordsLoading(false);
+        }
       }
     },
     [activeSpaceId, datasets, message, recordSearch, recordsPage, selectedCatalogDatasetId, t],
@@ -1314,12 +1365,6 @@ export function DataIngestionWorkbenchScene({
   }, [activeSpaceId, datasets, selectedCatalogDatasetId, selectedDatasetId, spacesReady]);
 
   useEffect(() => {
-    if (spacesReady && activeSpaceId && activeView === "auto-scan") {
-      void loadScanJobs();
-    }
-  }, [activeSpaceId, activeView, loadScanJobs, spacesReady]);
-
-  useEffect(() => {
     if (!spacesReady || !activeSpaceId) {
       return;
     }
@@ -1341,7 +1386,7 @@ export function DataIngestionWorkbenchScene({
       return;
     }
     const timer = window.setInterval(() => {
-      void loadLiveIngestionData();
+      void loadLiveIngestionData(true, false, false);
     }, 1_500);
     return () => window.clearInterval(timer);
   }, [hasActiveScanJobs, loadLiveIngestionData]);
@@ -1720,6 +1765,13 @@ export function DataIngestionWorkbenchScene({
   }
 
   function changeSpace(spaceId: string) {
+    dataAssetsRequestIdRef.current += 1;
+    coreRequestIdRef.current += 1;
+    recordsRequestIdRef.current += 1;
+    scanJobsRequestIdRef.current += 1;
+    liveDataRequestIdRef.current += 1;
+    scanJobsPollInFlightRef.current = false;
+    liveDataPollInFlightRef.current = false;
     setDataIngestionSpace(spaceId);
     setActiveSpaceId(spaceId);
     window.localStorage.setItem("data-ingestion.active-space", spaceId);
@@ -1761,14 +1813,14 @@ export function DataIngestionWorkbenchScene({
   async function testSpaceConnectionBeforeCreate() {
     setTestingSpaceConnection(true);
     try {
-      const values = (await spaceForm.validateFields([
+      const values = await spaceForm.validateFields([
         "database_type",
         "database_name",
         "host",
         "password",
         "port",
         "username",
-      ])) as DataSpaceFormValues;
+      ]);
       const result = await dataIngestionService.testDataSpaceConnection(
         dataSpaceDatabaseUrl(values),
       );
@@ -3679,11 +3731,13 @@ export function DataIngestionWorkbenchScene({
           <ReportExtractionImportPanel
             canUseAgent={can("data_ingestion:agent_use")}
             onOpenAgent={() => void navigate("/report-graph/agent")}
-            onOpenReportGraph={(graphId) => {
+            onOpenReportGraph={(graphId, reportId) => {
               reportGraphService.setActiveSpace(activeSpaceId);
               reportGraphService.setActiveGraph(graphId);
               setDataIngestionGraph(graphId);
-              void navigate("/report-graph");
+              void navigate("/report-graph", {
+                state: { graphId, reportId, spaceId: activeSpaceId },
+              });
             }}
             spaceId={activeSpaceId}
             spaceName={activeSpace?.name || activeSpaceId}
@@ -4644,20 +4698,20 @@ export function DataIngestionWorkbenchScene({
                           </Popconfirm>,
                         ]
                       : [
-                            <Button
-                              key="use"
-                              onClick={() => {
-                                setSelectedTemplateCode(template.code);
-                                onViewChange("import");
-                              }}
-                              type="link"
-                            >
-                              {t("dataIngestion.pipelines.useTemplate")}
-                            </Button>,
-                            <Tag key="builtin" color="gold">
-                              {t("dataIngestion.pipelines.builtInLocked")}
-                            </Tag>,
-                          ]),
+                          <Button
+                            key="use"
+                            onClick={() => {
+                              setSelectedTemplateCode(template.code);
+                              onViewChange("import");
+                            }}
+                            type="link"
+                          >
+                            {t("dataIngestion.pipelines.useTemplate")}
+                          </Button>,
+                          <Tag key="builtin" color="gold">
+                            {t("dataIngestion.pipelines.builtInLocked")}
+                          </Tag>,
+                        ]),
                   ]}
                   size="small"
                 >
@@ -4802,15 +4856,14 @@ export function DataIngestionWorkbenchScene({
             value={catalogView}
             onChange={(value) => setCatalogView(value as "assets" | "datasets")}
           />
-          <Button icon={<ApartmentOutlined />} onClick={() => navigate("/task-management?tab=data-ingestion")}>
+          <Button
+            icon={<ApartmentOutlined />}
+            onClick={() => void navigate("/task-management?tab=data-ingestion")}
+          >
             {t("dataIngestion.assets.openTasks")}
           </Button>
         </Space>
-        <Alert
-          message={t("dataIngestion.assets.tasksMovedHint")}
-          showIcon
-          type="info"
-        />
+        <Alert message={t("dataIngestion.assets.tasksMovedHint")} showIcon type="info" />
         {catalogView === "assets" ? (
           <Card
             extra={
@@ -4865,54 +4918,54 @@ export function DataIngestionWorkbenchScene({
         ) : null}
         {catalogView === "datasets" ? (
           <Card
-          extra={
-            <Space wrap>
-              <Button
-                disabled={!selectedCatalogDataset}
-                icon={<FileTextOutlined />}
-                onClick={() => {
-                  if (selectedCatalogDataset) {
-                    void openDatasetContract(selectedCatalogDataset);
-                  }
-                }}
-              >
-                {t("dataIngestion.contract.title")}
-              </Button>
-              <Button
-                disabled={!selectedCatalogDataset}
-                icon={<ApartmentOutlined />}
-                onClick={() => openDatasetProvenance()}
-              >
-                {t("dataIngestion.provenance.title")}
-              </Button>
-              <Button
-                disabled={!can("data_ingestion:create")}
-                icon={<PlusOutlined />}
-                onClick={openDatasetCreator}
-                type="primary"
-              >
-                {t("dataIngestion.actions.createDataset")}
-              </Button>
-            </Space>
-          }
-          title={t("dataIngestion.catalog.title")}
-        >
-          <Paragraph type="secondary">{t("dataIngestion.catalog.description")}</Paragraph>
-          <Input
-            allowClear
-            onChange={(event) => setDatasetSearch(event.target.value)}
-            placeholder={t("dataIngestion.catalog.search")}
-            prefix={<SearchOutlined />}
-            style={{ marginBottom: 16, maxWidth: 420 }}
-            value={datasetSearch}
-          />
-          <Table
-            columns={datasetColumns}
-            dataSource={visibleDatasets}
-            locale={{ emptyText: t("dataIngestion.catalog.emptyDatasets") }}
-            rowKey="id"
-            scroll={{ x: 1450 }}
-          />
+            extra={
+              <Space wrap>
+                <Button
+                  disabled={!selectedCatalogDataset}
+                  icon={<FileTextOutlined />}
+                  onClick={() => {
+                    if (selectedCatalogDataset) {
+                      void openDatasetContract(selectedCatalogDataset);
+                    }
+                  }}
+                >
+                  {t("dataIngestion.contract.title")}
+                </Button>
+                <Button
+                  disabled={!selectedCatalogDataset}
+                  icon={<ApartmentOutlined />}
+                  onClick={() => openDatasetProvenance()}
+                >
+                  {t("dataIngestion.provenance.title")}
+                </Button>
+                <Button
+                  disabled={!can("data_ingestion:create")}
+                  icon={<PlusOutlined />}
+                  onClick={openDatasetCreator}
+                  type="primary"
+                >
+                  {t("dataIngestion.actions.createDataset")}
+                </Button>
+              </Space>
+            }
+            title={t("dataIngestion.catalog.title")}
+          >
+            <Paragraph type="secondary">{t("dataIngestion.catalog.description")}</Paragraph>
+            <Input
+              allowClear
+              onChange={(event) => setDatasetSearch(event.target.value)}
+              placeholder={t("dataIngestion.catalog.search")}
+              prefix={<SearchOutlined />}
+              style={{ marginBottom: 16, maxWidth: 420 }}
+              value={datasetSearch}
+            />
+            <Table
+              columns={datasetColumns}
+              dataSource={visibleDatasets}
+              locale={{ emptyText: t("dataIngestion.catalog.emptyDatasets") }}
+              rowKey="id"
+              scroll={{ x: 1450 }}
+            />
           </Card>
         ) : null}
         <Card

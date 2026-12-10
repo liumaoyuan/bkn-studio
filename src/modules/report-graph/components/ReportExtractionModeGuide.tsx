@@ -159,10 +159,7 @@ export function ReportExtractionModeGuide({
                   ))}
                 </div>
                 <Space className={styles.actions} wrap>
-                  <Button
-                    icon={<FileSearchOutlined />}
-                    onClick={() => setDetailMode(mode.key)}
-                  >
+                  <Button icon={<FileSearchOutlined />} onClick={() => setDetailMode(mode.key)}>
                     {t("dataIngestion.reportExtractionModes.viewDetails")}
                   </Button>
                   {selectable && onSelect ? (

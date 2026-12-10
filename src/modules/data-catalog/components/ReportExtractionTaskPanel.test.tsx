@@ -5,7 +5,7 @@
  * Conditions. See LICENSE for the full text.
  */
 
-import { act, render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -118,16 +118,133 @@ describe("ReportExtractionTaskPanel", () => {
 
     expect(await screen.findByText("R01.txt")).toBeInTheDocument();
     expect(screen.getByText(formatDateTimeYmdHms(task().created_at))).toBeInTheDocument();
+    expect(screen.getAllByText("reportGraph.status.success").length).toBeGreaterThan(0);
     expect(screen.queryByText(task().created_at)).not.toBeInTheDocument();
     await waitFor(() => expect(mocks.listDataAssetTasksForSpace).toHaveBeenCalled());
     const initialCalls = mocks.listDataAssetTasksForSpace.mock.calls.length;
 
-    await act(async () => {
-      await new Promise((resolve) => window.setTimeout(resolve, 2_100));
-    });
+    fireEvent.focus(window);
 
     await waitFor(() =>
       expect(mocks.listDataAssetTasksForSpace.mock.calls.length).toBeGreaterThan(initialCalls),
+    );
+  });
+
+  it("keeps the selected page after pagination", async () => {
+    const firstPage = Array.from({ length: 20 }, (_, index) => ({
+      ...task(),
+      task_key: `report_extraction:run-${index + 1}`,
+      id: `run-${index + 1}`,
+      filename: `R${index + 1}.txt`,
+    }));
+    mocks.listDataAssetTasksForSpace.mockImplementation(
+      (_spaceId: string, params: { page?: number }) =>
+        Promise.resolve({
+          items:
+            params.page === 2
+              ? [{ ...task(), id: "run-21", task_key: "report_extraction:run-21" }]
+              : firstPage,
+          total: 21,
+          page: params.page ?? 1,
+          page_size: 20,
+          queue: {
+            ingestion_workers: 2,
+            report_extraction_workers: 2,
+            max_report_batch_files: 20,
+          },
+        }),
+    );
+
+    render(
+      <MemoryRouter>
+        <ReportExtractionTaskPanel />
+      </MemoryRouter>,
+    );
+
+    await screen.findByText("R1.txt");
+    fireEvent.click(screen.getByTitle("2"));
+
+    await waitFor(() =>
+      expect(mocks.listDataAssetTasksForSpace).toHaveBeenLastCalledWith(
+        "space-1",
+        expect.objectContaining({ page: 2 }),
+      ),
+    );
+    await new Promise((resolve) => window.setTimeout(resolve, 100));
+    expect(mocks.listDataAssetTasksForSpace).toHaveBeenLastCalledWith(
+      "space-1",
+      expect.objectContaining({ page: 2 }),
+    );
+  });
+
+  it("forces a fresh task refresh after cancel even while a poll is in flight", async () => {
+    const runningTask = {
+      ...task(),
+      status: "running",
+      current_stage: "extract_relations_events",
+      progress: 40,
+      can_cancel: true,
+      can_requeue: false,
+    };
+    let resolvePoll: ((value: unknown) => void) | undefined;
+    mocks.listDataAssetTasksForSpace.mockResolvedValue({
+      items: [runningTask],
+      total: 1,
+      page: 1,
+      page_size: 20,
+      queue: {
+        ingestion_workers: 2,
+        report_extraction_workers: 2,
+        max_report_batch_files: 20,
+      },
+    });
+    mocks.cancelDataAssetTaskForSpace.mockResolvedValue({
+      run_id: runningTask.id,
+      status: "cancelling",
+    });
+
+    render(
+      <MemoryRouter>
+        <ReportExtractionTaskPanel />
+      </MemoryRouter>,
+    );
+
+    expect(
+      await screen.findByText("dataIngestion.reportExtractionModes.noAgent.title"),
+    ).toBeTruthy();
+    const initialCalls = mocks.listDataAssetTasksForSpace.mock.calls.length;
+    mocks.listDataAssetTasksForSpace.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          resolvePoll = resolve;
+        }),
+    );
+
+    fireEvent.focus(window);
+    await waitFor(() =>
+      expect(mocks.listDataAssetTasksForSpace.mock.calls.length).toBe(initialCalls + 1),
+    );
+
+    fireEvent.click(screen.getByText("dataIngestion.assets.cancelTask"));
+    await waitFor(() =>
+      expect(mocks.cancelDataAssetTaskForSpace).toHaveBeenCalledWith("space-1", runningTask.id),
+    );
+    await waitFor(() =>
+      expect(mocks.listDataAssetTasksForSpace.mock.calls.length).toBe(initialCalls + 2),
+    );
+
+    resolvePoll?.(
+      Promise.resolve({
+        items: [runningTask],
+        total: 1,
+        page: 1,
+        page_size: 20,
+        queue: {
+          ingestion_workers: 2,
+          report_extraction_workers: 2,
+          max_report_batch_files: 20,
+        },
+      }),
     );
   });
 });

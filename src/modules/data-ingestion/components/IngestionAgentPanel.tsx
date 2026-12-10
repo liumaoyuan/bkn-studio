@@ -50,6 +50,7 @@ import { useNavigate, useSearchParams } from "react-router-dom";
 
 import { writeTextToClipboard } from "@/framework/compat/clipboard";
 import { useAppServices } from "@/framework/context/use-app-services";
+import { formatDateTimeYmdHms } from "@/framework/i18n/format";
 import { extractRequestErrorMessage } from "@/framework/request/error-message";
 import { MarkdownText } from "@/framework/ui/common/MarkdownText";
 import { dataIngestionService } from "@/modules/data-ingestion/services/data-ingestion.service";
@@ -459,11 +460,11 @@ export function IngestionAgentPanel({
         // Keep the current snapshot and retry while the session is active.
       } finally {
         if (!cancelled) {
-          timer = window.setTimeout(poll, 2000);
+          timer = window.setTimeout(() => void poll(), 2000);
         }
       }
     };
-    timer = window.setTimeout(poll, 2000);
+    timer = window.setTimeout(() => void poll(), 2000);
     return () => {
       cancelled = true;
       window.clearTimeout(timer);
@@ -1543,7 +1544,7 @@ export function IngestionAgentPanel({
                           {loadingSessionId === session.id ? (
                             <Text type="secondary">{t("dataIngestion.agent.loadingSession")}</Text>
                           ) : null}
-                          <Text type="secondary">{session.updated_at.slice(0, 19)}</Text>
+                          <Text type="secondary">{formatDateTimeYmdHms(session.updated_at)}</Text>
                         </Space>
                       }
                       title={session.title}
@@ -1676,7 +1677,7 @@ export function IngestionAgentPanel({
                                 status: t(`dataIngestion.agent.batchStatus.${plan.status}`, {
                                   defaultValue: plan.status,
                                 }),
-                                time: plan.created_at.slice(0, 19).replace("T", " "),
+                                time: formatDateTimeYmdHms(plan.created_at),
                               }),
                               value: plan.id,
                             }))}

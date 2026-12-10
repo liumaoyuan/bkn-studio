@@ -71,14 +71,7 @@ export function HistoricalFactDetailDrawer({
     return () => {
       cancelled = true;
     };
-  }, [
-    loadFailedMessage,
-    open,
-    revisionId,
-    snapshotNotFoundMessage,
-    targetId,
-    targetType,
-  ]);
+  }, [loadFailedMessage, open, revisionId, snapshotNotFoundMessage, targetId, targetType]);
 
   return (
     <Drawer

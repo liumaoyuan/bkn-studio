@@ -10,19 +10,17 @@
  * SPDX-License-Identifier: LicenseRef-OpenBKN
  */
 
-import { act, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { formatDateTimeYmdHms } from "@/framework/i18n/format";
 
 const mocks = vi.hoisted(() => ({
   getRunForSpace: vi.fn(),
-  listAllPipelineExecutionsForSpace: vi.fn(),
   listScanRunsForSpace: vi.fn(),
   getScanRunForSpace: vi.fn(),
-  listAllRunsForSpace: vi.fn(),
   listDataSpaces: vi.fn(),
-  listDatasetsForSpace: vi.fn(),
+  listDatasetsForSpacePage: vi.fn(),
   listPipelineExecutionsForSpacePage: vi.fn(),
   listRunsForSpacePage: vi.fn(),
   services: {
@@ -45,12 +43,10 @@ vi.mock("@/framework/context/use-app-services", () => ({
 vi.mock("@/modules/data-ingestion/services/data-ingestion.service", () => ({
   dataIngestionService: {
     getRunForSpace: mocks.getRunForSpace,
-    listAllPipelineExecutionsForSpace: mocks.listAllPipelineExecutionsForSpace,
     listScanRunsForSpace: mocks.listScanRunsForSpace,
     getScanRunForSpace: mocks.getScanRunForSpace,
-    listAllRunsForSpace: mocks.listAllRunsForSpace,
     listDataSpaces: mocks.listDataSpaces,
-    listDatasetsForSpace: mocks.listDatasetsForSpace,
+    listDatasetsForSpacePage: mocks.listDatasetsForSpacePage,
     listPipelineExecutionsForSpacePage: mocks.listPipelineExecutionsForSpacePage,
     listRunsForSpacePage: mocks.listRunsForSpacePage,
   },
@@ -105,8 +101,12 @@ describe("IngestionRunTaskPanel", () => {
         created_at: "2026-11-24T00:00:00Z",
       },
     ]);
-    mocks.listDatasetsForSpace.mockResolvedValue([{ id: "dataset-1", name: "dataset" }]);
-    mocks.listAllPipelineExecutionsForSpace.mockResolvedValue([]);
+    mocks.listDatasetsForSpacePage.mockResolvedValue({
+      items: [{ id: "dataset-1", name: "dataset" }],
+      page: 1,
+      page_size: 200,
+      total: 1,
+    });
     mocks.listScanRunsForSpace.mockResolvedValue([]);
     mocks.getScanRunForSpace.mockResolvedValue({ events: [] });
     mocks.listRunsForSpacePage.mockResolvedValue({
@@ -124,7 +124,19 @@ describe("IngestionRunTaskPanel", () => {
   });
 
   it("refreshes active runs and exposes their completed state", async () => {
-    mocks.listAllRunsForSpace.mockResolvedValue([run("queued")]);
+    mocks.listRunsForSpacePage
+      .mockResolvedValueOnce({
+        items: [run("queued")],
+        page: 1,
+        page_size: 200,
+        total: 1,
+      })
+      .mockResolvedValueOnce({
+        items: [run("success")],
+        page: 1,
+        page_size: 200,
+        total: 1,
+      });
 
     render(<IngestionRunTaskPanel />);
     expect(await screen.findByText("dataIngestion.status.queued")).toBeInTheDocument();
@@ -146,18 +158,21 @@ describe("IngestionRunTaskPanel", () => {
 
   it("refreshes completed task history and shows local task timestamps", async () => {
     const completedRun = run("success");
-    mocks.listAllRunsForSpace.mockResolvedValue([completedRun]);
 
     render(<IngestionRunTaskPanel />);
-    expect(await screen.findByText(formatDateTimeYmdHms(completedRun.created_at))).toBeInTheDocument();
+    expect(
+      await screen.findByText(formatDateTimeYmdHms(completedRun.created_at)),
+    ).toBeInTheDocument();
     expect(screen.queryByText(completedRun.created_at)).not.toBeInTheDocument();
 
-    expect(mocks.listRunsForSpacePage).not.toHaveBeenCalled();
-    await act(async () => {
-      await new Promise((resolve) => window.setTimeout(resolve, 2_100));
-    });
+    await waitFor(() => expect(mocks.listRunsForSpacePage).toHaveBeenCalled());
+    const initialCalls = mocks.listRunsForSpacePage.mock.calls.length;
+    fireEvent.focus(window);
 
-    expect(mocks.listRunsForSpacePage).toHaveBeenCalledWith(
+    await waitFor(() =>
+      expect(mocks.listRunsForSpacePage.mock.calls.length).toBeGreaterThan(initialCalls),
+    );
+    expect(mocks.listRunsForSpacePage).toHaveBeenLastCalledWith(
       "space-1",
       expect.objectContaining({ page: 1, pageSize: 200 }),
     );

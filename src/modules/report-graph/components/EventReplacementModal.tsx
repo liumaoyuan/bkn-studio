@@ -43,9 +43,11 @@ export function EventReplacementModal({
   const [loading, setLoading] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const searchTimerRef = useRef<number | null>(null);
+  const requestIdRef = useRef(0);
 
   const loadCandidates = useCallback(
     async (query: string, page: number) => {
+      const requestId = ++requestIdRef.current;
       setLoading(true);
       try {
         const result = await reportGraphService.listEvents({
@@ -53,23 +55,37 @@ export function EventReplacementModal({
           page,
           pageSize: EVENT_SEARCH_PAGE_SIZE,
         });
+        if (requestId !== requestIdRef.current) {
+          return;
+        }
         setCandidates(result.entries.filter((item) => item.id !== event?.id));
         setCandidatePage(result.page);
         setCandidateTotal(result.total);
-      } catch {
-        setCandidates([]);
-        setCandidateTotal(0);
+      } catch (error) {
+        if (requestId === requestIdRef.current) {
+          setCandidates([]);
+          setCandidateTotal(0);
+          message.error(
+            t("reportGraph.errors.load", {
+              message: error instanceof Error ? error.message : String(error),
+            }),
+          );
+        }
       } finally {
-        setLoading(false);
+        if (requestId === requestIdRef.current) {
+          setLoading(false);
+        }
       }
     },
-    [event?.id],
+    [event?.id, t],
   );
 
   useEffect(() => {
     if (!open) {
+      requestIdRef.current += 1;
       return;
     }
+    requestIdRef.current += 1;
     form.resetFields();
     setCandidateQuery("");
     setCandidatePage(1);

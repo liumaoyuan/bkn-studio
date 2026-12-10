@@ -98,11 +98,12 @@ describe("ReportExtractionImportPanel", () => {
   });
 
   it("submits no-Agent report files as a bounded batch", async () => {
+    const onOpenReportGraph = vi.fn();
     const { container } = render(
       <ReportExtractionImportPanel
         canUseAgent
         onOpenAgent={vi.fn()}
-        onOpenReportGraph={vi.fn()}
+        onOpenReportGraph={onOpenReportGraph}
         spaceId="space-1"
         spaceName="测试空间"
       />,
@@ -126,5 +127,11 @@ describe("ReportExtractionImportPanel", () => {
     await waitFor(() => {
       expect(mocks.submitBatch).toHaveBeenCalledWith([file], "graph-1");
     });
+    fireEvent.click(
+      await screen.findByRole("button", {
+        name: /打开报文图谱查看结果/,
+      }),
+    );
+    expect(onOpenReportGraph).toHaveBeenCalledWith("graph-1", "report-1");
   });
 });

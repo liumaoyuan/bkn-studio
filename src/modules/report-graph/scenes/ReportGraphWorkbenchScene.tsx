@@ -40,9 +40,10 @@ import type { Dayjs } from "dayjs";
 import dayjs from "dayjs";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { useNavigate } from "react-router-dom";
+import { useLocation, useNavigate } from "react-router-dom";
 
 import { extractRequestErrorMessage, isRequestNotFound } from "@/framework/request/error-message";
+import { formatDateTimeYmdHms } from "@/framework/i18n/format";
 import { EmptyStatePanel } from "@/framework/ui/common/EmptyStatePanel";
 import { EvidenceSourceActions } from "@/modules/report-graph/components/EvidenceSourceActions";
 import { EntityAlignmentReviewList } from "@/modules/report-graph/components/EntityAlignmentReviewList";
@@ -90,6 +91,7 @@ import type {
 import {
   collectAllPages,
   entityAlignmentBatchSelection,
+  loadReviewPage,
   pairBatchReviewFailures,
   reviewSelectionKey,
   type FailedReviewSelection,
@@ -152,6 +154,14 @@ const TIMELINE_ASSERTION_PAGE_SIZE = 50;
 const SOURCE_TEXT_CHUNK_LIMIT = 50;
 const SOURCE_TEXT_DEFAULT_MAX_CHARS = 200_000;
 const SOURCE_TEXT_EXPANDED_MAX_CHARS = 500_000;
+const MAX_REVIEW_SELECTION_ITEMS = 20_000;
+const TIMELINE_DISPLAY_CONTEXT: SharedTemporalContext = {
+  ...createDefaultTemporalContext(),
+  at: null,
+  startAt: null,
+  endAt: null,
+  playheadAt: null,
+};
 
 type EvidenceDetail = {
   evidence: EvidenceView;
@@ -243,9 +253,28 @@ function metricNumber(value: unknown) {
   return typeof value === "number" ? value : 0;
 }
 
+function metadataText(value: unknown) {
+  if (value === null || value === undefined || value === "") {
+    return "—";
+  }
+  if (typeof value === "string" || typeof value === "number" || typeof value === "boolean") {
+    return String(value);
+  }
+  try {
+    return JSON.stringify(value);
+  } catch {
+    return "—";
+  }
+}
+
+function businessTime(value: string | null | undefined) {
+  return value ? formatDateTimeYmdHms(value) : "—";
+}
+
 export function ReportGraphWorkbenchScene() {
   const { t } = useTranslation();
   const navigate = useNavigate();
+  const location = useLocation();
   const [activeTab, setActiveTab] = useState<TabKey>("reports");
   const [spaces, setSpaces] = useState<ReportGraphSpace[]>([]);
   const [spaceId, setSpaceId] = useState("");
@@ -273,6 +302,7 @@ export function ReportGraphWorkbenchScene() {
   const [timelineLimit, setTimelineLimit] = useState<number | null>(null);
   const [timelineAssertionPage, setTimelineAssertionPage] = useState(1);
   const [timelineAssertionTotal, setTimelineAssertionTotal] = useState(0);
+  const [timelinePendingTotal, setTimelinePendingTotal] = useState(0);
   const [temporalContext, setTemporalContext] = useState<SharedTemporalContext>(() =>
     createDefaultTemporalContext(),
   );
@@ -312,6 +342,17 @@ export function ReportGraphWorkbenchScene() {
     () => new Set(),
   );
   const entityAlignmentSubmittingRef = useRef(new Set<string>());
+  const reviewLoadRequestIdRef = useRef(0);
+  const reportsRequestIdRef = useRef(0);
+  const entitiesRequestIdRef = useRef(0);
+  const assertionsRequestIdRef = useRef(0);
+  const timelineRequestIdRef = useRef(0);
+  const graphCollectionsRequestIdRef = useRef(0);
+  const sourceClaimsRequestIdRef = useRef(0);
+  const reportDetailRequestIdRef = useRef(0);
+  const selectedReportIdRef = useRef("");
+  const reportSectionRequestIdsRef = useRef<Record<string, number>>({});
+  const handledReportNavigationRef = useRef("");
   const [batchReviewFailureState, setBatchReviewFailureState] = useState<{
     decision: "approve" | "reject";
     failures: FailedReviewSelection[];
@@ -414,6 +455,7 @@ export function ReportGraphWorkbenchScene() {
   );
 
   const loadSourceClaims = (assertion: AssertionView, page: number) => {
+    const requestId = ++sourceClaimsRequestIdRef.current;
     setSourceClaimsLoading(true);
     void reportGraphService
       .listAssertions({
@@ -427,15 +469,23 @@ export function ReportGraphWorkbenchScene() {
         timeBasis: temporalContext.timeBasis,
       })
       .then((result) => {
+        if (requestId !== sourceClaimsRequestIdRef.current) {
+          return;
+        }
         setSourceClaims(result.entries);
         setSourceClaimsPage(result.page);
         setSourceClaimsTotal(result.total);
       })
       .catch(showTemporalQueryError)
-      .finally(() => setSourceClaimsLoading(false));
+      .finally(() => {
+        if (requestId === sourceClaimsRequestIdRef.current) {
+          setSourceClaimsLoading(false);
+        }
+      });
   };
 
   const showAssertionDetail = (assertion: AssertionView) => {
+    sourceClaimsRequestIdRef.current += 1;
     setSelectedGraphAssertion(assertion);
     setSelectedGraphEvent(null);
     setSourceClaims([]);
@@ -446,13 +496,16 @@ export function ReportGraphWorkbenchScene() {
 
   const loadReports = useCallback(
     async (page = 1) => {
+      const requestId = ++reportsRequestIdRef.current;
       const result = await reportGraphService.listReports({
         page,
         pageSize: 20,
         q: reportQuery,
         status: reportStatus,
       });
-      setReports(result);
+      if (requestId === reportsRequestIdRef.current) {
+        setReports(result);
+      }
       return result;
     },
     [reportQuery, reportStatus],
@@ -488,18 +541,21 @@ export function ReportGraphWorkbenchScene() {
     let cancelled = false;
     let timer = 0;
     const poll = async () => {
+      let continuePolling = true;
       try {
         const next = await loadReports(reports.page);
-        if (!cancelled && shouldPollReports(next.entries)) {
-          timer = window.setTimeout(poll, REPORT_POLL_INTERVAL_MS);
-        }
+        continuePolling = shouldPollReports(next.entries);
       } catch (error) {
         if (!cancelled) {
           showError("reportGraph.errors.load", error);
         }
+      } finally {
+        if (!cancelled && continuePolling) {
+          timer = window.setTimeout(() => void poll(), REPORT_POLL_INTERVAL_MS);
+        }
       }
     };
-    timer = window.setTimeout(poll, REPORT_POLL_INTERVAL_MS);
+    timer = window.setTimeout(() => void poll(), REPORT_POLL_INTERVAL_MS);
     return () => {
       cancelled = true;
       window.clearTimeout(timer);
@@ -508,6 +564,7 @@ export function ReportGraphWorkbenchScene() {
 
   const loadEntities = useCallback(
     async (page = 1) => {
+      const requestId = ++entitiesRequestIdRef.current;
       const result = await reportGraphService.listEntities({
         page,
         pageSize: 20,
@@ -515,28 +572,34 @@ export function ReportGraphWorkbenchScene() {
         entityType,
         status: entityStatus,
       });
-      setEntities(result);
-      setGraphOptions(result.entries);
+      if (requestId === entitiesRequestIdRef.current) {
+        setEntities(result);
+        setGraphOptions(result.entries);
+      }
     },
     [entityQuery, entityStatus, entityType],
   );
 
   const loadAssertions = useCallback(
     async (page = 1) => {
+      const requestId = ++assertionsRequestIdRef.current;
       const result = await reportGraphService.listAssertions({
         page,
         pageSize: 20,
         predicate: predicateFilter,
         status: assertionStatus,
       });
-      setAssertions(result);
+      if (requestId === assertionsRequestIdRef.current) {
+        setAssertions(result);
+      }
     },
     [assertionStatus, predicateFilter],
   );
 
   const loadTimeline = useCallback(async () => {
-    const query = temporalQueryFromContext(temporalContext);
-    const [result, assertionPage, eventPage] = await Promise.all([
+    const requestId = ++timelineRequestIdRef.current;
+    const query = temporalQueryFromContext(TIMELINE_DISPLAY_CONTEXT);
+    const [result, assertionPage, eventPage, pendingEvents, pendingAssertions] = await Promise.all([
       reportGraphService.timeline({
         at: query.at,
         startAt: query.startAt,
@@ -571,7 +634,24 @@ export function ReportGraphWorkbenchScene() {
         includeSuperseded: query.includeSuperseded,
         timeBasis: query.timeBasis,
       }),
+      reportGraphService
+        .listEvents({
+          page: 1,
+          pageSize: 1,
+          status: "pending",
+        })
+        .catch(() => ({ total: 0 })),
+      reportGraphService
+        .listAssertions({
+          page: 1,
+          pageSize: 1,
+          status: "review",
+        })
+        .catch(() => ({ total: 0 })),
     ]);
+    if (requestId !== timelineRequestIdRef.current) {
+      return;
+    }
     const serverPaginated = typeof result.page === "number" && typeof result.page_size === "number";
     const offset = (timelinePage - 1) * TIMELINE_PAGE_SIZE;
     const rawEntries = serverPaginated
@@ -606,7 +686,8 @@ export function ReportGraphWorkbenchScene() {
     setTimelineLimit(result.limit ?? null);
     setTimelineAssertions(assertionPage.entries);
     setTimelineAssertionTotal(assertionPage.total);
-  }, [temporalContext, timelineAssertionPage, timelinePage]);
+    setTimelinePendingTotal(pendingEvents.total + pendingAssertions.total);
+  }, [timelineAssertionPage, timelinePage]);
 
   const loadSync = useCallback(
     async (drainQueue = false) => {
@@ -674,33 +755,62 @@ export function ReportGraphWorkbenchScene() {
       const eventPageNumber = overrides.eventPage ?? reviewEventPage;
       const entityAlignmentPageNumber = overrides.entityAlignmentPage ?? reviewEntityAlignmentPage;
       const eventAlignmentPageNumber = overrides.eventAlignmentPage ?? reviewEventAlignmentPage;
+      const requestId = ++reviewLoadRequestIdRef.current;
       const [entityPage, assertionPage, eventPage, entityAlignmentPage, eventAlignmentPage] =
         await Promise.all([
-          reportGraphService.listEntities({
-            status: "review",
-            excludeAligned: true,
-            page: entityPageNumber,
-            pageSize: 20,
-          }),
-          reportGraphService.listAssertions({
-            status: "review",
-            page: assertionPageNumber,
-            pageSize: 20,
-          }),
-          reportGraphService.listEvents({
-            status: "pending",
-            page: eventPageNumber,
-            pageSize: 20,
-          }),
-          reportGraphService.listEntityAlignments({
-            page: entityAlignmentPageNumber,
-            pageSize: 20,
-          }),
-          reportGraphService.listEventAlignments({
-            page: eventAlignmentPageNumber,
-            pageSize: 20,
-          }),
+          loadReviewPage(
+            (page, pageSize) =>
+              reportGraphService.listEntities({
+                status: "review",
+                excludeAligned: true,
+                page,
+                pageSize,
+              }),
+            entityPageNumber,
+          ),
+          loadReviewPage(
+            (page, pageSize) =>
+              reportGraphService.listAssertions({
+                status: "review",
+                page,
+                pageSize,
+              }),
+            assertionPageNumber,
+          ),
+          loadReviewPage(
+            (page, pageSize) =>
+              reportGraphService.listEvents({
+                status: "pending",
+                page,
+                pageSize,
+              }),
+            eventPageNumber,
+          ),
+          loadReviewPage(
+            (page, pageSize) =>
+              reportGraphService.listEntityAlignments({
+                page,
+                pageSize,
+              }),
+            entityAlignmentPageNumber,
+          ),
+          loadReviewPage(
+            (page, pageSize) =>
+              reportGraphService.listEventAlignments({
+                page,
+                pageSize,
+              }),
+            eventAlignmentPageNumber,
+          ),
         ]);
+      if (requestId !== reviewLoadRequestIdRef.current) {
+        return;
+      }
+      setReviewEntityPage(entityPage.page);
+      setReviewAssertionPage(assertionPage.page);
+      setReviewEventPage(eventPage.page);
+      setReviewEntityAlignmentPage(entityAlignmentPage.page);
+      setReviewEventAlignmentPage(eventAlignmentPage.page);
       setReviewEntities(entityPage.entries);
       setReviewAssertions(assertionPage.entries);
       setReviewEvents(eventPage.entries);
@@ -719,6 +829,12 @@ export function ReportGraphWorkbenchScene() {
     ],
   );
 
+  const changeReviewPage = (overrides: Parameters<typeof loadReview>[0]) => {
+    void loadReview(overrides).catch((error) => {
+      showError("reportGraph.errors.load", error);
+    });
+  };
+
   const loadAll = useCallback(async () => {
     setLoading(true);
     try {
@@ -736,7 +852,7 @@ export function ReportGraphWorkbenchScene() {
         setCapabilities(capabilityResult.value);
       }
       const failed = results.find((result) => result.status === "rejected");
-      if (failed && results.every((result) => result.status === "rejected")) {
+      if (failed) {
         showError("reportGraph.errors.load", failed.reason);
       }
     } finally {
@@ -749,10 +865,32 @@ export function ReportGraphWorkbenchScene() {
     loadAllRef.current = loadAll;
   }, [loadAll]);
 
-  useEffect(() => {
-    setTimelinePage(1);
-    setTimelineAssertionPage(1);
-  }, [temporalContext]);
+  const refreshReviewViews = useCallback(async () => {
+    const results = await Promise.allSettled([
+      loadReports(reports.page),
+      loadReview(),
+      loadEntities(),
+      loadAssertions(),
+      loadTimeline(),
+      loadSync(true),
+    ]);
+    const failed = results.find(
+      (result): result is PromiseRejectedResult => result.status === "rejected",
+    );
+    if (failed) {
+      showError("reportGraph.errors.load", failed.reason);
+    }
+    setGraphRefreshToken((current) => current + 1);
+  }, [
+    loadAssertions,
+    loadEntities,
+    loadReports,
+    loadReview,
+    loadSync,
+    loadTimeline,
+    reports.page,
+    showError,
+  ]);
 
   useEffect(() => {
     if (activeTab !== "timeline") {
@@ -764,7 +902,11 @@ export function ReportGraphWorkbenchScene() {
   }, [activeTab, loadTimeline, showTemporalQueryError]);
 
   const loadGraphCollections = useCallback(async () => {
+    const requestId = ++graphCollectionsRequestIdRef.current;
     const items = await reportGraphService.listGraphCollections();
+    if (requestId !== graphCollectionsRequestIdRef.current) {
+      return "";
+    }
     const remembered = reportGraphService.rememberedGraphId();
     const candidate =
       items.find((item) => item.id === remembered)?.id ||
@@ -839,7 +981,27 @@ export function ReportGraphWorkbenchScene() {
     void loadAllRef.current();
   }, [graphId, spaceId]);
 
+  const resetReviewScope = () => {
+    reviewLoadRequestIdRef.current += 1;
+    setSelectedReviewItems([]);
+    setBatchReviewFailureState(null);
+    setReviewEntityPage(1);
+    setReviewAssertionPage(1);
+    setReviewEventPage(1);
+    setReviewEntityAlignmentPage(1);
+    setReviewEventAlignmentPage(1);
+  };
+
   const changeSpace = (value: string) => {
+    reportsRequestIdRef.current += 1;
+    entitiesRequestIdRef.current += 1;
+    assertionsRequestIdRef.current += 1;
+    timelineRequestIdRef.current += 1;
+    graphCollectionsRequestIdRef.current += 1;
+    sourceClaimsRequestIdRef.current += 1;
+    reportDetailRequestIdRef.current += 1;
+    selectedReportIdRef.current = "";
+    resetReviewScope();
     setSpaceId(value);
     reportGraphService.setActiveSpace(value);
     setGraphId("");
@@ -850,6 +1012,13 @@ export function ReportGraphWorkbenchScene() {
   };
 
   const changeGraph = (value: string) => {
+    reportsRequestIdRef.current += 1;
+    entitiesRequestIdRef.current += 1;
+    assertionsRequestIdRef.current += 1;
+    timelineRequestIdRef.current += 1;
+    reportDetailRequestIdRef.current += 1;
+    selectedReportIdRef.current = "";
+    resetReviewScope();
     setGraphId(value);
     reportGraphService.setActiveGraph(value);
     setGraph(null);
@@ -859,21 +1028,61 @@ export function ReportGraphWorkbenchScene() {
     setSelectedReport(null);
   };
 
-  const openReport = async (reportId: string) => {
-    try {
-      const detail = await reportGraphService.getReport(reportId);
-      setSelectedReport(detail);
-      setReportChunkPage(1);
-      setReportMentionPage(1);
-      setReportAssertionPage(1);
-      setReportEventPage(1);
-      setCompareLeft(detail.runs[0]?.id ?? "");
-      setCompareRight(detail.runs[1]?.id ?? "");
-      setComparison(null);
-    } catch (error) {
-      showError("reportGraph.errors.load", error);
+  const openReport = useCallback(
+    async (reportId: string) => {
+      const requestId = ++reportDetailRequestIdRef.current;
+      selectedReportIdRef.current = reportId;
+      setSelectedReport(null);
+      try {
+        const detail = await reportGraphService.getReport(reportId);
+        if (
+          requestId !== reportDetailRequestIdRef.current ||
+          selectedReportIdRef.current !== reportId
+        ) {
+          return;
+        }
+        setSelectedReport(detail);
+        setReportChunkPage(1);
+        setReportMentionPage(1);
+        setReportAssertionPage(1);
+        setReportEventPage(1);
+        setCompareLeft(detail.runs[0]?.id ?? "");
+        setCompareRight(detail.runs[1]?.id ?? "");
+        setComparison(null);
+      } catch (error) {
+        if (requestId === reportDetailRequestIdRef.current) {
+          selectedReportIdRef.current = "";
+          showError("reportGraph.errors.load", error);
+        }
+      }
+    },
+    [showError],
+  );
+
+  useEffect(() => {
+    const state = location.state as {
+      graphId?: string;
+      reportId?: string;
+      spaceId?: string;
+    } | null;
+    if (
+      !state?.reportId ||
+      !spaceId ||
+      !graphId ||
+      (state.spaceId && state.spaceId !== spaceId) ||
+      (state.graphId && state.graphId !== graphId)
+    ) {
+      return;
     }
-  };
+    const navigationKey = `${state.spaceId || spaceId}:${state.graphId || graphId}:${state.reportId}`;
+    if (handledReportNavigationRef.current === navigationKey) {
+      return;
+    }
+    handledReportNavigationRef.current = navigationKey;
+    setActiveTab("reports");
+    void openReport(state.reportId);
+    void navigate(location.pathname, { replace: true, state: null });
+  }, [graphId, location.pathname, location.state, navigate, openReport, spaceId]);
 
   const openReportSourceFile = async (reportId: string) => {
     try {
@@ -891,27 +1100,54 @@ export function ReportGraphWorkbenchScene() {
     section: "chunks" | "mentions" | "assertions" | "events",
     page: number,
   ) => {
+    const requestKey = `${reportId}:${section}`;
+    const requestId = (reportSectionRequestIdsRef.current[requestKey] ?? 0) + 1;
+    reportSectionRequestIdsRef.current[requestKey] = requestId;
     try {
       if (section === "chunks") {
         const result = await reportGraphService.getReportChunks(reportId, { page });
+        if (
+          reportSectionRequestIdsRef.current[requestKey] !== requestId ||
+          selectedReportIdRef.current !== reportId
+        ) {
+          return;
+        }
         setReportChunkPage(page);
         setSelectedReport((current) =>
           current ? { ...current, chunks: result.entries } : current,
         );
       } else if (section === "mentions") {
         const result = await reportGraphService.getReportMentions(reportId, { page });
+        if (
+          reportSectionRequestIdsRef.current[requestKey] !== requestId ||
+          selectedReportIdRef.current !== reportId
+        ) {
+          return;
+        }
         setReportMentionPage(page);
         setSelectedReport((current) =>
           current ? { ...current, mentions: result.entries } : current,
         );
       } else if (section === "assertions") {
         const result = await reportGraphService.getReportAssertions(reportId, { page });
+        if (
+          reportSectionRequestIdsRef.current[requestKey] !== requestId ||
+          selectedReportIdRef.current !== reportId
+        ) {
+          return;
+        }
         setReportAssertionPage(page);
         setSelectedReport((current) =>
           current ? { ...current, assertions: result.entries } : current,
         );
       } else {
         const result = await reportGraphService.getReportEvents(reportId, { page });
+        if (
+          reportSectionRequestIdsRef.current[requestKey] !== requestId ||
+          selectedReportIdRef.current !== reportId
+        ) {
+          return;
+        }
         setReportEventPage(page);
         setSelectedReport((current) =>
           current ? { ...current, events: result.entries } : current,
@@ -957,15 +1193,12 @@ export function ReportGraphWorkbenchScene() {
         : SOURCE_TEXT_DEFAULT_MAX_CHARS;
     try {
       setSourceTextLoading(true);
-      const next = await reportGraphService.getReportText(
-        sourceTextReport.report_id,
-        {
-          chunkStart,
-          charOffset,
-          chunkLimit: SOURCE_TEXT_CHUNK_LIMIT,
-          maxChars,
-        },
-      );
+      const next = await reportGraphService.getReportText(sourceTextReport.report_id, {
+        chunkStart,
+        charOffset,
+        chunkLimit: SOURCE_TEXT_CHUNK_LIMIT,
+        maxChars,
+      });
       setSourceTextReport((current) =>
         current
           ? {
@@ -1233,30 +1466,38 @@ export function ReportGraphWorkbenchScene() {
     };
   }, [graph, graphEvidenceDepth, graphMode, temporalContext]);
 
+  const removeReviewSelection = (
+    targetType: ReviewTargetType,
+    targetId: string,
+    candidateId = "",
+  ) => {
+    setSelectedReviewItems((current) =>
+      current.filter(
+        (item) =>
+          item.targetType !== targetType ||
+          item.targetId !== targetId ||
+          Boolean(candidateId && item.candidateId !== candidateId),
+      ),
+    );
+  };
+
   const submitReview = async (
     targetType: "entity" | "assertion" | "event",
     targetId: string,
     decision: "approve" | "publish" | "reject" | "withdraw",
   ) => {
     try {
-      await reportGraphService.review({
+      const result = await reportGraphService.review({
         targetType,
         targetId,
         decision,
       });
       message.success(t("reportGraph.review.reviewed"));
-      setSelectedReviewItems((current) =>
-        current.filter((item) => item.targetType !== targetType || item.targetId !== targetId),
-      );
-      await Promise.all([
-        loadReports(reports.page),
-        loadReview(),
-        loadEntities(),
-        loadAssertions(),
-        loadTimeline(),
-        loadSync(true),
-      ]);
-      setGraphRefreshToken((current) => current + 1);
+      if (result.sync?.error || (result.sync?.failed ?? 0) > 0) {
+        message.warning(t("reportGraph.review.savedSyncPending"));
+      }
+      removeReviewSelection(targetType, targetId);
+      await refreshReviewViews();
     } catch (error) {
       showError("reportGraph.errors.action", error);
     }
@@ -1281,15 +1522,8 @@ export function ReportGraphWorkbenchScene() {
         reason: t("reportGraph.review.alignmentReason"),
       });
       message.success(t("reportGraph.review.reviewed"));
-      await Promise.all([
-        loadReports(reports.page),
-        loadReview(),
-        loadEntities(),
-        loadAssertions(),
-        loadTimeline(),
-        loadSync(true),
-      ]);
-      setGraphRefreshToken((current) => current + 1);
+      removeReviewSelection("entity_alignment", sourceId, candidateEntityId);
+      await refreshReviewViews();
     } catch (error) {
       showError("reportGraph.errors.action", error);
     } finally {
@@ -1310,15 +1544,8 @@ export function ReportGraphWorkbenchScene() {
         reason: t("reportGraph.review.alignmentReason"),
       });
       message.success(t("reportGraph.review.reviewed"));
-      await Promise.all([
-        loadReports(reports.page),
-        loadReview(),
-        loadAssertions(),
-        loadEntities(),
-        loadTimeline(),
-        loadSync(true),
-      ]);
-      setGraphRefreshToken((current) => current + 1);
+      removeReviewSelection("event_alignment", item.id);
+      await refreshReviewViews();
     } catch (error) {
       showError("reportGraph.errors.action", error);
     }
@@ -1402,6 +1629,17 @@ export function ReportGraphWorkbenchScene() {
         false,
       );
       return;
+    }
+    const expectedTotal = targetTypes.reduce(
+      (total, targetType) => total + reviewTotalByType[targetType],
+      0,
+    );
+    if (expectedTotal > MAX_REVIEW_SELECTION_ITEMS) {
+      message.warning(
+        t("reportGraph.review.selectAllTruncated", {
+          limit: MAX_REVIEW_SELECTION_ITEMS,
+        }),
+      );
     }
     setReviewSelectionLoading(true);
     try {
@@ -1536,19 +1774,25 @@ export function ReportGraphWorkbenchScene() {
         decision,
         reason: t("reportGraph.review.batchReason"),
       });
+      if (result.sync?.error || result.sync.failed > 0) {
+        message.warning(t("reportGraph.review.savedSyncPending"));
+      }
       const failures = pairBatchReviewFailures(attemptedItems, result.errors);
-      if (failures.length > 0) {
-        setBatchReviewFailureState({ decision, failures });
+      const retryableFailures = failures.filter(
+        (failure) => !failure.error.includes("审核目标不存在"),
+      );
+      if (retryableFailures.length > 0) {
+        setBatchReviewFailureState({ decision, failures: retryableFailures });
         setSelectedReviewItems((current) => [
           ...current.filter(
             (item) => !attemptedKeys.has(reviewSelectionKey(item.targetType, item.targetId)),
           ),
-          ...failures.map((failure) => failure.item),
+          ...retryableFailures.map((failure) => failure.item),
         ]);
         message.warning(
           t("reportGraph.review.batchReviewedPartial", {
             succeeded: result.processed,
-            failed: result.failed,
+            failed: retryableFailures.length,
           }),
         );
       } else {
@@ -1564,15 +1808,7 @@ export function ReportGraphWorkbenchScene() {
           }),
         );
       }
-      await Promise.all([
-        loadReports(reports.page),
-        loadReview(),
-        loadEntities(),
-        loadAssertions(),
-        loadTimeline(),
-        loadSync(true),
-      ]);
-      setGraphRefreshToken((current) => current + 1);
+      await refreshReviewViews();
     } catch (error) {
       showError("reportGraph.errors.action", error);
     } finally {
@@ -1703,14 +1939,7 @@ export function ReportGraphWorkbenchScene() {
       message.success(t("reportGraph.assertions.correctionSaved"));
       setCorrectionOpen(false);
       setCorrectionAssertion(null);
-      await Promise.all([
-        loadReports(reports.page),
-        loadAssertions(),
-        loadReview(),
-        loadTimeline(),
-        loadSync(true),
-      ]);
-      setGraphRefreshToken((current) => current + 1);
+      await refreshReviewViews();
     } catch (error) {
       showError("reportGraph.errors.action", error);
     }
@@ -1812,7 +2041,7 @@ export function ReportGraphWorkbenchScene() {
       title: t("reportGraph.reports.columns.issued"),
       dataIndex: "issued_at",
       width: 180,
-      render: (value: string | null) => (value ? new Date(value).toLocaleString() : "—"),
+      render: (value: string | null) => businessTime(value),
     },
     {
       title: t("reportGraph.reports.columns.parse"),
@@ -1970,18 +2199,15 @@ export function ReportGraphWorkbenchScene() {
       width: 220,
       render: (_, record) => (
         <Space direction="vertical" size={0}>
-          <span>{record.occurred_at ? new Date(record.occurred_at).toLocaleString() : "—"}</span>
+          <span>{businessTime(record.occurred_at)}</span>
           <Typography.Text type="secondary">
-            {t("reportGraph.assertions.timeFields.observed")}:{" "}
-            {record.observed_at ? new Date(record.observed_at).toLocaleString() : "—"}
+            {t("reportGraph.assertions.timeFields.observed")}: {businessTime(record.observed_at)}
           </Typography.Text>
           <Typography.Text type="secondary">
-            {t("reportGraph.assertions.timeFields.reported")}:{" "}
-            {record.reported_at ? new Date(record.reported_at).toLocaleString() : "—"}
+            {t("reportGraph.assertions.timeFields.reported")}: {businessTime(record.reported_at)}
           </Typography.Text>
           <Typography.Text type="secondary">
-            {t("reportGraph.assertions.timeFields.processed")}:{" "}
-            {record.processed_at ? new Date(record.processed_at).toLocaleString() : "—"}
+            {t("reportGraph.assertions.timeFields.processed")}: {businessTime(record.processed_at)}
           </Typography.Text>
           <Typography.Text type="secondary">
             {record.time_raw_text || record.time_granularity}
@@ -2062,12 +2288,12 @@ export function ReportGraphWorkbenchScene() {
         const interval = itemInterval(record, temporalContext.timeBasis);
         return (
           <Space direction="vertical" size={0}>
-            <span>{interval.start ? interval.start.toLocaleString() : "—"}</span>
+            <span>{interval.start ? formatDateTimeYmdHms(interval.start) : "—"}</span>
             {interval.end &&
             interval.start &&
             interval.end.valueOf() !== interval.start.valueOf() ? (
               <Typography.Text type="secondary">
-                {t("reportGraph.timeline.until")}: {interval.end.toLocaleString()}
+                {t("reportGraph.timeline.until")}: {formatDateTimeYmdHms(interval.end)}
               </Typography.Text>
             ) : null}
           </Space>
@@ -2138,8 +2364,8 @@ export function ReportGraphWorkbenchScene() {
       key: "validity",
       width: 210,
       render: (_, record) =>
-        `${record.valid_from ? new Date(record.valid_from).toLocaleDateString() : "…"} – ${
-          record.valid_to ? new Date(record.valid_to).toLocaleDateString() : "…"
+        `${record.valid_from ? formatDateTimeYmdHms(record.valid_from) : "…"} – ${
+          record.valid_to ? formatDateTimeYmdHms(record.valid_to) : "…"
         }`,
     },
     {
@@ -2430,8 +2656,8 @@ export function ReportGraphWorkbenchScene() {
     }
   };
 
-  const visibleTimeline = filterTimelineItems(timeline, temporalContext);
-  const visibleTimelineAssertions = filterAssertions(timelineAssertions, temporalContext);
+  const visibleTimeline = filterTimelineItems(timeline, TIMELINE_DISPLAY_CONTEXT);
+  const visibleTimelineAssertions = filterAssertions(timelineAssertions, TIMELINE_DISPLAY_CONTEXT);
 
   const tabs = [
     {
@@ -2460,7 +2686,7 @@ export function ReportGraphWorkbenchScene() {
                 label: t(`reportGraph.status.${value}`),
               }))}
             />
-            <Button type="primary" onClick={() => navigate("/report-graph/agent")}>
+            <Button type="primary" onClick={() => void navigate("/report-graph/agent")}>
               {t("reportGraph.reports.goToIngestAgent")}
             </Button>
             {reports.entries.some((record) =>
@@ -2606,15 +2832,43 @@ export function ReportGraphWorkbenchScene() {
               type="warning"
             />
           ) : null}
-          <TemporalTimeline
-            context={temporalContext}
-            items={timeline}
-            selectedKey={selectedTimelineKey}
-            onFocusItem={focusTimelineItem}
-          />
+          {visibleTimeline.length === 0 ? (
+            <Alert
+              action={
+                timelinePendingTotal > 0 ? (
+                  <Button
+                    onClick={() => {
+                      setActiveTab("review");
+                      void loadReview();
+                    }}
+                    type="primary"
+                  >
+                    {t("reportGraph.timeline.goReview")}
+                  </Button>
+                ) : undefined
+              }
+              message={t("reportGraph.timeline.emptyTitle")}
+              description={
+                timelinePendingTotal > 0
+                  ? t("reportGraph.timeline.emptyPending", {
+                      count: timelinePendingTotal,
+                    })
+                  : t("reportGraph.timeline.emptyApproved")
+              }
+              showIcon
+              type="info"
+            />
+          ) : (
+            <TemporalTimeline
+              context={TIMELINE_DISPLAY_CONTEXT}
+              items={timeline}
+              selectedKey={selectedTimelineKey}
+              onFocusItem={focusTimelineItem}
+            />
+          )}
           <RelationIntervalPanel
             assertions={visibleTimelineAssertions}
-            context={temporalContext}
+            context={TIMELINE_DISPLAY_CONTEXT}
             onSelectAssertion={inspectAssertionOnGraph}
           />
           <Space>
@@ -2671,6 +2925,11 @@ export function ReportGraphWorkbenchScene() {
       label: t("reportGraph.tabs.graph"),
       children: (
         <Space direction="vertical" size="middle" className={styles.fullWidth}>
+          <TemporalContextBar
+            bounds={timelineTemporalBounds}
+            value={temporalContext}
+            onChange={setTemporalContext}
+          />
           {graphEmptyReason ? (
             <Alert showIcon message={graphEmptyReason} type="warning" />
           ) : graphScope === "entity" && !graphRootId ? (
@@ -2773,18 +3032,16 @@ export function ReportGraphWorkbenchScene() {
                 ? t("reportGraph.graph.pointContext", {
                     time:
                       temporalContext.playheadAt || temporalContext.at
-                        ? new Date(
+                        ? formatDateTimeYmdHms(
                             temporalContext.playheadAt || temporalContext.at || "",
-                          ).toLocaleString()
+                          )
                         : "—",
                   })
                 : t("reportGraph.graph.rangeContext", {
                     start: temporalContext.startAt
-                      ? new Date(temporalContext.startAt).toLocaleString()
+                      ? formatDateTimeYmdHms(temporalContext.startAt)
                       : "…",
-                    end: temporalContext.endAt
-                      ? new Date(temporalContext.endAt).toLocaleString()
-                      : "…",
+                    end: temporalContext.endAt ? formatDateTimeYmdHms(temporalContext.endAt) : "…",
                   })}
             </Tag>
             <Button onClick={() => setActiveTab("timeline")}>
@@ -3072,13 +3329,11 @@ export function ReportGraphWorkbenchScene() {
                     {selectedGraphAssertion.object_name}
                   </Descriptions.Item>
                   <Descriptions.Item label={t("reportGraph.assertions.validFrom")}>
-                    {selectedGraphAssertion.valid_from
-                      ? new Date(selectedGraphAssertion.valid_from).toLocaleString()
-                      : "—"}
+                    {businessTime(selectedGraphAssertion.valid_from)}
                   </Descriptions.Item>
                   <Descriptions.Item label={t("reportGraph.assertions.validTo")}>
                     {selectedGraphAssertion.valid_to
-                      ? new Date(selectedGraphAssertion.valid_to).toLocaleString()
+                      ? formatDateTimeYmdHms(selectedGraphAssertion.valid_to)
                       : t("reportGraph.temporal.unknownOpenEnd")}
                   </Descriptions.Item>
                   <Descriptions.Item label={t("reportGraph.temporal.validityState")}>
@@ -3092,24 +3347,16 @@ export function ReportGraphWorkbenchScene() {
                       "—"}
                   </Descriptions.Item>
                   <Descriptions.Item label={t("reportGraph.assertions.timeFields.occurred")}>
-                    {selectedGraphAssertion.occurred_at
-                      ? new Date(selectedGraphAssertion.occurred_at).toLocaleString()
-                      : "—"}
+                    {businessTime(selectedGraphAssertion.occurred_at)}
                   </Descriptions.Item>
                   <Descriptions.Item label={t("reportGraph.assertions.timeFields.observed")}>
-                    {selectedGraphAssertion.observed_at
-                      ? new Date(selectedGraphAssertion.observed_at).toLocaleString()
-                      : "—"}
+                    {businessTime(selectedGraphAssertion.observed_at)}
                   </Descriptions.Item>
                   <Descriptions.Item label={t("reportGraph.assertions.timeFields.reported")}>
-                    {selectedGraphAssertion.reported_at
-                      ? new Date(selectedGraphAssertion.reported_at).toLocaleString()
-                      : "—"}
+                    {businessTime(selectedGraphAssertion.reported_at)}
                   </Descriptions.Item>
                   <Descriptions.Item label={t("reportGraph.assertions.timeFields.processed")}>
-                    {selectedGraphAssertion.processed_at
-                      ? new Date(selectedGraphAssertion.processed_at).toLocaleString()
-                      : "—"}
+                    {businessTime(selectedGraphAssertion.processed_at)}
                   </Descriptions.Item>
                   <Descriptions.Item label={t("reportGraph.assertions.columns.confidence")}>
                     {selectedGraphAssertion.confidence.toFixed(2)} /{" "}
@@ -3146,12 +3393,12 @@ export function ReportGraphWorkbenchScene() {
                   ) : null}
                   {selectedGraphAssertion.asserted_at ? (
                     <Descriptions.Item label={t("reportGraph.temporal.assertedAt")}>
-                      {new Date(selectedGraphAssertion.asserted_at).toLocaleString()}
+                      {formatDateTimeYmdHms(selectedGraphAssertion.asserted_at)}
                     </Descriptions.Item>
                   ) : null}
                   {selectedGraphAssertion.superseded_at ? (
                     <Descriptions.Item label={t("reportGraph.temporal.supersededAt")}>
-                      {new Date(selectedGraphAssertion.superseded_at).toLocaleString()}
+                      {formatDateTimeYmdHms(selectedGraphAssertion.superseded_at)}
                     </Descriptions.Item>
                   ) : null}
                 </Descriptions>
@@ -3242,14 +3489,10 @@ export function ReportGraphWorkbenchScene() {
                   )}
                 </Descriptions.Item>
                 <Descriptions.Item label={t("reportGraph.assertions.start")}>
-                  {selectedGraphEvent.time_start
-                    ? new Date(selectedGraphEvent.time_start).toLocaleString()
-                    : "—"}
+                  {businessTime(selectedGraphEvent.time_start)}
                 </Descriptions.Item>
                 <Descriptions.Item label={t("reportGraph.assertions.end")}>
-                  {selectedGraphEvent.time_end
-                    ? new Date(selectedGraphEvent.time_end).toLocaleString()
-                    : "—"}
+                  {businessTime(selectedGraphEvent.time_end)}
                 </Descriptions.Item>
                 <Descriptions.Item label={t("reportGraph.temporal.timePrecision")}>
                   {selectedGraphEvent.time_precision || selectedGraphEvent.time_granularity || "—"}
@@ -3544,7 +3787,7 @@ export function ReportGraphWorkbenchScene() {
                 total={reviewEntityTotal}
                 onChange={(page) => {
                   setReviewEntityPage(page);
-                  void loadReview({ entityPage: page });
+                  changeReviewPage({ entityPage: page });
                 }}
               />
             </Space>
@@ -3570,7 +3813,7 @@ export function ReportGraphWorkbenchScene() {
                   total={reviewEntityAlignments.total}
                   onChange={(page) => {
                     setReviewEntityAlignmentPage(page);
-                    void loadReview({ entityAlignmentPage: page });
+                    changeReviewPage({ entityAlignmentPage: page });
                   }}
                 />
               </Space>
@@ -3648,7 +3891,7 @@ export function ReportGraphWorkbenchScene() {
                 total={reviewAssertionTotal}
                 onChange={(page) => {
                   setReviewAssertionPage(page);
-                  void loadReview({ assertionPage: page });
+                  changeReviewPage({ assertionPage: page });
                 }}
               />
             </Space>
@@ -3699,7 +3942,7 @@ export function ReportGraphWorkbenchScene() {
                 total={reviewEventTotal}
                 onChange={(page) => {
                   setReviewEventPage(page);
-                  void loadReview({ eventPage: page });
+                  changeReviewPage({ eventPage: page });
                 }}
               />
             </Space>
@@ -3725,7 +3968,7 @@ export function ReportGraphWorkbenchScene() {
                   total={reviewEventAlignments.total}
                   onChange={(page) => {
                     setReviewEventAlignmentPage(page);
-                    void loadReview({ eventAlignmentPage: page });
+                    changeReviewPage({ eventAlignmentPage: page });
                   }}
                 />
               </Space>
@@ -4090,8 +4333,8 @@ export function ReportGraphWorkbenchScene() {
   const sourceUsesOcr = Boolean(sourceTextReport?.ocr_used);
   const sourceTextHasMore = Boolean(
     sourceTextReport?.truncated ||
-      sourceTextReport?.char_truncated ||
-      sourceTextReport?.next_chunk_start != null,
+    sourceTextReport?.char_truncated ||
+    sourceTextReport?.next_chunk_start != null,
   );
 
   return (
@@ -4129,11 +4372,6 @@ export function ReportGraphWorkbenchScene() {
           <Button onClick={() => void loadAll()}>{t("reportGraph.actions.refresh")}</Button>
         </Space>
       </div>
-      <TemporalContextBar
-        bounds={timelineTemporalBounds}
-        value={temporalContext}
-        onChange={setTemporalContext}
-      />
       {sync && sync.failed > 0 ? (
         <Alert
           action={
@@ -4272,10 +4510,7 @@ export function ReportGraphWorkbenchScene() {
               {t("reportGraph.actions.openSource")}
             </Button>
             {sourceTextHasMore ? (
-              <Button
-                loading={sourceTextLoading}
-                onClick={() => void loadMoreSourceText()}
-              >
+              <Button loading={sourceTextLoading} onClick={() => void loadMoreSourceText()}>
                 {t("reportGraph.sourcePreview.loadMore")}
               </Button>
             ) : null}
@@ -4325,9 +4560,7 @@ export function ReportGraphWorkbenchScene() {
                 {selectedReport.title}
               </Descriptions.Item>
               <Descriptions.Item label={t("reportGraph.reports.issuedAt")}>
-                {selectedReport.issued_at
-                  ? new Date(selectedReport.issued_at).toLocaleString()
-                  : "—"}
+                {businessTime(selectedReport.issued_at)}
               </Descriptions.Item>
               <Descriptions.Item label={t("reportGraph.reports.source")}>
                 <Space>
@@ -4364,7 +4597,7 @@ export function ReportGraphWorkbenchScene() {
                   {graphSyncStatusTag(selectedReport.graph_sync_status)}
                 </Descriptions.Item>
                 <Descriptions.Item label={t("reportGraph.reports.ruleSource")}>
-                  {String(
+                  {metadataText(
                     selectedReport.version?.parse_metadata?.rule_source ||
                       selectedReport.version?.parse_metadata?.rule_profile_id ||
                       selectedReport.version?.parse_metadata?.rule_selection ||
@@ -4510,7 +4743,7 @@ export function ReportGraphWorkbenchScene() {
                       onChange={setCompareLeft}
                       options={selectedReport.runs.map((run) => ({
                         value: run.id,
-                        label: `${new Date(run.created_at).toLocaleString()} · ${run.status}`,
+                        label: `${formatDateTimeYmdHms(run.created_at)} · ${run.status}`,
                       }))}
                     />
                     <Select
@@ -4519,7 +4752,7 @@ export function ReportGraphWorkbenchScene() {
                       onChange={setCompareRight}
                       options={selectedReport.runs.map((run) => ({
                         value: run.id,
-                        label: `${new Date(run.created_at).toLocaleString()} · ${run.status}`,
+                        label: `${formatDateTimeYmdHms(run.created_at)} · ${run.status}`,
                       }))}
                     />
                     <Button
@@ -4548,7 +4781,7 @@ export function ReportGraphWorkbenchScene() {
                     {
                       title: "Created",
                       dataIndex: "created_at",
-                      render: (value: string) => new Date(value).toLocaleString(),
+                      render: (value: string) => formatDateTimeYmdHms(value),
                     },
                   ]}
                   dataSource={selectedReport.runs}
@@ -4657,8 +4890,7 @@ export function ReportGraphWorkbenchScene() {
                   {
                     title: "Time",
                     dataIndex: "time_start",
-                    render: (value: string | null) =>
-                      value ? new Date(value).toLocaleString() : "—",
+                    render: (value: string | null) => businessTime(value),
                   },
                   { title: "Status", dataIndex: "review_status", render: statusTag },
                 ]}

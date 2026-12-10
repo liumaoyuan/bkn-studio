@@ -77,9 +77,7 @@ export function ReportGraphAgentPage() {
   } = useWorkspaceScope();
   const [error, setError] = useState("");
   const [agentRuleProfiles, setAgentRuleProfiles] = useState<ReportGraphRuleProfile[]>([]);
-  const [agentDefaultRule, setAgentDefaultRule] = useState<ReportGraphRuleSelection | null>(
-    null,
-  );
+  const [agentDefaultRule, setAgentDefaultRule] = useState<ReportGraphRuleSelection | null>(null);
   const [selectedAgentRuleId, setSelectedAgentRuleId] = useState("");
   const [storageConfirmed, setStorageConfirmed] = useState(false);
   const [graphCollectionOpen, setGraphCollectionOpen] = useState(false);
@@ -326,11 +324,10 @@ export function ReportGraphAgentPage() {
                   <Typography.Text>
                     {t("dataIngestion.reportExtractionModes.agentRuleCard.checksum")}：
                     <Typography.Text code>
-                      {(
-                        selectedAgentRule?.checksum ||
-                        agentDefaultRule?.checksum ||
-                        ""
-                      ).slice(0, 12) || "-"}
+                      {(selectedAgentRule?.checksum || agentDefaultRule?.checksum || "").slice(
+                        0,
+                        12,
+                      ) || "-"}
                     </Typography.Text>
                   </Typography.Text>
                   <Typography.Text type="secondary">

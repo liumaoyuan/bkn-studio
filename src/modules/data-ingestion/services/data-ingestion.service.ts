@@ -800,7 +800,7 @@ export const dataIngestionService = {
       })
       .then((r) => r.data),
 
-  listPipelineExecutionsForSpacePage: (spaceId: string, page = 1, pageSize = 200) =>
+  listPipelineExecutionsForSpacePage: (spaceId: string, page = 1, pageSize = 200, status = "") =>
     http
       .get<{
         items: DataIngestionPipelineExecution[];
@@ -809,7 +809,11 @@ export const dataIngestionService = {
         total: number;
       }>(`${PREFIX}/capabilities/pipeline-executions/page`, {
         headers: { "x-data-ingestion-space": spaceId },
-        params: { page, page_size: pageSize },
+        params: {
+          page,
+          page_size: pageSize,
+          status: status || undefined,
+        },
       })
       .then((r) => r.data),
 
@@ -972,6 +976,19 @@ export const dataIngestionService = {
     } while (items.length < total);
     return items;
   },
+
+  listDatasetsForSpacePage: (spaceId: string, page = 1, pageSize = 200) =>
+    http
+      .get<{
+        items: DataIngestionDataset[];
+        total: number;
+        page: number;
+        page_size: number;
+      }>(`${PREFIX}/datasets/page`, {
+        headers: { "x-data-ingestion-space": spaceId },
+        params: { page, page_size: pageSize },
+      })
+      .then((result) => result.data),
 
   listDatasetsForSpace: (spaceId: string) =>
     loadAllDatasetPages(async (page, pageSize) => {

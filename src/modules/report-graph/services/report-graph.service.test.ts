@@ -197,6 +197,48 @@ describe("report graph service", () => {
     );
   });
 
+  it("splits large review batches into bounded requests", async () => {
+    reportGraphService.setActiveSpace("space-a");
+    mocks.post.mockImplementation(
+      (
+        _path: string,
+        body: {
+          items: Array<Record<string, string>>;
+        },
+      ) =>
+        Promise.resolve({
+          data: {
+            processed: body.items.length,
+            failed: 0,
+            errors: [],
+            results: [],
+            sync: {
+              processed: 0,
+              succeeded: 0,
+              skipped: 0,
+              failed: 0,
+              dead_lettered: 0,
+            },
+            saved: true,
+          },
+        }),
+    );
+
+    const result = await reportGraphService.batchReview({
+      items: Array.from({ length: 501 }, (_, index) => ({
+        targetType: "event" as const,
+        targetId: `event-${index}`,
+      })),
+      decision: "approve",
+      reason: "large batch",
+    });
+
+    expect(mocks.post).toHaveBeenCalledTimes(2);
+    expect((mocks.post.mock.calls[0]?.[1] as { items: unknown[] }).items).toHaveLength(500);
+    expect((mocks.post.mock.calls[1]?.[1] as { items: unknown[] }).items).toHaveLength(1);
+    expect(result.processed).toBe(501);
+  });
+
   it("scopes graph requests to the selected graph library", async () => {
     reportGraphService.setActiveSpace("space-a");
     reportGraphService.setActiveGraph("graph-a");
@@ -336,7 +378,7 @@ describe("report graph service", () => {
         include_history: true,
         include_superseded: true,
         time_basis: "observed",
-      }),
+      }) as Record<string, unknown>,
     });
     expect(mocks.get).toHaveBeenCalledWith("/data-ingestion/report-graph/timeline", {
       headers: {
@@ -351,7 +393,7 @@ describe("report graph service", () => {
         page: 2,
         page_size: 100,
         limit: 100,
-      }),
+      }) as Record<string, unknown>,
     });
   });
 
@@ -611,18 +653,15 @@ describe("report graph service", () => {
       "/data-ingestion/report-graph/reports/report-1/text",
       config,
     );
-    expect(mocks.get).toHaveBeenCalledWith(
-      "/data-ingestion/report-graph/reports/report-1/text",
-      {
-        ...config,
-        params: {
-          chunk_start: 50,
-          char_offset: 120,
-          chunk_limit: 20,
-          max_chars: 200_000,
-        },
+    expect(mocks.get).toHaveBeenCalledWith("/data-ingestion/report-graph/reports/report-1/text", {
+      ...config,
+      params: {
+        chunk_start: 50,
+        char_offset: 120,
+        chunk_limit: 20,
+        max_chars: 200_000,
       },
-    );
+    });
     expect(mocks.get).toHaveBeenCalledWith("/data-ingestion/report-graph/reports/report-1/source", {
       ...config,
       responseType: "blob",

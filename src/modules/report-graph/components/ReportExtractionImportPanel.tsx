@@ -12,7 +12,7 @@ import {
   RobotOutlined,
 } from "@ant-design/icons";
 import { Alert, Button, Card, Form, Select, Space, Spin, Tag, Typography, Upload } from "antd";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { useAppServices } from "@/framework/context/use-app-services";
@@ -44,9 +44,7 @@ export function ReportExtractionImportPanel({
   const { t } = useTranslation();
   const { message } = useAppServices();
   const requestedMode =
-    typeof window === "undefined"
-      ? null
-      : new URLSearchParams(window.location.search).get("mode");
+    typeof window === "undefined" ? null : new URLSearchParams(window.location.search).get("mode");
   const initialMode: ReportExtractionExecutionMode =
     requestedMode === "agent" || requestedMode === "no_agent"
       ? requestedMode
@@ -61,8 +59,16 @@ export function ReportExtractionImportPanel({
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState("");
   const [result, setResult] = useState<ReportExtractionBatchResult | null>(null);
+  const graphRequestIdRef = useRef(0);
+  const spaceIdRef = useRef(spaceId);
+
+  useEffect(() => {
+    spaceIdRef.current = spaceId;
+    setResult(null);
+  }, [spaceId]);
 
   const loadGraphs = useCallback(async () => {
+    const requestId = ++graphRequestIdRef.current;
     if (!spaceId) {
       setGraphs([]);
       setGraphId("");
@@ -73,6 +79,9 @@ export function ReportExtractionImportPanel({
     try {
       reportGraphService.setActiveSpace(spaceId);
       const items = await reportGraphService.listGraphCollections();
+      if (requestId !== graphRequestIdRef.current || spaceIdRef.current !== spaceId) {
+        return;
+      }
       const active = items.filter((item) => item.status === "active");
       setGraphs(active);
       setGraphId(
@@ -83,9 +92,13 @@ export function ReportExtractionImportPanel({
           "",
       );
     } catch (cause) {
-      setError(extractRequestErrorMessage(cause));
+      if (requestId === graphRequestIdRef.current) {
+        setError(extractRequestErrorMessage(cause));
+      }
     } finally {
-      setLoadingGraphs(false);
+      if (requestId === graphRequestIdRef.current) {
+        setLoadingGraphs(false);
+      }
     }
   }, [spaceId]);
 
@@ -119,8 +132,13 @@ export function ReportExtractionImportPanel({
     }
     setSubmitting(true);
     setError("");
+    const submittedSpaceId = spaceId;
+    const submittedGraphId = graphId;
     try {
-      const response = await reportExtractionBatchService.submit(files, graphId);
+      const response = await reportExtractionBatchService.submit(files, submittedGraphId);
+      if (spaceIdRef.current !== submittedSpaceId) {
+        return;
+      }
       setResult(response);
       setFiles([]);
       message.success(t("dataIngestion.reportExtractionModes.noAgent.submitted"));
@@ -186,7 +204,10 @@ export function ReportExtractionImportPanel({
             </Form.Item>
             <Form.Item label={t("reportGraph.graphCollection.label")} required>
               <Select
-                onChange={setGraphId}
+                onChange={(value) => {
+                  setGraphId(value);
+                  setResult(null);
+                }}
                 options={graphs.map((graph) => ({
                   label: t("reportGraph.graphCollection.option", {
                     name: graph.name,

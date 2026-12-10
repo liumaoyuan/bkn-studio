@@ -11,9 +11,7 @@ import { mergeSourceText } from "@/modules/report-graph/scenes/source-text";
 
 describe("source text pagination", () => {
   it("appends contiguous chunks without losing boundary characters", () => {
-    expect(mergeSourceText("第一段。", "第一段。第二段。")).toBe(
-      "第一段。第二段。",
-    );
+    expect(mergeSourceText("第一段。", "第一段。第二段。")).toBe("第一段。第二段。");
     expect(mergeSourceText("第一段。第二段。", "第二段。第三段。")).toBe(
       "第一段。第二段。第三段。",
     );

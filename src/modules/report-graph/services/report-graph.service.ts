@@ -127,6 +127,35 @@ export type BatchReviewPayload = {
   reason?: string;
 };
 
+type BatchReviewResponse = {
+  processed: number;
+  failed: number;
+  errors: Array<{
+    target_type: string;
+    target_id: string;
+    candidate_id: string;
+    error: string;
+  }>;
+  results: Array<{
+    id: string;
+    target_type: string;
+    target_id: string;
+    decision: string;
+    new_status: string;
+  }>;
+  sync: {
+    processed: number;
+    succeeded: number;
+    skipped: number;
+    failed: number;
+    dead_lettered: number;
+    error?: string;
+  };
+  saved?: boolean;
+};
+
+const MAX_BATCH_REVIEW_REQUEST_ITEMS = 500;
+
 export const reportGraphService = {
   setActiveSpace(spaceId: string) {
     activeSpaceId = spaceId.trim();
@@ -801,6 +830,11 @@ export const reportGraphService = {
         target_id: string;
         decision: string;
         new_status: string;
+        saved?: boolean;
+        sync?: {
+          failed?: number;
+          error?: string;
+        };
       }>(`${PREFIX}/reviews`, {
         target_type: payload.targetType,
         target_id: payload.targetId,
@@ -810,41 +844,62 @@ export const reportGraphService = {
       })
       .then((response) => response.data),
 
-  batchReview: (payload: BatchReviewPayload) =>
-    scopedHttp
-      .post<{
-        processed: number;
-        failed: number;
-        errors: Array<{
-          target_type: string;
-          target_id: string;
-          candidate_id: string;
-          error: string;
-        }>;
-        results: Array<{
-          id: string;
-          target_type: string;
-          target_id: string;
-          decision: string;
-          new_status: string;
-        }>;
-        sync: {
-          processed: number;
-          succeeded: number;
-          skipped: number;
-          failed: number;
-          dead_lettered: number;
-        };
-      }>(`${PREFIX}/reviews/batch`, {
-        items: payload.items.map((item) => ({
-          target_type: item.targetType,
-          target_id: item.targetId,
-          candidate_id: item.candidateId ?? "",
-        })),
-        decision: payload.decision,
-        reason: payload.reason ?? "",
-      })
-      .then((response) => response.data),
+  batchReview: async (payload: BatchReviewPayload): Promise<BatchReviewResponse> => {
+    const aggregate: BatchReviewResponse = {
+      processed: 0,
+      failed: 0,
+      errors: [],
+      results: [],
+      sync: {
+        processed: 0,
+        succeeded: 0,
+        skipped: 0,
+        failed: 0,
+        dead_lettered: 0,
+      },
+      saved: false,
+    };
+    for (let offset = 0; offset < payload.items.length; offset += MAX_BATCH_REVIEW_REQUEST_ITEMS) {
+      const items = payload.items.slice(offset, offset + MAX_BATCH_REVIEW_REQUEST_ITEMS);
+      try {
+        const response = await scopedHttp.post<BatchReviewResponse>(`${PREFIX}/reviews/batch`, {
+          items: items.map((item) => ({
+            target_type: item.targetType,
+            target_id: item.targetId,
+            candidate_id: item.candidateId ?? "",
+          })),
+          decision: payload.decision,
+          reason: payload.reason ?? "",
+        });
+        const result = response.data;
+        const sync = result.sync ?? aggregate.sync;
+        aggregate.processed += result.processed ?? 0;
+        aggregate.failed += result.failed ?? 0;
+        aggregate.errors.push(...(result.errors ?? []));
+        aggregate.results.push(...(result.results ?? []));
+        aggregate.saved = aggregate.saved || Boolean(result.saved);
+        aggregate.sync.processed += sync.processed ?? 0;
+        aggregate.sync.succeeded += sync.succeeded ?? 0;
+        aggregate.sync.skipped += sync.skipped ?? 0;
+        aggregate.sync.failed += sync.failed ?? 0;
+        aggregate.sync.dead_lettered += sync.dead_lettered ?? 0;
+        aggregate.sync.error ||= sync.error;
+      } catch (error) {
+        const message = error instanceof Error ? error.message : String(error);
+        aggregate.failed += items.length;
+        aggregate.errors.push(
+          ...items.map((item) => ({
+            target_type: item.targetType,
+            target_id: item.targetId,
+            candidate_id: item.candidateId ?? "",
+            error: message,
+          })),
+        );
+        break;
+      }
+    }
+    return aggregate;
+  },
 
   mergeEntity: (payload: { sourceEntityId: string; targetEntityId: string; reason?: string }) =>
     scopedHttp
@@ -930,7 +985,7 @@ export const reportGraphService = {
         failed: number;
         dead_lettered: number;
       }>(`${PREFIX}/sync/process`, {
-        limit: 1000,
+        limit: 200,
         worker_id: "studio-report-graph",
         max_attempts: 8,
       })

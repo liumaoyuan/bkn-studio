@@ -113,3 +113,18 @@ export async function collectAllPages<T>(
   }
   return entries;
 }
+
+export async function loadReviewPage<T>(
+  loadPage: (page: number, pageSize: number) => Promise<PageResult<T>>,
+  requestedPage: number,
+  pageSize = 20,
+) {
+  let result = await loadPage(requestedPage, pageSize);
+  if (requestedPage > 1 && result.entries.length === 0 && result.total > 0) {
+    const lastPage = Math.max(1, Math.ceil(result.total / pageSize));
+    if (lastPage !== requestedPage) {
+      result = await loadPage(lastPage, pageSize);
+    }
+  }
+  return result;
+}

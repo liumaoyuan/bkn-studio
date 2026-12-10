@@ -29,13 +29,15 @@ export function ReportExtractionFlowDrawer({
     resolvedMode === "agent"
       ? "dataIngestion.reportExtractionModes.flowDetails.agent"
       : "dataIngestion.reportExtractionModes.flowDetails.noAgent";
-  const translatedSteps = t(`${detailKey}.steps`, { returnObjects: true });
-  const translatedDependencies = t(`${detailKey}.dependencies`, {
+  const translatedSteps: unknown = t(`${detailKey}.steps`, { returnObjects: true });
+  const translatedDependencies: unknown = t(`${detailKey}.dependencies`, {
     returnObjects: true,
   });
-  const steps = Array.isArray(translatedSteps) ? translatedSteps : [];
-  const dependencies = Array.isArray(translatedDependencies)
-    ? translatedDependencies
+  const steps: string[] = Array.isArray(translatedSteps)
+    ? translatedSteps.filter((item): item is string => typeof item === "string")
+    : [];
+  const dependencies: string[] = Array.isArray(translatedDependencies)
+    ? translatedDependencies.filter((item): item is string => typeof item === "string")
     : [];
 
   return (

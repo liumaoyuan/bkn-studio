@@ -12,8 +12,8 @@ vi.mock("react-i18next", () => ({
   useTranslation: () => ({
     t: (key: string, values?: Record<string, unknown>) => {
       const labels: Record<string, string> = {
-        "reportGraph.timeline.axisView": "时间轴",
-        "reportGraph.timeline.ridgeView": "事件脉络",
+        "reportGraph.timeline.axisView": "轨道列表",
+        "reportGraph.timeline.ridgeView": "鱼骨图",
         "reportGraph.timeline.title": "事件与关系时间轴",
         "reportGraph.timeline.itemCount": "{{count}} 项",
         "reportGraph.timeline.event": "事件",
@@ -33,7 +33,11 @@ vi.mock("react-i18next", () => ({
         "reportGraph.temporal.states.withdrawn": "已撤回",
         "reportGraph.temporal.states.superseded": "已被替代",
       };
-      return (labels[key] ?? key).replace("{{count}}", String(values?.count ?? ""));
+      const count = values?.count;
+      return (labels[key] ?? key).replace(
+        "{{count}}",
+        typeof count === "number" || typeof count === "string" ? String(count) : "",
+      );
     },
   }),
 }));
@@ -93,23 +97,23 @@ const items: TimelineItem[] = [
 ];
 
 describe("TemporalTimeline", () => {
-  it("renders relation intervals and the event-thread view", () => {
+  it("renders the fishbone view by default and still exposes track rows", () => {
     const onFocusItem = vi.fn();
     const { container } = render(
       <TemporalTimeline context={temporalContext} items={items} onFocusItem={onFocusItem} />,
     );
 
+    expect(screen.getByTestId("timeline-ridge")).toBeInTheDocument();
+    expect(screen.getByLabelText(/军舰A离港/)).toBeInTheDocument();
+    expect(screen.getAllByText("离港事件").length).toBeGreaterThan(0);
+    expect(container.querySelectorAll('[class*="ridgeLane"]').length).toBe(2);
+
+    fireEvent.click(screen.getByText("轨道列表"));
     expect(screen.getByTestId("timeline-axis")).toBeInTheDocument();
     expect(screen.getByText("军舰A停靠港口X")).toBeInTheDocument();
     const axis = screen.getByTestId("timeline-axis");
     fireEvent.click(axis.querySelector("button")!);
     expect(onFocusItem).toHaveBeenCalledWith(expect.objectContaining({ id: "assertion-1" }));
-
-    fireEvent.click(screen.getByText("事件脉络"));
-    expect(screen.getByTestId("timeline-ridge")).toBeInTheDocument();
-    expect(screen.getByLabelText(/军舰A离港/)).toBeInTheDocument();
-    expect(screen.getAllByText("离港事件").length).toBeGreaterThan(0);
-    expect(container.querySelectorAll('[class*="ridgeLane"]').length).toBe(2);
   });
 
   it("filters withdrawn facts out of the current cognition view", () => {

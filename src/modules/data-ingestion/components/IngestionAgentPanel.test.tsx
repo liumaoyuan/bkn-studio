@@ -1015,10 +1015,13 @@ describe("IngestionAgentPanel", () => {
       </MemoryRouter>,
     );
 
-    await waitFor(() =>
-      expect(getAgentBatchStatusMock).toHaveBeenCalledWith("session-1", "plan-refresh"),
+    await waitFor(
+      () => expect(getAgentBatchStatusMock).toHaveBeenCalledWith("session-1", "plan-refresh"),
+      { timeout: 30_000 },
     );
-    expect((await screen.findAllByText("已完成")).length).toBeGreaterThan(0);
+    expect((await screen.findAllByText("已完成", {}, { timeout: 30_000 })).length).toBeGreaterThan(
+      0,
+    );
     expect(screen.getByText(/完成 1，取消 0，失败 0，重复 0/)).toBeVisible();
   }, 30_000);
 

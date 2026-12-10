@@ -329,7 +329,7 @@ export function TemporalTimeline({
   selectedKey,
 }: TemporalTimelineProps) {
   const { t } = useTranslation();
-  const [view, setView] = useState<TimelineView>("axis");
+  const [view, setView] = useState<TimelineView>("ridge");
   const [grouping, setGrouping] = useState<EventGrouping>("event_type");
   const visibleItems = useMemo(
     () =>
@@ -368,7 +368,7 @@ export function TemporalTimeline({
                 { label: t("reportGraph.timeline.grouping.location"), value: "location" },
               ]}
               value={grouping}
-              onChange={(next) => setGrouping(next as EventGrouping)}
+              onChange={setGrouping}
             />
           ) : null}
           <Segmented
