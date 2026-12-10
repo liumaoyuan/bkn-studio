@@ -53,7 +53,10 @@ import { RelationIntervalPanel } from "@/modules/report-graph/components/Relatio
 import { ReportGraphGraph } from "@/modules/report-graph/components/ReportGraphGraph";
 import { ReportExtractionRulesPanel } from "@/modules/report-graph/components/ReportExtractionRulesPanel";
 import { ReportWarningDetails } from "@/modules/report-graph/components/ReportWarningDetails";
-import { mergeReportWarnings } from "@/modules/report-graph/components/warning-details";
+import {
+  mergeReportWarnings,
+  warningTitleKey,
+} from "@/modules/report-graph/components/warning-details";
 import { RevisionHistoryDrawer } from "@/modules/report-graph/components/RevisionHistoryDrawer";
 import { SourceClaimsPanel } from "@/modules/report-graph/components/SourceClaimsPanel";
 import { TemporalContextBar } from "@/modules/report-graph/components/TemporalContextBar";
@@ -1506,8 +1509,12 @@ export function ReportGraphWorkbenchScene() {
     () =>
       mergeReportWarnings(
         selectedReport?.version?.parse_warnings,
-        selectedReport?.latest_run?.warnings,
+        selectedReport?.latest_run?.warnings ?? selectedReport?.runs[0]?.warnings,
       ),
+    [selectedReport],
+  );
+  const selectedReportRun = useMemo(
+    () => selectedReport?.latest_run ?? selectedReport?.runs[0] ?? null,
     [selectedReport],
   );
   const graphMoments = useMemo(() => graphChangeMoments(graph?.edges ?? []), [graph?.edges]);
@@ -2023,19 +2030,27 @@ export function ReportGraphWorkbenchScene() {
     );
     const warningText = warnings.map((warning) => warning.message).join("\n");
     return (
-      <Space size={4} wrap>
-        {statusTag(record.parse_status)}
-        {modelFallback ? (
-          <Tag color="orange" title={warningText}>
-            {t("reportGraph.reports.modelFallback")}
-          </Tag>
-        ) : null}
-        {record.pending_review_count > 0 ? (
-          <Tag color="gold" title={warningText}>
-            {t("reportGraph.reports.pendingReviewCount", {
-              count: record.pending_review_count,
-            })}
-          </Tag>
+      <Space direction="vertical" size={2}>
+        <Space size={4} wrap>
+          {statusTag(record.parse_status)}
+          {modelFallback ? (
+            <Tag color="orange" title={warningText}>
+              {t("reportGraph.reports.modelFallback")}
+            </Tag>
+          ) : null}
+          {record.pending_review_count > 0 ? (
+            <Tag color="gold" title={warningText}>
+              {t("reportGraph.reports.pendingReviewCount", {
+                count: record.pending_review_count,
+              })}
+            </Tag>
+          ) : null}
+        </Space>
+        {warnings.length ? (
+          <Button onClick={() => void openReport(record.id)} size="small" type="link">
+            {t(warningTitleKey(warnings[0].code))} ·{" "}
+            {t("reportGraph.warnings.openDetails", { count: warnings.length })}
+          </Button>
         ) : null}
       </Space>
     );
@@ -2136,7 +2151,9 @@ export function ReportGraphWorkbenchScene() {
             </Button>
             {record.latest_run?.warnings.length ? (
               <Button onClick={() => void openReport(record.id)}>
-                {t("reportGraph.actions.warningDetails")}
+                {t("reportGraph.warnings.openDetails", {
+                  count: record.latest_run.warnings.length,
+                })}
               </Button>
             ) : null}
             {record.latest_run?.status === "failed" || modelFallback ? (
@@ -4709,11 +4726,11 @@ export function ReportGraphWorkbenchScene() {
             <ReportWarningDetails
               onOpenRules={() => setActiveTab("rules")}
               onRetry={() => {
-                if (!selectedReport.latest_run) {
+                if (!selectedReportRun) {
                   return;
                 }
                 void reportGraphService
-                  .retryRun(selectedReport.latest_run.id)
+                  .retryRun(selectedReportRun.id)
                   .then(() => openReport(selectedReport.id))
                   .then(() => loadReports())
                   .catch((error) => showError("reportGraph.errors.action", error));
@@ -4762,7 +4779,7 @@ export function ReportGraphWorkbenchScene() {
                   {statusTag(selectedReport.parse_status)}
                 </Descriptions.Item>
                 <Descriptions.Item label={t("reportGraph.reports.currentStage")}>
-                  {selectedReport.latest_run?.stage || "—"}
+                  {selectedReportRun?.stage || "—"}
                 </Descriptions.Item>
                 <Descriptions.Item label={t("reportGraph.reports.syncStatus")}>
                   {graphSyncStatusTag(selectedReport.graph_sync_status)}
@@ -4776,31 +4793,28 @@ export function ReportGraphWorkbenchScene() {
                   )}
                 </Descriptions.Item>
                 <Descriptions.Item label={t("reportGraph.reports.taskModel")}>
-                  {selectedReport.latest_run?.model_version ||
-                    selectedReport.version?.model_version ||
-                    "—"}
+                  {selectedReportRun?.model_version || selectedReport.version?.model_version || "—"}
                 </Descriptions.Item>
                 <Descriptions.Item label={t("reportGraph.reports.pipeline")}>
-                  {selectedReport.latest_run?.pipeline_version ||
+                  {selectedReportRun?.pipeline_version ||
                     selectedReport.version?.pipeline_version ||
                     "—"}
                 </Descriptions.Item>
                 <Descriptions.Item label={t("reportGraph.reports.retryCount")}>
-                  {selectedReport.latest_run?.retry_count ?? 0}
+                  {selectedReportRun?.retry_count ?? 0}
                 </Descriptions.Item>
                 <Descriptions.Item label={t("reportGraph.reports.error")} span={2}>
-                  {selectedReport.parse_error || selectedReport.latest_run?.error_message || "—"}
+                  {selectedReport.parse_error || selectedReportRun?.error_message || "—"}
                 </Descriptions.Item>
               </Descriptions>
-              {selectedReport.latest_run &&
-              Object.keys(selectedReport.latest_run.stage_status).length ? (
+              {selectedReportRun && Object.keys(selectedReportRun.stage_status).length ? (
                 <Table
                   columns={[
                     { title: t("reportGraph.reports.currentStage"), dataIndex: "stage" },
                     { title: t("reportGraph.reports.taskStatus"), dataIndex: "status" },
                     { title: t("reportGraph.reports.error"), dataIndex: "error" },
                   ]}
-                  dataSource={Object.entries(selectedReport.latest_run.stage_status).map(
+                  dataSource={Object.entries(selectedReportRun.stage_status).map(
                     ([stage, state]) => ({
                       key: stage,
                       stage,
