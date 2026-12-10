@@ -18,7 +18,8 @@ export const reportGraphEnUS = {
       ruleContextTitle: "Extraction rule for this session",
       ruleContextPlaceholder: "Not selected: use the platform default",
       ruleContextHint:
-        "The Agent includes the selected rule in subsequent ingestion requests in this session. It is not applied automatically to other sessions.",
+        "Only Markdown natural-language rules are listed here and executed by the Agent model. Structured JSON/YAML rules are for no-Agent extraction. The platform default applies when none is selected.",
+      viewDefaultRules: "View system default rules",
     },
     title: "Report Knowledge and Event Graph",
     description:
@@ -133,7 +134,7 @@ export const reportGraphEnUS = {
       deleted: "Rule profile deleted",
       priorityTitle: "Rule precedence",
       priorityHint:
-        "A user rule applies only when explicitly selected for the current import and fully replaces the platform business rules. If none is selected, the platform default is mandatory. Built-in rules are used only as a runtime fallback.",
+        "The platform default applies when no rule is selected. No-Agent extraction accepts structured JSON/YAML rules; Agent extraction accepts Markdown natural-language rules. An explicitly selected user rule never falls back silently.",
       sourceUser: "Selected user rule",
       sourceDefault: "Platform default",
       sourceFallback: "Built-in fallback",
@@ -145,6 +146,10 @@ export const reportGraphEnUS = {
       activate: "Activate rule",
       noUserProfiles:
         "No user rules uploaded. The platform default is used whenever no rule is selected.",
+      structuredRule: "Structured rule",
+      naturalLanguageRule: "Natural-language rule",
+      noAgentCompatible: "No-Agent compatible",
+      viewRuleContent: "View rule content",
       checksum: "Checksum {{checksum}}",
       deleteConfirm:
         "Delete this rule version? It can no longer be used by new reports or retries. Existing results remain, but the deleted rule cannot be reused to re-run them.",

@@ -108,10 +108,15 @@ describe("report graph service", () => {
     });
 
     await reportGraphService.getRules();
+    await reportGraphService.getRuleTemplate("yaml");
     await reportGraphService.uploadRule(file, "舰船规则");
     await reportGraphService.deleteRule("rule-1");
 
     expect(mocks.get).toHaveBeenCalledWith("/data-ingestion/report-graph/rules", {
+      headers: { "x-data-ingestion-space": "space-a" },
+    });
+    expect(mocks.get).toHaveBeenCalledWith("/data-ingestion/report-graph/rules/template", {
+      params: { rule_format: "yaml" },
       headers: { "x-data-ingestion-space": "space-a" },
     });
     const [, body, config] = mocks.post.mock.calls[0] as [

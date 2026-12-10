@@ -36,9 +36,11 @@ describe("ReportExtractionModeGuide", () => {
     expect(screen.getByText("无 Agent 基础抽取")).toBeInTheDocument();
     expect(screen.getByText("平台默认规则，或本次明确选择的用户规则")).toBeInTheDocument();
     expect(
-      screen.getByText("固定内置规则包与代码规则，规则引擎版本 rules-report-extractor-v3"),
+      screen.getByText("平台默认规则，或本次选择的 JSON/YAML 结构化用户规则"),
     ).toBeInTheDocument();
-    expect(screen.getByText("不支持上传，固定使用平台内置规则")).toBeInTheDocument();
+    expect(
+      screen.getByText("支持上传 JSON/YAML 结构化规则；自然语言规则仍由 Agent 模型执行"),
+    ).toBeInTheDocument();
   });
 
   it("opens a detailed step drawer for each execution mode", () => {
@@ -56,7 +58,7 @@ describe("ReportExtractionModeGuide", () => {
     expect(screen.getByText("MCP 工具服务")).toBeInTheDocument();
   });
 
-  it("explains the fixed no-Agent rules and each backend step", () => {
+  it("explains the no-Agent structured rules and each backend step", () => {
     render(<ReportExtractionModeGuide currentMode="no_agent" />);
 
     fireEvent.click(screen.getAllByRole("button", { name: /查看详细步骤/ })[1]);
@@ -65,7 +67,7 @@ describe("ReportExtractionModeGuide", () => {
         "由数据入库后端的报文抽取服务直接执行；不创建 Agent 会话，不调用大模型，不依赖 MCP 或 GPU。",
       ),
     ).toBeInTheDocument();
-    expect(screen.getByText("加载固定内置规则包")).toBeInTheDocument();
-    expect(screen.getByText(/规则版本、词典版本和规则快照/)).toBeInTheDocument();
+    expect(screen.getByText("校验并加载本次规则包")).toBeInTheDocument();
+    expect(screen.getByText(/规则版本、校验值、执行模式和编译结果/)).toBeInTheDocument();
   });
 });

@@ -327,7 +327,7 @@ export const dataIngestionZhCN = {
             environment:
               "由数据入库后端的报文抽取服务直接执行；不创建 Agent 会话，不调用大模型，不依赖 MCP 或 GPU。",
             rules:
-              "只使用固定版本的内置规则包、领域词典、正则、关系模板和事件触发规则；不接受自然语言用户规则。",
+              "可以使用平台默认规则，或本次选择的结构化 JSON/YAML 用户规则。用户规则在任务创建前校验，可选择扩展或替换内置业务规则；不接受自然语言规则。",
             writePath:
               "原始报文与版本 → 分段和证据 → 关系数据库事实与审核记录 → Outbox → BKN 图谱投影。",
             failurePolicy:
@@ -335,10 +335,10 @@ export const dataIngestionZhCN = {
           },
           steps: [
             {
-              title: "确认数据空间和图谱库",
+              title: "确认数据空间、图谱库和规则",
               description:
-                "确认目标数据空间、图谱库和图谱范围。无 Agent 与 Agent 抽取写入同一个图谱库，不使用独立的数据集或隐藏存储。",
-              output: "运行上下文和目标图谱库",
+                "确认目标数据空间、图谱库和本次规则。未选择用户规则时锁定平台默认规则；选择用户规则时锁定规则 ID、版本、校验值和执行模式。",
+              output: "运行上下文、规则版本和执行模式",
             },
             {
               title: "上传并校验报文",
@@ -371,27 +371,27 @@ export const dataIngestionZhCN = {
               output: "分段、字符区间和原始证据",
             },
             {
-              title: "加载固定内置规则包",
+              title: "校验并加载本次规则包",
               description:
-                "加载 rules-report-extractor-v3 对应的规则包、领域词典、关系模板、事件触发词和 AIS 规则，并校验规则版本和校验值。",
-              output: "规则版本、词典版本和规则快照",
+                "后端再次校验结构化规则格式、正则和校验值，并按 extend 或 replace 模式加载。用户规则不可用时任务直接失败，不会静默切换默认规则。",
+              output: "规则版本、校验值、执行模式和编译结果",
             },
             {
               title: "抽取实体与规范化名称",
               description:
-                "使用领域词典、别名、正则和实体模式识别舰艇、飞机、部队、装备、阵地、地点和时间，并规范舷号、型号和地名写法。",
+                "执行平台实体规则和用户实体规则，使用词典、别名、正则和实体模式识别舰艇、飞机、部队、装备、阵地、地点和时间，并规范舷号、型号和地名写法。",
               output: "实体候选、规范名称、别名和原文证据",
             },
             {
               title: "抽取关系与角色",
               description:
-                "按内置关系模板识别部署、隶属、经过、位于、会合、侦察、驻泊、指挥等关系，同时校验方向、参与方和关系角色。",
+                "执行平台关系模板和用户关系正则，识别部署、隶属、经过、位于、会合、侦察、驻泊、指挥等关系，同时校验方向、参与方、类型约束和关系角色。",
               output: "关系候选、方向、参与方和证据",
             },
             {
               title: "抽取事件、时间与 AIS 轨迹",
               description:
-                "使用事件触发词识别事件，把原文时间规范为点或区间；对船舶航迹按顺序解析经纬度点，形成可用于时间轴和图谱的观测轨迹。",
+                "执行平台事件规则和用户事件触发规则，把原文时间规范为点或区间；对船舶航迹按顺序解析经纬度点，形成可用于时间轴和图谱的观测轨迹。",
               output: "事件区间、时间精度、AIS 点和事件参与方",
             },
             {
@@ -415,20 +415,21 @@ export const dataIngestionZhCN = {
             {
               title: "人工审核、诊断与全量重跑",
               description:
-                "审核人员确认、拒绝或修正候选，并可从失败阶段诊断原因。重新执行不依赖模型状态，按固定规则包从报文接收开始全量重跑。",
+                "审核人员确认、拒绝或修正候选，并可从失败阶段诊断原因。重新执行不依赖模型状态，按本次记录的规则版本从报文接收开始全量重跑。",
               output: "审核结论、修订历史和一个新的 ExtractionRun",
             },
           ],
           dependencies: [
             "报文抽取后端",
             "固定内置规则包",
+            "结构化规则编译器",
             "对象存储或本地存储",
             "关系数据库",
             "扫描 PDF 时需要 OCR",
             "BKN 图谱投影网关",
           ],
           restart:
-            "无 Agent 抽取不调用模型，也不执行用户自然语言规则。重新执行会从报文接收阶段全量重跑，不是检查点续跑；上一轮规则版本和错误信息会保留。",
+            "无 Agent 抽取不调用模型，也不执行用户自然语言规则。重新执行会按已记录的规则版本从报文接收阶段全量重跑，不是检查点续跑；上一轮规则版本和错误信息会保留。",
         },
       },
       agent: {
@@ -461,8 +462,9 @@ export const dataIngestionZhCN = {
         title: "无 Agent 基础抽取",
         badge: "受限基础设施使用",
         fit: "适用于没有 Agent、MCP、模型或算力的环境。",
-        flow: "上传报文 → 不创建 Agent 会话 → 直接提交报文接口 → 解析与 OCR → 内置词典和正则抽取实体 → 内置关系与事件规则抽取 → 对齐与校验 → 保存事实 → 图谱投影 → 人工审核",
-        rules: "固定内置规则包与代码规则，规则引擎版本 rules-report-extractor-v3",
+        flow: "上传报文 → 选择平台默认或结构化用户规则 → 不创建 Agent 会话 → 直接提交报文接口 → 解析与 OCR → 规则实体抽取 → 规则关系与事件抽取 → 对齐与校验 → 保存事实 → 图谱投影 → 人工审核",
+        rules: "平台默认规则，或本次选择的 JSON/YAML 结构化用户规则",
+        structuredRules: "支持上传 JSON/YAML 结构化规则；自然语言规则仍由 Agent 模型执行",
         formTitle: "无 Agent 普通报文上传",
         file: "报文文件",
         fileRequired: "请选择报文文件",
@@ -470,10 +472,23 @@ export const dataIngestionZhCN = {
         uploadHint: "上传 TXT、MD、DOCX 或 PDF 报文",
         replaceHint: "点击可替换当前报文",
         batchHint: "支持多文件与分批提交，单批最多 {{count}} 份；后台按有界工作线程执行。",
-        ruleNoticeTitle: "当前规则为固定内置规则",
+        ruleNoticeTitle: "无 Agent 规则选择",
         ruleNotice:
-          "该方式不会创建 Agent 会话，也不会调用模型。用户不能上传自然语言规则改变本管线；如需按用户规则抽取，请使用 Agent 抽取。",
-        ruleCardTitle: "当前内置规则详情",
+          "该方式不会创建 Agent 会话，也不会调用模型。未选择用户规则时使用平台默认规则；用户可以上传并选择 JSON/YAML 结构化规则。自然语言 Markdown 规则仍只由 Agent 模型执行。",
+        ruleCardTitle: "当前规则详情",
+        rulePicker: "规则方案",
+        defaultRuleOption: "平台默认规则（不应用用户规则）",
+        rulePickerHint:
+          "结构化规则会在提交任务前完成格式、正则和执行模式校验；未选择时默认使用平台内置规则。",
+        uploadRule: "上传 JSON/YAML 规则",
+        downloadYamlRule: "下载 YAML 示例",
+        downloadJsonRule: "下载 JSON 示例",
+        ruleUploaded: "结构化规则已上传并选中",
+        ruleApplication: "执行方式",
+        ruleApplicationDefault: "使用平台内置业务规则",
+        ruleApplicationExtend: "在内置规则基础上追加",
+        ruleApplicationReplace: "替换平台内置业务规则",
+        ruleChecksum: "规则校验值",
         ruleProfile: "规则方案",
         ruleProfileValue: "report-graph-default-rules-v4",
         engineVersion: "规则引擎",
@@ -491,6 +506,7 @@ export const dataIngestionZhCN = {
         submitted: "报文已提交无 Agent 基础抽取",
         failed: "无 Agent 抽取提交失败",
         taskTitle: "抽取任务已创建",
+        resultRule: "本次规则",
         status: "任务状态",
         openResult: "打开报文图谱查看结果",
         loadingGraphs: "正在加载图谱库…",

@@ -42,6 +42,8 @@ export type ReportGraphRuleSelection = {
   checksum: string;
   name: string;
   content: string;
+  rule_format?: string;
+  metadata?: Record<string, unknown>;
 };
 
 export type ReportGraphRuleProfile = {
@@ -57,6 +59,11 @@ export type ReportGraphRuleProfile = {
   created_at: string;
   updated_at: string;
   content: string;
+  rule_format?: string;
+  schema_version?: string;
+  application_mode?: string;
+  no_agent_compatible?: boolean;
+  metadata?: Record<string, unknown>;
 };
 
 export type ReportGraphRuleCatalog = {

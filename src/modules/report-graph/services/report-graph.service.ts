@@ -217,6 +217,13 @@ export const reportGraphService = {
       .then((response) => response.data);
   },
 
+  getRuleTemplate: (ruleFormat: "yaml" | "json" = "yaml") =>
+    scopedHttp
+      .get<{ filename: string; content: string }>(`${PREFIX}/rules/template`, {
+        params: { rule_format: ruleFormat },
+      })
+      .then((response) => response.data),
+
   deleteRule: (profileId: string) =>
     scopedHttp
       .delete<void>(`${PREFIX}/rules/${encodeURIComponent(profileId)}`)

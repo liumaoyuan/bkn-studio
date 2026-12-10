@@ -66,7 +66,7 @@ export function ReportExtractionModeGuide({
       fit: t("dataIngestion.reportExtractionModes.noAgent.fit"),
       flow: t("dataIngestion.reportExtractionModes.noAgent.flow"),
       rules: t("dataIngestion.reportExtractionModes.noAgent.rules"),
-      userRules: t("dataIngestion.reportExtractionModes.common.unsupported"),
+      userRules: t("dataIngestion.reportExtractionModes.noAgent.structuredRules"),
       model: t("dataIngestion.reportExtractionModes.common.notRequired"),
       output: t("dataIngestion.reportExtractionModes.common.output"),
     },

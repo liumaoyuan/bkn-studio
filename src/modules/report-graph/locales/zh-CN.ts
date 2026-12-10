@@ -18,7 +18,8 @@ export const reportGraphZhCN = {
       ruleContextTitle: "本次会话抽取规则",
       ruleContextPlaceholder: "未选择：使用平台默认规则",
       ruleContextHint:
-        "选择后，Agent 的本次入库请求会明确携带该规则；规则只作用于当前会话后续入库，不会自动应用到其他会话。",
+        "这里只列出 Markdown 自然语言规则，由 Agent 模型执行；结构化 JSON/YAML 规则用于无 Agent 抽取。未选择时使用平台默认规则。",
+      viewDefaultRules: "查看系统默认规则",
     },
     title: "报文知识与事件图谱",
     description:
@@ -130,7 +131,7 @@ export const reportGraphZhCN = {
       deleted: "规则方案已删除",
       priorityTitle: "规则优先级",
       priorityHint:
-        "仅本次导入明确选择的用户规则优先，并完整替换平台默认业务口径；未指定规则时强制使用平台默认方案；模型不可用或失败时回退内置规则。",
+        "未选择规则时使用平台默认方案。无 Agent 抽取可选用 JSON/YAML 结构化规则；Agent 抽取可选用 Markdown 自然语言规则。显式选择的用户规则失败时不会静默切换为内置规则。",
       sourceUser: "本次指定用户规则",
       sourceDefault: "平台默认规则",
       sourceFallback: "内置规则兜底",
@@ -141,6 +142,10 @@ export const reportGraphZhCN = {
       inactive: "未启用",
       activate: "启用此规则",
       noUserProfiles: "暂无用户上传规则。每次未选择规则时都会使用平台默认方案。",
+      structuredRule: "结构化规则",
+      naturalLanguageRule: "自然语言规则",
+      noAgentCompatible: "无 Agent 可执行",
+      viewRuleContent: "查看规则内容",
       checksum: "校验和 {{checksum}}",
       deleteConfirm:
         "删除这个规则版本？删除后不能再用于新报文或重试；已有抽取结果会保留，但不能再沿用它重新执行。",

@@ -20,5 +20,13 @@ export type ReportExtractionBatchResult = {
   status: "accepted" | "partial";
   max_files: number;
   concurrency: number;
+  rule?: {
+    source: string;
+    profile_id: string;
+    version: string;
+    checksum: string;
+    rule_format: string;
+    application_mode: string;
+  };
   items: ReportExtractionBatchItem[];
 };

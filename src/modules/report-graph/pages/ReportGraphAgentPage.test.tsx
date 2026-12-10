@@ -78,13 +78,20 @@ vi.mock("@/modules/report-graph/components/ReportExtractionRulesPanel", async ()
             version: "report-graph-default-rules-v4",
             checksum: "abcdef1234567890",
             name: "平台默认抽取方案",
-            content: "",
+            content: "默认规则：保留原文证据并区分发生时间和观察时间。",
           },
           user_profiles: [
             {
               id: "rule-1",
               name: "舰船规则",
               file_name: "ships.md",
+              rule_format: "natural_language",
+            },
+            {
+              id: "structured-rule-1",
+              name: "无 Agent 结构化规则",
+              file_name: "structured.yaml",
+              rule_format: "structured-v1",
             },
           ],
         });
@@ -415,5 +422,20 @@ describe("ReportGraphAgentPage", () => {
         expect.stringContaining("rule_profile_id=rule-1"),
       );
     });
+  });
+
+  it("shows the system default rule content in the Agent workbench", async () => {
+    window.localStorage.setItem(
+      "report-graph.storage-confirmation:space-test:graph-test",
+      "confirmed",
+    );
+    renderPage();
+
+    fireEvent.click(await screen.findByText(/viewDefaultRules|查看系统默认规则/));
+    expect(await screen.findByText(/默认规则：保留原文证据/)).toBeInTheDocument();
+
+    const ruleSelect = await screen.findByTestId("agent-rule-select");
+    fireEvent.mouseDown(ruleSelect.querySelector(".ant-select-selector") ?? ruleSelect);
+    expect(screen.queryByText("无 Agent 结构化规则 · structured.yaml")).not.toBeInTheDocument();
   });
 });

@@ -341,7 +341,7 @@ export const dataIngestionEnUS = {
             environment:
               "The data-ingestion report extraction service executes directly. No Agent session, LLM, MCP, or GPU is required.",
             rules:
-              "Only a fixed built-in rule package, domain lexicon, regular expressions, relation templates, and event triggers are used. Natural-language user rules are not accepted.",
+              "Use the platform default or a structured JSON/YAML user rule selected for this import. User rules are validated before task creation and can extend or replace built-in business rules; natural-language rules are not accepted.",
             writePath:
               "Source report and version → chunks and evidence → relational facts and review records → outbox → BKN graph projection.",
             failurePolicy:
@@ -349,10 +349,10 @@ export const dataIngestionEnUS = {
           },
           steps: [
             {
-              title: "Confirm data space and graph",
+              title: "Confirm data space, graph, and rule",
               description:
-                "Confirm the target data space, graph library, and graph scope. Agent and no-Agent extraction write to the same graph library instead of separate datasets or hidden storage.",
-              output: "Execution context and target graph library",
+                "Confirm the data space, graph, and rule. The platform default is locked when no user rule is selected; a selected rule locks its ID, version, checksum, and application mode.",
+              output: "Execution context, rule version, and application mode",
             },
             {
               title: "Upload and validate the report",
@@ -385,27 +385,27 @@ export const dataIngestionEnUS = {
               output: "Chunks, character ranges, and source evidence",
             },
             {
-              title: "Load the fixed built-in rule package",
+              title: "Validate and load the selected rule package",
               description:
-                "Load the rules-report-extractor-v3 package, domain lexicon, relation templates, event triggers, and AIS rules, then verify rule and lexicon versions and checksums.",
-              output: "Rule version, lexicon version, and rule snapshot",
+                "Revalidate structured rule format, regular expressions, and checksum, then load it in extend or replace mode. An unusable user rule fails the task instead of silently using the default.",
+              output: "Rule version, checksum, application mode, and compiled rules",
             },
             {
               title: "Extract and normalize entities",
               description:
-                "Use domain dictionaries, aliases, regular expressions, and entity patterns to detect ships, aircraft, units, equipment, facilities, locations, and time; normalize hull numbers, models, and place names.",
+                "Apply built-in and user entity rules using dictionaries, aliases, regular expressions, and entity patterns to detect ships, aircraft, units, equipment, facilities, locations, and time; normalize hull numbers, models, and place names.",
               output: "Entity candidates, canonical names, aliases, and evidence",
             },
             {
               title: "Extract relations and roles",
               description:
-                "Apply built-in templates for deployment, affiliation, transit, location, rendezvous, reconnaissance, berthing, and command relations; validate direction, participants, and roles.",
+                "Apply built-in templates and user relation patterns for deployment, affiliation, transit, location, rendezvous, reconnaissance, berthing, and command relations; validate direction, participants, type constraints, and roles.",
               output: "Relation candidates, direction, participants, and evidence",
             },
             {
               title: "Extract events, time, and AIS tracks",
               description:
-                "Use event triggers to identify events and normalize source time into points or intervals. Ordered latitude/longitude points from vessel tracks become observable AIS tracks for the timeline and graph.",
+                "Apply built-in and user event triggers, normalize source time into points or intervals, and turn ordered vessel latitude/longitude points into observable AIS tracks for the timeline and graph.",
               output: "Event intervals, time precision, AIS points, and participants",
             },
             {
@@ -429,20 +429,21 @@ export const dataIngestionEnUS = {
             {
               title: "Review, diagnose, and rerun the full task",
               description:
-                "Reviewers approve, reject, or correct candidates and can diagnose the failed stage. Reruns do not depend on model state; the fixed rule package starts again from report ingestion.",
+                "Reviewers approve, reject, or correct candidates and can diagnose the failed stage. Reruns use the recorded rule version and start again from report ingestion.",
               output: "Review decisions, revision history, and a new ExtractionRun",
             },
           ],
           dependencies: [
             "Report extraction backend",
             "Fixed built-in rule package",
+            "Structured rule compiler",
             "Object or local storage",
             "Relational database",
             "OCR for scanned PDFs",
             "BKN graph projection gateway",
           ],
           restart:
-            "No-Agent extraction calls no model and cannot execute natural-language user rules. Re-running performs a full restart from report ingestion, not checkpoint resume; the previous rule version and error details are retained.",
+            "No-Agent extraction calls no model and cannot execute natural-language user rules. Re-running uses the recorded rule version and performs a full restart from report ingestion, not checkpoint resume; the previous rule version and error details are retained.",
         },
       },
       agent: {
@@ -476,9 +477,11 @@ export const dataIngestionEnUS = {
         title: "No-Agent basic extraction",
         badge: "For constrained infrastructure",
         fit: "For environments without Agent, MCP, model, or compute.",
-        flow: "Upload report → no Agent session → submit directly to the report API → parse and OCR → built-in lexicon and regex entity extraction → built-in relation and event rules → align and validate → persist facts → project graph → human review",
+        flow: "Upload report → choose platform default or structured user rule → no Agent session → submit directly to the report API → parse and OCR → rule entity extraction → rule relation and event extraction → align and validate → persist facts → project graph → human review",
         rules:
-          "Fixed built-in rule package and code rules; extraction engine version rules-report-extractor-v3",
+          "Platform default rules or a structured JSON/YAML user rule selected for this import",
+        structuredRules:
+          "Structured JSON/YAML rules can be uploaded; natural-language rules remain Agent-model only",
         formTitle: "No-Agent report upload",
         file: "Report file",
         fileRequired: "Select a report file.",
@@ -487,10 +490,23 @@ export const dataIngestionEnUS = {
         replaceHint: "Click to replace the current report",
         batchHint:
           "Multi-file and batched submission are supported, up to {{count}} files per batch with bounded background workers.",
-        ruleNoticeTitle: "Fixed built-in rules",
+        ruleNoticeTitle: "No-Agent rule selection",
         ruleNotice:
-          "This mode creates no Agent session and calls no model. Natural-language user rules cannot change this pipeline; use Agent extraction when a user rule must be applied.",
-        ruleCardTitle: "Current built-in rule details",
+          "This mode creates no Agent session and calls no model. The platform default applies when no user rule is selected; users may upload and select structured JSON/YAML rules. Natural-language Markdown rules remain Agent-only.",
+        ruleCardTitle: "Current rule details",
+        rulePicker: "Rule plan",
+        defaultRuleOption: "Platform default rules (no user rule)",
+        rulePickerHint:
+          "Structured rules are validated for format, regular expressions, and application mode before task submission. Built-in rules apply when no rule is selected.",
+        uploadRule: "Upload JSON/YAML rule",
+        downloadYamlRule: "Download YAML example",
+        downloadJsonRule: "Download JSON example",
+        ruleUploaded: "Structured rule uploaded and selected",
+        ruleApplication: "Application mode",
+        ruleApplicationDefault: "Use built-in business rules",
+        ruleApplicationExtend: "Extend built-in rules",
+        ruleApplicationReplace: "Replace built-in business rules",
+        ruleChecksum: "Rule checksum",
         ruleProfile: "Rule plan",
         ruleProfileValue: "report-graph-default-rules-v4",
         engineVersion: "Rule engine",
@@ -511,6 +527,7 @@ export const dataIngestionEnUS = {
         submitted: "Report submitted for no-Agent basic extraction",
         failed: "No-Agent extraction submission failed",
         taskTitle: "Extraction task created",
+        resultRule: "Rule used",
         status: "Task status",
         openResult: "Open the report graph to inspect results",
         loadingGraphs: "Loading graph libraries…",

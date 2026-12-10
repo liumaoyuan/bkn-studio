@@ -10,6 +10,7 @@ import {
   CloudUploadOutlined,
   FileTextOutlined,
   RobotOutlined,
+  UploadOutlined,
 } from "@ant-design/icons";
 import { Alert, Button, Card, Form, Select, Space, Spin, Tag, Typography, Upload } from "antd";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -24,7 +25,10 @@ import {
 import { reportExtractionBatchService } from "@/modules/report-graph/services/report-extraction-batch.service";
 import { reportGraphService } from "@/modules/report-graph/services/report-graph.service";
 import type { ReportExtractionBatchResult } from "@/modules/report-graph/types/report-extraction-batch";
-import type { ReportGraphCollection } from "@/modules/report-graph/types/report-graph";
+import type {
+  ReportGraphCollection,
+  ReportGraphRuleCatalog,
+} from "@/modules/report-graph/types/report-graph";
 
 const MAX_BATCH_FILES = 20;
 
@@ -54,12 +58,18 @@ export function ReportExtractionImportPanel({
   const [mode, setMode] = useState<ReportExtractionExecutionMode>(initialMode);
   const [graphs, setGraphs] = useState<ReportGraphCollection[]>([]);
   const [graphId, setGraphId] = useState("");
+  const [ruleCatalog, setRuleCatalog] = useState<ReportGraphRuleCatalog | null>(null);
+  const [ruleProfileId, setRuleProfileId] = useState("");
+  const [loadingRules, setLoadingRules] = useState(false);
+  const [uploadingRule, setUploadingRule] = useState(false);
+  const [downloadingRule, setDownloadingRule] = useState<"" | "yaml" | "json">("");
   const [files, setFiles] = useState<File[]>([]);
   const [loadingGraphs, setLoadingGraphs] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState("");
   const [result, setResult] = useState<ReportExtractionBatchResult | null>(null);
   const graphRequestIdRef = useRef(0);
+  const ruleRequestIdRef = useRef(0);
   const spaceIdRef = useRef(spaceId);
 
   useEffect(() => {
@@ -106,6 +116,43 @@ export function ReportExtractionImportPanel({
     void loadGraphs();
   }, [loadGraphs]);
 
+  const loadRules = useCallback(async () => {
+    const requestId = ++ruleRequestIdRef.current;
+    if (!spaceId) {
+      setRuleCatalog(null);
+      setRuleProfileId("");
+      return;
+    }
+    setLoadingRules(true);
+    try {
+      reportGraphService.setActiveSpace(spaceId);
+      const catalog = await reportGraphService.getRules();
+      if (requestId !== ruleRequestIdRef.current || spaceIdRef.current !== spaceId) {
+        return;
+      }
+      setRuleCatalog(catalog);
+      setRuleProfileId((current) =>
+        catalog.user_profiles.some(
+          (profile) => profile.id === current && profile.no_agent_compatible,
+        )
+          ? current
+          : "",
+      );
+    } catch (cause) {
+      if (requestId === ruleRequestIdRef.current) {
+        setError(extractRequestErrorMessage(cause));
+      }
+    } finally {
+      if (requestId === ruleRequestIdRef.current) {
+        setLoadingRules(false);
+      }
+    }
+  }, [spaceId]);
+
+  useEffect(() => {
+    void loadRules();
+  }, [loadRules]);
+
   const selectMode = useCallback((nextMode: ReportExtractionExecutionMode) => {
     setMode(nextMode);
     if (typeof window !== "undefined") {
@@ -135,7 +182,11 @@ export function ReportExtractionImportPanel({
     const submittedSpaceId = spaceId;
     const submittedGraphId = graphId;
     try {
-      const response = await reportExtractionBatchService.submit(files, submittedGraphId);
+      const response = await reportExtractionBatchService.submit(
+        files,
+        submittedGraphId,
+        ruleProfileId,
+      );
       if (spaceIdRef.current !== submittedSpaceId) {
         return;
       }
@@ -148,6 +199,51 @@ export function ReportExtractionImportPanel({
       setSubmitting(false);
     }
   }
+
+  async function uploadStructuredRule(file: File) {
+    setUploadingRule(true);
+    setError("");
+    try {
+      const uploaded = await reportGraphService.uploadRule(file);
+      await loadRules();
+      if (uploaded.no_agent_compatible) {
+        setRuleProfileId(uploaded.id);
+      }
+      message.success(t("dataIngestion.reportExtractionModes.noAgent.ruleUploaded"));
+    } catch (cause) {
+      setError(extractRequestErrorMessage(cause));
+    } finally {
+      setUploadingRule(false);
+    }
+    return Upload.LIST_IGNORE;
+  }
+
+  async function downloadRuleTemplate(ruleFormat: "yaml" | "json") {
+    setDownloadingRule(ruleFormat);
+    try {
+      const template = await reportGraphService.getRuleTemplate(ruleFormat);
+      const blob = new Blob([template.content], {
+        type: ruleFormat === "json" ? "application/json" : "application/yaml",
+      });
+      const url = URL.createObjectURL(blob);
+      const anchor = document.createElement("a");
+      anchor.href = url;
+      anchor.download = template.filename;
+      document.body.append(anchor);
+      anchor.click();
+      anchor.remove();
+      URL.revokeObjectURL(url);
+    } catch (cause) {
+      setError(extractRequestErrorMessage(cause));
+    } finally {
+      setDownloadingRule("");
+    }
+  }
+
+  const structuredRules =
+    ruleCatalog?.user_profiles.filter((profile) => profile.no_agent_compatible) ?? [];
+  const selectedRule = structuredRules.find((profile) => profile.id === ruleProfileId);
+  const defaultRule = ruleCatalog?.default;
 
   return (
     <Space direction="vertical" size={16} style={{ width: "100%" }}>
@@ -218,6 +314,59 @@ export function ReportExtractionImportPanel({
                 placeholder={t("reportGraph.graphCollection.placeholder")}
                 value={graphId || undefined}
               />
+            </Form.Item>
+            <Form.Item label={t("dataIngestion.reportExtractionModes.noAgent.rulePicker")}>
+              <Space direction="vertical" size={8} style={{ width: "100%" }}>
+                <Select
+                  allowClear
+                  loading={loadingRules}
+                  options={[
+                    {
+                      label: t("dataIngestion.reportExtractionModes.noAgent.defaultRuleOption"),
+                      value: "",
+                    },
+                    ...structuredRules.map((profile) => ({
+                      label: `${profile.name} · ${profile.application_mode || "extend"}`,
+                      value: profile.id,
+                    })),
+                  ]}
+                  placeholder={t("dataIngestion.reportExtractionModes.noAgent.defaultRuleOption")}
+                  style={{ width: "100%" }}
+                  value={ruleProfileId}
+                  onChange={(value) => {
+                    setRuleProfileId(value || "");
+                    setResult(null);
+                  }}
+                />
+                <Space wrap>
+                  <Upload
+                    accept=".json,.yaml,.yml"
+                    beforeUpload={(file) => uploadStructuredRule(file)}
+                    disabled={uploadingRule}
+                    maxCount={1}
+                    showUploadList={false}
+                  >
+                    <Button icon={<UploadOutlined />} loading={uploadingRule}>
+                      {t("dataIngestion.reportExtractionModes.noAgent.uploadRule")}
+                    </Button>
+                  </Upload>
+                  <Button
+                    loading={downloadingRule === "yaml"}
+                    onClick={() => void downloadRuleTemplate("yaml")}
+                  >
+                    {t("dataIngestion.reportExtractionModes.noAgent.downloadYamlRule")}
+                  </Button>
+                  <Button
+                    loading={downloadingRule === "json"}
+                    onClick={() => void downloadRuleTemplate("json")}
+                  >
+                    {t("dataIngestion.reportExtractionModes.noAgent.downloadJsonRule")}
+                  </Button>
+                </Space>
+                <Typography.Text type="secondary">
+                  {t("dataIngestion.reportExtractionModes.noAgent.rulePickerHint")}
+                </Typography.Text>
+              </Space>
             </Form.Item>
             <Form.Item label={t("dataIngestion.reportExtractionModes.noAgent.file")}>
               <Upload.Dragger
@@ -297,13 +446,31 @@ export function ReportExtractionImportPanel({
                 <Typography.Text>
                   {t("dataIngestion.reportExtractionModes.noAgent.ruleProfile")}：
                   <Typography.Text code>
-                    {t("dataIngestion.reportExtractionModes.noAgent.ruleProfileValue")}
+                    {selectedRule?.name ||
+                      defaultRule?.name ||
+                      t("dataIngestion.reportExtractionModes.noAgent.ruleProfileValue")}
                   </Typography.Text>
                 </Typography.Text>
                 <Typography.Text>
+                  {t("dataIngestion.reportExtractionModes.noAgent.ruleApplication")}：
+                  {selectedRule?.application_mode === "replace"
+                    ? t("dataIngestion.reportExtractionModes.noAgent.ruleApplicationReplace")
+                    : selectedRule
+                      ? t("dataIngestion.reportExtractionModes.noAgent.ruleApplicationExtend")
+                      : t("dataIngestion.reportExtractionModes.noAgent.ruleApplicationDefault")}
+                </Typography.Text>
+                {selectedRule ? (
+                  <Typography.Text>
+                    {t("dataIngestion.reportExtractionModes.noAgent.ruleChecksum")}：
+                    <Typography.Text code>{selectedRule.checksum.slice(0, 12)}</Typography.Text>
+                  </Typography.Text>
+                ) : null}
+                <Typography.Text>
                   {t("dataIngestion.reportExtractionModes.noAgent.engineVersion")}：
                   <Typography.Text code>
-                    {t("dataIngestion.reportExtractionModes.noAgent.engineVersionValue")}
+                    {selectedRule
+                      ? `structured-rules-${selectedRule.schema_version || "1"}`
+                      : t("dataIngestion.reportExtractionModes.noAgent.engineVersionValue")}
                   </Typography.Text>
                 </Typography.Text>
                 <Typography.Text>
@@ -363,6 +530,14 @@ export function ReportExtractionImportPanel({
                     concurrency: result.concurrency,
                   })}
                 </Typography.Text>
+                {result.rule ? (
+                  <Typography.Text>
+                    {t("dataIngestion.reportExtractionModes.noAgent.resultRule")}：
+                    <Typography.Text code>{result.rule.version}</Typography.Text>
+                    {" · "}
+                    {result.rule.application_mode}
+                  </Typography.Text>
+                ) : null}
                 {result.items.map((item) => (
                   <Space key={`${item.index}-${item.filename}`} wrap>
                     <Tag color={item.status === "accepted" ? "green" : "red"}>{item.status}</Tag>

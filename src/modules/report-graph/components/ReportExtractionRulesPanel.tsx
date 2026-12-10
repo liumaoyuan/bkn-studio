@@ -37,6 +37,17 @@ function sourceTag(source: string, t: ReturnType<typeof useTranslation>["t"]) {
   return <Tag color="blue">{t("reportGraph.rules.sourceDefault")}</Tag>;
 }
 
+function ruleContent(content: string, structured: boolean) {
+  if (!structured) {
+    return <MarkdownText text={content} />;
+  }
+  return (
+    <pre style={{ margin: 0, maxHeight: 360, overflow: "auto", whiteSpace: "pre-wrap" }}>
+      {content}
+    </pre>
+  );
+}
+
 export function ReportExtractionRulesPanel({
   canManage = true,
   compact = false,
@@ -77,7 +88,7 @@ export function ReportExtractionRulesPanel({
   }, [load, spaceId]);
 
   const uploadProps: UploadProps = {
-    accept: ".txt,.md,.docx,.pdf",
+    accept: ".txt,.md,.docx,.pdf,.json,.yaml,.yml",
     beforeUpload: async (file) => {
       setUploading(true);
       try {
@@ -155,7 +166,7 @@ export function ReportExtractionRulesPanel({
               label: t("reportGraph.rules.effectiveRules"),
               children: effective ? (
                 <div className="report-extraction-rules__content">
-                  <MarkdownText text={effective.content} />
+                  {ruleContent(effective.content, effective.rule_format === "structured-v1")}
                 </div>
               ) : null,
             },
@@ -166,7 +177,7 @@ export function ReportExtractionRulesPanel({
                     label: t("reportGraph.rules.defaultRules"),
                     children: (
                       <div className="report-extraction-rules__content">
-                        <MarkdownText text={catalog.default.content} />
+                        {ruleContent(catalog.default.content, false)}
                       </div>
                     ),
                   },
@@ -186,6 +197,14 @@ export function ReportExtractionRulesPanel({
                             <Typography.Text strong>{profile.name}</Typography.Text>
                             <Typography.Text code>{profile.version}</Typography.Text>
                             <Typography.Text type="secondary">{profile.file_name}</Typography.Text>
+                            <Tag color={profile.rule_format === "structured-v1" ? "green" : "blue"}>
+                              {profile.rule_format === "structured-v1"
+                                ? t("reportGraph.rules.structuredRule")
+                                : t("reportGraph.rules.naturalLanguageRule")}
+                            </Tag>
+                            {profile.no_agent_compatible ? (
+                              <Tag color="cyan">{t("reportGraph.rules.noAgentCompatible")}</Tag>
+                            ) : null}
                           </Space>
                           <Space wrap>
                             <Popconfirm
@@ -203,6 +222,20 @@ export function ReportExtractionRulesPanel({
                               </Button>
                             </Popconfirm>
                           </Space>
+                          <Collapse
+                            ghost
+                            items={[
+                              {
+                                key: "content",
+                                label: t("reportGraph.rules.viewRuleContent"),
+                                children: ruleContent(
+                                  profile.content,
+                                  profile.rule_format === "structured-v1",
+                                ),
+                              },
+                            ]}
+                            size="small"
+                          />
                         </Space>
                       </Card>
                     ))
