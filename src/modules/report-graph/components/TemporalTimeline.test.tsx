@@ -17,9 +17,17 @@ vi.mock("react-i18next", () => ({
         "reportGraph.timeline.title": "事件与关系时间轴",
         "reportGraph.timeline.itemCount": "{{count}} 项",
         "reportGraph.timeline.event": "事件",
+        "reportGraph.timeline.relation": "关系",
         "reportGraph.timeline.stateInterval": "状态区间",
         "reportGraph.timeline.ridgeAria": "事件脉络鱼骨图",
+        "reportGraph.timeline.groupFilter": "鱼骨分类筛选",
         "reportGraph.timeline.groupBy": "事件分组",
+        "reportGraph.timeline.allGroups": "全部",
+        "reportGraph.timeline.dateItemCount": "{{count}} 项",
+        "reportGraph.timeline.unknownDate": "时间未知",
+        "reportGraph.timeline.participants": "参与",
+        "reportGraph.timeline.location": "地点",
+        "reportGraph.timeline.filteredEmpty": "当前分类下没有可展示事件",
         "reportGraph.timeline.grouping.eventType": "按事件类型",
         "reportGraph.timeline.grouping.participant": "按参与实体",
         "reportGraph.timeline.grouping.location": "按地点",
@@ -97,7 +105,7 @@ const items: TimelineItem[] = [
 ];
 
 describe("TemporalTimeline", () => {
-  it("renders the fishbone view by default and still exposes track rows", () => {
+  it("renders a readable vertical fishbone by default and still exposes track rows", () => {
     const onFocusItem = vi.fn();
     const { container } = render(
       <TemporalTimeline context={temporalContext} items={items} onFocusItem={onFocusItem} />,
@@ -106,7 +114,12 @@ describe("TemporalTimeline", () => {
     expect(screen.getByTestId("timeline-ridge")).toBeInTheDocument();
     expect(screen.getByLabelText(/军舰A离港/)).toBeInTheDocument();
     expect(screen.getAllByText("离港事件").length).toBeGreaterThan(0);
-    expect(container.querySelectorAll('[class*="ridgeLane"]').length).toBe(2);
+    expect(container.querySelectorAll('[role="listitem"]').length).toBe(2);
+    expect(container.querySelectorAll('[data-side="left"]').length).toBe(1);
+    expect(container.querySelectorAll('[data-side="right"]').length).toBe(1);
+
+    fireEvent.click(screen.getByLabelText(/军舰A离港/));
+    expect(onFocusItem).toHaveBeenCalledWith(expect.objectContaining({ id: "event-1" }));
 
     fireEvent.click(screen.getByText("轨道列表"));
     expect(screen.getByTestId("timeline-axis")).toBeInTheDocument();
@@ -114,6 +127,38 @@ describe("TemporalTimeline", () => {
     const axis = screen.getByTestId("timeline-axis");
     fireEvent.click(axis.querySelector("button")!);
     expect(onFocusItem).toHaveBeenCalledWith(expect.objectContaining({ id: "assertion-1" }));
+  });
+
+  it("stacks dense facts vertically and keeps every item selectable", () => {
+    const denseItems = Array.from({ length: 8 }, (_, index): TimelineItem => ({
+      ...items[1],
+      id: `dense-${index}`,
+      title: `同一时刻事件 ${index + 1}`,
+    }));
+    const { container } = render(
+      <TemporalTimeline
+        context={temporalContext}
+        items={denseItems}
+        onFocusItem={() => undefined}
+      />,
+    );
+
+    expect(container.querySelectorAll('[role="listitem"]').length).toBe(8);
+    expect(container.querySelectorAll('[class*="ridgeDateGroup"]').length).toBe(1);
+    expect(screen.getByText("同一时刻事件 8")).toBeInTheDocument();
+  });
+
+  it("filters the vertical fishbone by category and can return to all items", () => {
+    render(
+      <TemporalTimeline context={temporalContext} items={items} onFocusItem={() => undefined} />,
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: /状态区间/ }));
+    expect(screen.getByLabelText(/军舰A停靠港口X/)).toBeInTheDocument();
+    expect(screen.queryByLabelText(/军舰A离港/)).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: /全部/ }));
+    expect(screen.getByLabelText(/军舰A离港/)).toBeInTheDocument();
   });
 
   it("filters withdrawn facts out of the current cognition view", () => {

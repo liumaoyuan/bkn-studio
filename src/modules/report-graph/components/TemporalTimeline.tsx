@@ -176,148 +176,169 @@ function EventRidge({
   selectedKey?: string;
 }) {
   const { t } = useTranslation();
-  const chartWidth = 1060;
   const groupLabels = [
     ...new Set(
       items.map((item) => eventGroupLabel(item, grouping, t("reportGraph.timeline.stateInterval"))),
     ),
   ];
-  const groupOrder = new Map(groupLabels.map((label, index) => [label, index]));
-  const sortedItems = [...items].sort((left, right) => {
-    const leftGroup =
-      groupOrder.get(eventGroupLabel(left, grouping, t("reportGraph.timeline.stateInterval"))) ?? 0;
-    const rightGroup =
-      groupOrder.get(eventGroupLabel(right, grouping, t("reportGraph.timeline.stateInterval"))) ??
-      0;
-    if (leftGroup !== rightGroup) {
-      return leftGroup - rightGroup;
-    }
-    return (
-      (itemInterval(left, context.timeBasis).start?.valueOf() ?? 0) -
-      (itemInterval(right, context.timeBasis).start?.valueOf() ?? 0)
-    );
+  const [activeGroup, setActiveGroup] = useState<string | null>(null);
+  const effectiveGroup = activeGroup && groupLabels.includes(activeGroup) ? activeGroup : null;
+  const sortedItems = [...items]
+    .filter(
+      (item) =>
+        !effectiveGroup ||
+        eventGroupLabel(item, grouping, t("reportGraph.timeline.stateInterval")) === effectiveGroup,
+    )
+    .sort((left, right) => {
+      const leftInterval = itemInterval(left, context.timeBasis);
+      const rightInterval = itemInterval(right, context.timeBasis);
+      return (
+        (leftInterval.start?.valueOf() ?? Number.MAX_SAFE_INTEGER) -
+        (rightInterval.start?.valueOf() ?? Number.MAX_SAFE_INTEGER)
+      );
+    });
+  const dateGroups = useMemo(() => {
+    const groups = new Map<string, { key: string; label: string; items: TimelineItem[] }>();
+    sortedItems.forEach((item) => {
+      const start = itemInterval(item, context.timeBasis).start;
+      const key = start ? dayjs(start).format("YYYY-MM-DD") : "unknown";
+      const label = start
+        ? dayjs(start).format("YYYY-MM-DD")
+        : t("reportGraph.timeline.unknownDate");
+      const group = groups.get(key) ?? { key, label, items: [] };
+      group.items.push(item);
+      groups.set(key, group);
+    });
+    return [...groups.values()];
+  }, [context.timeBasis, sortedItems, t]);
+  const sideByItem = new Map(
+    sortedItems.map((item, index) => [timelineItemIdentity(item), index % 2]),
+  );
+  const groupCounts = new Map<string, number>();
+  items.forEach((item) => {
+    const label = eventGroupLabel(item, grouping, t("reportGraph.timeline.stateInterval"));
+    groupCounts.set(label, (groupCounts.get(label) ?? 0) + 1);
   });
-  const maxLanesPerSide = Math.max(1, Math.ceil(groupLabels.length / 2));
-  const chartHeight = Math.max(360, Math.min(920, 180 + maxLanesPerSide * 72));
-  const centerY = chartHeight / 2;
-  const start = bounds.start?.valueOf() ?? 0;
-  const end = bounds.end?.valueOf() ?? start + 1;
-  const span = Math.max(1, end - start);
-  const xFor = (date: Date | null) => {
-    const value = date?.valueOf() ?? start;
-    return 48 + Math.max(0, Math.min(1, (value - start) / span)) * (chartWidth - 96);
-  };
 
   return (
     <div className={styles.ridgeScroller} data-testid="timeline-ridge">
-      <div className={styles.ridgeGroups}>
+      <div
+        aria-label={t("reportGraph.timeline.groupFilter")}
+        className={styles.ridgeGroups}
+        role="group"
+      >
+        <button
+          aria-pressed={effectiveGroup === null}
+          className={`${styles.ridgeGroupFilter} ${
+            effectiveGroup === null ? styles.ridgeGroupFilterActive : ""
+          }`}
+          onClick={() => setActiveGroup(null)}
+          type="button"
+        >
+          <span>{t("reportGraph.timeline.allGroups")}</span>
+          <span className={styles.ridgeGroupCount}>{items.length}</span>
+        </button>
         {groupLabels.map((label) => (
-          <Tag key={label}>{label}</Tag>
+          <button
+            aria-pressed={effectiveGroup === label}
+            className={`${styles.ridgeGroupFilter} ${
+              effectiveGroup === label ? styles.ridgeGroupFilterActive : ""
+            }`}
+            key={label}
+            onClick={() => setActiveGroup((current) => (current === label ? null : label))}
+            title={label}
+            type="button"
+          >
+            <span className={styles.ridgeGroupName}>{label}</span>
+            <span className={styles.ridgeGroupCount}>{groupCounts.get(label) ?? 0}</span>
+          </button>
         ))}
       </div>
-      <svg
+      <div
         aria-label={t("reportGraph.timeline.ridgeAria")}
-        className={styles.ridge}
-        role="img"
-        viewBox={`0 0 ${chartWidth} ${chartHeight}`}
+        className={styles.ridgeRail}
+        role="list"
       >
-        <line className={styles.ridgeAxis} x1={36} x2={chartWidth - 36} y1={centerY} y2={centerY} />
-        <text className={styles.ridgeTime} x={36} y={centerY + 18}>
-          {bounds.start ? dayjs(bounds.start).format("MM-DD HH:mm") : "—"}
-        </text>
-        <text className={styles.ridgeTime} textAnchor="end" x={chartWidth - 36} y={centerY + 18}>
-          {bounds.end ? dayjs(bounds.end).format("MM-DD HH:mm") : "—"}
-        </text>
-        {groupLabels.map((label, groupIndex) => {
-          const above = groupIndex % 2 === 0;
-          const lane = Math.floor(groupIndex / 2);
-          const y = above ? centerY - 58 - lane * 62 : centerY + 58 + lane * 62;
-          return (
-            <g className={styles.ridgeLane} key={label}>
-              <rect x={20} y={y - 20} width={chartWidth - 40} height={40} rx={8} />
-              <text x={28} y={y + 4}>
-                {label}
-              </text>
-            </g>
-          );
-        })}
-        {sortedItems.map((item) => {
-          const interval = itemInterval(item, context.timeBasis);
-          const x = xFor(interval.start);
-          const groupLabel = eventGroupLabel(
-            item,
-            grouping,
-            t("reportGraph.timeline.stateInterval"),
-          );
-          const groupIndex = groupOrder.get(groupLabel) ?? 0;
-          const above = groupIndex % 2 === 0;
-          const lane = Math.floor(groupIndex / 2);
-          const branchY = above
-            ? Math.max(42, centerY - 58 - lane * 62)
-            : Math.min(chartHeight - 36, centerY + 58 + lane * 62);
-          const state = temporalStateForItem(item, context);
-          const key = timelineItemIdentity(item);
-          const label = item.title.length > 20 ? `${item.title.slice(0, 20)}…` : item.title;
-          const durationEnd = interval.end ? xFor(interval.end) : x;
-          return (
-            <g
-              aria-label={`${item.title} ${timeLabel(interval.start?.toISOString())}`}
-              className={`${styles.ridgeItem} ${selectedKey === key ? styles.ridgeSelected : ""}`}
-              data-kind={item.kind}
-              data-state={state}
-              key={key}
-              role="button"
-              tabIndex={0}
-              transform={`translate(${x} 0)`}
-              onClick={() => onFocusItem(item)}
-              onKeyDown={(event) => {
-                if (event.key === "Enter" || event.key === " ") {
-                  onFocusItem(item);
-                }
-              }}
-            >
-              <line y1={centerY} y2={branchY} />
-              {item.kind === "assertion" ? (
-                <rect
-                  className={styles.ridgeDuration}
-                  height={7}
-                  rx={3.5}
-                  width={Math.max(3, durationEnd - x)}
-                  x={0}
-                  y={centerY - 3.5}
-                />
-              ) : (
-                <rect
-                  className={styles.ridgeEventNode}
-                  height={10}
-                  transform={`rotate(45 0 ${centerY})`}
-                  width={10}
-                  x={-5}
-                  y={centerY - 5}
-                />
-              )}
-              <rect
-                className={styles.ridgeLabelBackground}
-                height={22}
-                rx={6}
-                width={Math.max(62, Math.min(174, label.length * 12 + 18))}
-                x={-Math.max(31, Math.min(87, (label.length * 12 + 18) / 2))}
-                y={above ? branchY - 18 : branchY - 4}
-              />
-              <text
-                className={styles.ridgeLabel}
-                y={above ? branchY - 3 : branchY + 12}
-                textAnchor="middle"
-              >
-                {label}
-              </text>
-              <text className={styles.ridgeKind} y={above ? branchY + 12 : branchY + 27}>
-                {groupLabel}
-              </text>
-            </g>
-          );
-        })}
-      </svg>
+        <div aria-hidden className={styles.ridgeSpine} />
+        {dateGroups.map((dateGroup) => (
+          <section className={styles.ridgeDateGroup} key={dateGroup.key}>
+            <div className={styles.ridgeDateMarker}>
+              <span>{dateGroup.label}</span>
+              <small>
+                {t("reportGraph.timeline.dateItemCount", { count: dateGroup.items.length })}
+              </small>
+            </div>
+            {dateGroup.items.map((item) => {
+              const interval = itemInterval(item, context.timeBasis);
+              const state = temporalStateForItem(item, context);
+              const key = timelineItemIdentity(item);
+              const side = sideByItem.get(key) === 0 ? "left" : "right";
+              const groupLabel = eventGroupLabel(
+                item,
+                grouping,
+                t("reportGraph.timeline.stateInterval"),
+              );
+              const timeRange =
+                interval.start &&
+                interval.end &&
+                interval.start.valueOf() !== interval.end.valueOf()
+                  ? `${timeLabel(interval.start.toISOString())} – ${timeLabel(interval.end.toISOString())}`
+                  : timeLabel(interval.start?.toISOString());
+              return (
+                <div className={styles.ridgeRow} data-side={side} key={key} role="listitem">
+                  <button
+                    aria-label={`${item.title} ${timeRange}`}
+                    className={`${styles.ridgeItem} ${
+                      selectedKey === key ? styles.ridgeSelected : ""
+                    }`}
+                    data-kind={item.kind}
+                    data-state={state}
+                    onClick={() => onFocusItem(item)}
+                    title={item.title}
+                    type="button"
+                  >
+                    <span className={styles.ridgeCardHeader}>
+                      <Tag color={item.kind === "event" ? "green" : "blue"}>
+                        {t(
+                          item.kind === "event"
+                            ? "reportGraph.timeline.event"
+                            : "reportGraph.timeline.relation",
+                        )}
+                      </Tag>
+                      <span className={styles.ridgeTime}>{timeRange}</span>
+                      <Tag color={stateColor(state)}>{stateLabel(t, state)}</Tag>
+                    </span>
+                    <span className={styles.ridgeLabel}>{item.title}</span>
+                    <span className={styles.ridgeMeta}>
+                      <span className={styles.ridgeKind}>{groupLabel}</span>
+                      {item.participants?.length ? (
+                        <span className={styles.ridgeMetaText}>
+                          {t("reportGraph.timeline.participants")}：
+                          {item.participants.slice(0, 4).join("、")}
+                          {item.participants.length > 4 ? "…" : ""}
+                        </span>
+                      ) : null}
+                      {item.location_name ? (
+                        <span className={styles.ridgeMetaText}>
+                          {t("reportGraph.timeline.location")}：{item.location_name}
+                        </span>
+                      ) : null}
+                    </span>
+                  </button>
+                  <span aria-hidden className={`${styles.ridgeNode} ${styles[item.kind]}`} />
+                </div>
+              );
+            })}
+          </section>
+        ))}
+        {sortedItems.length === 0 ? (
+          <div className={styles.ridgeFilteredEmpty}>{t("reportGraph.timeline.filteredEmpty")}</div>
+        ) : null}
+      </div>
+      <div className={styles.ridgeRange}>
+        <span>{bounds.start ? dayjs(bounds.start).format("YYYY-MM-DD HH:mm") : "—"}</span>
+        <span>{bounds.end ? dayjs(bounds.end).format("YYYY-MM-DD HH:mm") : "—"}</span>
+      </div>
     </div>
   );
 }

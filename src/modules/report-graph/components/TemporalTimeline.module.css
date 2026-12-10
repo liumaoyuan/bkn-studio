@@ -123,88 +123,335 @@
 }
 
 .ridgeScroller {
+  position: relative;
   width: 100%;
-  overflow-x: auto;
+  max-height: min(72vh, 920px);
+  overflow-x: hidden;
+  overflow-y: auto;
+  border: 1px solid var(--openbkn-color-border-secondary, #e7eaf0);
+  border-radius: 12px;
+  background: color-mix(
+    in srgb,
+    var(--openbkn-color-fill-tertiary, #f5f8fc) 34%,
+    var(--openbkn-color-bg-container, #fff)
+  );
 }
 
 .ridgeGroups {
+  position: sticky;
+  z-index: 5;
+  top: 0;
   display: flex;
   flex-wrap: wrap;
-  gap: 4px;
-  padding: 0 4px 8px;
+  gap: 6px;
+  padding: 12px;
+  border-bottom: 1px solid var(--openbkn-color-border-secondary, #e7eaf0);
+  background: color-mix(in srgb, var(--openbkn-color-bg-container, #fff) 94%, transparent);
+  backdrop-filter: blur(8px);
 }
 
-.ridgeLane rect {
-  fill: color-mix(in srgb, var(--openbkn-color-fill-tertiary, #f5f8fc) 55%, transparent);
-  stroke: color-mix(in srgb, var(--openbkn-color-border-secondary, #e7eaf0) 72%, transparent);
-  stroke-width: 1;
+.ridgeGroupFilter {
+  display: inline-flex;
+  max-width: 220px;
+  align-items: center;
+  gap: 7px;
+  padding: 5px 9px;
+  border: 1px solid var(--openbkn-color-border-secondary, #dfe5ee);
+  border-radius: 999px;
+  background: var(--openbkn-color-bg-container, #fff);
+  color: var(--openbkn-color-text-secondary, #667085);
+  cursor: pointer;
+  font: inherit;
+  font-size: 12px;
 }
 
-.ridgeLane text {
-  fill: var(--openbkn-color-text-secondary, #667085);
-  font-size: 10px;
-  font-weight: 600;
+.ridgeGroupFilter:hover,
+.ridgeGroupFilterActive {
+  border-color: #1677ff;
+  background: #eaf3ff;
+  color: #0958d9;
 }
 
-.ridge {
-  display: block;
+.ridgeGroupName {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ridgeGroupCount {
+  min-width: 20px;
+  padding: 0 5px;
+  border-radius: 999px;
+  background: color-mix(in srgb, currentColor 10%, transparent);
+  font-size: 11px;
+  line-height: 18px;
+  text-align: center;
+}
+
+.ridgeRail {
+  position: relative;
   width: 100%;
-  min-width: 920px;
+  min-height: 360px;
+  padding: 8px 18px 26px;
 }
 
-.ridgeAxis {
-  stroke: var(--openbkn-color-border, #d9d9d9);
-  stroke-width: 2;
+.ridgeSpine {
+  position: absolute;
+  z-index: 0;
+  top: 8px;
+  bottom: 20px;
+  left: 50%;
+  width: 2px;
+  background: linear-gradient(180deg, #91caff, #b7eb8f 45%, #91caff);
+  transform: translateX(-50%);
 }
 
-.ridgeTime,
-.ridgeKind {
-  fill: var(--openbkn-color-text-secondary, #667085);
+.ridgeDateGroup {
+  position: relative;
+}
+
+.ridgeDateMarker {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  width: fit-content;
+  max-width: calc(100% - 40px);
+  flex-direction: column;
+  align-items: center;
+  gap: 1px;
+  margin: 20px auto 8px;
+  padding: 5px 14px;
+  border: 1px solid #91caff;
+  border-radius: 999px;
+  background: var(--openbkn-color-bg-container, #fff);
+  box-shadow: 0 2px 8px rgb(22 119 255 / 8%);
+  color: #0958d9;
+  font-size: 12px;
+  font-weight: 650;
+}
+
+.ridgeDateMarker small {
+  color: var(--openbkn-color-text-secondary, #667085);
   font-size: 10px;
+  font-weight: 500;
+}
+
+.ridgeRow {
+  position: relative;
+  z-index: 1;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 76px minmax(0, 1fr);
+  align-items: center;
+  min-height: 104px;
+  padding: 7px 0;
+}
+
+.ridgeRow[data-side="left"] .ridgeItem {
+  grid-column: 1;
+  justify-self: end;
+}
+
+.ridgeRow[data-side="right"] .ridgeItem {
+  grid-column: 3;
+  justify-self: start;
 }
 
 .ridgeItem {
+  position: relative;
+  display: flex;
+  width: 100%;
+  max-width: 580px;
+  min-width: 0;
+  flex-direction: column;
+  gap: 7px;
+  padding: 12px 14px;
+  border: 1px solid var(--openbkn-color-border-secondary, #dfe5ee);
+  border-radius: 12px;
+  background: var(--openbkn-color-bg-container, #fff);
+  box-shadow: 0 3px 12px rgb(15 23 42 / 5%);
+  color: var(--openbkn-color-text, #262626);
   cursor: pointer;
+  font: inherit;
+  text-align: left;
+  transition:
+    border-color 160ms ease,
+    box-shadow 160ms ease,
+    transform 160ms ease;
+}
+
+.ridgeItem:hover,
+.ridgeItem:focus-visible {
+  border-color: #69b1ff;
+  box-shadow: 0 7px 22px rgb(15 23 42 / 10%);
   outline: none;
+  transform: translateY(-1px);
 }
 
-.ridgeItem line {
-  stroke: #91caff;
-  stroke-width: 1.4;
+.ridgeItem[data-kind="event"] {
+  border-left: 4px solid #52c41a;
 }
 
-.ridgeItem[data-kind="event"] line {
-  stroke: #73d13d;
+.ridgeItem[data-kind="assertion"] {
+  border-left: 4px solid #1677ff;
 }
 
-.ridgeDuration {
-  fill: #1677ff;
-  opacity: 0.72;
+.ridgeSelected {
+  border-color: #1677ff;
+  box-shadow: 0 0 0 2px rgb(22 119 255 / 16%);
 }
 
-.ridgeEventNode {
-  fill: #52c41a;
-  stroke: #fff;
-  stroke-width: 2;
+.ridgeCardHeader {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
 }
 
-.ridgeLabelBackground {
-  fill: color-mix(in srgb, var(--openbkn-color-bg-container, #fff) 94%, transparent);
-  stroke: var(--openbkn-color-border-secondary, #e7eaf0);
+.ridgeTime {
+  color: var(--openbkn-color-text-secondary, #667085);
+  font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+  font-size: 11px;
 }
 
 .ridgeLabel {
-  fill: var(--openbkn-color-text, #262626);
-  font-size: 11px;
-  font-weight: 550;
+  display: -webkit-box;
+  overflow: hidden;
+  color: var(--openbkn-color-text, #262626);
+  font-size: 13px;
+  font-weight: 650;
+  line-height: 1.5;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
 }
 
-.ridgeSelected .ridgeLabelBackground {
-  stroke: #1677ff;
-  stroke-width: 2;
+.ridgeMeta {
+  display: flex;
+  min-width: 0;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 5px 9px;
+  color: var(--openbkn-color-text-secondary, #667085);
+  font-size: 11px;
+}
+
+.ridgeKind {
+  max-width: 220px;
+  overflow: hidden;
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: #f0f5ff;
+  color: #2f54eb;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ridgeMetaText {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ridgeNode {
+  position: relative;
+  z-index: 2;
+  grid-column: 2;
+  justify-self: center;
+  width: 14px;
+  height: 14px;
+  border: 3px solid var(--openbkn-color-bg-container, #fff);
+  border-radius: 50%;
+  background: #1677ff;
+  box-shadow: 0 0 0 2px #69b1ff;
+}
+
+.ridgeNode.event {
+  background: #52c41a;
+  box-shadow: 0 0 0 2px #95de64;
+}
+
+.ridgeNode::after {
+  position: absolute;
+  top: 50%;
+  width: 40px;
+  height: 1px;
+  background: #91caff;
+  content: "";
+}
+
+.ridgeRow[data-side="left"] .ridgeNode::after {
+  right: 50%;
+}
+
+.ridgeRow[data-side="right"] .ridgeNode::after {
+  left: 50%;
+}
+
+.ridgeRow[data-side="left"] .ridgeNode.event::after {
+  background: #95de64;
+}
+
+.ridgeRow[data-side="right"] .ridgeNode.event::after {
+  background: #95de64;
+}
+
+.ridgeFilteredEmpty {
+  padding: 72px 16px;
+  color: var(--openbkn-color-text-secondary, #667085);
+  text-align: center;
+}
+
+.ridgeRange {
+  display: flex;
+  justify-content: space-between;
+  padding: 8px 16px 12px;
+  border-top: 1px dashed var(--openbkn-color-border-secondary, #e7eaf0);
+  color: var(--openbkn-color-text-secondary, #667085);
+  font-size: 11px;
 }
 
 @media (max-width: 760px) {
+  .ridgeScroller {
+    max-height: 70vh;
+  }
+
+  .ridgeRail {
+    padding-right: 10px;
+    padding-left: 10px;
+  }
+
+  .ridgeSpine {
+    left: 20px;
+    transform: none;
+  }
+
+  .ridgeDateMarker {
+    margin-right: auto;
+    margin-left: 0;
+  }
+
+  .ridgeRow {
+    grid-template-columns: 32px minmax(0, 1fr);
+    min-height: 96px;
+  }
+
+  .ridgeRow[data-side="left"] .ridgeItem,
+  .ridgeRow[data-side="right"] .ridgeItem {
+    grid-column: 2;
+    justify-self: stretch;
+  }
+
+  .ridgeNode {
+    grid-column: 1;
+  }
+
+  .ridgeRow[data-side="left"] .ridgeNode::after,
+  .ridgeRow[data-side="right"] .ridgeNode::after {
+    right: auto;
+    left: 50%;
+    width: 20px;
+  }
+
   .axisRow {
     grid-template-columns: 160px minmax(320px, 1fr);
   }
