@@ -338,6 +338,8 @@ export function ReportGraphWorkbenchScene() {
     dataset_version: string;
     runs: EvaluationRunView[];
   } | null>(null);
+  const [evaluationLoading, setEvaluationLoading] = useState(false);
+  const [evaluationError, setEvaluationError] = useState("");
   const [terms, setTerms] = useState<PageResult<LexiconTermView>>(emptyPage());
   const [termQuery, setTermQuery] = useState("");
   const [termPage, setTermPage] = useState(1);
@@ -1517,6 +1519,26 @@ export function ReportGraphWorkbenchScene() {
     () => selectedReport?.latest_run ?? selectedReport?.runs[0] ?? null,
     [selectedReport],
   );
+
+  const startEvaluation = (extractionMode: "rules" | "model") => {
+    setEvaluationLoading(true);
+    setEvaluationError("");
+    void reportGraphService
+      .runEvaluation({
+        extractionMode,
+      })
+      .then((result) => {
+        setEvaluation({
+          dataset_version: "report-graph-gold-v2",
+          runs: [result],
+        });
+      })
+      .catch((error) => {
+        setEvaluationError(extractRequestErrorMessage(error));
+        showError("reportGraph.errors.action", error);
+      })
+      .finally(() => setEvaluationLoading(false));
+  };
   const graphMoments = useMemo(() => graphChangeMoments(graph?.edges ?? []), [graph?.edges]);
 
   const removeReviewSelection = (
@@ -4401,24 +4423,26 @@ export function ReportGraphWorkbenchScene() {
           </Card>
           <Card
             extra={
-              <Button
-                onClick={() => {
-                  void reportGraphService
-                    .runEvaluation()
-                    .then((result) => {
-                      setEvaluation({
-                        dataset_version: "report-graph-gold-v2",
-                        runs: [result],
-                      });
-                    })
-                    .catch((error) => showError("reportGraph.errors.action", error));
-                }}
-              >
-                {t("reportGraph.actions.runEvaluation")}
-              </Button>
+              <Space wrap>
+                <Button loading={evaluationLoading} onClick={() => startEvaluation("rules")}>
+                  {t("reportGraph.actions.runRuleEvaluation")}
+                </Button>
+                <Button loading={evaluationLoading} onClick={() => startEvaluation("model")}>
+                  {t("reportGraph.actions.runModelEvaluation")}
+                </Button>
+              </Space>
             }
             title={t("reportGraph.evaluation.title")}
           >
+            {evaluationError ? (
+              <Alert
+                showIcon
+                description={evaluationError}
+                message={t("reportGraph.evaluation.failed")}
+                style={{ marginBottom: 16 }}
+                type="error"
+              />
+            ) : null}
             {evaluation?.runs[0] ? (
               <Space direction="vertical" size="middle" className={styles.fullWidth}>
                 <Alert

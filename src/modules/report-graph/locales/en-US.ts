@@ -114,6 +114,8 @@ export const reportGraphEnUS = {
       activate: "Activate projection",
       rollback: "Rollback projection",
       runEvaluation: "Run evaluation",
+      runRuleEvaluation: "Evaluate rule baseline",
+      runModelEvaluation: "Evaluate current model",
       close: "Close",
       createTerm: "Add term",
       merge: "Merge entity",
@@ -779,6 +781,7 @@ export const reportGraphEnUS = {
       timeAccuracy: "Time accuracy",
       evidenceCoverage: "Evidence coverage",
       noRuns: "No evaluation has run",
+      failed: "Evaluation did not complete",
     },
     status: {
       queued: "Queued",

@@ -1091,12 +1091,28 @@ export const reportGraphService = {
       }>(`${PREFIX}/evaluation`)
       .then((response) => response.data),
 
-  runEvaluation: (datasetVersion = "report-graph-gold-v2") =>
+  runEvaluation: (
+    options: {
+      datasetVersion?: string;
+      extractionMode?: "rules" | "model";
+      modelId?: string;
+      modelName?: string;
+    } = {},
+  ) =>
     scopedHttp
-      .post<EvaluationRunView>(`${PREFIX}/evaluation/run`, {
-        dataset_version: datasetVersion,
-        thresholds: {},
-      })
+      .post<EvaluationRunView>(
+        `${PREFIX}/evaluation/run`,
+        {
+          dataset_version: options.datasetVersion ?? "report-graph-gold-v2",
+          thresholds: {},
+          extraction_mode: options.extractionMode ?? "rules",
+          model_id: options.modelId ?? "",
+          model_name: options.modelName ?? "",
+        },
+        {
+          timeout: 180_000,
+        },
+      )
       .then((response) => response.data),
 
   listHardCases: (params: { status?: string; page?: number; pageSize?: number }) =>

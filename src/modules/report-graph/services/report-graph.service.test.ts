@@ -133,6 +133,51 @@ describe("report graph service", () => {
     });
   });
 
+  it("runs the rule baseline evaluation by default", async () => {
+    reportGraphService.setActiveSpace("space-a");
+
+    await reportGraphService.runEvaluation();
+
+    expect(mocks.post).toHaveBeenCalledWith(
+      "/data-ingestion/report-graph/evaluation/run",
+      {
+        dataset_version: "report-graph-gold-v2",
+        thresholds: {},
+        extraction_mode: "rules",
+        model_id: "",
+        model_name: "",
+      },
+      {
+        headers: { "x-data-ingestion-space": "space-a" },
+        timeout: 180_000,
+      },
+    );
+  });
+
+  it("runs quality evaluation against the selected model", async () => {
+    reportGraphService.setActiveSpace("space-a");
+
+    await reportGraphService.runEvaluation({
+      extractionMode: "model",
+      modelId: "model-current",
+    });
+
+    expect(mocks.post).toHaveBeenCalledWith(
+      "/data-ingestion/report-graph/evaluation/run",
+      {
+        dataset_version: "report-graph-gold-v2",
+        thresholds: {},
+        extraction_mode: "model",
+        model_id: "model-current",
+        model_name: "",
+      },
+      {
+        headers: { "x-data-ingestion-space": "space-a" },
+        timeout: 180_000,
+      },
+    );
+  });
+
   it("loads evidence and submits review decisions through dedicated endpoints", async () => {
     reportGraphService.setActiveSpace("space-a");
     await reportGraphService.getEvidence("evidence-1");

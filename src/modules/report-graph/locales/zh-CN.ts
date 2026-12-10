@@ -111,6 +111,8 @@ export const reportGraphZhCN = {
       activate: "切换投影",
       rollback: "回滚投影",
       runEvaluation: "运行评测",
+      runRuleEvaluation: "运行规则基线评测",
+      runModelEvaluation: "评测当前模型",
       close: "关闭",
       createTerm: "新增术语",
       merge: "合并实体",
@@ -752,6 +754,7 @@ export const reportGraphZhCN = {
       timeAccuracy: "时间准确率",
       evidenceCoverage: "证据覆盖率",
       noRuns: "尚未运行评测",
+      failed: "评测未完成",
     },
     status: {
       queued: "排队中",
