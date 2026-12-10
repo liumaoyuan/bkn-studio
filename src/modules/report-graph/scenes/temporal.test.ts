@@ -250,6 +250,28 @@ describe("report graph temporal semantics", () => {
     expect(
       assertionTemporalState(assertion({ valid_to: "2026-11-02T00:00:00.000Z" }), context),
     ).toBe("expired");
+    expect(
+      temporalStateFor(
+        {
+          start: new Date("2026-11-01T00:00:00.000Z"),
+          end: new Date("2026-11-03T00:00:00.000Z"),
+        },
+        "published",
+        "unknown",
+        context,
+      ),
+    ).toBe("active");
+    expect(
+      temporalStateFor(
+        {
+          start: new Date("2026-11-01T00:00:00.000Z"),
+          end: new Date("2026-11-02T00:00:00.000Z"),
+        },
+        "published",
+        "unknown",
+        context,
+      ),
+    ).toBe("expired");
   });
 
   it("filters current and historical facts without dropping open intervals in a range", () => {

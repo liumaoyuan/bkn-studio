@@ -305,7 +305,8 @@ export function temporalStateFor(
   if (!interval.start && !interval.end) {
     return "unknown";
   }
-  if (normalizedState === "unknown") {
+  const hasBoundedInterval = Boolean(interval.start && interval.end);
+  if (normalizedState === "unknown" && !hasBoundedInterval) {
     return "unknown";
   }
   const reference = referenceDate(context, interval);
