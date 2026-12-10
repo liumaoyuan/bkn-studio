@@ -4725,6 +4725,11 @@ export function ReportGraphWorkbenchScene() {
           <Space direction="vertical" size="large" className={styles.fullWidth}>
             <ReportWarningDetails
               onOpenRules={() => setActiveTab("rules")}
+              onOpenEvaluation={() => {
+                setSelectedReport(null);
+                setActiveTab("sync");
+                void loadSync();
+              }}
               onRetry={() => {
                 if (!selectedReportRun) {
                   return;

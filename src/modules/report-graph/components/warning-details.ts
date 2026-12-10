@@ -5,7 +5,7 @@
 
 import type { ReportGraphWarning } from "@/modules/report-graph/types/report-graph";
 
-export type WarningAction = "review" | "retry" | "report" | "rules";
+export type WarningAction = "review" | "retry" | "report" | "rules" | "evaluation";
 
 export const WARNING_META: Record<
   string,
@@ -25,6 +25,7 @@ export const WARNING_META: Record<
   },
   quality_gate_nonblocking: {
     key: "qualityGateNonblocking",
+    action: "evaluation",
     informational: true,
   },
   non_canonical_entities_filtered: {

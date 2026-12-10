@@ -65,4 +65,19 @@ describe("ReportWarningDetails", () => {
     expect(screen.getByText("扫描件需要 OCR")).toBeInTheDocument();
     expect(screen.getByText(/当前待审核数量为 0/)).toBeInTheDocument();
   });
+
+  it("explains quality evaluation and links to the evaluation workspace", () => {
+    const onOpenEvaluation = vi.fn();
+    render(
+      <ReportWarningDetails
+        onOpenEvaluation={onOpenEvaluation}
+        warnings={[{ code: "quality_gate_nonblocking", message: "尚未评测" }]}
+      />,
+    );
+
+    expect(screen.getByText("模型抽取质量尚无通过评测")).toBeInTheDocument();
+    expect(screen.getByText(/不代表本次报文抽取失败/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "前往质量评测" }));
+    expect(onOpenEvaluation).toHaveBeenCalledTimes(1);
+  });
 });

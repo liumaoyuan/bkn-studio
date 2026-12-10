@@ -240,6 +240,7 @@ export const reportGraphZhCN = {
         retry: "重试抽取",
         report: "查看报文结果",
         rules: "查看规则",
+        evaluation: "前往质量评测",
       },
       documentEmpty: {
         title: "报文没有可抽取文本",
@@ -296,10 +297,10 @@ export const reportGraphZhCN = {
         action: "检查模型服务后重试；重点审核降级分段对应的事实。",
       },
       qualityGateNonblocking: {
-        title: "模型质量评测未通过或尚未完成",
-        reason: "auto 模式继续执行，但当前模型和规则组合缺少通过的评测结果。",
-        impact: "结果质量可能低于已验证配置。",
-        action: "完成评测或改用已通过评测的模型；无需删除已有结果。",
+        title: "模型抽取质量尚无通过评测",
+        reason: "平台尚未为当前模型、提示词、词典和本体版本组合登记通过的评测结果。",
+        impact: "这只表示缺少质量基线，不代表本次报文抽取失败；已有结果仍可查看、审核和入图。",
+        action: "无需删除结果；可在“图同步与评测”运行评测，或联系管理员确认模型质量基线。",
       },
       nonCanonicalEntitiesFiltered: {
         title: "非实体文本已转为属性或证据",

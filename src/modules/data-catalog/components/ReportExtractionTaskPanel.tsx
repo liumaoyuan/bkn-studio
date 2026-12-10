@@ -390,6 +390,7 @@ export function ReportExtractionTaskPanel() {
             <ReportWarningDetails
               onOpenReport={() => openResult(detail)}
               onOpenRules={() => openResult(detail, "rules")}
+              onOpenEvaluation={() => openResult(detail, "sync")}
               onReview={() => openResult(detail, "review")}
               onRetry={detail.can_requeue ? () => void requeueTask(detail) : undefined}
               pendingReviewCount={Number(detail.counts.review_items ?? 0)}

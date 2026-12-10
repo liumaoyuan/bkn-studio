@@ -246,6 +246,7 @@ export const reportGraphEnUS = {
         retry: "Retry extraction",
         report: "Open report result",
         rules: "View rules",
+        evaluation: "Open quality evaluation",
       },
       documentEmpty: {
         title: "The report has no extractable text",
@@ -305,12 +306,13 @@ export const reportGraphEnUS = {
         action: "Check the model service and retry; review facts from the degraded chunks.",
       },
       qualityGateNonblocking: {
-        title: "Model quality evaluation is missing or failed",
+        title: "The model has no passing quality baseline",
         reason:
-          "Auto mode continued without a passing evaluation for this model and rule combination.",
-        impact: "Result quality may be lower than a validated configuration.",
+          "No passing evaluation is registered for the current model, prompt, lexicon, and ontology versions.",
+        impact:
+          "This only means no quality baseline is registered. It does not mean extraction failed; existing results remain available for review and graph projection.",
         action:
-          "Complete evaluation or use a validated model. Existing results do not need deletion.",
+          "No result deletion is required. Run evaluation in Graph Sync and Evaluation, or ask an administrator to confirm the model baseline.",
       },
       nonCanonicalEntitiesFiltered: {
         title: "Non-entity text moved to attributes or evidence",
