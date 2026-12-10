@@ -561,6 +561,9 @@ export const reportGraphEnUS = {
       pointContext: "Time point: {{time}}",
       rangeContext: "Time range: {{start}} – {{end}}",
       adjustTime: "Adjust time",
+      changeMomentsTitle: "Relation and node change moments",
+      changeMomentsHint: "Select a time to jump to the graph at that moment",
+      changeMomentCounts: "Started {{starts}} · Ended {{ends}}",
       temporalEdgeHint:
         "Solid lines are active relations; dashed lines are historical or unknown intervals. Color reflects state.",
       openInTimeline: "Open in timeline",

@@ -177,7 +177,10 @@ export function graphHistoryQueryFromContext(context: SharedTemporalContext): Te
       ? new Date(point.valueOf() - DEFAULT_TEMPORAL_WINDOW_DAYS * 24 * 60 * 60 * 1000)
       : null;
   const start = pointLookback ?? parseDate(context.startAt);
-  const end = context.mode === "point" && point ? point : (parseDate(context.endAt) ?? point);
+  const end =
+    context.mode === "point" && point
+      ? new Date(point.valueOf() + 1)
+      : (parseDate(context.endAt) ?? point);
   return {
     startAt: start?.toISOString(),
     endAt: end?.toISOString(),

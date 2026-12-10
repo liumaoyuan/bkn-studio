@@ -387,6 +387,14 @@ export function ReportExtractionTaskPanel() {
       >
         {detail ? (
           <Space direction="vertical" size={14} style={{ width: "100%" }}>
+            <ReportWarningDetails
+              onOpenReport={() => openResult(detail)}
+              onOpenRules={() => openResult(detail, "rules")}
+              onReview={() => openResult(detail, "review")}
+              onRetry={detail.can_requeue ? () => void requeueTask(detail) : undefined}
+              pendingReviewCount={Number(detail.counts.review_items ?? 0)}
+              warnings={detail.warnings ?? []}
+            />
             <Descriptions bordered column={1} size="small">
               <Descriptions.Item label="Run ID">{detail.id}</Descriptions.Item>
               <Descriptions.Item label={t("dataIngestion.assets.taskFile")}>
@@ -434,14 +442,6 @@ export function ReportExtractionTaskPanel() {
                 {detail.error_message || "-"}
               </Descriptions.Item>
             </Descriptions>
-            <ReportWarningDetails
-              onOpenReport={() => openResult(detail)}
-              onOpenRules={() => openResult(detail, "rules")}
-              onReview={() => openResult(detail, "review")}
-              onRetry={detail.can_requeue ? () => void requeueTask(detail) : undefined}
-              pendingReviewCount={Number(detail.counts.review_items ?? 0)}
-              warnings={detail.warnings ?? []}
-            />
             <Alert
               message={t("dataCatalog.taskManagement.reportExtraction.restartHint")}
               showIcon

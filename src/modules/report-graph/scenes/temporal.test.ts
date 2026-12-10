@@ -171,7 +171,7 @@ describe("report graph temporal semantics", () => {
     expect(query).not.toHaveProperty("at");
     expect(query).toMatchObject({
       startAt: "2026-08-06T12:00:00.000Z",
-      endAt: "2026-11-04T12:00:00.000Z",
+      endAt: "2026-11-04T12:00:00.001Z",
     });
   });
 

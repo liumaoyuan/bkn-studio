@@ -105,6 +105,7 @@ import {
   type EntityAttributeRow,
 } from "@/modules/report-graph/scenes/entity-attributes";
 import { groupEntityMentions } from "@/modules/report-graph/scenes/entity-mentions";
+import { graphChangeMoments } from "@/modules/report-graph/scenes/graph-changes";
 import { compactEvidenceGraph } from "@/modules/report-graph/scenes/evidence-graph";
 import {
   REPORT_POLL_INTERVAL_MS,
@@ -1509,6 +1510,7 @@ export function ReportGraphWorkbenchScene() {
       ),
     [selectedReport],
   );
+  const graphMoments = useMemo(() => graphChangeMoments(graph?.edges ?? []), [graph?.edges]);
 
   const removeReviewSelection = (
     targetType: ReviewTargetType,
@@ -3144,6 +3146,47 @@ export function ReportGraphWorkbenchScene() {
               ) : null}
             </Space>
           ) : null}
+          {graphMoments.length ? (
+            <Card
+              extra={
+                <Typography.Text type="secondary">
+                  {t("reportGraph.graph.changeMomentsHint")}
+                </Typography.Text>
+              }
+              size="small"
+              title={t("reportGraph.graph.changeMomentsTitle")}
+            >
+              <div className={styles.changeMoments}>
+                {graphMoments.map((moment) => {
+                  const selected =
+                    temporalContext.at === moment.at || temporalContext.playheadAt === moment.at;
+                  return (
+                    <Button
+                      className={selected ? styles.changeMomentSelected : ""}
+                      key={moment.at}
+                      onClick={() => {
+                        setTemporalContext((current) => ({
+                          ...current,
+                          mode: "point",
+                          at: moment.at,
+                          playheadAt: null,
+                        }));
+                      }}
+                      size="small"
+                    >
+                      <span>{formatDateTimeYmdHms(moment.at)}</span>
+                      <span>
+                        {t("reportGraph.graph.changeMomentCounts", {
+                          starts: moment.starts,
+                          ends: moment.ends,
+                        })}
+                      </span>
+                    </Button>
+                  );
+                })}
+              </div>
+            </Card>
+          ) : null}
           <Spin spinning={graphLoading}>
             <ReportGraphGraph
               key={[
@@ -4663,6 +4706,26 @@ export function ReportGraphWorkbenchScene() {
       >
         {selectedReport ? (
           <Space direction="vertical" size="large" className={styles.fullWidth}>
+            <ReportWarningDetails
+              onOpenRules={() => setActiveTab("rules")}
+              onRetry={() => {
+                if (!selectedReport.latest_run) {
+                  return;
+                }
+                void reportGraphService
+                  .retryRun(selectedReport.latest_run.id)
+                  .then(() => openReport(selectedReport.id))
+                  .then(() => loadReports())
+                  .catch((error) => showError("reportGraph.errors.action", error));
+              }}
+              onReview={() => {
+                setSelectedReport(null);
+                setActiveTab("review");
+                void loadReview();
+              }}
+              pendingReviewCount={selectedReport.pending_review_count}
+              warnings={selectedReportWarnings}
+            />
             <Descriptions bordered column={2} size="small">
               <Descriptions.Item label={t("reportGraph.reports.columns.title")}>
                 {selectedReport.title}
@@ -4751,26 +4814,6 @@ export function ReportGraphWorkbenchScene() {
                 />
               ) : null}
             </Card>
-            <ReportWarningDetails
-              onOpenRules={() => setActiveTab("rules")}
-              onRetry={() => {
-                if (!selectedReport.latest_run) {
-                  return;
-                }
-                void reportGraphService
-                  .retryRun(selectedReport.latest_run.id)
-                  .then(() => openReport(selectedReport.id))
-                  .then(() => loadReports())
-                  .catch((error) => showError("reportGraph.errors.action", error));
-              }}
-              onReview={() => {
-                setSelectedReport(null);
-                setActiveTab("review");
-                void loadReview();
-              }}
-              pendingReviewCount={selectedReport.pending_review_count}
-              warnings={selectedReportWarnings}
-            />
             <Card title={t("reportGraph.reports.version")}>
               <Space direction="vertical" size="middle" className={styles.fullWidth}>
                 {selectedReport.runs.length > 1 ? (
