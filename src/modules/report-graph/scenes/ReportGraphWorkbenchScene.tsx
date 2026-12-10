@@ -151,7 +151,7 @@ type TabKey =
 type GraphScope = "overview" | "entity";
 
 const GRAPH_OVERVIEW_PAGE_SIZE = 100;
-const GRAPH_MAX_NODES = 300;
+const GRAPH_MAX_NODES = 250;
 const TIMELINE_PAGE_SIZE = 100;
 const TIMELINE_ASSERTION_PAGE_SIZE = 50;
 const SOURCE_TEXT_CHUNK_LIMIT = 50;
