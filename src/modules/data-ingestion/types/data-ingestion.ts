@@ -189,6 +189,11 @@ export interface DataIngestionUnifiedTask {
   started_at: string | null;
   finished_at: string | null;
   error_message: string;
+  warnings?: Array<{
+    code?: string;
+    message?: string;
+    severity?: "info" | "warning" | string;
+  }>;
   progress: number;
   can_cancel: boolean;
   can_requeue: boolean;

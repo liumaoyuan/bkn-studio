@@ -130,6 +130,55 @@ describe("ReportExtractionTaskPanel", () => {
     );
   });
 
+  it("opens warning details with cause, impact, and resolution guidance", async () => {
+    mocks.listDataAssetTasksForSpace.mockResolvedValue({
+      items: [
+        {
+          ...task(),
+          status: "success_with_warnings",
+          counts: { entities: 3, relations: 2, review_items: 1 },
+          warnings: [
+            {
+              code: "facts_require_review",
+              message: "待审核 1 项",
+              severity: "info",
+            },
+          ],
+        },
+      ],
+      total: 1,
+      page: 1,
+      page_size: 20,
+      queue: {
+        ingestion_workers: 2,
+        report_extraction_workers: 2,
+        max_report_batch_files: 20,
+      },
+    });
+
+    render(
+      <MemoryRouter>
+        <ReportExtractionTaskPanel />
+      </MemoryRouter>,
+    );
+
+    fireEvent.click(
+      await screen.findByRole(
+        "button",
+        {
+          name: "reportGraph.warnings.openDetails",
+        },
+        { timeout: 5_000 },
+      ),
+    );
+    expect(
+      await screen.findByText("reportGraph.warnings.factsRequireReview.title"),
+    ).toBeInTheDocument();
+    expect(screen.getByText(/reportGraph\.warnings\.reasonLabel/)).toBeInTheDocument();
+    expect(screen.getByText(/reportGraph\.warnings\.impactLabel/)).toBeInTheDocument();
+    expect(screen.getByText(/reportGraph\.warnings\.actionLabel/)).toBeInTheDocument();
+  });
+
   it("keeps the selected page after pagination", async () => {
     const firstPage = Array.from({ length: 20 }, (_, index) => ({
       ...task(),

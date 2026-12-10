@@ -34,6 +34,7 @@ import type {
   DataIngestionSpace,
   DataIngestionUnifiedTask,
 } from "@/modules/data-ingestion/types/data-ingestion";
+import { ReportWarningDetails } from "@/modules/report-graph/components/ReportWarningDetails";
 import { reportGraphService } from "@/modules/report-graph/services/report-graph.service";
 
 const PAGE_SIZE = 20;
@@ -182,10 +183,10 @@ export function ReportExtractionTaskPanel() {
     }
   }
 
-  function openResult(task: DataIngestionUnifiedTask) {
+  function openResult(task: DataIngestionUnifiedTask, tab = "reports") {
     reportGraphService.setActiveSpace(spaceId);
     reportGraphService.setActiveGraph(task.asset_id);
-    void navigate("/report-graph");
+    void navigate(`/report-graph?tab=${encodeURIComponent(tab)}`);
   }
 
   const columns: ColumnsType<DataIngestionUnifiedTask> = [
@@ -230,6 +231,13 @@ export function ReportExtractionTaskPanel() {
             </Tag>
             <Typography.Text type="secondary">{item.current_stage || "-"}</Typography.Text>
             <Progress percent={item.progress} showInfo={false} size="small" />
+            {item.warnings?.length ? (
+              <Button onClick={() => setDetail(item)} size="small" type="link">
+                {t("reportGraph.warnings.openDetails", {
+                  count: item.warnings.length,
+                })}
+              </Button>
+            ) : null}
           </Space>
         );
       },
@@ -418,6 +426,14 @@ export function ReportExtractionTaskPanel() {
                 {detail.error_message || "-"}
               </Descriptions.Item>
             </Descriptions>
+            <ReportWarningDetails
+              onOpenReport={() => openResult(detail)}
+              onOpenRules={() => openResult(detail, "rules")}
+              onReview={() => openResult(detail, "review")}
+              onRetry={detail.can_requeue ? () => void requeueTask(detail) : undefined}
+              pendingReviewCount={Number(detail.counts.review_items ?? 0)}
+              warnings={detail.warnings ?? []}
+            />
             <Alert
               message={t("dataCatalog.taskManagement.reportExtraction.restartHint")}
               showIcon

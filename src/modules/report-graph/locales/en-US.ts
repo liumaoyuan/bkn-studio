@@ -234,6 +234,124 @@ export const reportGraphEnUS = {
       fallbackRetryFailed:
         "Failed to re-extract {{count}} report(s); open details for more information",
     },
+    warnings: {
+      title: "Warning details ({{count}})",
+      openDetails: "View warnings ({{count}})",
+      reasonLabel: "Cause",
+      impactLabel: "Impact",
+      actionLabel: "Next action",
+      originalMessage: "Original system message",
+      actions: {
+        review: "Open review",
+        retry: "Retry extraction",
+        report: "Open report result",
+        rules: "View rules",
+      },
+      documentEmpty: {
+        title: "The report has no extractable text",
+        reason: "The file is empty, image-only, or its text layer cannot be parsed.",
+        impact: "No reliable entities, relations, or events can be produced.",
+        action: "Upload a text-layer or OCR-capable file and retry.",
+      },
+      ocrRequired: {
+        title: "OCR is required for this scan",
+        reason: "The PDF has no readable text layer.",
+        impact: "Without OCR, extraction is empty or partial.",
+        action: "Enable OCR and retry, or upload a PDF with a text layer.",
+      },
+      pdfOcr: {
+        title: "OCR output is incomplete",
+        reason: "Some PDF pages failed OCR, had low recognition quality, or produced no text.",
+        impact: "Entities, relations, events, or evidence from those pages may be missing.",
+        action:
+          "Check scan quality and OCR language, then rerun. Historical runs retain this notice.",
+      },
+      pdfTableWarning: {
+        title: "PDF table parsing is incomplete",
+        reason: "Some table structures could not be restored reliably.",
+        impact: "Facts that depend on table fields may be missing or need manual verification.",
+        action:
+          "Verify the source table, split the PDF, or provide a structured source file and retry.",
+      },
+      pdfTableRedundant: {
+        title: "PDF table duplicates body text",
+        reason: "The parser detected table content already present in the body.",
+        impact: "Duplicate counting was avoided and final facts are usually unaffected.",
+        action:
+          "No action is required. Review the source if the table should differ from the body.",
+      },
+      pdfPageLimit: {
+        title: "PDF exceeds the page limit",
+        reason: "The document is longer than the configured single-run parsing limit.",
+        impact: "Pages beyond the limit were not included in this run.",
+        action: "Split the PDF and extract it in batches; keep the old file for traceability.",
+      },
+      chunkLimit: {
+        title: "Chunk limit reached",
+        reason: "The report is too long for the maximum number of chunks in one run.",
+        impact: "The final part may not have been extracted.",
+        action: "Split the long report and submit the parts again.",
+      },
+      modelRuleFallback: {
+        title: "Model unavailable; built-in rules used",
+        reason: "No user rule was selected and the platform model failed capability preflight.",
+        impact: "Results came from built-in rules and may miss complex semantic extraction.",
+        action: "Check the model and retry. A successful new run will not show this notice.",
+      },
+      modelExtractionFallback: {
+        title: "Some chunks fell back to built-in rules",
+        reason: "The model failed or timed out while extracting some chunks.",
+        impact: "Those chunks use rule results and may miss complex relations or events.",
+        action: "Check the model service and retry; review facts from the degraded chunks.",
+      },
+      qualityGateNonblocking: {
+        title: "Model quality evaluation is missing or failed",
+        reason:
+          "Auto mode continued without a passing evaluation for this model and rule combination.",
+        impact: "Result quality may be lower than a validated configuration.",
+        action:
+          "Complete evaluation or use a validated model. Existing results do not need deletion.",
+      },
+      nonCanonicalEntitiesFiltered: {
+        title: "Non-entity text moved to attributes or evidence",
+        reason:
+          "Times, speeds, bearings, identifiers, or source phrases should not be standalone graph entities.",
+        impact:
+          "They are not separate nodes but remain available as attributes or source evidence.",
+        action: "No action is required.",
+      },
+      entitiesWithoutFacts: {
+        title: "Entities found without reliable relations or events",
+        reason:
+          "The source is mainly a name list and lacks explicit actions, direction, or event triggers.",
+        impact: "Entities may be visible while graph relations and events remain sparse.",
+        action: "Review the source and rules; add relation or event triggers and retry.",
+      },
+      factsRequireReview: {
+        title: "Facts require human review",
+        reason:
+          "Some entities, relations, events, or times cannot be safely confirmed and remain candidates.",
+        impact: "Pending items do not enter the canonical graph or become confirmed conclusions.",
+        action:
+          "Approve, reject, or correct candidates in Review. This notice resolves when pending count reaches zero.",
+        resolvedTitle: "Pending facts have been handled",
+        resolvedAction: "The pending review count is zero; no further action is required.",
+      },
+      structuredRulesReplaced: {
+        title: "User rule replace mode was used",
+        reason: "The uploaded structured rule explicitly sets application_mode to replace.",
+        impact:
+          "Built-in business extraction rules were skipped; parsing, evidence validation, review, and graph projection still ran.",
+        action:
+          "This is expected. To retain built-in rules, set application_mode to extend, upload the rule again, and rerun.",
+      },
+      unknown: {
+        title: "An uncategorized extraction notice was produced",
+        reason: "No dedicated explanation is configured for this warning code.",
+        impact: "Results may still be usable, but the original message should be reviewed.",
+        action: "Open extraction details; retry or contact an administrator if needed.",
+      },
+    },
     entities: {
       search: "Search canonical name or alias",
       type: "Entity type",
@@ -627,6 +745,16 @@ export const reportGraphEnUS = {
       retryCount: "Retry count",
       retryNow: "Retry graph sync",
       needsAttention: "{{failed}} graph sync item(s) failed. The graph may be incomplete.",
+      failureHint:
+        "Failed items are projections from relational facts into the BKN graph; the relational facts are not lost. The system retries automatically with backoff. If failures persist, inspect the reasons below or run a manual sync.",
+      viewFailures: "View failure reasons",
+      failureReasons: "Current sync failure reasons",
+      failureType: "Object type",
+      failureOperation: "Operation",
+      failureError: "Failure reason",
+      failureCount: "Count",
+      failureLatest: "Latest failure",
+      noFailures: "No current sync failures",
       inProgress: "Graph sync is running in the background; {{pending}} item(s) are still pending.",
       autoHint:
         "The graph syncs automatically after extraction and review. Manual sync is normally unnecessary; use “Sync graph now” only when failures are shown.",

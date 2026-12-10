@@ -73,6 +73,12 @@ export type ReportGraphRuleCatalog = {
   user_profiles: ReportGraphRuleProfile[];
 };
 
+export type ReportGraphWarning = {
+  code?: string;
+  message?: string;
+  severity?: "info" | "warning" | string;
+};
+
 export type ExtractionRun = {
   id: string;
   status: string;
@@ -84,7 +90,7 @@ export type ExtractionRun = {
   lexicon_version: string;
   ontology_version: string;
   counts: Record<string, number>;
-  warnings: Array<{ code?: string; message?: string }>;
+  warnings: ReportGraphWarning[];
   error_message: string;
   retry_count?: number;
   started_at: string | null;
@@ -266,7 +272,7 @@ export type ReportDetail = ReportSummary & {
     lexicon_version: string;
     ontology_version: string;
     parse_metadata: Record<string, unknown>;
-    parse_warnings: Array<{ code?: string; message?: string }>;
+    parse_warnings: ReportGraphWarning[];
     created_at: string;
   } | null;
   runs: ExtractionRun[];
@@ -602,6 +608,14 @@ export type SyncOverview = {
   synced: number;
   lag_seconds: number;
   dead_letter_count: number;
+  failure_details?: Array<{
+    error: string;
+    aggregate_type: string;
+    operation: string;
+    count: number;
+    oldest_at: string | null;
+    latest_at: string | null;
+  }>;
   active_projection_version: string;
   projection_versions: Array<{
     id: string;

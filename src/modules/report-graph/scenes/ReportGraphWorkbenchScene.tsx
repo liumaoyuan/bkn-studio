@@ -52,6 +52,8 @@ import { HistoricalFactDetailDrawer } from "@/modules/report-graph/components/Hi
 import { RelationIntervalPanel } from "@/modules/report-graph/components/RelationIntervalPanel";
 import { ReportGraphGraph } from "@/modules/report-graph/components/ReportGraphGraph";
 import { ReportExtractionRulesPanel } from "@/modules/report-graph/components/ReportExtractionRulesPanel";
+import { ReportWarningDetails } from "@/modules/report-graph/components/ReportWarningDetails";
+import { mergeReportWarnings } from "@/modules/report-graph/components/warning-details";
 import { RevisionHistoryDrawer } from "@/modules/report-graph/components/RevisionHistoryDrawer";
 import { SourceClaimsPanel } from "@/modules/report-graph/components/SourceClaimsPanel";
 import { TemporalContextBar } from "@/modules/report-graph/components/TemporalContextBar";
@@ -141,6 +143,7 @@ type TabKey =
   | "timeline"
   | "graph"
   | "review"
+  | "rules"
   | "lexicon"
   | "hardCases"
   | "sync";
@@ -275,7 +278,22 @@ export function ReportGraphWorkbenchScene() {
   const { t } = useTranslation();
   const navigate = useNavigate();
   const location = useLocation();
-  const [activeTab, setActiveTab] = useState<TabKey>("reports");
+  const [activeTab, setActiveTab] = useState<TabKey>(() => {
+    const requested = new URLSearchParams(location.search).get("tab");
+    const supported: TabKey[] = [
+      "reports",
+      "entities",
+      "assertions",
+      "timeline",
+      "graph",
+      "review",
+      "rules",
+      "lexicon",
+      "hardCases",
+      "sync",
+    ];
+    return supported.includes(requested as TabKey) ? (requested as TabKey) : "reports";
+  });
   const [spaces, setSpaces] = useState<ReportGraphSpace[]>([]);
   const [spaceId, setSpaceId] = useState("");
   const [graphCollections, setGraphCollections] = useState<ReportGraphCollection[]>([]);
@@ -510,7 +528,7 @@ export function ReportGraphWorkbenchScene() {
     },
     [reportQuery, reportStatus],
   );
-  const hasActiveReports = shouldPollReports(reports.entries);
+  const hasActiveReports = activeTab === "reports" && shouldPollReports(reports.entries);
 
   useEffect(() => {
     if (!spaceId || !graphId) {
@@ -690,21 +708,20 @@ export function ReportGraphWorkbenchScene() {
   }, [timelineAssertionPage, timelinePage]);
 
   const loadSync = useCallback(
-    async (drainQueue = false) => {
-      let [overview, dead, evalResult] = await Promise.all([
-        reportGraphService.getSync(),
+    async (drainQueue = false, includeDetails = true) => {
+      let overview = await reportGraphService.getSync();
+      if (drainQueue && shouldDrainProjection(overview)) {
+        await reportGraphService.processSync();
+        overview = await reportGraphService.getSync();
+      }
+      setSync(overview);
+      if (!includeDetails) {
+        return;
+      }
+      const [dead, evalResult] = await Promise.all([
         reportGraphService.listDeadLetters({ page: deadLetterPage, pageSize: 20 }),
         reportGraphService.getEvaluation(),
       ]);
-      if (drainQueue && shouldDrainProjection(overview)) {
-        await reportGraphService.processSync();
-        [overview, dead, evalResult] = await Promise.all([
-          reportGraphService.getSync(),
-          reportGraphService.listDeadLetters({ page: deadLetterPage, pageSize: 20 }),
-          reportGraphService.getEvaluation(),
-        ]);
-      }
-      setSync(overview);
       setDeadLetters(dead);
       setEvaluation(evalResult);
     },
@@ -838,14 +855,25 @@ export function ReportGraphWorkbenchScene() {
   const loadAll = useCallback(async () => {
     setLoading(true);
     try {
+      const tabRequests =
+        activeTab === "entities" || activeTab === "graph"
+          ? [loadEntities()]
+          : activeTab === "assertions"
+            ? [loadAssertions()]
+            : activeTab === "timeline"
+              ? [loadTimeline()]
+              : activeTab === "review"
+                ? [loadReview()]
+                : activeTab === "lexicon"
+                  ? [loadTerms()]
+                  : activeTab === "hardCases"
+                    ? [loadHardCases()]
+                    : [];
       const results = await Promise.allSettled([
         reportGraphService.capabilities(),
-        loadReports(),
-        loadEntities(),
-        loadAssertions(),
-        loadTimeline(),
-        loadSync(true),
-        loadTerms(),
+        loadSync(true, activeTab === "sync"),
+        ...(activeTab === "reports" ? [loadReports()] : []),
+        ...tabRequests,
       ]);
       const [capabilityResult] = results;
       if (capabilityResult.status === "fulfilled") {
@@ -858,7 +886,18 @@ export function ReportGraphWorkbenchScene() {
     } finally {
       setLoading(false);
     }
-  }, [loadAssertions, loadEntities, loadReports, loadSync, loadTerms, loadTimeline, showError]);
+  }, [
+    activeTab,
+    loadAssertions,
+    loadEntities,
+    loadHardCases,
+    loadReports,
+    loadReview,
+    loadSync,
+    loadTerms,
+    loadTimeline,
+    showError,
+  ]);
   const loadAllRef = useRef(loadAll);
 
   useEffect(() => {
@@ -891,15 +930,6 @@ export function ReportGraphWorkbenchScene() {
     reports.page,
     showError,
   ]);
-
-  useEffect(() => {
-    if (activeTab !== "timeline") {
-      return;
-    }
-    void loadTimeline().catch((error) => {
-      showTemporalQueryError(error);
-    });
-  }, [activeTab, loadTimeline, showTemporalQueryError]);
 
   const loadGraphCollections = useCallback(async () => {
     const requestId = ++graphCollectionsRequestIdRef.current;
@@ -1465,6 +1495,15 @@ export function ReportGraphWorkbenchScene() {
       edges: filterGraphEdges(projected.edges, temporalContext),
     };
   }, [graph, graphEvidenceDepth, graphMode, temporalContext]);
+
+  const selectedReportWarnings = useMemo(
+    () =>
+      mergeReportWarnings(
+        selectedReport?.version?.parse_warnings,
+        selectedReport?.latest_run?.warnings,
+      ),
+    [selectedReport],
+  );
 
   const removeReviewSelection = (
     targetType: ReviewTargetType,
@@ -4234,6 +4273,46 @@ export function ReportGraphWorkbenchScene() {
               size="small"
             />
           </Card>
+          <Card title={t("reportGraph.sync.failureReasons")}>
+            <Table
+              columns={[
+                {
+                  title: t("reportGraph.sync.failureType"),
+                  dataIndex: "aggregate_type",
+                  width: 130,
+                },
+                {
+                  title: t("reportGraph.sync.failureOperation"),
+                  dataIndex: "operation",
+                  width: 110,
+                },
+                {
+                  title: t("reportGraph.sync.failureError"),
+                  dataIndex: "error",
+                  render: (value: string) => (
+                    <Typography.Text type="danger">{value}</Typography.Text>
+                  ),
+                },
+                {
+                  title: t("reportGraph.sync.failureCount"),
+                  dataIndex: "count",
+                  width: 90,
+                },
+                {
+                  title: t("reportGraph.sync.failureLatest"),
+                  dataIndex: "latest_at",
+                  width: 180,
+                  render: (value: string | null) => formatDateTimeYmdHms(value),
+                },
+              ]}
+              dataSource={sync?.failure_details ?? []}
+              locale={{ emptyText: t("reportGraph.sync.noFailures") }}
+              pagination={false}
+              rowKey={(record) => `${record.aggregate_type}:${record.operation}:${record.error}`}
+              scroll={{ x: 860 }}
+              size="small"
+            />
+          </Card>
           <Card title={t("reportGraph.sync.deadLetters")}>
             <Table
               columns={deadLetterColumns}
@@ -4375,22 +4454,34 @@ export function ReportGraphWorkbenchScene() {
       {sync && sync.failed > 0 ? (
         <Alert
           action={
-            <Button
-              danger
-              size="small"
-              onClick={() => {
-                void reportGraphService
-                  .processSync()
-                  .then(() => {
-                    message.success(t("reportGraph.sync.processed"));
-                    return loadAll();
-                  })
-                  .catch((error) => showError("reportGraph.errors.action", error));
-              }}
-            >
-              {t("reportGraph.sync.retryNow")}
-            </Button>
+            <Space>
+              <Button
+                onClick={() => {
+                  setActiveTab("sync");
+                  void loadSync();
+                }}
+                size="small"
+              >
+                {t("reportGraph.sync.viewFailures")}
+              </Button>
+              <Button
+                danger
+                size="small"
+                onClick={() => {
+                  void reportGraphService
+                    .processSync()
+                    .then(() => {
+                      message.success(t("reportGraph.sync.processed"));
+                      return loadAll();
+                    })
+                    .catch((error) => showError("reportGraph.errors.action", error));
+                }}
+              >
+                {t("reportGraph.sync.retryNow")}
+              </Button>
+            </Space>
           }
+          description={t("reportGraph.sync.failureHint")}
           showIcon
           message={t("reportGraph.sync.needsAttention", {
             failed: sync.failed,
@@ -4415,6 +4506,18 @@ export function ReportGraphWorkbenchScene() {
           onChange={(key) => {
             const tab = key as TabKey;
             setActiveTab(tab);
+            if (tab === "reports") {
+              void loadReports().catch((error) => showError("reportGraph.errors.load", error));
+            }
+            if (tab === "entities" || tab === "graph") {
+              void loadEntities().catch((error) => showError("reportGraph.errors.load", error));
+            }
+            if (tab === "assertions") {
+              void loadAssertions().catch((error) => showError("reportGraph.errors.load", error));
+            }
+            if (tab === "timeline") {
+              void loadTimeline().catch((error) => showTemporalQueryError(error));
+            }
             if (tab === "review") {
               void loadReview();
             }
@@ -4643,96 +4746,26 @@ export function ReportGraphWorkbenchScene() {
                 />
               ) : null}
             </Card>
-            {selectedReport.version?.parse_warnings.length ? (
-              <Alert
-                description={selectedReport.version.parse_warnings
-                  .map((item) => item.message)
-                  .join("；")}
-                showIcon
-                type="warning"
-              />
-            ) : null}
-            {selectedReport.latest_run?.warnings.length ? (
-              <Card title={t("reportGraph.reports.extractionWarnings")}>
-                <Space direction="vertical" size="middle" className={styles.fullWidth}>
-                  {selectedReport.latest_run.warnings.map((warning, index) => {
-                    const modelFallback =
-                      warning.code === "model_rule_fallback" ||
-                      warning.code === "model_extraction_fallback";
-                    const needsReview = warning.code === "facts_require_review";
-                    const reviewResolved = needsReview && selectedReport.pending_review_count === 0;
-                    return (
-                      <Alert
-                        key={`${warning.code ?? "warning"}-${index}`}
-                        action={
-                          modelFallback ? (
-                            <Button
-                              size="small"
-                              onClick={() => {
-                                if (!selectedReport.latest_run) {
-                                  return;
-                                }
-                                void reportGraphService
-                                  .retryRun(selectedReport.latest_run.id)
-                                  .then(() => openReport(selectedReport.id))
-                                  .then(() => loadReports())
-                                  .catch((error) => showError("reportGraph.errors.action", error));
-                              }}
-                            >
-                              {t("reportGraph.actions.retryWithModel")}
-                            </Button>
-                          ) : needsReview && !reviewResolved ? (
-                            <Button
-                              size="small"
-                              onClick={() => {
-                                setSelectedReport(null);
-                                setActiveTab("review");
-                                void loadReview();
-                              }}
-                            >
-                              {t("reportGraph.reports.goReview")}
-                            </Button>
-                          ) : null
-                        }
-                        description={
-                          <Space direction="vertical" size={2}>
-                            <span>{warning.message}</span>
-                            {modelFallback ? (
-                              <Typography.Text type="secondary">
-                                {t("reportGraph.reports.modelWarningHint")}
-                              </Typography.Text>
-                            ) : null}
-                            {needsReview && !reviewResolved ? (
-                              <Typography.Text type="secondary">
-                                {t("reportGraph.reports.reviewWarningHint")}
-                              </Typography.Text>
-                            ) : null}
-                          </Space>
-                        }
-                        message={
-                          <Space>
-                            <Tag color={modelFallback ? "orange" : "gold"}>
-                              {warning.code || t("reportGraph.reports.warning")}
-                            </Tag>
-                            <span>
-                              {modelFallback
-                                ? t("reportGraph.reports.modelFallback")
-                                : needsReview
-                                  ? reviewResolved
-                                    ? t("reportGraph.reports.factsReviewed")
-                                    : t("reportGraph.reports.factsNeedReview")
-                                  : t("reportGraph.reports.warning")}
-                            </span>
-                          </Space>
-                        }
-                        showIcon
-                        type={reviewResolved ? "success" : "warning"}
-                      />
-                    );
-                  })}
-                </Space>
-              </Card>
-            ) : null}
+            <ReportWarningDetails
+              onOpenRules={() => setActiveTab("rules")}
+              onRetry={() => {
+                if (!selectedReport.latest_run) {
+                  return;
+                }
+                void reportGraphService
+                  .retryRun(selectedReport.latest_run.id)
+                  .then(() => openReport(selectedReport.id))
+                  .then(() => loadReports())
+                  .catch((error) => showError("reportGraph.errors.action", error));
+              }}
+              onReview={() => {
+                setSelectedReport(null);
+                setActiveTab("review");
+                void loadReview();
+              }}
+              pendingReviewCount={selectedReport.pending_review_count}
+              warnings={selectedReportWarnings}
+            />
             <Card title={t("reportGraph.reports.version")}>
               <Space direction="vertical" size="middle" className={styles.fullWidth}>
                 {selectedReport.runs.length > 1 ? (
