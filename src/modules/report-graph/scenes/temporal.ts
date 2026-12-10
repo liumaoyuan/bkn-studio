@@ -53,6 +53,19 @@ export type TemporalBounds = {
 
 export const DEFAULT_TEMPORAL_WINDOW_DAYS = 90;
 
+const CONTINUOUS_RELATION_LABELS = new Set([
+  "位于",
+  "隶属",
+  "隶属国家",
+  "驻泊",
+  "驻扎",
+  "指挥",
+  "配属",
+  "所属",
+  "编成",
+  "部署",
+]);
+
 export function createDefaultTemporalContext(reference = new Date()): SharedTemporalContext {
   const end = new Date(reference);
   const start = new Date(end.valueOf() - DEFAULT_TEMPORAL_WINDOW_DAYS * 24 * 60 * 60 * 1000);
@@ -150,6 +163,28 @@ export function temporalQueryFromContext(context: SharedTemporalContext): Tempor
     includeHistory,
     includeSuperseded,
     timeBasis: context.timeBasis,
+  };
+}
+
+export function graphHistoryQueryFromContext(context: SharedTemporalContext): TemporalQuery {
+  const query = temporalQueryFromContext(context);
+  if (context.mode !== "point" && !context.playheadAt) {
+    return query;
+  }
+  const point = parseDate(context.playheadAt) ?? parseDate(context.at);
+  const pointLookback =
+    context.mode === "point" && point
+      ? new Date(point.valueOf() - DEFAULT_TEMPORAL_WINDOW_DAYS * 24 * 60 * 60 * 1000)
+      : null;
+  const start = pointLookback ?? parseDate(context.startAt);
+  const end = context.mode === "point" && point ? point : (parseDate(context.endAt) ?? point);
+  return {
+    startAt: start?.toISOString(),
+    endAt: end?.toISOString(),
+    asOfSystemTime: query.asOfSystemTime,
+    includeHistory: query.includeHistory,
+    includeSuperseded: query.includeSuperseded,
+    timeBasis: query.timeBasis,
   };
 }
 
@@ -404,6 +439,67 @@ export function filterGraphEdges(edges: GraphEdge[], context: SharedTemporalCont
       return true;
     }
     return intervalsOverlap(interval, { start: rangeStart, end: rangeEnd });
+  });
+}
+
+function isContinuousRelation(edge: GraphEdge) {
+  return CONTINUOUS_RELATION_LABELS.has((edge.label ?? "").trim());
+}
+
+function isPointLikeStateInterval(interval: TemporalInterval) {
+  if (!interval.start || !interval.end) {
+    return false;
+  }
+  return interval.end.valueOf() - interval.start.valueOf() <= 24 * 60 * 60 * 1000;
+}
+
+export function carryForwardStatefulEdges(
+  edges: GraphEdge[],
+  context: SharedTemporalContext,
+): GraphEdge[] {
+  const rangeEnd = parseDate(context.endAt);
+  const statefulGroups = new Map<string, GraphEdge[]>();
+  for (const edge of edges) {
+    if (!isContinuousRelation(edge)) {
+      continue;
+    }
+    const key = `${edge.source}\u0000${(edge.label ?? "").trim()}`;
+    const group = statefulGroups.get(key) ?? [];
+    group.push(edge);
+    statefulGroups.set(key, group);
+  }
+  for (const group of statefulGroups.values()) {
+    group.sort((left, right) => {
+      const leftStart = edgeInterval(left, context.timeBasis).start?.valueOf() ?? 0;
+      const rightStart = edgeInterval(right, context.timeBasis).start?.valueOf() ?? 0;
+      return leftStart - rightStart;
+    });
+  }
+
+  return edges.map((edge) => {
+    if (!isContinuousRelation(edge)) {
+      return edge;
+    }
+    const interval = edgeInterval(edge, context.timeBasis);
+    if (!interval.start || !isPointLikeStateInterval(interval)) {
+      return edge;
+    }
+    const group = statefulGroups.get(`${edge.source}\u0000${(edge.label ?? "").trim()}`) ?? [];
+    const nextStateChange = group.find((candidate) => {
+      if (candidate.id === edge.id || candidate.target === edge.target) {
+        return false;
+      }
+      const candidateStart = edgeInterval(candidate, context.timeBasis).start;
+      return Boolean(candidateStart && candidateStart > interval.start!);
+    });
+    const effectiveEnd = nextStateChange
+      ? edgeInterval(nextStateChange, context.timeBasis).start
+      : rangeEnd;
+    return {
+      ...edge,
+      valid_to: effectiveEnd?.toISOString() ?? null,
+      validity_state: nextStateChange ? "closed" : "open",
+    };
   });
 }
 

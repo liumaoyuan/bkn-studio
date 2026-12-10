@@ -44,13 +44,6 @@
   background: var(--openbkn-color-fill-tertiary, #f1f5f9);
 }
 
-.graphToolbar span {
-  min-width: 42px;
-  color: var(--openbkn-color-text-secondary, #667085);
-  font-size: 12px;
-  text-align: center;
-}
-
 .graphToolbar .resetButton {
   margin-left: 4px;
   font-size: 12px;
@@ -263,10 +256,19 @@
 
 .nodeLabelBackground {
   fill: color-mix(in srgb, var(--openbkn-color-bg-container, #fff) 94%, transparent);
+  fill-opacity: 0.82;
   stroke: color-mix(in srgb, var(--openbkn-color-border-secondary, #e7eaf0) 78%, transparent);
+  stroke-opacity: 0.55;
   stroke-width: 1;
   cursor: pointer;
   pointer-events: auto;
+}
+
+.emptyGraphLabel {
+  fill: var(--openbkn-color-text-secondary, #7b8794);
+  font-size: 13px;
+  font-weight: 550;
+  pointer-events: none;
 }
 
 .graphHint {

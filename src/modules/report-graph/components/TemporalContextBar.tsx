@@ -254,7 +254,12 @@ export function TemporalContextBar({ bounds, onChange, value }: TemporalContextB
           disabled={!playbackRange}
           max={100}
           min={0}
-          tooltip={{ formatter: (next) => `${next ?? 0}%` }}
+          tooltip={{
+            formatter: (next) => {
+              const at = progressForTime(value, bounds, next ?? 0);
+              return at ? dayjs(at).format("YYYY-MM-DD HH:mm") : "—";
+            },
+          }}
           value={progress}
           onChange={(next) => {
             setPlaying(false);

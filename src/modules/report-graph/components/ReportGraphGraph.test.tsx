@@ -68,6 +68,9 @@ describe("ReportGraphGraph", () => {
 
     expect(screen.getByText("东海舰队")).toBeInTheDocument();
     expect(screen.getByText("指挥")).toBeInTheDocument();
+    expect(screen.queryByText("第4支队")).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "显示孤立节点（1）" }));
+    expect(screen.getByText("第4支队")).toBeInTheDocument();
     const thirdFleet = screen.getByText("第3支队");
     const graph = screen.getByLabelText("Report graph neighborhood");
     fireEvent.pointerDown(thirdFleet, {
@@ -78,13 +81,8 @@ describe("ReportGraphGraph", () => {
     fireEvent.pointerUp(graph, { pointerId: 1 });
     expect(onNodeSelect).toHaveBeenCalledWith(expect.objectContaining({ id: "entity-2" }));
     fireEvent.click(screen.getByLabelText("放大图谱"));
-    expect(screen.getByText("120%")).toBeInTheDocument();
+    expect(screen.queryByText("120%")).not.toBeInTheDocument();
     fireEvent.click(screen.getByText("重置布局"));
-    expect(screen.getByText("100%")).toBeInTheDocument();
-    for (let index = 0; index < 12; index += 1) {
-      fireEvent.click(screen.getByLabelText("放大图谱"));
-    }
-    expect(screen.getByText("250%")).toBeInTheDocument();
     expect(screen.getByText("东海舰队")).toBeInTheDocument();
     expect(screen.getByText("第4支队")).toBeInTheDocument();
   });
@@ -182,7 +180,7 @@ describe("ReportGraphGraph", () => {
     expect(container.querySelectorAll('[data-root="true"]')).toHaveLength(0);
   });
 
-  it("shows every label in dense graph mode and can switch to key labels", () => {
+  it("starts dense graphs with key labels and can show every label", () => {
     const nodes = Array.from({ length: 21 }, (_, index) => ({
       id: `entity-${index}`,
       kind: "entity" as const,
@@ -191,37 +189,29 @@ describe("ReportGraphGraph", () => {
       status: "active",
       confidence: 0.9,
     }));
-    render(
-      <ReportGraphGraph
-        edges={[
-          {
-            id: "edge-1",
-            source: "entity-0",
-            target: "entity-1",
-            label: "关联",
-            predicate_id: "predicate-1",
-            assertion_id: "assertion-1",
-            event_id: null,
-            kind: "direct",
-            occurred_at: null,
-            valid_from: null,
-            valid_to: null,
-            modality: "actual",
-            confidence: 0.9,
-            status: "published",
-          },
-        ]}
-        emptyText="empty"
-        nodes={nodes}
-        rootEntityId=""
-      />,
-    );
+    const edges = Array.from({ length: 20 }, (_, index) => ({
+      id: `edge-${index}`,
+      source: "entity-0",
+      target: `entity-${index + 1}`,
+      label: "关联",
+      predicate_id: "predicate-1",
+      assertion_id: `assertion-${index}`,
+      event_id: null,
+      kind: "direct" as const,
+      occurred_at: null,
+      valid_from: null,
+      valid_to: null,
+      modality: "actual",
+      confidence: 0.9,
+      status: "published",
+    }));
+    render(<ReportGraphGraph edges={edges} emptyText="empty" nodes={nodes} rootEntityId="" />);
 
-    expect(screen.getByText("节点20")).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "精简名称" }));
     expect(screen.queryByText("节点20")).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "显示全部名称" }));
     expect(screen.getByText("节点20")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "精简名称" }));
+    expect(screen.queryByText("节点20")).not.toBeInTheDocument();
   });
 
   it("opens node details when the visible label is clicked", () => {
@@ -285,6 +275,7 @@ describe("ReportGraphGraph", () => {
       />,
     );
 
+    fireEvent.click(screen.getByRole("button", { name: "显示孤立节点（20）" }));
     const evidenceNode = screen.getByLabelText("节点：原文证据");
     const assertionNode = screen.getByLabelText("节点：关系事实");
     const entityNode = screen.getByLabelText("节点：实体0");

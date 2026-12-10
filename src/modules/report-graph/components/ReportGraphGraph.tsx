@@ -295,7 +295,8 @@ export function ReportGraphGraph({
   const [positions, setPositions] = useState<Record<string, Position>>({});
   const [view, setView] = useState<ViewTransform>({ x: 0, y: 0, zoom: 1 });
   const [hoveredNodeId, setHoveredNodeId] = useState("");
-  const [showAllLabels, setShowAllLabels] = useState(true);
+  const [showAllLabels, setShowAllLabels] = useState(false);
+  const [showIsolatedNodes, setShowIsolatedNodes] = useState(false);
   const evidenceExpandedGraph = nodes.some((node) => !["entity", "event"].includes(node.kind));
   const evidenceOverviewLayout = evidenceExpandedGraph && !rootEntityId;
   const currentNodeIds = new Set(nodes.map((node) => node.id));
@@ -310,7 +311,8 @@ export function ReportGraphGraph({
     );
     setView({ x: 0, y: 0, zoom: 1 });
     setHoveredNodeId("");
-    setShowAllLabels(!evidenceExpandedGraph);
+    setShowAllLabels(false);
+    setShowIsolatedNodes(false);
     pointerSelectedNodeRef.current = "";
   }, [edges, evidenceExpandedGraph, evidenceOverviewLayout, nodes, rootEntityId]);
 
@@ -322,9 +324,12 @@ export function ReportGraphGraph({
   const visualRoot = rootEntityId ? nodes.find((node) => node.id === rootEntityId) : undefined;
   const denseGraph = evidenceExpandedGraph || nodes.length > 20 || edges.length > 18;
   const nodeDegrees = graphDegrees(nodes, edges);
+  const displayNodes = showIsolatedNodes
+    ? nodes
+    : nodes.filter((node) => node.id === rootEntityId || (nodeDegrees.get(node.id) ?? 0) > 0);
   const labelCandidates = evidenceExpandedGraph
-    ? nodes.filter((node) => !isEvidenceSourceNode(node))
-    : nodes;
+    ? displayNodes.filter((node) => !isEvidenceSourceNode(node))
+    : displayNodes;
   const defaultLabelIds = new Set(
     [...labelCandidates]
       .filter((node) => (nodeDegrees.get(node.id) ?? 0) > 0)
@@ -354,7 +359,7 @@ export function ReportGraphGraph({
   const viewportTop = -view.y / view.zoom - viewportPadding;
   const viewportRight = (VIEW_WIDTH - view.x) / view.zoom + viewportPadding;
   const viewportBottom = (VIEW_HEIGHT - view.y) / view.zoom + viewportPadding;
-  const viewportNodes = nodes.filter((node) => {
+  const viewportNodes = displayNodes.filter((node) => {
     if (node.id === layoutRoot.id) {
       return true;
     }
@@ -489,7 +494,6 @@ export function ReportGraphGraph({
         <button aria-label="放大图谱" type="button" onClick={() => zoomBy(1.2)}>
           +
         </button>
-        <span>{Math.round(view.zoom * 100)}%</span>
         <button aria-label="缩小图谱" type="button" onClick={() => zoomBy(1 / 1.2)}>
           −
         </button>
@@ -501,6 +505,16 @@ export function ReportGraphGraph({
             onClick={() => setShowAllLabels((current) => !current)}
           >
             {showAllLabels ? "精简名称" : "显示全部名称"}
+          </button>
+        ) : null}
+        {isolatedCount ? (
+          <button
+            aria-pressed={showIsolatedNodes}
+            className={styles.labelToggle}
+            type="button"
+            onClick={() => setShowIsolatedNodes((current) => !current)}
+          >
+            {showIsolatedNodes ? "隐藏孤立节点" : `显示孤立节点（${isolatedCount}）`}
           </button>
         ) : null}
         <button
@@ -739,18 +753,32 @@ export function ReportGraphGraph({
               );
             })}
           </g>
+          {displayNodes.length === 0 ? (
+            <text
+              className={styles.emptyGraphLabel}
+              textAnchor="middle"
+              x={VIEW_WIDTH / 2}
+              y={VIEW_HEIGHT / 2}
+            >
+              当前时间没有有效关系，可显示孤立节点查看实体
+            </text>
+          ) : null}
         </g>
       </svg>
       <div className={styles.graphHint}>
         拖动节点或空白区域 · 滚轮缩放 · 点击名称或节点查看详情 · 视口内显示 {viewportNodes.length}/
-        {nodes.length} 个节点
+        {displayNodes.length} 个节点
         {evidenceOverviewLayout
           ? " · 证据链按原文证据 → 关系事实 → 实体与事件分层显示 · 证据和原文名称悬停展开"
           : denseGraph
             ? " · 悬停名称可展开完整内容"
             : ""}
         {temporalHint ? ` · ${temporalHint}` : ""}
-        {isolatedCount ? ` · 孤立节点 ${isolatedCount} 个` : ""}
+        {isolatedCount
+          ? showIsolatedNodes
+            ? ` · 孤立节点 ${isolatedCount} 个`
+            : ` · 已隐藏孤立节点 ${isolatedCount} 个`
+          : ""}
       </div>
     </div>
   );

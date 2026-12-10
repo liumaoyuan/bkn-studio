@@ -117,10 +117,12 @@ import {
   contextForInterval,
   contextForTimelineItem,
   createDefaultTemporalContext,
+  carryForwardStatefulEdges,
   edgeInterval,
   filterAssertions,
   filterGraphEdges,
   filterTimelineItems,
+  graphHistoryQueryFromContext,
   isHistoricalGraphNode,
   isHistoricalTimelineItem,
   itemInterval,
@@ -1364,8 +1366,8 @@ export function ReportGraphWorkbenchScene() {
     setGraphRefreshToken((current) => current + 1);
   };
 
-  const graphTemporalQuery = useMemo(
-    () => temporalQueryFromContext(temporalContext),
+  const graphHistoryQuery = useMemo(
+    () => graphHistoryQueryFromContext(temporalContext),
     [temporalContext],
   );
   const timelineTemporalBounds = useMemo(
@@ -1380,7 +1382,7 @@ export function ReportGraphWorkbenchScene() {
     graphPageSize,
     graphIncludeUnreviewed,
     graphMode,
-    graphTemporalQuery,
+    graphHistoryQuery,
     graphRelationTypes,
     graphRootId,
     graphScope,
@@ -1407,13 +1409,13 @@ export function ReportGraphWorkbenchScene() {
               evidenceDepth: graphEvidenceDepth,
               includeUnreviewed: graphIncludeUnreviewed,
               relationTypes: graphRelationTypes,
-              at: graphTemporalQuery.at,
-              startAt: graphTemporalQuery.startAt,
-              endAt: graphTemporalQuery.endAt,
-              asOfSystemTime: graphTemporalQuery.asOfSystemTime,
-              includeHistory: graphTemporalQuery.includeHistory,
-              includeSuperseded: graphTemporalQuery.includeSuperseded,
-              timeBasis: graphTemporalQuery.timeBasis,
+              at: graphHistoryQuery.at,
+              startAt: graphHistoryQuery.startAt,
+              endAt: graphHistoryQuery.endAt,
+              asOfSystemTime: graphHistoryQuery.asOfSystemTime,
+              includeHistory: graphHistoryQuery.includeHistory,
+              includeSuperseded: graphHistoryQuery.includeSuperseded,
+              timeBasis: graphHistoryQuery.timeBasis,
             })
           : reportGraphService.getSubgraph(graphRootId, {
               hops: graphHops,
@@ -1424,13 +1426,13 @@ export function ReportGraphWorkbenchScene() {
               evidenceDepth: graphEvidenceDepth,
               includeUnreviewed: graphIncludeUnreviewed,
               relationTypes: graphRelationTypes,
-              at: graphTemporalQuery.at,
-              startAt: graphTemporalQuery.startAt,
-              endAt: graphTemporalQuery.endAt,
-              asOfSystemTime: graphTemporalQuery.asOfSystemTime,
-              includeHistory: graphTemporalQuery.includeHistory,
-              includeSuperseded: graphTemporalQuery.includeSuperseded,
-              timeBasis: graphTemporalQuery.timeBasis,
+              at: graphHistoryQuery.at,
+              startAt: graphHistoryQuery.startAt,
+              endAt: graphHistoryQuery.endAt,
+              asOfSystemTime: graphHistoryQuery.asOfSystemTime,
+              includeHistory: graphHistoryQuery.includeHistory,
+              includeSuperseded: graphHistoryQuery.includeSuperseded,
+              timeBasis: graphHistoryQuery.timeBasis,
             });
       void request
         .then((result) => {
@@ -1470,10 +1472,10 @@ export function ReportGraphWorkbenchScene() {
     graphHops,
     graphEvidenceDepth,
     graphIncludeUnreviewed,
+    graphHistoryQuery,
     graphPage,
     graphPageSize,
     graphMode,
-    graphTemporalQuery,
     graphRefreshToken,
     graphRelationTypes,
     graphRootId,
@@ -1492,7 +1494,10 @@ export function ReportGraphWorkbenchScene() {
         : graph;
     return {
       ...projected,
-      edges: filterGraphEdges(projected.edges, temporalContext),
+      edges: filterGraphEdges(
+        carryForwardStatefulEdges(projected.edges, temporalContext),
+        temporalContext,
+      ),
     };
   }, [graph, graphEvidenceDepth, graphMode, temporalContext]);
 

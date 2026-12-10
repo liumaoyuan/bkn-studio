@@ -10,11 +10,13 @@ import { describe, expect, it } from "vitest";
 import {
   DEFAULT_TEMPORAL_CONTEXT,
   assertionTemporalState,
+  carryForwardStatefulEdges,
   contextForTimelineItem,
   createDefaultTemporalContext,
   filterAssertions,
   filterGraphEdges,
   filterTimelineItems,
+  graphHistoryQueryFromContext,
   groupAssertionsByPair,
   intervalsOverlap,
   isHistoricalGraphNode,
@@ -155,6 +157,22 @@ describe("report graph temporal semantics", () => {
       timeBasis: "occurred",
     });
     expect(requestErrorStatus({ response: { status: 413 } })).toBe(413);
+  });
+
+  it("loads graph history before applying a point snapshot", () => {
+    const context = {
+      ...DEFAULT_TEMPORAL_CONTEXT,
+      mode: "point" as const,
+      at: "2026-11-04T12:00:00.000Z",
+      startAt: "2026-09-01T00:00:00.000Z",
+      endAt: "2026-11-04T12:00:00.000Z",
+    };
+    const query = graphHistoryQueryFromContext(context);
+    expect(query).not.toHaveProperty("at");
+    expect(query).toMatchObject({
+      startAt: "2026-08-06T12:00:00.000Z",
+      endAt: "2026-11-04T12:00:00.000Z",
+    });
   });
 
   it("uses the selected time basis and keeps revisions as distinct identities", () => {
@@ -369,6 +387,44 @@ describe("report graph temporal semantics", () => {
         endAt: "2026-12-31T23:59:59.000Z",
       }),
     ).toHaveLength(1);
+  });
+
+  it("carries stateful relations until the next change but keeps events point-in-time", () => {
+    const context = {
+      ...DEFAULT_TEMPORAL_CONTEXT,
+      mode: "point" as const,
+      at: "2026-11-02T12:00:00.000Z",
+      startAt: "2026-11-01T00:00:00.000Z",
+      endAt: "2026-11-05T00:00:00.000Z",
+    };
+    const stateful = [
+      edge({
+        id: "location-before",
+        label: "位于",
+        target: "port-a",
+        valid_from: "2026-11-01T08:00:00.000Z",
+        valid_to: "2026-11-01T08:01:00.000Z",
+      }),
+      edge({
+        id: "location-after",
+        label: "位于",
+        target: "port-b",
+        valid_from: "2026-11-03T08:00:00.000Z",
+        valid_to: "2026-11-03T08:01:00.000Z",
+      }),
+      edge({
+        id: "transit",
+        label: "驶往",
+        target: "port-a",
+        valid_from: "2026-11-01T08:00:00.000Z",
+        valid_to: "2026-11-01T08:01:00.000Z",
+      }),
+    ];
+    const carried = carryForwardStatefulEdges(stateful, context);
+    expect(filterGraphEdges(carried, context).map((item) => item.id)).toEqual(["location-before"]);
+    expect(carried.find((item) => item.id === "location-before")?.valid_to).toBe(
+      "2026-11-03T08:00:00.000Z",
+    );
   });
 
   it("computes timeline extents from intervals", () => {
