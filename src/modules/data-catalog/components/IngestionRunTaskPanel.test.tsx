@@ -13,6 +13,8 @@
 import { act, render, screen } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+import { formatDateTimeYmdHms } from "@/framework/i18n/format";
+
 const mocks = vi.hoisted(() => ({
   getRunForSpace: vi.fn(),
   listAllPipelineExecutionsForSpace: vi.fn(),
@@ -136,6 +138,25 @@ describe("IngestionRunTaskPanel", () => {
       await screen.findByText("dataIngestion.status.success", {}, { timeout: 3_000 }),
     ).toBeInTheDocument();
     expect(screen.queryByText("dataIngestion.runs.autoRefreshing")).not.toBeInTheDocument();
+    expect(mocks.listRunsForSpacePage).toHaveBeenCalledWith(
+      "space-1",
+      expect.objectContaining({ page: 1, pageSize: 200 }),
+    );
+  });
+
+  it("refreshes completed task history and shows local task timestamps", async () => {
+    const completedRun = run("success");
+    mocks.listAllRunsForSpace.mockResolvedValue([completedRun]);
+
+    render(<IngestionRunTaskPanel />);
+    expect(await screen.findByText(formatDateTimeYmdHms(completedRun.created_at))).toBeInTheDocument();
+    expect(screen.queryByText(completedRun.created_at)).not.toBeInTheDocument();
+
+    expect(mocks.listRunsForSpacePage).not.toHaveBeenCalled();
+    await act(async () => {
+      await new Promise((resolve) => window.setTimeout(resolve, 2_100));
+    });
+
     expect(mocks.listRunsForSpacePage).toHaveBeenCalledWith(
       "space-1",
       expect.objectContaining({ page: 1, pageSize: 200 }),

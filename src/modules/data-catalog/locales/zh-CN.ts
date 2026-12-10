@@ -105,6 +105,10 @@ export const dataCatalogZhCN = {
         discover: "探查任务",
         semanticUnderstanding: "语义理解任务",
       },
+      taskKinds: {
+        ingestion: "普通数据入库",
+        reportExtraction: "报文抽取",
+      },
       reportExtraction: {
         title: "报文抽取任务",
         openResult: "查看图谱结果",

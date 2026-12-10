@@ -28,6 +28,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { useAppServices } from "@/framework/context/use-app-services";
+import { formatDateTimeYmdHms } from "@/framework/i18n/format";
 import { extractRequestErrorMessage } from "@/framework/request/error-message";
 import { dataIngestionService } from "@/modules/data-ingestion/services/data-ingestion.service";
 import type {
@@ -194,14 +195,25 @@ export function IngestionRunTaskPanel() {
   );
 
   useEffect(() => {
-    if (!hasActiveTasks) {
-      return;
-    }
-    const timer = window.setInterval(() => {
-      void load(true);
-    }, 2_000);
-    return () => window.clearInterval(timer);
-  }, [hasActiveTasks, load]);
+    const refresh = () => {
+      if (!document.hidden) {
+        void load(true);
+      }
+    };
+    const timer = window.setInterval(refresh, 2_000);
+    const refreshWhenVisible = () => {
+      if (!document.hidden) {
+        refresh();
+      }
+    };
+    window.addEventListener("focus", refresh);
+    document.addEventListener("visibilitychange", refreshWhenVisible);
+    return () => {
+      window.clearInterval(timer);
+      window.removeEventListener("focus", refresh);
+      document.removeEventListener("visibilitychange", refreshWhenVisible);
+    };
+  }, [load]);
 
   const detailSpaceId = useMemo(
     () => rows.find((row) => row.id === detail?.id)?.space_id ?? "",
@@ -323,7 +335,7 @@ export function IngestionRunTaskPanel() {
       {
         dataIndex: "created_at",
         key: "created",
-        render: (value: string) => value.replace("T", " ").replace(/\.\d+Z?$/, ""),
+        render: (value: string) => formatDateTimeYmdHms(value),
         title: t("dataIngestion.runs.createdAt"),
       },
       {
@@ -394,7 +406,7 @@ export function IngestionRunTaskPanel() {
         dataIndex: "created_at",
         key: "created",
         title: t("dataIngestion.runs.createdAt"),
-        render: (value: string) => value.replace("T", " ").replace(/\.\d+Z?$/, ""),
+        render: (value: string) => formatDateTimeYmdHms(value),
       },
       {
         key: "actions",
@@ -474,7 +486,7 @@ export function IngestionRunTaskPanel() {
         dataIndex: "created_at",
         key: "created",
         title: t("dataIngestion.runs.createdAt"),
-        render: (value: string) => value.replace("T", " ").replace(/\.\d+Z?$/, ""),
+        render: (value: string) => formatDateTimeYmdHms(value),
       },
       {
         key: "actions",
@@ -589,7 +601,13 @@ export function IngestionRunTaskPanel() {
                 {detail.file_size}
               </Descriptions.Item>
               <Descriptions.Item label={t("dataIngestion.runs.createdAt")}>
-                {detail.created_at}
+                {formatDateTimeYmdHms(detail.created_at)}
+              </Descriptions.Item>
+              <Descriptions.Item label={t("dataIngestion.runs.startedAt")}>
+                {formatDateTimeYmdHms(detail.started_at)}
+              </Descriptions.Item>
+              <Descriptions.Item label={t("dataIngestion.runs.finishedAt")}>
+                {formatDateTimeYmdHms(detail.finished_at)}
               </Descriptions.Item>
             </Descriptions>
             <Table
@@ -727,7 +745,7 @@ export function IngestionRunTaskPanel() {
                 {pipelineDetail.results.length}
               </Descriptions.Item>
               <Descriptions.Item label={t("dataIngestion.runs.createdAt")}>
-                {pipelineDetail.created_at}
+                {formatDateTimeYmdHms(pipelineDetail.created_at)}
               </Descriptions.Item>
             </Descriptions>
             {pipelineDetail.error_message ? (

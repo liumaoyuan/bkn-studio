@@ -113,6 +113,10 @@ export const dataCatalogEnUS = {
         discover: "Discovery Tasks",
         semanticUnderstanding: "Semantic Understanding Tasks",
       },
+      taskKinds: {
+        ingestion: "Data ingestion",
+        reportExtraction: "Report extraction",
+      },
       reportExtraction: {
         title: "Report extraction tasks",
         openResult: "Open graph results",

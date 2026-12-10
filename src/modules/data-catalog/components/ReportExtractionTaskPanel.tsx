@@ -26,6 +26,7 @@ import { useTranslation } from "react-i18next";
 import { useNavigate } from "react-router-dom";
 
 import { useAppServices } from "@/framework/context/use-app-services";
+import { formatDateTimeYmdHms } from "@/framework/i18n/format";
 import { extractRequestErrorMessage } from "@/framework/request/error-message";
 import { dataIngestionService } from "@/modules/data-ingestion/services/data-ingestion.service";
 import type {
@@ -108,12 +109,26 @@ export function ReportExtractionTaskPanel() {
     void load(false, 1);
   }, [load]);
 
-  const hasActive = items.some((item) => ["queued", "running", "cancelling"].includes(item.status));
   useEffect(() => {
-    if (!hasActive) return;
-    const timer = window.setInterval(() => void load(true), 2_000);
-    return () => window.clearInterval(timer);
-  }, [hasActive, load]);
+    const refresh = () => {
+      if (!document.hidden) {
+        void load(true);
+      }
+    };
+    const timer = window.setInterval(refresh, 2_000);
+    const refreshWhenVisible = () => {
+      if (!document.hidden) {
+        refresh();
+      }
+    };
+    window.addEventListener("focus", refresh);
+    document.addEventListener("visibilitychange", refreshWhenVisible);
+    return () => {
+      window.clearInterval(timer);
+      window.removeEventListener("focus", refresh);
+      document.removeEventListener("visibilitychange", refreshWhenVisible);
+    };
+  }, [load]);
 
   async function cancelTask(task: DataIngestionUnifiedTask) {
     try {
@@ -197,7 +212,7 @@ export function ReportExtractionTaskPanel() {
         dataIndex: "created_at",
         key: "created",
         width: 170,
-        render: (value: string | null) => value?.replace("T", " ").replace(/\.\d+Z?$/, "") || "-",
+        render: (value: string | null) => formatDateTimeYmdHms(value),
       },
       {
         title: t("dataIngestion.assets.taskActions"),
@@ -339,6 +354,15 @@ export function ReportExtractionTaskPanel() {
               </Descriptions.Item>
               <Descriptions.Item label={t("dataIngestion.assets.taskStatus")}>
                 {detail.status} · {detail.current_stage || "-"}
+              </Descriptions.Item>
+              <Descriptions.Item label={t("dataIngestion.runs.createdAt")}>
+                {formatDateTimeYmdHms(detail.created_at)}
+              </Descriptions.Item>
+              <Descriptions.Item label={t("dataIngestion.runs.startedAt")}>
+                {formatDateTimeYmdHms(detail.started_at)}
+              </Descriptions.Item>
+              <Descriptions.Item label={t("dataIngestion.runs.finishedAt")}>
+                {formatDateTimeYmdHms(detail.finished_at)}
               </Descriptions.Item>
               <Descriptions.Item label={t("dataIngestion.assets.taskCounts")}>
                 {Object.entries(detail.counts)
