@@ -47,7 +47,6 @@ vi.mock("../components/IngestionRunTaskPanel", () => ({
 
 vi.mock("./TaskManagementTaskPanels", () => ({
   DiscoverTaskListPanel: () => <div>discover panel</div>,
-  SemanticUnderstandingTaskListPanel: () => <div>semantic panel</div>,
 }));
 
 import { TaskManagementScene } from "./TaskManagementScene";
@@ -71,26 +70,21 @@ describe("TaskManagementScene", () => {
 
   it("restores the active tab from the URL and updates it when switching tabs", () => {
     render(
-      <MemoryRouter initialEntries={["/task-management?tab=semantic-understanding"]}>
+      <MemoryRouter initialEntries={["/task-management?tab=index-build"]}>
         <TaskManagementScene />
         <LocationState />
       </MemoryRouter>,
     );
 
-    expect(screen.getByTestId("active-tab").textContent).toBe("semantic-understanding");
-    expect(screen.getByText("semantic panel")).toBeTruthy();
-
-    fireEvent.click(
-      screen.getByRole("button", { name: "dataCatalog.taskManagement.tabs.indexBuild" }),
-    );
-    expect(screen.getByTestId("location").textContent).toBe("/task-management?tab=index-build");
     expect(screen.getByTestId("active-tab").textContent).toBe("index-build");
+    expect(screen.getByText("index build panel")).toBeTruthy();
 
     fireEvent.click(
       screen.getByRole("button", { name: "dataCatalog.taskManagement.tabs.discover" }),
     );
     expect(screen.getByTestId("location").textContent).toBe("/task-management?tab=discover");
     expect(screen.getByTestId("active-tab").textContent).toBe("discover");
+    expect(screen.getByText("discover panel")).toBeTruthy();
   });
 
   it("normalizes a missing tab parameter to discover", async () => {

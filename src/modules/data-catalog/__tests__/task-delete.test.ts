@@ -27,7 +27,6 @@ describe.each(["en-US", "zh-CN"])("task deletion titles (%s)", (language) => {
     );
     for (const [key, en, zh] of [
       ["batchDeleteDiscoveryConfirmTitle", "discovery", "探查"],
-      ["batchDeleteSemanticConfirmTitle", "semantic understanding", "语义理解"],
       ["batchDeleteConfirmTitle", "build", "构建"],
     ]) {
       expect(i18n.t(`dataCatalog.task.${key}`, { count })).toBe(

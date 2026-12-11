@@ -208,13 +208,13 @@ describe("DataCatalogScene", () => {
       page: 1,
       pageSize: 100,
       sort: "name",
-      type: "logical",
+      type: "physical",
     });
     fireEvent.click(screen.getByRole("button", { name: "select catalog" }));
     expect(listCatalogsMock).toHaveBeenCalledTimes(1);
   });
 
-  it("shows the physical catalog selection state when no logical catalogs exist", async () => {
+  it("shows the physical catalog selection state when no catalogs exist", async () => {
     listCatalogsMock.mockResolvedValue({ items: [], total: 0 });
 
     render(
@@ -228,18 +228,12 @@ describe("DataCatalogScene", () => {
     );
   });
 
-  it("keeps loaded physical catalogs when refreshing logical catalogs", async () => {
-    const logicalCatalog = {
-      ...catalog,
-      connectorType: "",
-      id: "logical-1",
-      type: "logical" as const,
-    };
+  it("keeps loaded connector pages when refreshing the catalog tree", async () => {
     listCatalogsMock.mockImplementation((query: CatalogListQuery) =>
       Promise.resolve(
-        query.type === "physical"
+        query.connectorType
           ? { items: [catalog], total: 1 }
-          : { items: [logicalCatalog], total: 1 },
+          : { items: [], total: 0 },
       ),
     );
 
@@ -249,16 +243,14 @@ describe("DataCatalogScene", () => {
       </MemoryRouter>,
     );
 
-    await waitFor(() => expect(screen.getByTestId("catalog-ids").textContent).toBe("logical-1"));
+    await waitFor(() => expect(screen.getByTestId("catalog-ids").textContent).toBe(""));
     fireEvent.click(screen.getByRole("button", { name: "load physical" }));
-    await waitFor(() =>
-      expect(screen.getByTestId("catalog-ids").textContent).toBe("logical-1,catalog-1"),
-    );
+    await waitFor(() => expect(screen.getByTestId("catalog-ids").textContent).toBe("catalog-1"));
 
     fireEvent.click(screen.getByRole("button", { name: "refresh catalogs" }));
 
     await waitFor(() => expect(listCatalogsMock).toHaveBeenCalledTimes(3));
-    expect(screen.getByTestId("catalog-ids").textContent).toBe("catalog-1,logical-1");
+    expect(screen.getByTestId("catalog-ids").textContent).toBe("catalog-1");
   });
 
   it("loads a selected physical catalog that is not in the initial page", async () => {
@@ -458,7 +450,7 @@ describe("DataCatalogScene", () => {
     ];
     listCatalogsMock.mockImplementation((query: CatalogListQuery) =>
       Promise.resolve(
-        query.type !== "physical"
+        !query.connectorType
           ? { items: [], total: 0 }
           : query.page === 1
             ? { items: firstPage, total: 250 }
@@ -525,7 +517,7 @@ describe("DataCatalogScene", () => {
       }),
     );
     listCatalogsMock.mockImplementation((query: CatalogListQuery) => {
-      if (query.type !== "physical") {
+      if (!query.connectorType) {
         return Promise.resolve({ items: [], total: 0 });
       }
       return new Promise((resolve) => {
@@ -602,7 +594,7 @@ describe("DataCatalogScene", () => {
       }),
     );
     listCatalogsMock.mockImplementation((query: CatalogListQuery) => {
-      if (query.type !== "physical") {
+      if (!query.connectorType) {
         return Promise.resolve({ items: [], total: 0 });
       }
       if (query.page === 1) {
@@ -672,7 +664,7 @@ describe("DataCatalogScene", () => {
       page: 1,
       pageSize: 100,
       sort: "name",
-      type: "logical",
+      type: "physical",
     });
   });
 
@@ -693,7 +685,7 @@ describe("DataCatalogScene", () => {
       page: 1,
       pageSize: 100,
       sort: "name",
-      type: "logical",
+      type: "physical",
     });
   });
 
@@ -819,24 +811,15 @@ describe("DataCatalogScene", () => {
   });
 
   it("ignores an earlier physical catalog page after searching", async () => {
-    const logicalCatalog = {
-      ...catalog,
-      connectorType: "",
-      id: "logical-1",
-      type: "logical" as const,
-    };
     let resolvePhysicalCatalogs: (value: { items: CatalogRecord[]; total: number }) => void;
     const physicalCatalogs = new Promise<{ items: CatalogRecord[]; total: number }>((resolve) => {
       resolvePhysicalCatalogs = resolve;
     });
     listCatalogsMock.mockImplementation((query: CatalogListQuery) => {
-      if (query.type === "physical") {
+      if (query.connectorType) {
         return physicalCatalogs;
       }
-      if (query.keyword === "orders") {
-        return Promise.resolve({ items: [], total: 0 });
-      }
-      return Promise.resolve({ items: [logicalCatalog], total: 1 });
+      return Promise.resolve({ items: [], total: 0 });
     });
 
     render(
@@ -845,7 +828,7 @@ describe("DataCatalogScene", () => {
       </MemoryRouter>,
     );
 
-    await waitFor(() => expect(screen.getByTestId("catalog-ids").textContent).toBe("logical-1"));
+    await waitFor(() => expect(screen.getByTestId("catalog-ids").textContent).toBe(""));
     fireEvent.click(screen.getByRole("button", { name: "load physical" }));
     await waitFor(() =>
       expect(listCatalogsMock).toHaveBeenCalledWith({
@@ -962,7 +945,7 @@ describe("DataCatalogScene", () => {
         page: 1,
         pageSize: 100,
         sort: "name",
-        type: "logical",
+        type: "physical",
       }),
     );
     fireEvent.click(screen.getByRole("button", { name: "enter search keyword" }));

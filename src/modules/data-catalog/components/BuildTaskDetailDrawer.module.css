@@ -123,15 +123,6 @@
   word-break: break-word;
 }
 
-.semanticWarning {
-  margin-top: 10px;
-}
-
-.semanticWarning :global(.ant-alert-description) ul {
-  margin: 0;
-  padding-left: 18px;
-}
-
 .fieldDetailTable {
   margin-top: 10px;
 }

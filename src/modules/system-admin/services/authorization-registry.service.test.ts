@@ -153,7 +153,7 @@ describe("authorization registry contract", () => {
       result.current.operationsForType("catalog").find((item) => item.key === "task_manage"),
     ).toMatchObject({
       description:
-        "View, create, cancel, and manage build tasks, discovery tasks, semantic-understanding tasks, and discovery schedules in the data catalog. New grants also include the data catalog resource-management and view permissions.",
+        "View, create, cancel, and manage build tasks, discovery tasks, and discovery schedules in the data catalog. New grants also include the data catalog resource-management and view permissions.",
       requires: ["resource_manage", "view_detail"],
     });
     expect(
@@ -173,7 +173,7 @@ describe("authorization registry contract", () => {
         result.current.operationsForType("catalog").find((item) => item.key === "task_manage"),
       ).toMatchObject({
         description:
-          "查看、创建、取消和管理数据目录下的构建任务、资源发现任务、语义理解任务及资源发现调度；新授权同时包含资源管理权限及查看数据目录权限。",
+          "查看、创建、取消和管理数据目录下的构建任务、资源发现任务及资源发现调度；新授权同时包含资源管理权限及查看数据目录权限。",
         requires: ["resource_manage", "view_detail"],
       }),
     );

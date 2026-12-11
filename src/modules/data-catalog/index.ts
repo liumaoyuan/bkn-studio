@@ -8,5 +8,7 @@
 export { dataCatalogModuleManifest } from "@/modules/data-catalog/module.manifest";
 export { DataCatalogScene } from "@/modules/data-catalog/scenes/DataCatalogScene";
 export type { DataCatalogSceneProps } from "@/modules/data-catalog/scenes/DataCatalogScene";
+export { DatabaseWorkspaceScene } from "@/modules/data-catalog/scenes/DatabaseWorkspaceScene";
+export type { DatabaseWorkspaceSceneProps } from "@/modules/data-catalog/scenes/DatabaseWorkspaceScene";
 export { IndexBuildListScene } from "@/modules/data-catalog/scenes/IndexBuildListScene";
 export type * from "@/modules/data-catalog/types/data-catalog";

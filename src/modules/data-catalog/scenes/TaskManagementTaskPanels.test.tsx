@@ -14,13 +14,11 @@ const {
   listCatalogsMock,
   listDataConnectDiscoverSchedulesMock,
   listDataConnectDiscoverTasksMock,
-  listSemanticUnderstandingTasksMock,
 } = vi.hoisted(() => ({
   modalConfirmMock: vi.fn(),
   listCatalogsMock: vi.fn(),
   listDataConnectDiscoverSchedulesMock: vi.fn(),
   listDataConnectDiscoverTasksMock: vi.fn(),
-  listSemanticUnderstandingTasksMock: vi.fn(),
 }));
 
 vi.mock("react-i18next", async (importOriginal) => ({
@@ -48,49 +46,26 @@ vi.mock("@/modules/data-connect/services/discover.service", () => ({
   listDataConnectDiscoverTasks: listDataConnectDiscoverTasksMock,
 }));
 
-vi.mock("@/modules/data-catalog/services/semantic-understanding-task.service", () => ({
-  deleteSemanticUnderstandingTask: vi.fn(),
-  listSemanticUnderstandingTasks: listSemanticUnderstandingTasksMock,
-}));
-
 vi.mock("@/shared/catalog", () => ({
   listCatalogs: listCatalogsMock,
 }));
 
 import { deleteDataConnectDiscoverTask } from "@/modules/data-connect/services/discover.service";
-import { deleteSemanticUnderstandingTask } from "@/modules/data-catalog/services/semantic-understanding-task.service";
 
-import {
-  DiscoverTaskListPanel,
-  SemanticUnderstandingTaskListPanel,
-} from "./TaskManagementTaskPanels";
+import { DiscoverTaskListPanel } from "./TaskManagementTaskPanels";
 
-function runningTask(kind: "discover" | "semantic") {
-  return kind === "discover"
-    ? {
-        catalogId: "catalog-1",
-        createTime: 1,
-        creatorName: "User",
-        id: "running-task",
-        progress: 10,
-        queuePriority: 20,
-        status: "running",
-        strategy: "full",
-        triggerType: "manual",
-      }
-    : {
-        agentId: "agent-1",
-        applied: false,
-        applyMode: "dry_run",
-        catalogId: "catalog-1",
-        confidence: 0,
-        confidenceThreshold: 0.8,
-        createTime: 1,
-        creator: { id: "user-1", type: "user" },
-        id: "running-task",
-        scope: "catalog",
-        status: "running",
-      };
+function runningDiscoverTask() {
+  return {
+    catalogId: "catalog-1",
+    createTime: 1,
+    creatorName: "User",
+    id: "running-task",
+    progress: 10,
+    queuePriority: 20,
+    status: "running",
+    strategy: "full",
+    triggerType: "manual",
+  };
 }
 
 describe("TaskManagementTaskPanels", () => {
@@ -103,7 +78,6 @@ describe("TaskManagementTaskPanels", () => {
     listCatalogsMock.mockResolvedValue({ items: [], total: 0 });
     listDataConnectDiscoverSchedulesMock.mockResolvedValue({ items: [], total: 0 });
     listDataConnectDiscoverTasksMock.mockResolvedValue({ items: [], total: 0 });
-    listSemanticUnderstandingTasksMock.mockResolvedValue({ items: [], total: 0 });
     window.matchMedia = vi.fn().mockImplementation((query: string) => ({
       addEventListener: vi.fn(),
       addListener: vi.fn(),
@@ -116,49 +90,39 @@ describe("TaskManagementTaskPanels", () => {
     }));
   });
 
-  it.each(["discover", "semantic"] as const)(
-    "confirms the selected %s task type without deleting before confirmation",
-    async (kind) => {
-      const listMock =
-        kind === "discover" ? listDataConnectDiscoverTasksMock : listSemanticUnderstandingTasksMock;
-      listMock.mockResolvedValue({
-        items: [
-          { ...runningTask(kind), id: "finished-task", status: "completed" },
-          runningTask(kind),
-        ],
-        total: 2,
-      });
-      const Panel =
-        kind === "discover" ? DiscoverTaskListPanel : SemanticUnderstandingTaskListPanel;
-      render(
-        <MemoryRouter>
-          <Panel />
-        </MemoryRouter>,
-      );
-      await screen.findByText("finished-task");
-      const row = screen.getByText("finished-task").closest("tr")!;
-      fireEvent.click(row.querySelector("input[type=checkbox]")!);
-      expect(
-        screen.getByText("running-task").closest("tr")!.querySelector("input[type=checkbox]"),
-      ).toBeDisabled();
-      fireEvent.click(screen.getByRole("button", { name: /dataCatalog.task.batchDelete \(1\)/ }));
-      expect(modalConfirmMock).toHaveBeenCalledWith(
-        expect.objectContaining({
-          title: `dataCatalog.task.batchDelete${kind === "discover" ? "Discovery" : "Semantic"}ConfirmTitle`,
-          content: "dataCatalog.task.deleteConfirmContent",
-        }),
-      );
-      expect(deleteDataConnectDiscoverTask).not.toHaveBeenCalled();
-      expect(deleteSemanticUnderstandingTask).not.toHaveBeenCalled();
-      const confirmation = modalConfirmMock.mock.calls[0][0] as { onOk: () => Promise<void> };
-      await act(async () => {
-        await confirmation.onOk();
-      });
-      expect(
-        kind === "discover" ? deleteDataConnectDiscoverTask : deleteSemanticUnderstandingTask,
-      ).toHaveBeenCalledExactlyOnceWith("finished-task");
-    },
-  );
+  it("confirms the selected discover task type without deleting before confirmation", async () => {
+    listDataConnectDiscoverTasksMock.mockResolvedValue({
+      items: [
+        { ...runningDiscoverTask(), id: "finished-task", status: "completed" },
+        runningDiscoverTask(),
+      ],
+      total: 2,
+    });
+    render(
+      <MemoryRouter>
+        <DiscoverTaskListPanel />
+      </MemoryRouter>,
+    );
+    await screen.findByText("finished-task");
+    const row = screen.getByText("finished-task").closest("tr")!;
+    fireEvent.click(row.querySelector("input[type=checkbox]")!);
+    expect(
+      screen.getByText("running-task").closest("tr")!.querySelector("input[type=checkbox]"),
+    ).toBeDisabled();
+    fireEvent.click(screen.getByRole("button", { name: /dataCatalog.task.batchDelete \(1\)/ }));
+    expect(modalConfirmMock).toHaveBeenCalledWith(
+      expect.objectContaining({
+        title: "dataCatalog.task.batchDeleteDiscoveryConfirmTitle",
+        content: "dataCatalog.task.deleteConfirmContent",
+      }),
+    );
+    expect(deleteDataConnectDiscoverTask).not.toHaveBeenCalled();
+    const confirmation = modalConfirmMock.mock.calls[0][0] as { onOk: () => Promise<void> };
+    await act(async () => {
+      await confirmation.onOk();
+    });
+    expect(deleteDataConnectDiscoverTask).toHaveBeenCalledExactlyOnceWith("finished-task");
+  });
 
   it("shows the discover-task empty-state title only once", async () => {
     render(
@@ -171,54 +135,36 @@ describe("TaskManagementTaskPanels", () => {
     expect(screen.getAllByText("dataCatalog.taskManagement.discover.empty")).toHaveLength(1);
   });
 
-  it("shows the semantic-task empty-state title only once", async () => {
+  it("shows a manual refresh hint without a retry button for discover task errors", async () => {
+    listDataConnectDiscoverTasksMock.mockRejectedValue(new Error("tasks unavailable"));
     render(
       <MemoryRouter>
-        <SemanticUnderstandingTaskListPanel />
+        <DiscoverTaskListPanel />
       </MemoryRouter>,
     );
 
-    await waitFor(() => expect(listSemanticUnderstandingTasksMock).toHaveBeenCalled());
-    expect(screen.getAllByText("dataCatalog.taskManagement.semantic.empty")).toHaveLength(1);
+    expect(await screen.findByText("tasks unavailable")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "common.retry" })).toBeNull();
+    expect(screen.getByText("dataCatalog.loadErrorRefreshHint")).toBeInTheDocument();
   });
 
-  it.each([
-    ["discover", DiscoverTaskListPanel, listDataConnectDiscoverTasksMock],
-    ["semantic", SemanticUnderstandingTaskListPanel, listSemanticUnderstandingTasksMock],
-  ])(
-    "shows a manual refresh hint without a retry button for %s task errors",
-    async (_, Panel, listMock) => {
-      listMock.mockRejectedValue(new Error("tasks unavailable"));
-      render(
-        <MemoryRouter>
-          <Panel />
-        </MemoryRouter>,
-      );
-
-      expect(await screen.findByText("tasks unavailable")).toBeInTheDocument();
-      expect(screen.queryByRole("button", { name: "common.retry" })).toBeNull();
-      expect(screen.getByText("dataCatalog.loadErrorRefreshHint")).toBeInTheDocument();
-    },
-  );
-
-  it.each([
-    ["discover", DiscoverTaskListPanel, listDataConnectDiscoverTasksMock],
-    ["semantic", SemanticUnderstandingTaskListPanel, listSemanticUnderstandingTasksMock],
-  ])("ignores an outdated %s task failure after refresh", async (_, Panel, listMock) => {
+  it("ignores an outdated discover task failure after refresh", async () => {
     let rejectOlder!: (reason: Error) => void;
     const older = new Promise((_, reject) => {
       rejectOlder = reject;
     });
-    listMock.mockReturnValueOnce(older).mockResolvedValueOnce({ items: [], total: 0 });
+    listDataConnectDiscoverTasksMock
+      .mockReturnValueOnce(older)
+      .mockResolvedValueOnce({ items: [], total: 0 });
     render(
       <MemoryRouter>
-        <Panel />
+        <DiscoverTaskListPanel />
       </MemoryRouter>,
     );
 
-    await waitFor(() => expect(listMock).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(listDataConnectDiscoverTasksMock).toHaveBeenCalledTimes(1));
     fireEvent.click(screen.getByRole("button", { name: /common\.refresh/ }));
-    await waitFor(() => expect(listMock).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(listDataConnectDiscoverTasksMock).toHaveBeenCalledTimes(2));
     await act(async () => {
       rejectOlder(new Error("outdated failure"));
       await older.catch(() => {});
@@ -227,29 +173,20 @@ describe("TaskManagementTaskPanels", () => {
     await waitFor(() => expect(screen.queryByText("outdated failure")).toBeNull());
   });
 
-  it.each(["discover", "semantic"] as const)(
-    "does not schedule automatic refresh for a running %s task",
-    async (kind) => {
-      vi.resetModules();
-      vi.stubEnv("VITE_USE_MOCK", "false");
-      const setIntervalSpy = vi.spyOn(window, "setInterval");
-      const {
-        DiscoverTaskListPanel: LiveDiscover,
-        SemanticUnderstandingTaskListPanel: LiveSemantic,
-      } = await import("./TaskManagementTaskPanels");
-      const listMock =
-        kind === "discover" ? listDataConnectDiscoverTasksMock : listSemanticUnderstandingTasksMock;
-      listMock.mockResolvedValue({ items: [runningTask(kind)], total: 1 });
-      const Panel = kind === "discover" ? LiveDiscover : LiveSemantic;
-      render(
-        <MemoryRouter>
-          <Panel />
-        </MemoryRouter>,
-      );
+  it("does not schedule automatic refresh for a running discover task", async () => {
+    vi.resetModules();
+    vi.stubEnv("VITE_USE_MOCK", "false");
+    const setIntervalSpy = vi.spyOn(window, "setInterval");
+    const { DiscoverTaskListPanel: LiveDiscover } = await import("./TaskManagementTaskPanels");
+    listDataConnectDiscoverTasksMock.mockResolvedValue({ items: [runningDiscoverTask()], total: 1 });
+    render(
+      <MemoryRouter>
+        <LiveDiscover />
+      </MemoryRouter>,
+    );
 
-      expect(await screen.findByText("running-task")).toBeInTheDocument();
-      expect(setIntervalSpy).not.toHaveBeenCalledWith(expect.any(Function), 10_000);
-      expect(listMock).toHaveBeenCalledTimes(1);
-    },
-  );
+    expect(await screen.findByText("running-task")).toBeInTheDocument();
+    expect(setIntervalSpy).not.toHaveBeenCalledWith(expect.any(Function), 10_000);
+    expect(listDataConnectDiscoverTasksMock).toHaveBeenCalledTimes(1);
+  });
 });

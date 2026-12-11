@@ -37,7 +37,6 @@ import { authzPoints } from "@/modules/system-admin/permissions";
 import { resourceQueryBlockReason } from "@/modules/data-catalog/lib/resource-query-availability";
 import { ResourceIndexPanel } from "@/modules/data-catalog/components/ResourceIndexPanel";
 import { ResourcePreviewPanel } from "@/modules/data-catalog/components/ResourcePreviewPanel";
-import { ResourceSemanticUnderstandingPanel } from "@/modules/data-catalog/components/ResourceSemanticUnderstandingPanel";
 import { ObjectAuthorizeDrawer } from "@/modules/system-admin/components/ObjectAuthorizeDrawer";
 import { ResourcePermissionRequestAction } from "@/modules/knowledge-network/components/shared/ResourcePermissionRequestAction";
 import { canRequestResourcePermission } from "@/modules/knowledge-network/components/shared/resource-permission-request";
@@ -62,7 +61,7 @@ import type { CatalogRecord } from "@/shared/catalog";
 
 import styles from "./ResourceWorkspaceScene.module.css";
 
-export type ResourceWorkspaceTab = "detail" | "index" | "preview" | "semantic-understanding";
+export type ResourceWorkspaceTab = "detail" | "index" | "preview";
 
 type ResourceWorkspaceSceneProps = {
   indexView: ResourceIndexView;
@@ -303,9 +302,6 @@ export function ResourceWorkspaceScene({
   const ingestionTarget = resource ? parseIngestionDatasetResource(resource.id) : null;
   const canViewDataIngestion =
     runtimeConfig.currentUser.permissions.includes("data_ingestion:view");
-  // Internal catalogs do not support semantic-understanding tasks. Missing task permission is
-  // handled inside the tab panel so the navigation remains discoverable and deep links stay valid.
-  const hideSemanticUnderstanding = Boolean(catalog?.builtin);
   const discoveryFailed =
     resource?.category !== "logical_view" &&
     resource?.category !== "dataset" &&
@@ -319,12 +315,6 @@ export function ResourceWorkspaceScene({
   useEffect(() => {
     if (!canViewResourceDetail) setDetailEditing(false);
   }, [canViewResourceDetail]);
-
-  useEffect(() => {
-    if (hideSemanticUnderstanding && tab === "semantic-understanding") {
-      onTabChange("detail");
-    }
-  }, [hideSemanticUnderstanding, onTabChange, tab]);
 
   const previewDisabledMessage = catalog
     ? t("dataCatalog.gate.catalogDisabled", { name: catalog.name })
@@ -469,7 +459,6 @@ export function ResourceWorkspaceScene({
               ["detail", "tabDetail"],
               ["preview", "tabPreview"],
               ["index", "tabIndex"],
-              ["semantic-understanding", "tabSemanticUnderstanding"],
             ] as const
           ).map(([key, label]) => ({
             key,
@@ -804,23 +793,6 @@ export function ResourceWorkspaceScene({
                           resource={resource}
                           taskStatusUnavailable={taskStatusUnavailable}
                           tasks={sortedTasks}
-                        />
-                      </div>
-                    ),
-                  },
-                ]),
-            ...(hideSemanticUnderstanding
-              ? []
-              : [
-                  {
-                    key: "semantic-understanding",
-                    label: t("dataCatalog.resourceWorkspace.tabSemanticUnderstanding"),
-                    children: (
-                      <div className={styles.tabPanel}>
-                        <ResourceSemanticUnderstandingPanel
-                          active={tab === "semantic-understanding"}
-                          catalog={catalog}
-                          resource={resource}
                         />
                       </div>
                     ),

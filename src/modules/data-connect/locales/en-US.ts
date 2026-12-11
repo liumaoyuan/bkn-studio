@@ -152,12 +152,6 @@ export const dataConnectEnUS = {
       discoverTasks: "Discovery tasks: delete {{count}} task records, {{blocking}} blocking",
       discoverTasks_one: "Discovery tasks: delete {{count}} task record, {{blocking}} blocking",
       discoverTasks_other: "Discovery tasks: delete {{count}} task records, {{blocking}} blocking",
-      semanticUnderstandingTasks:
-        "Semantic tasks: delete {{count}} task records, {{blocking}} blocking",
-      semanticUnderstandingTasks_one:
-        "Semantic tasks: delete {{count}} task record, {{blocking}} blocking",
-      semanticUnderstandingTasks_other:
-        "Semantic tasks: delete {{count}} task records, {{blocking}} blocking",
       impactWarning:
         "Resources, schedules, and all associated task records (including pending tasks and history) will be deleted. Indexes are not deleted by this operation.",
       catalogEmpty:

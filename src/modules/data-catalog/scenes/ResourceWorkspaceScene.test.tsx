@@ -138,9 +138,6 @@ vi.mock("@/modules/data-catalog/components/ResourceIndexPanel", () => ({
 vi.mock("@/modules/data-catalog/components/ResourcePreviewPanel", () => ({
   ResourcePreviewPanel: () => <div />,
 }));
-vi.mock("@/modules/data-catalog/components/ResourceSemanticUnderstandingPanel", () => ({
-  ResourceSemanticUnderstandingPanel: () => <div data-testid="semantic-panel" />,
-}));
 vi.mock("@/modules/system-admin/components/ObjectAuthorizeDrawer", () => ({
   ObjectAuthorizeDrawer: (props: Record<string, unknown>) => {
     drawerProps.value = props;
@@ -506,7 +503,7 @@ describe("ResourceWorkspaceScene", () => {
     expect(screen.queryByText("common.retry")).toBeNull();
     expect(screen.getByTestId("workspace-tabs")).toHaveAttribute(
       "data-tab-keys",
-      "detail,preview,index,semantic-understanding",
+      "detail,preview,index",
     );
     fireEvent.click(screen.getByText("dataCatalog.resourceWorkspace.tabDetail"));
     expect(onTabChange).toHaveBeenCalledWith("detail");
@@ -564,55 +561,6 @@ describe("ResourceWorkspaceScene", () => {
 
     await waitFor(() => expect(screen.getByTestId("detail-schema-name")).toBeTruthy());
     expect(listBuildTaskPageMock).not.toHaveBeenCalled();
-  });
-
-  it("keeps semantic understanding reachable without task_manage", async () => {
-    getCatalogResourceMock.mockResolvedValue(staleResource);
-    getCatalogMock.mockResolvedValue({
-      id: "catalog-1",
-      builtin: false,
-      name: "Catalog",
-      operations: ["view_detail"],
-    });
-    const onTabChange = vi.fn();
-
-    render(
-      <ResourceWorkspaceScene
-        indexView="config"
-        onIndexViewChange={vi.fn()}
-        onTabChange={onTabChange}
-        resourceId={staleResource.id}
-        tab="semantic-understanding"
-      />,
-    );
-
-    expect(await screen.findByTestId("semantic-panel")).toBeTruthy();
-    expect(onTabChange).not.toHaveBeenCalledWith("detail");
-    expect(listBuildTaskPageMock).not.toHaveBeenCalled();
-  });
-
-  it("keeps semantic understanding unavailable for internal catalogs", async () => {
-    getCatalogResourceMock.mockResolvedValue(staleResource);
-    getCatalogMock.mockResolvedValue({
-      id: "catalog-1",
-      builtin: true,
-      name: "Internal Catalog",
-      operations: ["task_manage", "view_detail"],
-    });
-    const onTabChange = vi.fn();
-
-    render(
-      <ResourceWorkspaceScene
-        indexView="config"
-        onIndexViewChange={vi.fn()}
-        onTabChange={onTabChange}
-        resourceId={staleResource.id}
-        tab="semantic-understanding"
-      />,
-    );
-
-    await waitFor(() => expect(onTabChange).toHaveBeenCalledWith("detail"));
-    expect(screen.queryByTestId("semantic-panel")).toBeNull();
   });
 
   it("does not use global catalog grants for management actions on the current catalog", async () => {
@@ -930,7 +878,7 @@ describe("ResourceWorkspaceScene", () => {
   it("finishes an in-flight workspace load after a tab refresh", async () => {
     let onMockDbChange: (() => void) | undefined;
     let resolveLoad: (resource: CatalogResource) => void;
-    const semanticResource: CatalogResource = {
+    const refreshedResource: CatalogResource = {
       ...staleResource,
       expectedUpdateTime: 2,
       schema: [{ ...staleResource.schema[0], displayName: "订单编号" }],
@@ -947,18 +895,18 @@ describe("ResourceWorkspaceScene", () => {
             resolveLoad = resolve;
           }),
       )
-      .mockResolvedValueOnce(semanticResource);
+      .mockResolvedValueOnce(refreshedResource);
 
     const props = {
       indexView: "config" as const,
       onIndexViewChange: vi.fn(),
       onTabChange: vi.fn(),
       resourceId: staleResource.id,
-      tab: "semantic-understanding" as const,
+      tab: "preview" as const,
     };
     const { rerender } = render(<ResourceWorkspaceScene {...props} />);
 
-    await screen.findByTestId("semantic-panel");
+    await waitFor(() => expect(screen.queryByTestId("workspace-spin")).toBeNull());
     onMockDbChange?.();
     await screen.findByTestId("workspace-spin");
     rerender(<ResourceWorkspaceScene {...props} tab="detail" />);
@@ -998,33 +946,5 @@ describe("ResourceWorkspaceScene", () => {
     );
     expect(screen.queryByText("orders")).toBeNull();
     expect(screen.queryByTestId("detail-schema-name")).toBeNull();
-  });
-
-  it("refreshes the resource once when entering detail after semantic understanding", async () => {
-    const semanticResource: CatalogResource = {
-      ...staleResource,
-      expectedUpdateTime: 2,
-      schema: [
-        { ...staleResource.schema[0], description: "Order identifier", displayName: "订单编号" },
-      ],
-    };
-    getCatalogResourceMock
-      .mockResolvedValueOnce(staleResource)
-      .mockResolvedValueOnce(semanticResource);
-
-    const props = {
-      indexView: "config" as const,
-      onIndexViewChange: vi.fn(),
-      onTabChange: vi.fn(),
-      resourceId: staleResource.id,
-      tab: "semantic-understanding" as const,
-    };
-    const { rerender } = render(<ResourceWorkspaceScene {...props} />);
-
-    await screen.findByTestId("semantic-panel");
-    rerender(<ResourceWorkspaceScene {...props} tab="detail" />);
-
-    await waitFor(() => expect(getCatalogResourceMock).toHaveBeenCalledTimes(2));
-    expect((await screen.findByTestId("detail-schema-name")).textContent).toBe("订单编号");
   });
 });

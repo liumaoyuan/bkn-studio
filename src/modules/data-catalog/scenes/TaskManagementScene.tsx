@@ -13,16 +13,13 @@ import { useSearchParams } from "react-router-dom";
 import { IndexBuildListScene } from "@/modules/data-catalog/scenes/IndexBuildListScene";
 
 import { IngestionRunTaskPanel } from "../components/IngestionRunTaskPanel";
-import {
-  DiscoverTaskListPanel,
-  SemanticUnderstandingTaskListPanel,
-} from "./TaskManagementTaskPanels";
+import { DiscoverTaskListPanel } from "./TaskManagementTaskPanels";
 import styles from "./TaskManagementScene.module.css";
 
-type TaskManagementTab = "data-ingestion" | "discover" | "index-build" | "semantic-understanding";
+type TaskManagementTab = "data-ingestion" | "discover" | "index-build";
 
 function resolveTaskManagementTab(value: string | null): TaskManagementTab {
-  if (value === "data-ingestion" || value === "index-build" || value === "semantic-understanding") {
+  if (value === "data-ingestion" || value === "index-build") {
     return value;
   }
   return "discover";
@@ -65,11 +62,6 @@ export function TaskManagementScene() {
             key: "index-build",
             label: t("dataCatalog.taskManagement.tabs.indexBuild"),
             children: <IndexBuildListScene />,
-          },
-          {
-            key: "semantic-understanding",
-            label: t("dataCatalog.taskManagement.tabs.semanticUnderstanding"),
-            children: <SemanticUnderstandingTaskListPanel />,
           },
         ]}
         onChange={(nextTab) => {

@@ -447,7 +447,7 @@ describe("DataConnectListScene deletion preflight", () => {
   }
 
   it.each(
-    (["buildTasks", "discoverTasks", "semanticUnderstandingTasks"] as const).flatMap((taskType) =>
+    (["buildTasks", "discoverTasks"] as const).flatMap((taskType) =>
       [1, 3].map((count) => ({ taskType, count })),
     ),
   )(
@@ -465,7 +465,7 @@ describe("DataConnectListScene deletion preflight", () => {
       render(<>{options.impact}</>);
       expect(
         screen.getByText(
-          `${taskType === "buildTasks" ? "Build" : taskType === "discoverTasks" ? "Discovery" : "Semantic"} tasks: delete ${count} task ${count === 1 ? "record" : "records"}, 0 blocking`,
+          `${taskType === "buildTasks" ? "Build" : "Discovery"} tasks: delete ${count} task ${count === 1 ? "record" : "records"}, 0 blocking`,
         ),
       ).toBeTruthy();
       expect(screen.getByText(/all associated task records.*will be deleted/)).toBeTruthy();

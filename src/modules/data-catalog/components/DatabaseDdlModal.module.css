@@ -1,0 +1,66 @@
+/**
+ * Copyright (c) 2026 OpenBKN
+ * SPDX-License-Identifier: LicenseRef-OpenBKN
+ * Licensed under the OpenBKN License, a modified Apache 2.0 with Additional
+ * Conditions. See LICENSE for the full text.
+ */
+
+.risk {
+  margin-bottom: 16px;
+}
+
+.columns {
+  margin-top: 8px;
+  padding-top: 12px;
+  border-top: 1px solid var(--color-border);
+}
+
+.columnsHeader {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 8px;
+  color: var(--color-text-primary);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.columnGrid {
+  display: grid;
+  grid-template-columns:
+    minmax(110px, 1.2fr) minmax(120px, 1fr) minmax(130px, 1.1fr)
+    58px 58px 72px minmax(120px, 1fr) minmax(120px, 1fr) 36px;
+  gap: 8px;
+  align-items: center;
+  margin-bottom: 8px;
+}
+
+.columnLabel {
+  color: var(--color-text-muted);
+  font-size: 12px;
+  font-weight: 500;
+}
+
+.columnPlaceholder {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 32px;
+  border: 1px solid var(--color-border);
+  border-radius: 6px;
+  color: var(--color-text-muted);
+  font-size: 12px;
+}
+
+@media (max-width: 900px) {
+  .columnGrid {
+    grid-template-columns: minmax(110px, 1fr) minmax(120px, 1fr) minmax(120px, 1fr) 58px 58px 72px 36px;
+  }
+
+  .columnLabel:nth-child(7),
+  .columnLabel:nth-child(8),
+  .columnGrid > :nth-child(7),
+  .columnGrid > :nth-child(8) {
+    display: none;
+  }
+}

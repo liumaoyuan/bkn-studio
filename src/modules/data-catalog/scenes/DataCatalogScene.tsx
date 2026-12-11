@@ -234,14 +234,14 @@ export function DataCatalogScene({ selection, suppressAutoSelect = false }: Data
       // physical catalog, and the connector statistics must see that new catalog
       // on the first load rather than requiring a page refresh.
       const ingestionCatalog = await getIngestionCatalogRecord(keyword);
-      const [logicalCatalogResult, statsResult] = await Promise.all([
+      const [catalogPageResult, statsResult] = await Promise.all([
         listCatalogs({
           direction: "asc",
           keyword,
           page: 1,
           pageSize: CATALOG_PAGE_SIZE,
           sort: "name",
-          type: "logical",
+          type: "physical",
         }),
         listCatalogConnectorTypeStats(keyword),
       ]);
@@ -254,19 +254,19 @@ export function DataCatalogScene({ selection, suppressAutoSelect = false }: Data
       }
       recordPaginatedCatalogs(
         paginatedCatalogScopes.current,
-        logicalCatalogResult.items,
-        "logical",
+        catalogPageResult.items,
+        "physical",
         "",
         true,
       );
-      logicalCatalogResult.items.forEach((catalog) =>
+      catalogPageResult.items.forEach((catalog) =>
         hydratedCatalogIds.current.delete(catalog.id),
       );
       setCatalogs((current) => {
         const merged = mergeCatalogPage(
           preservePhysicalCatalogs ? current : [],
-          logicalCatalogResult.items,
-          "logical",
+          catalogPageResult.items,
+          "physical",
           "",
           true,
           hydratedCatalogIds.current,
@@ -299,8 +299,13 @@ export function DataCatalogScene({ selection, suppressAutoSelect = false }: Data
 
   const loadCatalogsByConnectorType = useCallback(
     async (connectorType: string, offset = 0) => {
+      // The tree only exposes physical connections; an empty connector type has
+      // no page scope to merge into.
+      if (!connectorType) {
+        return;
+      }
       const generation = catalogQueryGeneration.current;
-      const type = connectorType ? "physical" : "logical";
+      const type = "physical";
       const pageOffset = Math.floor(offset / CATALOG_PAGE_SIZE) * CATALOG_PAGE_SIZE;
       const result = await listCatalogs({
         connectorType,
@@ -502,7 +507,7 @@ export function DataCatalogScene({ selection, suppressAutoSelect = false }: Data
     if (loading || selection || catalogs.length === 0 || suppressAutoSelect) {
       return;
     }
-    const target = catalogs.find((item) => item.type !== "logical") ?? catalogs[0];
+    const target = catalogs[0];
     void navigate(`/data-catalog/catalog/${target.id}`, { replace: true });
   }, [catalogs, loading, navigate, selection, suppressAutoSelect]);
 
@@ -526,7 +531,7 @@ export function DataCatalogScene({ selection, suppressAutoSelect = false }: Data
   const openResourceWorkspace = useCallback(
     (
       resourceId: string,
-      tab: "detail" | "index" | "preview" | "semantic-understanding" = "detail",
+      tab: "detail" | "index" | "preview" = "detail",
       indexView?: "config",
     ) => {
       const params = new URLSearchParams();
@@ -678,9 +683,9 @@ export function DataCatalogScene({ selection, suppressAutoSelect = false }: Data
 
     return (
       <EmptyStatePanel
-        description=""
+        description={t("dataCatalog.catalog.selectPhysicalDescription")}
         icon={<DatabaseOutlined />}
-        title={t("dataCatalog.catalog.notFound")}
+        title={t("dataCatalog.title")}
       />
     );
   };

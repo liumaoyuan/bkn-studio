@@ -88,8 +88,8 @@ vi.mock("@/framework/ui/common/BusinessTreePanel", () => ({
         <button onClick={() => onSelect?.(["connector:postgresql"])} type="button">
           select connector
         </button>
-        <button onClick={() => onSelect?.(["catalog-load-more:logical"])} type="button">
-          load more logical catalogs
+        <button onClick={() => onSelect?.(["catalog-load-more:postgresql"])} type="button">
+          load more catalogs
         </button>
         <button onClick={() => onSelect?.(["catalog:catalog-1"])} type="button">
           select catalog
@@ -188,7 +188,7 @@ describe("CatalogTreePanel", () => {
     expect(screen.queryByLabelText("dataCatalog.catalog.goConnection")).toBeNull();
   });
 
-  it("keeps both root groups visible when a search has no matches", () => {
+  it("keeps the external database group visible when a search has no matches", () => {
     render(
       <CatalogTreePanel
         catalogs={[]}
@@ -201,7 +201,7 @@ describe("CatalogTreePanel", () => {
       />,
     );
 
-    expect(screen.getByTestId("tree-keys").textContent).toBe("group:physical,group:logical");
+    expect(screen.getByTestId("tree-keys").textContent).toBe("group:physical");
   });
 
   it("keeps matching physical connector groups collapsed until the user loads them", () => {
@@ -223,7 +223,7 @@ describe("CatalogTreePanel", () => {
     expect(screen.getByTestId("expanded-keys").textContent).not.toContain("connector:postgresql");
   });
 
-  it("uses statistics for the catalog total instead of the loaded page size", () => {
+  it("counts only external connections in the catalog total", () => {
     render(
       <CatalogTreePanel
         catalogs={[]}
@@ -239,7 +239,7 @@ describe("CatalogTreePanel", () => {
       />,
     );
 
-    expect(screen.getByTestId("catalog-summary").textContent).toBe("253 connections · 0 resources");
+    expect(screen.getByTestId("catalog-summary").textContent).toBe("250 connections · 0 resources");
   });
 
   it.each([
@@ -263,7 +263,7 @@ describe("CatalogTreePanel", () => {
     expect(screen.getByTestId("catalog-summary").textContent).toBe(expected);
   });
 
-  it("preserves backend order for mixed-case and Chinese names while pinning built-in logical catalogs", () => {
+  it("preserves backend order for mixed-case and Chinese names and hides logical catalogs", () => {
     render(
       <CatalogTreePanel
         catalogs={[
@@ -290,18 +290,12 @@ describe("CatalogTreePanel", () => {
         "catalog:physical-zulu",
         "catalog:physical-chinese",
         "catalog:physical-alpha",
-        "group:logical",
-        "catalog:logical-builtin",
-        "catalog:logical-zulu",
-        "catalog:logical-chinese",
-        "catalog:logical-alpha",
       ].join(","),
     );
   });
 
   it("exposes complete names for truncated catalog and schema nodes", () => {
     const physicalName = "ISSUE180_IV18007_PG17_physical_catalog_with_a_long_suffix";
-    const logicalName = "ISSUE180_IV18007_PG17_logical_catalog_with_a_long_suffix";
     const schemaName = "ISSUE180_IV18007_PG17_schema_with_a_long_suffix";
 
     render(
@@ -313,7 +307,6 @@ describe("CatalogTreePanel", () => {
             schemas: [schemaName],
             status: "disabled",
           },
-          makeCatalog("logical-long", logicalName, "logical"),
         ]}
         discoveringCatalogIds={["catalog-1"]}
         onRefresh={vi.fn()}
@@ -324,7 +317,6 @@ describe("CatalogTreePanel", () => {
     );
 
     expect(screen.getByText(physicalName)).toHaveAttribute("title", physicalName);
-    expect(screen.getByText(logicalName)).toHaveAttribute("title", logicalName);
     expect(screen.getByText("common.disabled")).toBeInTheDocument();
     expect(screen.getByText("dataCatalog.tree.discovering")).toBeInTheDocument();
     expect(screen.getByText(schemaName)).toHaveAttribute("title", schemaName);
@@ -434,37 +426,14 @@ describe("CatalogTreePanel", () => {
     expect(screen.getByTestId("expanded-keys").textContent).toContain("connector:postgresql");
   });
 
-  it("loads the next page for logical catalogs", () => {
+  it("loads the next page for a connector group", () => {
     const onLoadCatalogsByConnectorType = vi.fn().mockResolvedValue(undefined);
-    const catalog: CatalogRecord = {
-      category: "table",
-      connectorConfig: {},
-      connectorType: "",
-      createTime: null,
-      creatorName: "-",
-      description: "",
-      enabled: true,
-      expectedUpdateTime: 1,
-      healthCheckResult: "",
-      healthStatus: "unchecked",
-      id: "catalog-1",
-      builtin: false,
-      lastCheckTime: null,
-      metadata: {},
-      mode: "",
-      name: "logical-orders",
-      operations: [],
-      status: "enabled",
-      tags: [],
-      type: "logical",
-      updateTime: null,
-      updaterName: "-",
-    };
+    const catalog = makeCatalog("catalog-1", "orders", "physical");
 
     render(
       <CatalogTreePanel
         catalogs={[catalog]}
-        connectorTypeStats={[{ catalogCount: 2, catalogType: "logical", connectorType: "" }]}
+        connectorTypeStats={[{ catalogCount: 4, catalogType: "physical", connectorType: "postgresql" }]}
         discoveringCatalogIds={[]}
         onLoadCatalogsByConnectorType={onLoadCatalogsByConnectorType}
         onRefresh={vi.fn()}
@@ -474,10 +443,10 @@ describe("CatalogTreePanel", () => {
       />,
     );
 
-    fireEvent.click(screen.getByRole("button", { name: "load more logical catalogs" }));
-    fireEvent.click(screen.getByRole("button", { name: "load more logical catalogs" }));
+    fireEvent.click(screen.getByRole("button", { name: "load more catalogs" }));
+    fireEvent.click(screen.getByRole("button", { name: "load more catalogs" }));
 
-    expect(onLoadCatalogsByConnectorType).toHaveBeenCalledWith("", 1);
+    expect(onLoadCatalogsByConnectorType).toHaveBeenCalledWith("postgresql", 1);
     expect(onLoadCatalogsByConnectorType).toHaveBeenCalledTimes(1);
   });
 

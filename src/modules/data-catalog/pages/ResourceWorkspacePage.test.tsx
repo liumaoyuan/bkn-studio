@@ -15,7 +15,7 @@ vi.mock("@/modules/data-catalog/scenes/ResourceWorkspaceScene", () => ({
     resourceId,
     tab,
   }: {
-    onTabChange: (tab: "detail" | "index" | "preview" | "semantic-understanding") => void;
+    onTabChange: (tab: "detail" | "index" | "preview") => void;
     resourceId: string;
     tab: string;
   }) => (

@@ -32,7 +32,6 @@ export const dataCatalogModuleManifest = {
     "vega-backend/index-capabilities",
     "vega-backend/build-tasks",
     "vega-backend/discover-tasks",
-    "vega-backend/semantic-understanding-tasks",
     "data-ingestion/bootstrap",
     "data-ingestion/spaces",
     "data-ingestion/datasets",
@@ -49,9 +48,15 @@ export const dataCatalogModuleManifest = {
     {
       id: "data-catalog.index-builds",
       exportName: "TaskManagementScene",
-      description:
-        "Task management with index build, discover, and semantic-understanding task lists.",
+      description: "Task management with index build and discover task lists.",
       inputs: [],
+    },
+    {
+      id: "data-catalog.database-workspace",
+      exportName: "DatabaseWorkspaceScene",
+      description:
+        "DataGrip-style database workspace: schema tree, editable data grid, structured DDL, and a read-only SQL console.",
+      inputs: ["catalogId", "schema?", "table?"],
     },
     {
       id: "data-catalog.resource-workspace",

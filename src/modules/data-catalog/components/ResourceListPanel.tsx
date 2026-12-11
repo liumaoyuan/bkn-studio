@@ -134,7 +134,7 @@ type ResourceListPanelProps = {
   onResourceDeleted: () => void;
   onOpenResource: (
     resourceId: string,
-    tab?: "detail" | "index" | "preview" | "semantic-understanding",
+    tab?: "detail" | "index" | "preview",
     indexView?: "config",
   ) => void;
 };
@@ -209,6 +209,7 @@ export function ResourceListPanel({
     canAuthorizeCatalog ||
     canRequestCatalogPermission ||
     canCreateView ||
+    (physical && !catalog.builtin) ||
     (dataCatalogCreationAvailable && !physical && !catalog.builtin);
 
   const displayResources = resources.filter((resource) => {
@@ -515,12 +516,6 @@ export function ResourceListPanel({
             ),
           });
         }
-        if (!catalog.builtin && canManageResourceTasks) {
-          moreItems.push({
-            key: "semantic-understanding",
-            label: t("dataCatalog.resourceWorkspace.tabSemanticUnderstanding"),
-          });
-        }
         if (!catalog.builtin && isResourceDeletionEligible(record)) {
           moreItems.push({ danger: true, key: "delete", label: t("common.delete") });
         }
@@ -561,10 +556,6 @@ export function ResourceListPanel({
                   }
                   if (key === "authorize") {
                     setAuthorizeResource(record);
-                    return;
-                  }
-                  if (key === "semantic-understanding") {
-                    onOpenResource(record.id, "semantic-understanding");
                     return;
                   }
                   if (key === "delete") {
@@ -628,6 +619,16 @@ export function ResourceListPanel({
               canManageResources ? (
                 <AppButton onClick={() => onCreateResource(catalog.id)} type="primary">
                   {t("dataCatalog.resource.create")}
+                </AppButton>
+              ) : null}
+              {physical && !catalog.builtin ? (
+                <AppButton
+                  icon={<DatabaseOutlined />}
+                  onClick={() => {
+                    void navigate(`/data-catalog/database/${catalog.id}`);
+                  }}
+                >
+                  {t("dataCatalog.database.open")}
                 </AppButton>
               ) : null}
               {/*

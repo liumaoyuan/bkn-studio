@@ -22,6 +22,11 @@ const ResourceWorkspacePage = lazy(async () => {
   return { default: module.ResourceWorkspacePage };
 });
 
+const DatabaseWorkspacePage = lazy(async () => {
+  const module = await import("@/modules/data-catalog/pages/DatabaseWorkspacePage");
+  return { default: module.DatabaseWorkspacePage };
+});
+
 const ViewEditorPage = lazy(async () => {
   const module = await import("@/modules/data-catalog/pages/ViewEditorPage");
   return { default: module.ViewEditorPage };
@@ -98,6 +103,20 @@ export const dataCatalogRoutes: RouteObject[] = [
     element: withRouteLoading(
       ["catalog:view_detail", "resource:view_detail"],
       <ResourceWorkspacePage />,
+    ),
+  },
+  {
+    path: "data-catalog/database/:catalogId",
+    handle: {
+      console: {
+        descriptionKey: "dataCatalog.description",
+        menuKey: "data-catalog",
+        titleKey: "dataCatalog.database.title",
+      },
+    },
+    element: withRouteLoading(
+      ["catalog:view_detail", "resource:view_detail"],
+      <DatabaseWorkspacePage />,
     ),
   },
   {

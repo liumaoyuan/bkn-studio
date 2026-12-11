@@ -5,31 +5,16 @@
  * Conditions. See LICENSE for the full text.
  */
 
-import {
-  AppstoreOutlined,
-  DatabaseOutlined,
-  DeleteOutlined,
-  LeftOutlined,
-  PlusOutlined,
-} from "@ant-design/icons";
-import { Form, Input, Modal, Tooltip } from "antd";
+import { DatabaseOutlined, LeftOutlined } from "@ant-design/icons";
+import { Tooltip } from "antd";
 import type { DataNode } from "antd/es/tree";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { useAppServices } from "@/framework/context/use-app-services";
-import { PermissionGate } from "@/framework/permission/PermissionGate";
 import { extractRequestErrorMessage } from "@/framework/request/error-message";
 import { AppButton } from "@/framework/ui/common/AppButton";
 import { BusinessTree, BusinessTreePanel } from "@/framework/ui/common/BusinessTreePanel";
-import { dataCatalogCreationAvailable } from "@/modules/data-catalog/lib/creation-availability";
-import { isBuiltinLogicalCatalog } from "@/modules/data-catalog/lib/logical-catalog";
-import {
-  createLogicalCatalog,
-  deleteCatalog,
-  hasCatalogOperation,
-  previewCatalogDeletion,
-} from "@/shared/catalog";
 import type { CatalogConnectorTypeStat, CatalogRecord } from "@/shared/catalog";
 
 import styles from "./CatalogTreePanel.module.css";
@@ -57,11 +42,6 @@ type CatalogTreePanelProps = {
   schemaCounts?: Record<string, Record<string, number>>;
 };
 
-type LogicalFormValues = {
-  description?: string;
-  name: string;
-};
-
 type TreeNodeMeta =
   | { catalogId?: never; key: string; type: "group" }
   | {
@@ -80,7 +60,6 @@ type TreeNodeMeta =
     };
 
 const PHYSICAL_GROUP_KEY = "group:physical";
-const LOGICAL_GROUP_KEY = "group:logical";
 function connectorKey(type: string) {
   return `connector:${type || "unknown"}`;
 }
@@ -94,11 +73,11 @@ function schemaKey(catalogId: string, schema: string) {
 }
 
 function loadMoreKey(connectorType: string) {
-  return `catalog-load-more:${connectorType || "logical"}`;
+  return `catalog-load-more:${connectorType || "unknown"}`;
 }
 
 function connectorLoadingKey(connectorType: string) {
-  return `catalog-loading:${connectorType || "logical"}`;
+  return `catalog-loading:${connectorType || "unknown"}`;
 }
 
 function catalogSchemas(schemas: string[], locale?: string) {
@@ -115,7 +94,6 @@ export function CatalogTreePanel({
   keyword = "",
   searchLoading = false,
   searchValue = keyword,
-  onRefresh,
   onLoadCatalogsByConnectorType = async () => {},
   onSearch,
   onSearchChange = () => {},
@@ -128,20 +106,14 @@ export function CatalogTreePanel({
   schemaCounts = {},
 }: CatalogTreePanelProps) {
   const { t, i18n } = useTranslation();
-  const { message, modal } = useAppServices();
+  const { message } = useAppServices();
   const messageRef = useRef(message);
-  const [expandedKeys, setExpandedKeys] = useState<string[]>([
-    PHYSICAL_GROUP_KEY,
-    LOGICAL_GROUP_KEY,
-  ]);
+  const [expandedKeys, setExpandedKeys] = useState<string[]>([PHYSICAL_GROUP_KEY]);
   const [loadingConnectorTypeKeys, setLoadingConnectorTypeKeys] = useState<Set<string>>(
     () => new Set(),
   );
   const expandedKeysRef = useRef(expandedKeys);
   const loadingConnectorTypeKeysRef = useRef(loadingConnectorTypeKeys);
-  const [createOpen, setCreateOpen] = useState(false);
-  const [creating, setCreating] = useState(false);
-  const [form] = Form.useForm<LogicalFormValues>();
 
   const sortLocale = i18n.language || undefined;
   useEffect(() => {
@@ -153,7 +125,7 @@ export function CatalogTreePanel({
   }, [expandedKeys]);
 
   useEffect(() => {
-    const rootKeys = [PHYSICAL_GROUP_KEY, LOGICAL_GROUP_KEY];
+    const rootKeys = [PHYSICAL_GROUP_KEY];
     setExpandedKeys(rootKeys);
     expandedKeysRef.current = rootKeys;
   }, [keyword]);
@@ -201,8 +173,11 @@ export function CatalogTreePanel({
   const query = keyword.trim().toLowerCase();
   const catalogCount =
     connectorTypeStats.length > 0
-      ? connectorTypeStats.reduce((total, stat) => total + stat.catalogCount, 0)
-      : catalogs.length;
+      ? connectorTypeStats.reduce(
+          (total, stat) => total + (stat.catalogType === "physical" ? stat.catalogCount : 0),
+          0,
+        )
+      : catalogs.filter((catalog) => catalog.type !== "logical").length;
 
   const physicalCatalogs = useMemo(
     () =>
@@ -221,23 +196,6 @@ export function CatalogTreePanel({
       }),
     [catalogs, query],
   );
-
-  const logicalCatalogs = useMemo(() => {
-    const items = catalogs.filter((catalog) => {
-      if (catalog.type !== "logical") {
-        return false;
-      }
-      if (!query) {
-        return true;
-      }
-      return catalog.name.toLowerCase().includes(query) || catalog.id.toLowerCase().includes(query);
-    });
-
-    return [
-      ...items.filter(isBuiltinLogicalCatalog),
-      ...items.filter((catalog) => !isBuiltinLogicalCatalog(catalog)),
-    ];
-  }, [catalogs, query]);
 
   const treeModel = useMemo(() => {
     const metaMap = new Map<string, TreeNodeMeta>();
@@ -308,9 +266,6 @@ export function CatalogTreePanel({
             0,
           )
         : physicalCatalogs.length;
-    const logicalCatalogCount =
-      connectorTypeStats.find((stat) => stat.catalogType === "logical")?.catalogCount ??
-      logicalCatalogs.length;
 
     const physicalChildren = physicalGroups.map((group) => {
       const isLoading = loadingConnectorTypeKeys.has(connectorLoadingKey(group.connectorType));
@@ -396,165 +351,23 @@ export function CatalogTreePanel({
     });
 
     metaMap.set(PHYSICAL_GROUP_KEY, { key: PHYSICAL_GROUP_KEY, type: "group" });
-    const logicalChildren: DataNode[] = [
-      ...logicalCatalogs.map((catalog) => {
-        const nodeKey = catalogKey(catalog.id);
-        metaMap.set(nodeKey, { catalogId: catalog.id, key: nodeKey, type: "catalog" });
-        if (selectedCatalogId === catalog.id) {
-          requiredExpanded.add(LOGICAL_GROUP_KEY);
-        }
-        return {
-          key: nodeKey,
-          title: (
-            <span className={styles.catalogNodeTitle}>
-              <span className={styles.catalogNodeIcon}>
-                <AppstoreOutlined className={styles.logicalIcon} />
-              </span>
-              <span className={styles.catalogNodeName} title={catalog.name}>
-                {catalog.name}
-              </span>
-              {isBuiltinLogicalCatalog(catalog) ? (
-                <span className={styles.treeMiniTag}>{t("dataCatalog.tree.builtin")}</span>
-              ) : dataCatalogCreationAvailable && hasCatalogOperation(catalog, "delete") ? (
-                <button
-                  aria-label={t("common.delete")}
-                  className={styles.treeActionBtnVisible}
-                  onClick={(event) => {
-                    event.preventDefault();
-                    event.stopPropagation();
-                    void (async () => {
-                      let impact;
-                      try {
-                        impact = await previewCatalogDeletion(catalog.id);
-                      } catch (error) {
-                        void message.error(extractRequestErrorMessage(error));
-                        return;
-                      }
 
-                      if (!impact.canDelete) {
-                        void modal.warning({
-                          content: (
-                            <div>
-                              <div>{t("dataCatalog.tree.deleteLogicalBlockedDescription")}</div>
-                              <ul>
-                                {impact.blockers.map((blocker) => {
-                                  const count =
-                                    blocker === "protected_resources"
-                                      ? impact.protectedResources
-                                      : blocker === "build_tasks_running_or_stopping"
-                                        ? impact.buildTasks.blocking
-                                        : blocker === "discover_tasks_running"
-                                          ? impact.discoverTasks.blocking
-                                          : impact.semanticUnderstandingTasks.blocking;
-                                  return (
-                                    <li key={blocker}>
-                                      {t(`dataCatalog.tree.deleteLogicalBlockers.${blocker}`, {
-                                        count,
-                                      })}
-                                    </li>
-                                  );
-                                })}
-                              </ul>
-                            </div>
-                          ),
-                          okText: t("common.confirm"),
-                          title: t("dataCatalog.tree.deleteLogicalBlockedTitle"),
-                        });
-                        return;
-                      }
-
-                      void modal.confirm({
-                        title: t("dataCatalog.tree.deleteLogicalTitle"),
-                        content: t("dataCatalog.tree.deleteLogicalDescription", {
-                          name: catalog.name,
-                          resources: impact.resources,
-                          semanticTasks: impact.semanticUnderstandingTasks.willDelete,
-                        }),
-                        okText: t("common.delete"),
-                        cancelText: t("common.cancel"),
-                        okButtonProps: { danger: true },
-                        onOk: async () => {
-                          try {
-                            await deleteCatalog(catalog.id);
-                            message.success(t("common.success"));
-                            await onRefresh();
-                          } catch (error) {
-                            void message.error(extractRequestErrorMessage(error));
-                            throw error;
-                          }
-                        },
-                      });
-                    })();
-                  }}
-                  title={t("common.delete")}
-                  type="button"
-                >
-                  <DeleteOutlined />
-                </button>
-              ) : null}
+    const treeData: DataNode[] = [
+      {
+        children: physicalChildren,
+        key: PHYSICAL_GROUP_KEY,
+        selectable: false,
+        title: (
+          <span className={styles.rootNodeTitle}>
+            <span className={styles.rootNodeIcon}>
+              <DatabaseOutlined className={styles.rootIcon} />
             </span>
-          ),
-        };
-      }),
-      ...(logicalCatalogs.length < logicalCatalogCount
-        ? [
-            (() => {
-              const isLoading = loadingConnectorTypeKeys.has(connectorLoadingKey(""));
-              const nodeKey = loadMoreKey("");
-              metaMap.set(nodeKey, {
-                connectorType: "",
-                key: nodeKey,
-                loadedCatalogCount: logicalCatalogs.length,
-                type: "load-more",
-              });
-              return {
-                disabled: isLoading,
-                isLeaf: true,
-                key: nodeKey,
-                title: t(isLoading ? "dataCatalog.tree.loading" : "dataCatalog.tree.loadMore"),
-              };
-            })(),
-          ]
-        : []),
+            <span className={styles.rootNodeName}>{t("dataCatalog.tree.physicalGroup")}</span>
+            <span className={styles.rootCount}>{physicalCatalogCount}</span>
+          </span>
+        ),
+      },
     ];
-
-    if (logicalChildren.length > 0 || !query) {
-      requiredExpanded.add(LOGICAL_GROUP_KEY);
-    }
-
-    metaMap.set(LOGICAL_GROUP_KEY, { key: LOGICAL_GROUP_KEY, type: "group" });
-
-    const treeData: DataNode[] = [];
-
-    treeData.push({
-      children: physicalChildren,
-      key: PHYSICAL_GROUP_KEY,
-      selectable: false,
-      title: (
-        <span className={styles.rootNodeTitle}>
-          <span className={styles.rootNodeIcon}>
-            <DatabaseOutlined className={styles.rootIcon} />
-          </span>
-          <span className={styles.rootNodeName}>{t("dataCatalog.tree.physicalGroup")}</span>
-          <span className={styles.rootCount}>{physicalCatalogCount}</span>
-        </span>
-      ),
-    });
-
-    treeData.push({
-      children: logicalChildren,
-      key: LOGICAL_GROUP_KEY,
-      selectable: false,
-      title: (
-        <span className={styles.rootNodeTitle}>
-          <span className={styles.rootNodeIcon}>
-            <AppstoreOutlined className={styles.rootIcon} />
-          </span>
-          <span className={styles.rootNodeName}>{t("dataCatalog.tree.logicalGroup")}</span>
-          <span className={styles.rootCount}>{logicalCatalogCount}</span>
-        </span>
-      ),
-    });
 
     return {
       metaMap,
@@ -563,10 +376,6 @@ export function CatalogTreePanel({
     };
   }, [
     connectorTypeStats,
-    logicalCatalogs,
-    message,
-    modal,
-    onRefresh,
     physicalCatalogs,
     query,
     loadingConnectorTypeKeys,
@@ -589,28 +398,6 @@ export function CatalogTreePanel({
     });
   }, [treeModel.requiredExpandedKeys]);
 
-  const handleCreateLogical = async () => {
-    try {
-      const values = await form.validateFields();
-      setCreating(true);
-      await createLogicalCatalog({
-        name: values.name.trim(),
-        description: values.description?.trim() ?? "",
-      });
-      message.success(t("common.success"));
-      setCreateOpen(false);
-      form.resetFields();
-      await onRefresh();
-    } catch (error) {
-      if (error && typeof error === "object" && "errorFields" in error) {
-        return;
-      }
-      void message.error(extractRequestErrorMessage(error));
-    } finally {
-      setCreating(false);
-    }
-  };
-
   if (collapsed) {
     return (
       <BusinessTreePanel
@@ -626,157 +413,102 @@ export function CatalogTreePanel({
   }
 
   return (
-    <>
-      <BusinessTreePanel
-        empty={
-          treeModel.treeData.length === 0
-            ? query
-              ? t("dataCatalog.tree.noMatch")
-              : t("dataCatalog.tree.empty")
-            : undefined
-        }
-        footer={
-          <span>
-            {t("dataCatalog.tree.summary", {
-              catalogCount: catalogCount as never,
-              count: catalogCount,
-              resourceCount: resourceCount as never,
-            })}
-          </span>
-        }
-        headerActions={
-          <>
-            {dataCatalogCreationAvailable ? (
-              <PermissionGate permissions="catalog:create">
-                <Tooltip title={t("dataCatalog.tree.addLogical")}>
-                  <AppButton
-                    aria-label={t("dataCatalog.tree.addLogical")}
-                    className={styles.treeActionBtn}
-                    icon={<PlusOutlined />}
-                    onClick={() => {
-                      form.resetFields();
-                      setCreateOpen(true);
-                    }}
-                  />
-                </Tooltip>
-              </PermissionGate>
-            ) : null}
-            <Tooltip title={t("dataCatalog.tree.collapse")}>
-              <AppButton
-                aria-label={t("dataCatalog.tree.collapse")}
-                className={styles.treeActionBtn}
-                icon={<LeftOutlined />}
-                onClick={() => onToggleCollapsed?.()}
-              />
-            </Tooltip>
-          </>
-        }
-        onSearch={onSearch}
-        onSearchChange={onSearchChange}
-        searchLoading={searchLoading}
-        searchPlaceholder={t("dataCatalog.tree.searchPlaceholder")}
-        searchValue={searchValue}
-        title={t("dataCatalog.title")}
-        treeScrollClassName={styles.catalogTreeScroll}
-      >
-        <BusinessTree
-          className={styles.catalogTree}
-          expandedKeys={expandedKeys}
-          onExpand={(keys) => {
-            const nextKeys = keys.map(String);
-            setExpandedKeys(nextKeys);
-            expandedKeysRef.current = nextKeys;
-            for (const key of nextKeys) {
-              if (expandedKeys.includes(key)) {
-                continue;
-              }
-              const meta = treeModel.metaMap.get(key);
-              if (meta?.type === "connector" && meta.loadedCatalogCount === 0) {
-                loadCatalogsByConnectorType(meta.connectorType, 0);
-                continue;
-              }
-            }
-          }}
-          onSelect={(keys) => {
-            const key = String(keys[0] ?? "");
-            if (!key) {
-              return;
+    <BusinessTreePanel
+      empty={
+        treeModel.treeData.length === 0
+          ? query
+            ? t("dataCatalog.tree.noMatch")
+            : t("dataCatalog.tree.empty")
+          : undefined
+      }
+      footer={
+        <span>
+          {t("dataCatalog.tree.summary", {
+            catalogCount: catalogCount as never,
+            count: catalogCount,
+            resourceCount: resourceCount as never,
+          })}
+        </span>
+      }
+      headerActions={
+        <Tooltip title={t("dataCatalog.tree.collapse")}>
+          <AppButton
+            aria-label={t("dataCatalog.tree.collapse")}
+            className={styles.treeActionBtn}
+            icon={<LeftOutlined />}
+            onClick={() => onToggleCollapsed?.()}
+          />
+        </Tooltip>
+      }
+      onSearch={onSearch}
+      onSearchChange={onSearchChange}
+      searchLoading={searchLoading}
+      searchPlaceholder={t("dataCatalog.tree.searchPlaceholder")}
+      searchValue={searchValue}
+      title={t("dataCatalog.title")}
+      treeScrollClassName={styles.catalogTreeScroll}
+    >
+      <BusinessTree
+        className={styles.catalogTree}
+        expandedKeys={expandedKeys}
+        onExpand={(keys) => {
+          const nextKeys = keys.map(String);
+          setExpandedKeys(nextKeys);
+          expandedKeysRef.current = nextKeys;
+          for (const key of nextKeys) {
+            if (expandedKeys.includes(key)) {
+              continue;
             }
             const meta = treeModel.metaMap.get(key);
-            if (!meta) {
-              return;
+            if (meta?.type === "connector" && meta.loadedCatalogCount === 0) {
+              loadCatalogsByConnectorType(meta.connectorType, 0);
+              continue;
             }
-            if (meta.type === "connector") {
-              const currentKeys = expandedKeysRef.current;
-              const nextKeys = currentKeys.includes(key)
-                ? currentKeys.filter((expandedKey) => expandedKey !== key)
-                : [...currentKeys, key];
+          }
+        }}
+        onSelect={(keys) => {
+          const key = String(keys[0] ?? "");
+          if (!key) {
+            return;
+          }
+          const meta = treeModel.metaMap.get(key);
+          if (!meta) {
+            return;
+          }
+          if (meta.type === "connector") {
+            const currentKeys = expandedKeysRef.current;
+            const nextKeys = currentKeys.includes(key)
+              ? currentKeys.filter((expandedKey) => expandedKey !== key)
+              : [...currentKeys, key];
+            setExpandedKeys(nextKeys);
+            expandedKeysRef.current = nextKeys;
+            if (!currentKeys.includes(key) && meta.loadedCatalogCount === 0) {
+              loadCatalogsByConnectorType(meta.connectorType, 0);
+            }
+            return;
+          }
+          if (meta.type === "load-more") {
+            loadCatalogsByConnectorType(meta.connectorType, meta.loadedCatalogCount);
+            return;
+          }
+          if (meta.type === "catalog") {
+            if (!expandedKeysRef.current.includes(key)) {
+              const nextKeys = [...expandedKeysRef.current, key];
               setExpandedKeys(nextKeys);
               expandedKeysRef.current = nextKeys;
-              if (!currentKeys.includes(key) && meta.loadedCatalogCount === 0) {
-                loadCatalogsByConnectorType(meta.connectorType, 0);
-              }
-              return;
             }
-            if (meta.type === "load-more") {
-              loadCatalogsByConnectorType(meta.connectorType, meta.loadedCatalogCount);
-              return;
-            }
-            if (meta.type === "catalog") {
-              if (!expandedKeysRef.current.includes(key)) {
-                const nextKeys = [...expandedKeysRef.current, key];
-                setExpandedKeys(nextKeys);
-                expandedKeysRef.current = nextKeys;
-              }
-              onSelectScope?.(null);
-              onSelectCatalog(meta.catalogId);
-              return;
-            }
-            if (meta.type === "schema") {
-              onSelectCatalog(meta.catalogId);
-              onSelectScope?.({ schema: meta.schema });
-            }
-          }}
-          selectedKeys={selectedKey ? [selectedKey] : []}
-          treeData={treeModel.treeData}
-        />
-      </BusinessTreePanel>
-
-      <Modal
-        cancelText={t("common.cancel")}
-        className={styles.logicalModal}
-        confirmLoading={creating}
-        destroyOnHidden
-        okText={t("common.create")}
-        onCancel={() => {
-          setCreateOpen(false);
-          form.resetFields();
+            onSelectScope?.(null);
+            onSelectCatalog(meta.catalogId);
+            return;
+          }
+          if (meta.type === "schema") {
+            onSelectCatalog(meta.catalogId);
+            onSelectScope?.({ schema: meta.schema });
+          }
         }}
-        onOk={() => {
-          void handleCreateLogical();
-        }}
-        open={createOpen}
-        rootClassName={styles.logicalModalRoot}
-        title={t("dataCatalog.tree.addLogicalTitle")}
-        width={440}
-      >
-        <Form form={form} layout="vertical" requiredMark={false}>
-          <Form.Item
-            label={t("dataCatalog.tree.logicalName")}
-            name="name"
-            rules={[{ required: true, message: t("common.required") }]}
-          >
-            <Input maxLength={64} placeholder={t("dataCatalog.tree.logicalNamePlaceholder")} />
-          </Form.Item>
-          <Form.Item label={t("common.description")} name="description">
-            <Input.TextArea
-              maxLength={200}
-              placeholder={t("dataCatalog.tree.logicalDescriptionPlaceholder")}
-              rows={3}
-            />
-          </Form.Item>
-        </Form>
-      </Modal>
-    </>
+        selectedKeys={selectedKey ? [selectedKey] : []}
+        treeData={treeModel.treeData}
+      />
+    </BusinessTreePanel>
   );
 }

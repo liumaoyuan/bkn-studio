@@ -82,8 +82,7 @@ function hasCascadeImpact(impact: CatalogDeletionImpact) {
     impact.catalogHealthCheckSchedules > 0 ||
     impact.discoverSchedules > 0 ||
     impact.buildTasks.willDelete > 0 ||
-    impact.discoverTasks.willDelete > 0 ||
-    impact.semanticUnderstandingTasks.willDelete > 0
+    impact.discoverTasks.willDelete > 0
   );
 }
 
@@ -122,12 +121,6 @@ function CatalogDeletionImpactDetails({
           {t("dataConnect.dangerDelete.discoverTasks", {
             count: impact.discoverTasks.willDelete,
             blocking: impact.discoverTasks.blocking,
-          })}
-        </li>
-        <li>
-          {t("dataConnect.dangerDelete.semanticUnderstandingTasks", {
-            count: impact.semanticUnderstandingTasks.willDelete,
-            blocking: impact.semanticUnderstandingTasks.blocking,
           })}
         </li>
       </ul>
