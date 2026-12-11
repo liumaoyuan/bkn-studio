@@ -22,7 +22,7 @@ export const reportGraphZhCN = {
     },
     title: "报文知识与事件图谱",
     description:
-      "从 TXT、MD、DOCX、PDF 报文抽取实体、关系、事件和规范化时间；关系数据库保存完整事实与证据，BKN 图谱通过 Outbox 异步更新。",
+      "从 TXT、MD、DOCX、PDF 报文、射击公告 CSV/ZIP 和带标注图片抽取实体、关系、事件和规范化时间；关系数据库保存完整事实与证据，BKN 图谱通过 Outbox 异步更新。",
     space: {
       label: "数据空间",
       placeholder: "选择数据空间",
@@ -155,7 +155,7 @@ export const reportGraphZhCN = {
       uploadTitle: "导入报文并抽取图谱",
       file: "报文文件",
       graph: "目标图谱库",
-      fileHint: "支持 TXT、MD、DOCX、PDF；扫描版 PDF 会自动执行中英文 OCR 后继续抽取。",
+      fileHint: "支持 TXT、MD、DOCX、PDF、射击公告 CSV/ZIP；带框图片会执行 OCR 和标注框关联。",
       goToIngestAgent: "前往报文入库 Agent",
       titleField: "报文标题",
       reportType: "报文类型",

@@ -450,7 +450,7 @@ export function ReportExtractionImportPanel({
             </Form.Item>
             <Form.Item label={t("dataIngestion.reportExtractionModes.noAgent.file")}>
               <Upload.Dragger
-                accept=".txt,.md,.docx,.pdf"
+                accept=".txt,.md,.docx,.pdf,.csv,.xlsx,.xlsm,.zip,.jpg,.jpeg,.png,.webp,.bmp,.tif,.tiff"
                 beforeUpload={(nextFile) => {
                   setFiles((current) => {
                     if (

@@ -261,7 +261,7 @@ export const dataIngestionEnUS = {
             {
               title: "Upload and inspect the report",
               description:
-                "Validate file type, size, MIME type, filename, and fingerprint for TXT, MD, DOCX, and PDF. Repeated files retain deduplication evidence rather than being ingested without confirmation.",
+                "Validate file type, size, MIME type, filename, and fingerprint for ordinary reports, shooting-bulletin CSV/Excel/ZIP files, and annotated images. Repeated files retain deduplication evidence.",
               output: "File inventory, fingerprint, and deduplication key",
             },
             {
@@ -357,7 +357,7 @@ export const dataIngestionEnUS = {
             {
               title: "Upload and validate the report",
               description:
-                "Validate TXT, MD, DOCX, and PDF type, size, and readability, then calculate the content fingerprint. Incompatible or oversized files are blocked before task creation.",
+                "Validate type, size, and readability for ordinary reports, CSV/ZIP bulletins, and annotated images, then calculate the content fingerprint. Incompatible or oversized files are blocked before task creation.",
               output: "File inventory, fingerprint, and validation result",
             },
             {
@@ -477,12 +477,12 @@ export const dataIngestionEnUS = {
         title: "No-Agent basic extraction",
         badge: "For constrained infrastructure",
         fit: "For environments without Agent, MCP, model, or compute.",
-        flow: "Upload report → choose platform default or structured user rule → no Agent session → submit directly to the report API → parse and OCR → rule entity extraction → rule relation and event extraction → align and validate → persist facts → project graph → human review",
+        flow: "Upload a report, shooting-bulletin CSV/Excel/ZIP, or annotated image → select a deterministic adapter → no Agent session → deduplicate and expand bulletins or associate image boxes with OCR text → rule entity extraction → relation and event generation → align and validate → persist facts → project graph → human review",
         rules:
           "Platform default rules or a structured JSON/YAML user rule selected for this import",
         structuredRules:
           "Structured JSON/YAML rules can be uploaded; natural-language rules remain Agent-model only",
-        formTitle: "No-Agent report upload",
+        formTitle: "No-Agent report and structured-data processing",
         file: "Report file",
         fileRequired: "Select a report file.",
         graphRequired: "Select a target graph library.",
@@ -495,10 +495,11 @@ export const dataIngestionEnUS = {
           "A new version is created only when an existing report is explicitly selected. Matching filenames never merge automatically.",
         updateSingleFile: "Select exactly one file when updating an existing report.",
         updateTargetRequired: "Select an existing report to update.",
-        uploadHint: "Upload a TXT, MD, DOCX, or PDF report",
-        replaceHint: "Click to replace the current report",
+        uploadHint:
+          "Upload TXT, MD, DOCX, PDF, a shooting-bulletin CSV/Excel/ZIP, or an annotated image",
+        replaceHint: "Click to replace the current file",
         batchHint:
-          "Multi-file and batched submission are supported, up to {{count}} files per batch with bounded background workers.",
+          "Multi-file and batched submission are supported, up to {{count}} files per batch. ZIP contents are deduplicated and expanded before extraction; bounded background workers run the tasks.",
         ruleNoticeTitle: "No-Agent rule selection",
         ruleNotice:
           "This mode creates no Agent session and calls no model. The platform default applies when no user rule is selected; users may upload and select structured JSON/YAML rules. Natural-language Markdown rules remain Agent-only.",
@@ -531,7 +532,7 @@ export const dataIngestionEnUS = {
           "Movement, transit, patrol, exercise, deployment, arrival, departure, reconnaissance, tracking, interception, engagement, and related events",
         ocr: "OCR",
         ocrValue:
-          "Determined automatically from the file. Scanned PDFs require Tesseract; unavailable OCR is reported explicitly.",
+          "Scanned PDFs and annotated images are OCRed automatically. Images also use OpenCV to detect annotation boxes and associate nearby text; unavailable Tesseract is reported explicitly.",
         submit: "Start no-Agent extraction",
         submitted: "Report submitted for no-Agent basic extraction",
         failed: "No-Agent extraction submission failed",

@@ -247,7 +247,7 @@ export const dataIngestionZhCN = {
             {
               title: "上传并检查报文",
               description:
-                "校验文件类型、大小、MIME、文件名和指纹，确认支持 TXT、MD、DOCX、PDF；重复文件会保留去重依据，不会在未确认时重复入库。",
+                "校验文件类型、大小、MIME、文件名和指纹，确认支持普通报文、射击公告 CSV/Excel/ZIP 和带标注图片；重复文件保留去重依据。",
               output: "文件清单、文件指纹和去重键",
             },
             {
@@ -343,7 +343,7 @@ export const dataIngestionZhCN = {
             {
               title: "上传并校验报文",
               description:
-                "校验 TXT、MD、DOCX、PDF 的类型、大小和内容可读性，计算结果指纹。类型不兼容或文件超限时在任务创建前阻止提交。",
+                "校验普通报文、CSV/ZIP 公告和带标注图片的类型、大小和内容可读性，计算结果指纹。类型不兼容或文件超限时在任务创建前阻止提交。",
               output: "文件清单、文件指纹和校验结果",
             },
             {
@@ -462,10 +462,10 @@ export const dataIngestionZhCN = {
         title: "无 Agent 基础抽取",
         badge: "受限基础设施使用",
         fit: "适用于没有 Agent、MCP、模型或算力的环境。",
-        flow: "上传报文 → 选择平台默认或结构化用户规则 → 不创建 Agent 会话 → 直接提交报文接口 → 解析与 OCR → 规则实体抽取 → 规则关系与事件抽取 → 对齐与校验 → 保存事实 → 图谱投影 → 人工审核",
+        flow: "上传报文、射击公告 CSV/Excel/ZIP 或带框图片 → 自动选择确定性适配器 → 不创建 Agent 会话 → 公告去重与时间展开或图片框文关联 → 规则实体抽取 → 关系与事件生成 → 对齐与校验 → 保存事实 → 图谱投影 → 人工审核",
         rules: "平台默认规则，或本次选择的 JSON/YAML 结构化用户规则",
         structuredRules: "支持上传 JSON/YAML 结构化规则；自然语言规则仍由 Agent 模型执行",
-        formTitle: "无 Agent 普通报文上传",
+        formTitle: "无 Agent 报文与结构化数据处理",
         file: "报文文件",
         fileRequired: "请选择报文文件",
         graphRequired: "请选择目标图谱库",
@@ -477,9 +477,10 @@ export const dataIngestionZhCN = {
         updateTargetHint: "只有明确选择已有报文时才创建新版本；同名文件不会自动合并。",
         updateSingleFile: "更新已有报文时每次只能选择一个文件",
         updateTargetRequired: "请选择要更新的已有报文",
-        uploadHint: "上传 TXT、MD、DOCX 或 PDF 报文",
-        replaceHint: "点击可替换当前报文",
-        batchHint: "支持多文件与分批提交，单批最多 {{count}} 份；后台按有界工作线程执行。",
+        uploadHint: "上传 TXT、MD、DOCX、PDF，或射击公告 CSV/Excel/ZIP、带框图片",
+        replaceHint: "点击可替换当前文件",
+        batchHint:
+          "支持多文件与分批提交，单批最多 {{count}} 份；ZIP 会按内容去重后展开公告，后台按有界工作线程执行。",
         ruleNoticeTitle: "无 Agent 规则选择",
         ruleNotice:
           "该方式不会创建 Agent 会话，也不会调用模型。未选择用户规则时使用平台默认规则；用户可以上传并选择 JSON/YAML 结构化规则。自然语言 Markdown 规则仍只由 Agent 模型执行。",
@@ -509,7 +510,8 @@ export const dataIngestionZhCN = {
         supportedEvents: "支持事件",
         supportedEventsValue: "移动、航渡、巡逻、演习、部署、抵离港、侦察、跟踪、拦截、交火等",
         ocr: "OCR",
-        ocrValue: "按文件自动判断；扫描 PDF 需要部署 Tesseract，未启用时会明确返回 OCR 不可用",
+        ocrValue:
+          "扫描 PDF 和带框图片按文件自动 OCR；图片同时用 OpenCV 检测框选轮廓并关联框旁文字，未启用 Tesseract 时会明确返回不可用",
         submit: "开始无 Agent 抽取",
         submitted: "报文已提交无 Agent 基础抽取",
         failed: "无 Agent 抽取提交失败",

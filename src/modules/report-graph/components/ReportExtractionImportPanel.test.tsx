@@ -186,10 +186,13 @@ describe("ReportExtractionImportPanel", () => {
     expect(await screen.findByText("当前规则详情")).toBeInTheDocument();
     expect(screen.getByText("平台默认抽取方案")).toBeInTheDocument();
     expect(screen.getByText("rules-report-extractor-v3")).toBeInTheDocument();
-    expect(screen.getByText(/扫描 PDF 需要部署 Tesseract/)).toBeInTheDocument();
+    expect(screen.getByText(/图片同时用 OpenCV/)).toBeInTheDocument();
     const fileInputs = container.querySelectorAll<HTMLInputElement>('input[type="file"]');
     const input = fileInputs[fileInputs.length - 1];
     expect(input).not.toBeNull();
+    expect(input?.accept).toContain(".csv");
+    expect(input?.accept).toContain(".zip");
+    expect(input?.accept).toContain(".png");
     const file = new File(["报文正文"], "report.txt", { type: "text/plain" });
     fireEvent.change(input, { target: { files: [file] } });
     fireEvent.click(screen.getByRole("button", { name: "开始无 Agent 抽取" }));
