@@ -615,13 +615,13 @@ export const reportGraphEnUS = {
         "{{entities}} entities, {{entityAlignments}} entity alignments, {{assertions}} relations, {{events}} events, and {{eventAlignments}} event alignments.",
       policyTitle: "Review thresholds and scoring",
       policyEntity:
-        "Entity alignment: base score S0 = max(lexical similarity, 0.45×BM25 + 0.25×vector similarity + 0.2×lexical similarity + 0.1×phonetic similarity). With model reranking, final score S = 0.65×S0 + 0.35×reranker score. S≥0.92 auto-merges, 0.72≤S<0.92 requires review, and S<0.72 remains a candidate. Without similar candidates, extraction confidence ≥0.90 auto-approves; otherwise the entity remains a candidate.",
+        "Entity alignment is precision-first: same type, name, model or class only recalls candidates and never triggers an automatic merge by itself. Base score S0 = max(lexical similarity, 0.45×BM25 + 0.25×character hash vector + 0.20×lexical + 0.10×phonetic); with optional model reranking, S = 0.65×S0 + 0.35×model score. A fuzzy candidate can auto-merge only when S≥0.95, Top1−Top2≥0.08, extraction confidence≥0.90, and there is no conflict in instance identifier, unit, country, business role or fixed-facility coordinates. 0.72≤S<0.95 or any failed safety guard requires review; S<0.72 remains a candidate. An exact canonical name or approved alias may auto-link, unless an identity conflict is detected.",
       policyAssertion:
-        "Relations: when type constraints and both entities pass, confidence C≥0.90 is published, 0.72≤C<0.90 requires review, and C<0.72 remains a candidate. Re-extraction inherits a prior published decision for the same fact; only new facts re-enter review.",
+        "Relations: first verify that the predicate is registered, both endpoint types satisfy constraints, and both entities are approved, then compare confidence C. All checks must pass and C≥0.90 for automatic publication. 0.72≤C<0.90, or any failed type/entity check, requires review; C<0.72 remains a candidate. The review page shows every check, failure reason and threshold. Re-extraction inherits a prior published decision for the same fact; only new facts re-enter review.",
       policyEvent:
-        "Event alignment: score S = 0.4×time overlap + 0.2×location match + 0.25×participant Jaccard + 0.15×title similarity, where time overlap = intersection of the two time ranges ÷ the longer range. S≥0.90 auto-merges, 0.78≤S<0.90 requires confirmation, and S<0.78 does not auto-align. An event with extraction confidence <0.90 also requires review.",
+        "Event alignment: S = 0.40×time overlap + 0.20×location match + 0.25×participant Jaccard + 0.15×title similarity, where time overlap = intersection of the ranges ÷ the longer range. Even when S≥0.95, automatic merge also requires Top1−Top2≥0.08, extraction confidence≥0.90, non-conflicting time and location, and intersecting key participants. 0.78≤S<0.95 or any failed guard requires review; S<0.78 creates no automatic alignment. The page shows each score component, margin and blocker.",
       policyNote:
-        "Candidates never enter the canonical graph or count as an approved conclusion. They are excluded from entity lists by default and appear only when “Include review and candidate items” is enabled.",
+        "Decisions always follow this order: same-type recall → hard-conflict veto → score and margin checks → extraction-confidence check → automatic pass or review. Model timeout, throttling or unavailability never blocks extraction and a degraded model score is never used as an automatic-merge basis. Candidates never enter the canonical graph. Entity candidates with identifier, unit, country, role or fixed-coordinate conflicts cannot be batch-confirmed; expand the reasons and review them individually.",
       batchApprove: "Approve selected",
       batchReject: "Reject selected",
       batchRejectTitle: "Reject pending reviews",
@@ -650,6 +650,15 @@ export const reportGraphEnUS = {
       entityAlignmentCandidateCount:
         "{{count}} alternative targets; one decision resolves the group",
       entityAlignmentRecommended: "Recommended",
+      entityAlignmentWhy: "Policy and explanation: thresholds, score components and checks",
+      entityAlignmentThresholds: "Threshold decision",
+      entityAlignmentThresholdValues:
+        "Auto merge {{auto}}; review {{review}}; minimum margin {{margin}}; current lead over the next candidate {{actualMargin}}.",
+      entityAlignmentScoreParts: "Score breakdown",
+      entityAlignmentScoreValues:
+        "Lexical {{lexical}} · BM25 {{bm25}} · character hash vector {{vector}} · phonetic {{phonetic}} · model rerank {{model}}.",
+      entityAlignmentCheckValues: "(incoming {{incoming}}; candidate {{existing}})",
+      hardConflict: "Hard conflict",
       entityAlignmentMergeInto: "Merge into this entity",
       entityAlignmentKeepSeparate: "Merge none; keep separate",
       entityAlignmentNoCandidates: "No merge target available",

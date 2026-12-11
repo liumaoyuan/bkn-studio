@@ -76,7 +76,7 @@ export type ReportGraphRuleCatalog = {
 export type ReportGraphWarning = {
   code?: string;
   message?: string;
-  severity?: "info" | "warning" | string;
+  severity?: string;
 };
 
 export type ExtractionRun = {
@@ -159,6 +159,29 @@ export type EntityMentionView = {
   evidence: EvidenceView | null;
 };
 
+export type ReviewPolicyCheck = {
+  code: string;
+  label: string;
+  passed: boolean;
+  status?: string;
+  message?: string;
+  incoming?: string[];
+  existing?: string[];
+};
+
+export type AlignmentReviewPolicy = {
+  version: string;
+  mode?: string;
+  decision?: string;
+  primary_reason?: string;
+  thresholds: Record<string, number | string>;
+  candidate_margin?: number;
+  candidate_blockers?: string[];
+  checks?: ReviewPolicyCheck[];
+  score_breakdown?: Record<string, number>;
+  blockers?: string[];
+};
+
 export type AssertionView = {
   id: string;
   graph_id: string;
@@ -210,6 +233,7 @@ export type AssertionView = {
   report_version_id?: string | null;
   evidence_ids?: string[];
   graph_sync_status: string;
+  review_policy?: AlignmentReviewPolicy;
   roles: Array<{
     role_name: string;
     entity_id: string | null;
@@ -447,7 +471,9 @@ export type EntityResolutionCandidateView = {
   vector_score: number;
   model_score: number;
   total_score: number;
-  evidence: Record<string, unknown>;
+  evidence: Record<string, unknown> & {
+    policy?: AlignmentReviewPolicy;
+  };
 };
 
 export type EntityAlignmentView = {

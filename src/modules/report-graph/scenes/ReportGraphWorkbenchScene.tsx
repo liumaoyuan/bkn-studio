@@ -3988,27 +3988,47 @@ export function ReportGraphWorkbenchScene() {
                 <Typography.Text type="secondary">{t("reportGraph.review.empty")}</Typography.Text>
               ) : null}
               {reviewAssertions.map((item) => (
-                <Space key={item.id} wrap>
-                  <Checkbox
-                    checked={selectedReviewKeys.has(reviewSelectionKey("assertion", item.id))}
-                    onChange={(event) =>
-                      toggleReviewSelection(
-                        { targetType: "assertion", targetId: item.id },
-                        event.target.checked,
-                      )
-                    }
-                  />
-                  <Typography.Text>
-                    {item.subject_name} {item.predicate} {item.object_name}
-                  </Typography.Text>
-                  <Tag>{item.confidence.toFixed(2)}</Tag>
-                  <Button onClick={() => void submitReview("assertion", item.id, "publish")}>
-                    {t("reportGraph.actions.publish")}
-                  </Button>
-                  <Button danger onClick={() => void submitReview("assertion", item.id, "reject")}>
-                    {t("reportGraph.actions.reject")}
-                  </Button>
-                </Space>
+                <div key={item.id}>
+                  <Space wrap>
+                    <Checkbox
+                      checked={selectedReviewKeys.has(reviewSelectionKey("assertion", item.id))}
+                      onChange={(event) =>
+                        toggleReviewSelection(
+                          { targetType: "assertion", targetId: item.id },
+                          event.target.checked,
+                        )
+                      }
+                    />
+                    <Typography.Text>
+                      {item.subject_name} {item.predicate} {item.object_name}
+                    </Typography.Text>
+                    <Tag>{item.confidence.toFixed(3)}</Tag>
+                    <Button onClick={() => void submitReview("assertion", item.id, "publish")}>
+                      {t("reportGraph.actions.publish")}
+                    </Button>
+                    <Button
+                      danger
+                      onClick={() => void submitReview("assertion", item.id, "reject")}
+                    >
+                      {t("reportGraph.actions.reject")}
+                    </Button>
+                  </Space>
+                  {item.review_policy ? (
+                    <Space direction="vertical" size={2} style={{ marginTop: 4 }}>
+                      <Typography.Text type="secondary">
+                        {item.review_policy.primary_reason}
+                      </Typography.Text>
+                      {(item.review_policy.checks ?? []).map((check) => (
+                        <Typography.Text
+                          key={check.code}
+                          type={check.passed ? "success" : "danger"}
+                        >
+                          {check.passed ? "✓" : "✕"} {check.label}：{check.message}
+                        </Typography.Text>
+                      ))}
+                    </Space>
+                  ) : null}
+                </div>
               ))}
               <Pagination
                 current={reviewAssertionPage}
@@ -4110,8 +4130,10 @@ export function ReportGraphWorkbenchScene() {
                   <Typography.Text>{item.source_event?.title ?? item.id}</Typography.Text>
                   <Typography.Text type="secondary">→</Typography.Text>
                   <Typography.Text>{item.target_event?.title ?? "—"}</Typography.Text>
-                  <Tag color="blue">{item.score.toFixed(2)}</Tag>
-                  <Typography.Text type="secondary">{item.rationale}</Typography.Text>
+                  <Tag color="blue">{item.score.toFixed(3)}</Tag>
+                  <Typography.Paragraph type="secondary" style={{ margin: 0 }}>
+                    {item.rationale}
+                  </Typography.Paragraph>
                   <Button onClick={() => void submitEventAlignment(item, "approve")}>
                     {t("reportGraph.actions.approve")}
                   </Button>

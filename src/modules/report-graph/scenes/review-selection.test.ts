@@ -258,4 +258,43 @@ describe("entityAlignmentBatchSelection", () => {
       candidateId: "entity-2",
     });
   });
+
+  it("does not batch-select a candidate with hard identity conflicts", () => {
+    const alignment: EntityAlignmentView = {
+      source_entity: {
+        id: "entity-1",
+        name: "海锋一号",
+        entity_type: "Equipment",
+        status: "review",
+        confidence: 0.9,
+      },
+      decision: null,
+      candidates: [
+        {
+          id: "candidate-1",
+          candidate_entity_id: "entity-2",
+          candidate_name: "海锋一号",
+          candidate_type: "Equipment",
+          rank: 1,
+          recall_source: "test",
+          rule_score: 1,
+          lexical_score: 1,
+          bm25_score: 1,
+          vector_score: 1,
+          model_score: 1,
+          total_score: 0.99,
+          evidence: {
+            policy: {
+              version: "test",
+              thresholds: { auto: 0.95, review: 0.72, min_margin: 0.08 },
+              candidate_blockers: ["装备实例编号明确不同，禁止自动合并"],
+              checks: [],
+            },
+          },
+        },
+      ],
+    };
+
+    expect(entityAlignmentBatchSelection(alignment)).toBeNull();
+  });
 });
