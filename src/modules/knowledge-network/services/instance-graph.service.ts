@@ -36,6 +36,8 @@ export type InstanceGraphEdge = {
   /** 关系有效期（可空=不限）。 */
   validFrom?: string | null;
   validTo?: string | null;
+  /** 人工关系持久化的附加属性。 */
+  properties?: Record<string, unknown> | null;
 };
 
 export type InstanceGraphObjectTypeStat = {
@@ -646,6 +648,7 @@ export async function loadInstanceGraph(
       manual: true,
       validFrom: item.validFrom ?? null,
       validTo: item.validTo ?? null,
+      properties: item.properties ?? null,
     });
   }
 

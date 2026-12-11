@@ -39,6 +39,10 @@ import {
   deleteInstanceRelation,
   updateInstanceRelationProperties,
 } from "@/modules/knowledge-network/services/instance-relations.service";
+import {
+  formatRelationProperties,
+  parseRelationProperties,
+} from "@/modules/knowledge-network/services/instance-relation-properties";
 import { paletteFor } from "@/modules/knowledge-network/components/copilot/ontology-graph.palette";
 
 import styles from "./InstanceGraphSection.module.css";
@@ -399,6 +403,7 @@ export function InstanceGraphSection({ networkId }: Props) {
           otherLabel: other?.label ?? otherId,
           otherType: other?.objectTypeName ?? "",
           manual: edge.manual,
+          properties: edge.properties,
         };
       });
   }, [merged, selectedId]);
@@ -439,9 +444,7 @@ export function InstanceGraphSection({ networkId }: Props) {
       return;
     }
     try {
-      const properties = edgePropsEditor.draft.trim()
-        ? (JSON.parse(edgePropsEditor.draft) as Record<string, unknown>)
-        : {};
+      const properties = parseRelationProperties(edgePropsEditor.draft);
       await updateInstanceRelationProperties(networkId, edgePropsEditor.id, properties);
       setNotice(t("knowledgeNetwork.instanceRelationPropsSaved"));
       setEdgePropsEditor(null);
@@ -994,7 +997,7 @@ export function InstanceGraphSection({ networkId }: Props) {
                                     id: item.id.startsWith("manual:")
                                       ? item.id.slice("manual:".length)
                                       : item.id,
-                                    draft: "{}",
+                                    draft: formatRelationProperties(item.properties),
                                   })
                                 }
                               />
@@ -1050,7 +1053,7 @@ export function InstanceGraphSection({ networkId }: Props) {
                   onDelete={(edgeId) => void handleDeleteManualEdge(edgeId)}
                   onEdit={(edgeId) =>
                     setEdgePropsEditor({
-                      draft: "{}",
+                      draft: formatRelationProperties(selectedEdge.properties),
                       id: edgeId.startsWith("manual:") ? edgeId.slice("manual:".length) : edgeId,
                     })
                   }
@@ -1061,7 +1064,7 @@ export function InstanceGraphSection({ networkId }: Props) {
         </>
       )}
       <Modal
-        cancelText={t("knowledgeNetwork.instanceEditorCancel")}
+        cancelText={t("common.cancel")}
         okText={t("knowledgeNetwork.instanceRelationPropsSave")}
         onCancel={() => setEdgePropsEditor(null)}
         onOk={() => void handleSaveEdgeProps()}
