@@ -99,6 +99,67 @@
   flex: 1;
 }
 
+.preflightHint {
+  color: #64748b;
+  font-size: 12px;
+  margin: 0 0 10px;
+}
+
+.preflightHidden {
+  display: none;
+}
+
+.preflightLoading {
+  color: #64748b;
+  font-size: 12px;
+  padding: 12px 0;
+}
+
+.preflightList {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-height: 320px;
+  overflow: auto;
+}
+
+.preflightRow {
+  border: 1px solid #e5e7eb;
+  border-radius: 8px;
+  padding: 8px 10px;
+  background: #f8fafc;
+}
+
+.preflightName {
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.preflightMeta {
+  color: #475569;
+  font-size: 12px;
+  margin-top: 2px;
+}
+
+.preflightWarning {
+  color: #b45309;
+  font-size: 12px;
+  margin-top: 4px;
+}
+
+.preflightError {
+  color: #b91c1c;
+  font-size: 12px;
+  margin-top: 4px;
+  word-break: break-all;
+}
+
+.preflightRecommend {
+  color: #1d4ed8;
+  font-size: 12px;
+  margin: 10px 0 0;
+}
+
 .batchSummary {
   margin: 8px 0 12px;
   padding: 10px 12px;
@@ -134,4 +195,30 @@
 
 .batchError {
   color: #dc2626;
+}
+
+.preflightLink {
+  margin: 4px 0 0;
+  font-size: 12px;
+  color: #1677ff;
+}
+
+.rowEditorInput {
+  width: 100%;
+  border: 1px solid var(--ant-color-border, #d9d9d9);
+  border-radius: 4px;
+  font-size: 12px;
+  padding: 2px 6px;
+}
+
+.rowEditorSheetFilter {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 8px 0 12px;
+  font-size: 12px;
+}
+
+.rowEditorSheetFilter > :last-child {
+  width: 220px;
 }

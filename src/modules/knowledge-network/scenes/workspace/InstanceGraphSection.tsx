@@ -1,4 +1,4 @@
-/**
+﻿/**
  * Copyright (c) 2026 OpenBKN
  * SPDX-License-Identifier: LicenseRef-OpenBKN
  * Licensed under the OpenBKN License, a modified Apache 2.0 with Additional
@@ -8,6 +8,7 @@
 import {
   AimOutlined,
   CloseOutlined,
+  DeleteOutlined,
   DownOutlined,
   EditOutlined,
   NodeIndexOutlined,
@@ -16,15 +17,16 @@ import {
   SearchOutlined,
   UndoOutlined,
 } from "@ant-design/icons";
-import { Alert, Dropdown, Empty, Input, Popover, Select, Spin, Tag } from "antd";
+import { Alert, Checkbox, Dropdown, Empty, Input, Modal, Popover, Select, Spin, Tag } from "antd";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { useNavigate } from "react-router-dom";
 
 import { AppButton } from "@/framework/ui/common/AppButton";
 
-import { OntologyGraph } from "@/modules/knowledge-network/components/copilot/OntologyGraph";
-import type { CopilotIr } from "@/modules/knowledge-network/services/ontology-copilot.service";
+import { InstanceGraphCanvas } from "@/modules/knowledge-network/components/copilot/InstanceGraphCanvas";
+import { InstanceGraphEdgePanel } from "@/modules/knowledge-network/components/copilot/InstanceGraphEdgePanel";
 import {
   expandInstanceNeighbors,
   filterInstanceNodes,
@@ -33,6 +35,10 @@ import {
   type InstanceGraphEdge,
   type InstanceGraphNode,
 } from "@/modules/knowledge-network/services/instance-graph.service";
+import {
+  deleteInstanceRelation,
+  updateInstanceRelationProperties,
+} from "@/modules/knowledge-network/services/instance-relations.service";
 import { paletteFor } from "@/modules/knowledge-network/components/copilot/ontology-graph.palette";
 
 import styles from "./InstanceGraphSection.module.css";
@@ -87,15 +93,20 @@ function isHiddenColumn(key: string): boolean {
  * property mappings on the client. M2 adds "expand neighbors" (on-demand
  * server query by mapped value), a node detail panel and a local-only view.
  */
-export function InstanceGraphSection({ networkId, networkName }: Props) {
+export function InstanceGraphSection({ networkId }: Props) {
   const { t } = useTranslation();
   const navigate = useNavigate();
   const [state, setState] = useState<LoadState>({ status: "loading" });
   const [extra, setExtra] = useState<ExtraGraph>(EMPTY_EXTRA);
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [selectedEdgeId, setSelectedEdgeId] = useState<string | null>(null);
   const [focusOnly, setFocusOnly] = useState(false);
   const [query, setQuery] = useState("");
+  const [timeEnabled, setTimeEnabled] = useState(false);
+  const [timeAt, setTimeAt] = useState<number | null>(null);
   const [typeFilters, setTypeFilters] = useState<string[]>([]);
+  const [viewMode, setViewMode] = useState<"net" | "tree">("net");
+  const [collapsedIds, setCollapsedIds] = useState<Set<string>>(new Set());
   const [expanding, setExpanding] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
   const graphWrapRef = useRef<HTMLDivElement | null>(null);
@@ -206,9 +217,45 @@ export function InstanceGraphSection({ networkId, networkName }: Props) {
 
   const merged = useMemo(() => (data ? mergeGraph(data, extra) : null), [data, extra]);
 
+  const hierarchy = useMemo(() => {
+    if (!merged) {
+      return null;
+    }
+    const edges = merged.edges.filter((edge) => /下辖|隶属|上级|归属|包含|辖/.test(edge.name));
+    if (edges.length === 0) {
+      return null;
+    }
+    const children = new Map<
+      string,
+      Array<{ edge: (typeof merged.edges)[number]; node: (typeof merged.nodes)[number] }>
+    >();
+    const parented = new Set<string>();
+    const byId = new Map(merged.nodes.map((node) => [node.id, node]));
+    edges.forEach((edge) => {
+      // 本体系里「下辖 / 隶属」统一按 child -> parent 存（source 是下级）。
+      const parentId = edge.target;
+      const childId = edge.source;
+      const child = byId.get(childId);
+      if (!child || parentId === childId || !byId.has(parentId)) {
+        return;
+      }
+      parented.add(childId);
+      children.set(parentId, [...(children.get(parentId) ?? []), { edge, node: child }]);
+    });
+    const roots = merged.nodes.filter(
+      (node) => !parented.has(node.id) && (children.get(node.id)?.length ?? 0) > 0,
+    );
+    return { children, roots };
+  }, [merged]);
+
   const selected = useMemo(
     () => (selectedId ? (merged?.nodes.find((node) => node.id === selectedId) ?? null) : null),
     [merged, selectedId],
+  );
+  const selectedEdge = useMemo(
+    () =>
+      selectedEdgeId ? (merged?.edges.find((edge) => edge.id === selectedEdgeId) ?? null) : null,
+    [merged, selectedEdgeId],
   );
 
   const neighborIds = useMemo(() => {
@@ -231,11 +278,41 @@ export function InstanceGraphSection({ networkId, networkName }: Props) {
     [merged, query, typeFilters],
   );
 
-  const ir = useMemo<CopilotIr>(() => {
-    if (!merged) {
-      return { networkId, networkName, objectTypes: [], relations: [] };
+  /** 时间轴：单个可拖拽时刻，只看该时刻有效的关系（无有效期视为全程有效） */
+  const timeBounds = useMemo(() => {
+    const edges = merged?.edges ?? [];
+    let min = Number.POSITIVE_INFINITY;
+    let max = Number.NEGATIVE_INFINITY;
+    edges.forEach((edge) => {
+      const start = edge.validFrom ? new Date(edge.validFrom).getTime() : Number.NaN;
+      const end = edge.validTo ? new Date(edge.validTo).getTime() : Number.NaN;
+      if (Number.isFinite(start)) min = Math.min(min, start);
+      if (Number.isFinite(end)) max = Math.max(max, end);
+    });
+    const now = Date.now();
+    if (!Number.isFinite(min)) min = now - 5 * 365 * 24 * 3600 * 1000;
+    if (!Number.isFinite(max)) max = now;
+    if (max <= min) max = min + 24 * 3600 * 1000;
+    return { min, max };
+  }, [merged]);
+
+  const timeEdges = useMemo(() => {
+    const all = merged?.edges ?? [];
+    if (!timeEnabled) {
+      return all;
     }
-    const typeNameById = new Map(merged.objectTypes.map((item) => [item.id, item.name]));
+    const at = timeAt ?? timeBounds.max;
+    return all.filter((edge) => {
+      const start = edge.validFrom ? new Date(edge.validFrom).getTime() : Number.NEGATIVE_INFINITY;
+      const end = edge.validTo ? new Date(edge.validTo).getTime() : Number.POSITIVE_INFINITY;
+      return start <= at && end >= at;
+    });
+  }, [merged, timeEnabled, timeAt, timeBounds.max]);
+
+  const visibleCanvasGraph = useMemo(() => {
+    if (!merged) {
+      return { edges: [], nodes: [] };
+    }
     const visibleNodeIds = new Set(filteredNodes.map((node) => node.id));
     if (focusOnly && selectedId) {
       visibleNodeIds.forEach((id) => {
@@ -244,43 +321,13 @@ export function InstanceGraphSection({ networkId, networkName }: Props) {
         }
       });
     }
-    const nodes = merged.nodes.filter((node) => visibleNodeIds.has(node.id));
-    const edges = merged.edges.filter(
-      (edge) => visibleNodeIds.has(edge.source) && visibleNodeIds.has(edge.target),
-    );
     return {
-      networkId,
-      networkName,
-      description: t("knowledgeNetwork.instanceGraphSubtitle"),
-      objectTypes: nodes.map((node) => ({
-        id: node.id,
-        name: node.label,
-        sourceTable: typeNameById.get(node.objectTypeId) ?? node.objectTypeName,
-        properties: [],
-      })),
-      relations: edges.map((edge) => ({
-        id: edge.id,
-        name: edge.name,
-        source: edge.source,
-        target: edge.target,
-      })),
+      nodes: merged.nodes.filter((node) => visibleNodeIds.has(node.id)),
+      edges: timeEdges.filter(
+        (edge) => visibleNodeIds.has(edge.source) && visibleNodeIds.has(edge.target),
+      ),
     };
-  }, [filteredNodes, merged, focusOnly, neighborIds, networkId, networkName, selectedId, t]);
-
-  const nodeMeta = useCallback(
-    (node: { id: string; name: string }) =>
-      merged?.nodes.find((item) => item.id === node.id)?.objectTypeName ?? "",
-    [merged],
-  );
-
-  const nodeInfo = useCallback(
-    (node: { id: string; name: string }) =>
-      t("knowledgeNetwork.instanceGraphNodeInfo", {
-        name: node.name,
-        type: merged?.nodes.find((item) => item.id === node.id)?.objectTypeName ?? "",
-      }),
-    [merged, t],
-  );
+  }, [filteredNodes, focusOnly, merged, neighborIds, selectedId, timeEdges]);
 
   const expand = useCallback(
     async (depth: 1 | 2 = 1) => {
@@ -351,6 +398,7 @@ export function InstanceGraphSection({ networkId, networkName }: Props) {
           direction: outgoing ? "out" : "in",
           otherLabel: other?.label ?? otherId,
           otherType: other?.objectTypeName ?? "",
+          manual: edge.manual,
         };
       });
   }, [merged, selectedId]);
@@ -365,6 +413,48 @@ export function InstanceGraphSection({ networkId, networkName }: Props) {
   }, [selected]);
 
   const stats = merged?.stats;
+
+  const handleDeleteManualEdge = async (edgeId: string) => {
+    const id = edgeId.startsWith("manual:") ? edgeId.slice("manual:".length) : edgeId;
+    try {
+      await deleteInstanceRelation(networkId, id);
+      setSelectedEdgeId(null);
+      setNotice(t("knowledgeNetwork.instanceRelationDeleted"));
+      await load();
+    } catch (error) {
+      setNotice(
+        t("knowledgeNetwork.instanceRelationDeleteFailed", {
+          reason: error instanceof Error ? error.message : String(error),
+        }),
+      );
+    }
+  };
+
+  const [edgePropsEditor, setEdgePropsEditor] = useState<{ draft: string; id: string } | null>(
+    null,
+  );
+
+  const handleSaveEdgeProps = async () => {
+    if (!edgePropsEditor) {
+      return;
+    }
+    try {
+      const properties = edgePropsEditor.draft.trim()
+        ? (JSON.parse(edgePropsEditor.draft) as Record<string, unknown>)
+        : {};
+      await updateInstanceRelationProperties(networkId, edgePropsEditor.id, properties);
+      setNotice(t("knowledgeNetwork.instanceRelationPropsSaved"));
+      setEdgePropsEditor(null);
+      await load();
+    } catch (error) {
+      setNotice(
+        t("knowledgeNetwork.instanceRelationPropsFailed", {
+          reason: error instanceof Error ? error.message : String(error),
+        }),
+      );
+    }
+  };
+
   const loadedRelations = merged?.relations.filter((item) => item.loaded) ?? [];
   const emptyRelations = loadedRelations.filter((item) => item.edges === 0);
   const linkableRelations = selected
@@ -375,12 +465,66 @@ export function InstanceGraphSection({ networkId, networkName }: Props) {
       )
     : [];
 
+  const renderTreeRow = (nodeId: string, depth: number, seen: Set<string>): ReactNode => {
+    if (seen.has(nodeId)) {
+      return null;
+    }
+    seen.add(nodeId);
+    const node = merged?.nodes.find((item) => item.id === nodeId);
+    if (!node) {
+      return null;
+    }
+    const kids = hierarchy?.children.get(nodeId) ?? [];
+    const open = !collapsedIds.has(nodeId);
+    return (
+      <div key={nodeId}>
+        <div
+          className={`${styles.treeRow} ${selectedId === nodeId ? styles.treeRowActive : ""}`}
+          onClick={() => setSelectedId(nodeId)}
+          style={{ paddingLeft: depth * 18 }}
+        >
+          {kids.length > 0 ? (
+            <button
+              className={styles.treeToggle}
+              onClick={(event) => {
+                event.stopPropagation();
+                setCollapsedIds((current) => {
+                  const next = new Set(current);
+                  if (next.has(nodeId)) {
+                    next.delete(nodeId);
+                  } else {
+                    next.add(nodeId);
+                  }
+                  return next;
+                });
+              }}
+              type="button"
+            >
+              {open ? "▾" : "▸"}
+            </button>
+          ) : (
+            <span className={styles.treeToggle} />
+          )}
+          <span className={styles.treeName}>{node.label}</span>
+          <span className={styles.treeType}>{node.objectTypeName}</span>
+          {kids.length > 0 ? <span className={styles.treeCount}>{kids.length}</span> : null}
+        </div>
+        {open ? kids.map((kid) => renderTreeRow(kid.node.id, depth + 1, seen)) : null}
+      </div>
+    );
+  };
+
   return (
     <div className={styles.page}>
       <header className={styles.header}>
         <div>
           <h2 className={styles.title}>{t("knowledgeNetwork.workspaceInstanceGraph")}</h2>
-          <p className={styles.subtitle}>{t("knowledgeNetwork.instanceGraphSubtitle")}</p>
+          <p className={styles.subtitle}>
+            {t("knowledgeNetwork.instanceGraphSubtitle")}
+            <span style={{ marginLeft: 8, color: "#94a3b8", fontSize: 11 }}>
+              · build 2026-12-10T15:20
+            </span>
+          </p>
         </div>
         <div className={styles.headerActions}>
           <Popover
@@ -409,6 +553,22 @@ export function InstanceGraphSection({ networkId, networkName }: Props) {
                               {t("knowledgeNetwork.instanceGraphEdgeCount", {
                                 count: relation.edges,
                               })}
+                            </span>
+                          )}
+                          {relation.droppedKeys > 0 ? (
+                            <span className={styles.relationDropped}>
+                              {t("knowledgeNetwork.instanceGraphDroppedKeys", {
+                                count: relation.droppedKeys,
+                              })}
+                            </span>
+                          ) : null}
+                          {relation.joinColumns?.length ? (
+                            <span className={styles.relationDropped}>
+                              连接列：{relation.joinColumns.join("；")}
+                            </span>
+                          ) : (
+                            <span className={styles.relationDropped}>
+                              连接列：未识别（关系未配置映射，且两侧无同名列/可重叠值）
                             </span>
                           )}
                         </div>
@@ -545,15 +705,30 @@ export function InstanceGraphSection({ networkId, networkName }: Props) {
                 setTypeFilters([]);
                 setFocusOnly(false);
                 setSelectedId(null);
+                setSelectedEdgeId(null);
               }}
               size="small"
             >
               {t("knowledgeNetwork.instanceGraphShowAll")}
             </AppButton>
+            <AppButton
+              disabled={!hierarchy}
+              onClick={() => setViewMode((mode) => (mode === "net" ? "tree" : "net"))}
+              size="small"
+              title={
+                hierarchy
+                  ? t("knowledgeNetwork.instanceGraphTreeHint")
+                  : t("knowledgeNetwork.instanceGraphTreeUnavailable")
+              }
+            >
+              {viewMode === "net"
+                ? t("knowledgeNetwork.instanceGraphTreeView")
+                : t("knowledgeNetwork.instanceGraphNetView")}
+            </AppButton>
             <span className={styles.showing}>
               {t("knowledgeNetwork.instanceGraphShowing", {
                 total: merged.nodes.length,
-                visible: ir.objectTypes.length,
+                visible: visibleCanvasGraph.nodes.length,
               })}
             </span>
             <Dropdown
@@ -597,7 +772,9 @@ export function InstanceGraphSection({ networkId, networkName }: Props) {
           ) : null}
 
           <div className={styles.body}>
-            <section className={`${styles.graphCard} ${selected ? styles.withPanel : ""}`}>
+            <section
+              className={`${styles.graphCard} ${selected || selectedEdge ? styles.withPanel : ""}`}
+            >
               <div className={styles.legend}>
                 {merged?.objectTypes
                   .filter((type) => type.loaded)
@@ -612,25 +789,70 @@ export function InstanceGraphSection({ networkId, networkName }: Props) {
                     </span>
                   ))}
               </div>
+              <div className={styles.timeBar}>
+                <Checkbox
+                  checked={timeEnabled}
+                  onChange={(event) => setTimeEnabled(event.target.checked)}
+                >
+                  {t("knowledgeNetwork.instanceGraphTimeToggle")}
+                </Checkbox>
+                {timeEnabled ? (
+                  <>
+                    <input
+                      aria-label="时间轴"
+                      className={styles.timeSlider}
+                      max={timeBounds.max}
+                      min={timeBounds.min}
+                      onChange={(event) => setTimeAt(Number(event.target.value))}
+                      step={24 * 3600 * 1000}
+                      type="range"
+                      value={timeAt ?? timeBounds.max}
+                    />
+                    <span className={styles.legendCount}>
+                      {new Date(timeAt ?? timeBounds.max).toISOString().slice(0, 10)}
+                    </span>
+                    <span className={styles.legendCount}>
+                      {t("knowledgeNetwork.instanceGraphTimeCount", {
+                        edges: timeEdges.length,
+                        total: merged?.edges.length ?? 0,
+                      })}
+                    </span>
+                  </>
+                ) : null}
+              </div>
               <div className={styles.graphWrap} ref={graphWrapRef}>
-                {merged.nodes.length === 0 ? (
+                {viewMode === "tree" && hierarchy ? (
+                  <div className={styles.tree}>
+                    {hierarchy.roots.length === 0 ? (
+                      <Empty description={t("knowledgeNetwork.instanceGraphEmpty")} />
+                    ) : (
+                      (() => {
+                        const seen = new Set<string>();
+                        return hierarchy.roots.map((root) => renderTreeRow(root.id, 0, seen));
+                      })()
+                    )}
+                  </div>
+                ) : merged.nodes.length === 0 ? (
                   <Empty description={t("knowledgeNetwork.instanceGraphEmpty")} />
-                ) : ir.objectTypes.length === 0 ? (
+                ) : visibleCanvasGraph.nodes.length === 0 ? (
                   <Empty description={t("knowledgeNetwork.instanceGraphNoMatch")} />
                 ) : (
-                  <OntologyGraph
-                    centerId={focusOnly ? (selectedId ?? undefined) : undefined}
-                    dense
+                  <InstanceGraphCanvas
+                    edges={visibleCanvasGraph.edges}
+                    emptyText={t("knowledgeNetwork.instanceGraphEmpty")}
                     height={graphSize.height}
                     initialOffsets={layoutStore.offsets}
                     initialView={layoutStore.view}
-                    ir={ir}
                     key={networkId}
-                    nodeInfo={nodeInfo}
-                    nodeMeta={nodeMeta}
-                    onOffsetsChange={handleOffsetsChange}
-                    onSelectNode={(node) => {
+                    nodes={visibleCanvasGraph.nodes}
+                    onEdgeSelect={(edge) => {
+                      setSelectedEdgeId(edge ? edge.id : null);
+                      setSelectedId(null);
+                      setFocusOnly(false);
+                    }}
+                    onNodeSelect={(node) => {
                       setSelectedId(node ? node.id : null);
+                      setSelectedEdgeId(null);
                       const related =
                         node && merged
                           ? merged.edges.some(
@@ -639,14 +861,18 @@ export function InstanceGraphSection({ networkId, networkName }: Props) {
                           : false;
                       setFocusOnly(Boolean(node) && related);
                     }}
+                    onPositionsChange={handleOffsetsChange}
                     onViewChange={handleViewChange}
+                    rootEntityId={focusOnly ? (selectedId ?? undefined) : undefined}
                     resetToken={resetToken}
+                    selectedEdgeId={selectedEdgeId ?? undefined}
+                    selectedNodeId={selectedId ?? undefined}
                     width={graphSize.width}
                   />
                 )}
               </div>
               {notice ? <p className={styles.notice}>{notice}</p> : null}
-              {focusOnly && selected && ir.objectTypes.length <= 1 ? (
+              {focusOnly && selected && visibleCanvasGraph.nodes.length <= 1 ? (
                 <p className={styles.hint}>{t("knowledgeNetwork.instanceGraphFocusEmpty")}</p>
               ) : null}
               {!focusOnly &&
@@ -756,6 +982,31 @@ export function InstanceGraphSection({ networkId, networkName }: Props) {
                             {item.direction === "out" ? "→" : "←"} {item.otherLabel}
                           </span>
                           <span className={styles.connectionType}>{item.otherType}</span>
+                          {item.manual ? (
+                            <>
+                              <AppButton
+                                aria-label={t("knowledgeNetwork.instanceRelationEditProps")}
+                                icon={<EditOutlined />}
+                                size="small"
+                                type="text"
+                                onClick={() =>
+                                  setEdgePropsEditor({
+                                    id: item.id.startsWith("manual:")
+                                      ? item.id.slice("manual:".length)
+                                      : item.id,
+                                    draft: "{}",
+                                  })
+                                }
+                              />
+                              <AppButton
+                                aria-label={t("knowledgeNetwork.instanceRelationDelete")}
+                                icon={<DeleteOutlined />}
+                                size="small"
+                                type="text"
+                                onClick={() => void handleDeleteManualEdge(item.id)}
+                              />
+                            </>
+                          ) : null}
                         </li>
                       ))}
                     </ul>
@@ -791,11 +1042,44 @@ export function InstanceGraphSection({ networkId, networkName }: Props) {
                     </ul>
                   )}
                 </div>
+              ) : selectedEdge ? (
+                <InstanceGraphEdgePanel
+                  edge={selectedEdge}
+                  nodes={merged.nodes}
+                  onClose={() => setSelectedEdgeId(null)}
+                  onDelete={(edgeId) => void handleDeleteManualEdge(edgeId)}
+                  onEdit={(edgeId) =>
+                    setEdgePropsEditor({
+                      draft: "{}",
+                      id: edgeId.startsWith("manual:") ? edgeId.slice("manual:".length) : edgeId,
+                    })
+                  }
+                />
               ) : null}
             </section>
           </div>
         </>
       )}
+      <Modal
+        cancelText={t("knowledgeNetwork.instanceEditorCancel")}
+        okText={t("knowledgeNetwork.instanceRelationPropsSave")}
+        onCancel={() => setEdgePropsEditor(null)}
+        onOk={() => void handleSaveEdgeProps()}
+        open={Boolean(edgePropsEditor)}
+        title={t("knowledgeNetwork.instanceRelationPropsTitle")}
+      >
+        <p className={styles.hint}>{t("knowledgeNetwork.instanceRelationPropsHint")}</p>
+        <Input.TextArea
+          autoSize={{ maxRows: 8, minRows: 4 }}
+          onChange={(event) =>
+            setEdgePropsEditor((current) =>
+              current ? { ...current, draft: event.target.value } : current,
+            )
+          }
+          placeholder='{"vessel_count": 2, "note": "..."}'
+          value={edgePropsEditor?.draft ?? ""}
+        />
+      </Modal>
       <InstanceEditorModal
         networkId={networkId}
         onClose={() => {

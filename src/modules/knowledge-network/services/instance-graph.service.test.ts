@@ -1,4 +1,4 @@
-﻿/**
+/**
  * Copyright (c) 2026 OpenBKN
  * SPDX-License-Identifier: LicenseRef-OpenBKN
  * Licensed under the OpenBKN License, a modified Apache 2.0 with Additional
@@ -104,6 +104,78 @@ describe("instance-graph.service - loadInstanceGraph", () => {
     });
     // 「会晤」一端对象类未绑定，不应计入空边。
     expect(data.relations.find((item) => item.id === "meet")?.loaded).toBe(false);
+  });
+
+  it("业务名称优先于显示编码作为实例标签", async () => {
+    listObjectTypesMock.mockResolvedValue([
+      { id: "ship", name: "舰艇", dataSource: { id: "res-ship", type: "resource" } },
+    ]);
+    listInstancesMock.mockResolvedValue({
+      rows: [
+        {
+          _instance_id: "ship-S01",
+          _display: "S01",
+          舰艇ID: "S01",
+          ship_class: "中和级战车登陆舰",
+        },
+      ],
+      total: 1,
+    });
+    listRelationsMock.mockResolvedValue([]);
+
+    const { loadInstanceGraph } =
+      await import("@/modules/knowledge-network/services/instance-graph.service");
+    const data = await loadInstanceGraph("kn-1");
+
+    expect(data.nodes[0].label).toBe("中和级战车登陆舰");
+  });
+
+  it("连接字段为空或占位值（-、无、N/A）时跳过 join，并计入 droppedKeys", async () => {
+    listObjectTypesMock.mockResolvedValue([
+      { id: "fleet", name: "舰队", dataSource: { id: "res-1", type: "resource" } },
+      { id: "port", name: "军港", dataSource: { id: "res-2", type: "resource" } },
+    ]);
+    listInstancesMock.mockImplementation((_networkId: string, objectTypeId: string) => {
+      if (objectTypeId === "fleet") {
+        return Promise.resolve({
+          rows: [
+            { _instance_id: "fleet_1", _display: "第一舰队", home_port: "-" },
+            { _instance_id: "fleet_2", _display: "第二舰队", home_port: "无" },
+            { _instance_id: "fleet_3", _display: "第三舰队", home_port: "" },
+            { _instance_id: "fleet_4", _display: "第四舰队", home_port: "P1" },
+          ],
+          total: 4,
+        });
+      }
+      return Promise.resolve({
+        rows: [
+          { _instance_id: "port_1", _display: "旅顺港", port_code: "-" },
+          { _instance_id: "port_2", _display: "青岛港", port_code: "N/A" },
+          { _instance_id: "port_3", _display: "榆林港", port_code: "P1" },
+        ],
+        total: 3,
+      });
+    });
+    listRelationsMock.mockResolvedValue([
+      {
+        id: "dock",
+        name: "停靠",
+        sourceObjectTypeId: "fleet",
+        targetObjectTypeId: "port",
+      },
+    ]);
+    getRelationDetailMock.mockResolvedValue({
+      propertyMappings: [{ sourcePropertyName: "home_port", targetPropertyName: "port_code" }],
+    });
+
+    const { loadInstanceGraph } =
+      await import("@/modules/knowledge-network/services/instance-graph.service");
+    const data = await loadInstanceGraph("kn-1");
+
+    // 只剩 fleet_4 -> port_3 一条真实边，"−/无/空" 与 "−/N/A" 都不参与匹配。
+    expect(data.edges.map((edge) => `${edge.source}->${edge.target}`)).toEqual(["fleet_4->port_3"]);
+    expect(data.stats.droppedKeys).toBeGreaterThanOrEqual(4);
+    expect(data.relations[0].droppedKeys).toBeGreaterThanOrEqual(4);
   });
 
   it("无匹配值时保留关系但计为空边", async () => {

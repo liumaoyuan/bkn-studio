@@ -386,7 +386,9 @@ export function ReportGraphWorkbenchScene() {
       try {
         const next = await loadReports(reports.page);
         if (!cancelled && shouldPollReports(next.entries)) {
-          timer = window.setTimeout(poll, REPORT_POLL_INTERVAL_MS);
+          timer = window.setTimeout(() => {
+            void poll();
+          }, REPORT_POLL_INTERVAL_MS);
         }
       } catch (error) {
         if (!cancelled) {
@@ -394,7 +396,9 @@ export function ReportGraphWorkbenchScene() {
         }
       }
     };
-    timer = window.setTimeout(poll, REPORT_POLL_INTERVAL_MS);
+    timer = window.setTimeout(() => {
+      void poll();
+    }, REPORT_POLL_INTERVAL_MS);
     return () => {
       cancelled = true;
       window.clearTimeout(timer);
@@ -2096,7 +2100,12 @@ export function ReportGraphWorkbenchScene() {
                 label: t(`reportGraph.status.${value}`),
               }))}
             />
-            <Button type="primary" onClick={() => navigate("/report-graph/agent")}>
+            <Button
+              type="primary"
+              onClick={() => {
+                void navigate("/report-graph/agent");
+              }}
+            >
               {t("reportGraph.reports.goToIngestAgent")}
             </Button>
             {reports.entries.some((record) =>

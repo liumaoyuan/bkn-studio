@@ -176,6 +176,8 @@ export type OntologyCopilotDrawerProps = {
   onChangeApplied?: (objectIds: string[]) => void;
   /** 工作台内嵌时首次生成草案自动折叠草案卡片，让对话保持主区。 */
   autoCollapseDraft?: boolean;
+  /** 构建失败（模型不可用等）时回传，供上层禁用「导入到平台」。 */
+  onBuildStateChange?: (failed: boolean) => void;
 };
 
 /** 上传文件的两类用途：设计报告用于理解业务语义，数据表用于推导结构。 */
@@ -261,6 +263,7 @@ export const OntologyCopilotDrawer = forwardRef<
     onClearFocusedObject,
     onChangeApplied,
     autoCollapseDraft = false,
+    onBuildStateChange,
   },
   ref,
 ) {
@@ -1593,10 +1596,12 @@ export const OntologyCopilotDrawer = forwardRef<
         const message = result.errors.join("；") || t("knowledgeNetwork.copilotAnalyzeFailed");
         setAnalyzeError(message);
         setDraftError(message);
+        onBuildStateChange?.(true);
         return;
       }
       setAnalyzeSummary(summarizeIr(result.ir));
       applyAnalyzeResult(result);
+      onBuildStateChange?.(false);
     } catch (caught) {
       if (caught instanceof DOMException && caught.name === "AbortError") {
         setAnalyzeError(t("knowledgeNetwork.copilotAnalyzeCancelled"));
@@ -1604,11 +1609,12 @@ export const OntologyCopilotDrawer = forwardRef<
       }
       setAnalyzeError(t("knowledgeNetwork.copilotAnalyzeFailed"));
       setDraftError(t("knowledgeNetwork.copilotAnalyzeFailed"));
+      onBuildStateChange?.(true);
     } finally {
       analyzeAbortRef.current = null;
       setAnalyzing(false);
     }
-  }, [analyzing, applyAnalyzeResult, files, input, messages, t]);
+  }, [analyzing, applyAnalyzeResult, files, input, messages, onBuildStateChange, t]);
 
   const handleCancelAnalyze = useCallback(() => {
     analyzeAbortRef.current?.abort();

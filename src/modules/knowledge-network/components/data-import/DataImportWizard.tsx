@@ -34,9 +34,12 @@ import {
   previewDataConnection,
   previewDataFile,
   previewDataImport,
+  fetchDataImportRows,
   runDataConnectionImport,
   runDataFileImport,
   runDataImport,
+  runMergedDataImport,
+  fetchSheetLinks,
   saveDataImportRelationMapping,
   suggestRelationJoins,
   type DataImportConnection,
@@ -54,11 +57,22 @@ import {
   type DataImportSpace,
   type DataImportWriteMode,
   type DataImportWriteOptions,
+  type DataImportSheetLink,
 } from "@/modules/knowledge-network/services/data-import.service";
 import {
   availableSourceFields,
   buildDataImportMapping,
 } from "@/modules/knowledge-network/components/data-import/data-import-mapping";
+import {
+  editableRowEditorColumns,
+  normalizeRowEditorFieldNames,
+  rowEditorInputValue,
+  rowEditorRowsForSheet,
+  rowEditorRowsWithData,
+  rowEditorScrollWidth,
+  rowEditorSheetNames,
+  rowEditorSourceIndex,
+} from "@/modules/knowledge-network/components/data-import/data-import-row-editor";
 
 import styles from "./DataImportWizard.module.css";
 
@@ -139,6 +153,24 @@ export function DataImportWizard({
   const [autoCreateRelationProperty, setAutoCreateRelationProperty] = useState(true);
   const [propertyNotice, setPropertyNotice] = useState("");
   const [identityMode, setIdentityMode] = useState<"system" | "business">("system");
+  const [preflightOpen, setPreflightOpen] = useState(false);
+  const [rowEditorOpen, setRowEditorOpen] = useState(false);
+  const [rowEditorLoading, setRowEditorLoading] = useState(false);
+  const [rowEditorRows, setRowEditorRows] = useState<Array<Record<string, unknown>>>([]);
+  const [rowEditorSheet, setRowEditorSheet] = useState("");
+  const [rowExcluded, setRowExcluded] = useState<number[]>([]);
+  const [rowOverrides, setRowOverrides] = useState<Record<number, Record<string, unknown>>>({});
+  const [sheetLinks, setSheetLinks] = useState<DataImportSheetLink[]>([]);
+  const [preflightRows, setPreflightRows] = useState<
+    {
+      id: string;
+      name: string;
+      rows: number;
+      objects: string[];
+      zeroObjects: string[];
+      error?: string;
+    }[]
+  >([]);
 
   const resetState = useCallback(() => {
     setStep(0);
@@ -156,6 +188,11 @@ export function DataImportWizard({
     setReport(null);
     setError("");
     setExcluded({});
+    setRowEditorOpen(false);
+    setRowEditorRows([]);
+    setRowEditorSheet("");
+    setRowExcluded([]);
+    setRowOverrides({});
     setRoutedTypeCount(0);
     setPropertyNames({});
     setWriteMode("replace");
@@ -428,6 +465,34 @@ export function DataImportWizard({
 
   const singleObjectType = selectedObjectTypes.length === 1 ? selectedObjectTypes[0] : null;
 
+  const rowEditorMappedColumns = useMemo(
+    () =>
+      Array.from(
+        new Set(
+          (preview?.mapping.objects ?? []).flatMap((mapping) =>
+            (mapping.fields ?? [])
+              .map((field) => field.sourceColumn)
+              .filter((name): name is string => Boolean(name)),
+          ),
+        ),
+      ),
+    [preview?.mapping.objects],
+  );
+  const rowEditorSheets = useMemo(() => rowEditorSheetNames(rowEditorRows), [rowEditorRows]);
+  const rowEditorSheetRows = useMemo(
+    () => rowEditorRowsForSheet(rowEditorRows, rowEditorSheet),
+    [rowEditorRows, rowEditorSheet],
+  );
+  const rowEditorColumns = useMemo(
+    () => editableRowEditorColumns(rowEditorSheetRows, rowEditorMappedColumns),
+    [rowEditorMappedColumns, rowEditorSheetRows],
+  );
+  const visibleRowEditorRows = useMemo(
+    () => rowEditorRowsWithData(rowEditorSheetRows, rowEditorColumns),
+    [rowEditorColumns, rowEditorSheetRows],
+  );
+  const rowEditorHasMultipleSheets = rowEditorSheets.length > 1;
+
   const buildMapping = (source: DataImportPreview): DataImportMapping => {
     return buildDataImportMapping(source, excluded, propertyNames, identityMode);
   };
@@ -573,7 +638,15 @@ export function DataImportWizard({
       setError(mappingErrors.join("；"));
       return;
     }
-    const options: DataImportWriteOptions = { writeMode };
+    const options: DataImportWriteOptions = {
+      writeMode,
+      ...(sourceMode === "dataset" && rowExcluded.length > 0
+        ? { excludeIndexes: rowExcluded }
+        : {}),
+      ...(sourceMode === "dataset" && Object.keys(rowOverrides).length > 0
+        ? { overrides: rowOverrides }
+        : {}),
+    };
     if (writeMode === "upsert" && watermarkField) {
       options.watermarkField = watermarkField;
       options.watermarkValue = lastImport?.watermark?.value ?? "";
@@ -645,7 +718,272 @@ export function DataImportWizard({
     }
   };
 
+  /** 打开“编辑导入数据行”：读取原始行，供剔除/改单元格。 */
+  const openRowEditor = async () => {
+    if (sourceMode !== "dataset" || !spaceId || !datasetId) {
+      return;
+    }
+    setRowEditorOpen(true);
+    setRowEditorLoading(true);
+    try {
+      let rows: unknown[] = [];
+      try {
+        rows = await fetchDataImportRows({
+          spaceId,
+          datasetId,
+          sheetName: sheetName || undefined,
+          limit: 50,
+        });
+      } catch {
+        rows = preview?.rows ?? [];
+      }
+      if (rows.length === 0) {
+        rows = preview?.rows ?? [];
+      }
+      const mappingNames = Array.from(
+        new Set(
+          (preview?.mapping?.objects ?? []).flatMap((mapping) =>
+            (mapping.fields ?? [])
+              .map((item) => item.sourceColumn)
+              .filter((name): name is string => Boolean(name)),
+          ),
+        ),
+      );
+      const rawFieldNames =
+        mappingNames.length > 0
+          ? mappingNames
+          : (preview?.sourceFields ?? []).map((field) => field.name);
+      const splitFieldNames = normalizeRowEditorFieldNames(rawFieldNames);
+      const looksLikeCharKeys = (value: object) => {
+        const keys = Object.keys(value);
+        return keys.length > 3 && keys.every((key) => key.length <= 1 || /^\d+$/.test(key));
+      };
+      const firstRow = rows[0];
+      let fieldNames = splitFieldNames;
+      if (
+        fieldNames.length === 0 &&
+        firstRow &&
+        typeof firstRow === "object" &&
+        !Array.isArray(firstRow) &&
+        looksLikeCharKeys(firstRow)
+      ) {
+        const joined = Object.keys(firstRow).join("");
+        fieldNames = joined.includes(",") ? joined.split(",").map((name) => name.trim()) : [];
+      }
+      const normalizedRows = rows.map((row, rowIndex) => {
+        const raw: unknown = row;
+        if (typeof raw === "string") {
+          const cells = raw.split(",");
+          const normalized: Record<string, unknown> = {};
+          cells.forEach((cell, index) => {
+            const key = fieldNames[index] ?? `col_${index + 1}`;
+            normalized[key] = cell;
+          });
+          normalized.__row_index = rowIndex;
+          return normalized;
+        }
+        if (Array.isArray(raw)) {
+          const normalized: Record<string, unknown> = {};
+          (raw as unknown[]).forEach((cell, index) => {
+            const key = fieldNames[index] ?? `col_${index + 1}`;
+            normalized[key] = cell;
+          });
+          normalized.__row_index = rowIndex;
+          return normalized;
+        }
+        const record = raw as Record<string, unknown>;
+        if (looksLikeCharKeys(record)) {
+          const cells = Object.values(record);
+          const normalized: Record<string, unknown> = {};
+          cells.forEach((cell, index) => {
+            const key = fieldNames[index] ?? `col_${index + 1}`;
+            normalized[key] = cell;
+          });
+          normalized.__row_index = rowIndex;
+          return normalized;
+        }
+        return { ...record, __row_index: rowIndex };
+      });
+      const normalized = normalizedRows;
+      setRowEditorRows(normalized);
+      setRowEditorSheet(rowEditorSheetNames(normalized)[0] ?? "");
+      setRowExcluded([]);
+      setRowOverrides({});
+    } catch (rowError) {
+      setError(rowError instanceof Error ? rowError.message : String(rowError));
+    } finally {
+      setRowEditorLoading(false);
+    }
+  };
+
+  /** 批量导入全部数据集：逐数据集预览 → 自动映射 → 导入，结果按数据集汇总。 */
+  const handleBatchImportDatasets = async () => {
+    if (!spaceId || datasets.length === 0) {
+      return;
+    }
+    setBatchImporting(true);
+    setBatchResults([]);
+    setError("");
+    const results: {
+      sheet: string;
+      written: number;
+      failed: number;
+      objects: string[];
+      error?: string;
+    }[] = [];
+    try {
+      for (const dataset of datasets) {
+        try {
+          const datasetPreview = await previewDataImport({
+            spaceId,
+            datasetId: dataset.id,
+            networkId,
+          });
+          const mapping = buildDataImportMapping(datasetPreview, {}, {}, "system");
+          const mapped = mapping.objects.filter((item) => item.fields.length > 0);
+          if (mapped.length === 0) {
+            results.push({
+              sheet: dataset.name,
+              written: 0,
+              failed: dataset.recordCount,
+              objects: [],
+              error: "无字段可映射",
+            });
+          } else {
+            const report = await runDataImport({
+              spaceId,
+              datasetId: dataset.id,
+              networkId,
+              mapping: { ...mapping, objects: mapped },
+              options: { writeMode },
+            });
+            results.push({
+              sheet: dataset.name,
+              written: report.objects.reduce((sum, item) => sum + item.written, 0),
+              failed: report.objects.reduce((sum, item) => sum + item.failed, 0),
+              objects: report.objects.map((item) => item.objectTypeName),
+            });
+          }
+        } catch (batchError) {
+          results.push({
+            sheet: dataset.name,
+            written: 0,
+            failed: 0,
+            objects: [],
+            error: batchError instanceof Error ? batchError.message : String(batchError),
+          });
+        }
+        setBatchResults([...results]);
+      }
+    } finally {
+      setBatchImporting(false);
+    }
+  };
+
+  /** 导入预检：逐数据集试映射，报告可写入/无字段的对象类，并识别宽表。 */
+  const handlePreflight = async () => {
+    if (!spaceId || datasets.length === 0) {
+      return;
+    }
+    setPreflightRows([]);
+    setPreflightOpen(true);
+    const rows: {
+      id: string;
+      name: string;
+      rows: number;
+      objects: string[];
+      zeroObjects: string[];
+      error?: string;
+    }[] = [];
+    for (const dataset of datasets) {
+      try {
+        const datasetPreview = await previewDataImport({
+          spaceId,
+          datasetId: dataset.id,
+          networkId,
+        });
+        const mapping = buildDataImportMapping(datasetPreview, {}, {}, "system");
+        rows.push({
+          id: dataset.id,
+          name: dataset.name,
+          rows: Object.values(datasetPreview.documents ?? {}).reduce(
+            (sum, docs) => sum + docs.length,
+            0,
+          ),
+          objects: mapping.objects
+            .filter((item) => item.fields.length > 0)
+            .map((item) => item.objectTypeName),
+          zeroObjects: mapping.objects
+            .filter((item) => item.fields.length === 0)
+            .map((item) => item.objectTypeName),
+        });
+      } catch (preflightError) {
+        rows.push({
+          id: dataset.id,
+          name: dataset.name,
+          rows: dataset.recordCount,
+          objects: [],
+          zeroObjects: [],
+          error: preflightError instanceof Error ? preflightError.message : String(preflightError),
+        });
+      }
+      setPreflightRows([...rows]);
+      const importable = rows.filter((row) => row.objects.length > 0 && row.rows > 0);
+      if (importable.length >= 2) {
+        void fetchSheetLinks({
+          spaceId,
+          datasets: importable.map((row) => ({ datasetId: row.id, label: row.name })),
+        })
+          .then((links) => setSheetLinks(links))
+          .catch(() => setSheetLinks([]));
+      } else {
+        setSheetLinks([]);
+      }
+    }
+  };
+
   /** 批量导入：逐个工作表预览 → 自动映射 → 导入，结果按表汇总。 */
+  /** 合并导入：把预检里能写入的数据集按自动连接列合并后一次写入。 */
+  const handleMergedImport = async () => {
+    if (!networkId) return;
+    const sources = preflightRows.filter((row) => row.objects.length > 0 && row.rows > 0);
+    if (sources.length < 2) return;
+    setBatchImporting(true);
+    setBatchResults([]);
+    try {
+      const merged = await runMergedDataImport({
+        spaceId: spaceId || "default",
+        networkId,
+        sheets: sources.map((row) => ({ datasetId: row.id, label: row.name })),
+        options: { writeMode: "replace" },
+      });
+      const written = merged.report.objects.reduce((total, item) => total + item.written, 0);
+      const failed = merged.report.objects.reduce((total, item) => total + item.failed, 0);
+      setBatchResults([
+        {
+          sheet: `合并导入（连接列 ${merged.joinKey}）`,
+          written,
+          failed,
+          objects: sources.map((row) => row.name),
+        },
+      ]);
+      setStep(2);
+    } catch (mergeError) {
+      setBatchResults([
+        {
+          sheet: "合并导入",
+          written: 0,
+          failed: 0,
+          objects: [],
+          error: mergeError instanceof Error ? mergeError.message : String(mergeError),
+        },
+      ]);
+    } finally {
+      setBatchImporting(false);
+      setPreflightOpen(false);
+    }
+  };
+
   const handleBatchImport = async () => {
     if (!spaceId || !datasetId || sheets.length === 0) {
       return;
@@ -677,7 +1015,8 @@ export function DataImportWizard({
               written: 0,
               failed: sheet.rowCount,
               objects: [],
-              error: "无字段可映射",
+              error:
+                "无法自动匹配字段（列名与本体的属性名不一致），请改为「全部工作表」手动映射后导入",
             });
           } else {
             const report = await runDataImport({
@@ -1086,8 +1425,13 @@ export function DataImportWizard({
 
   const stats = preview?.stats;
 
+  const preflightWide = preflightRows.find((row) => row.objects.length >= 2) ?? null;
+  const preflightWideId = preflightWide?.id ?? "";
+  const preflightWideName = preflightWide?.name ?? "";
+
   return (
     <Modal
+      className={preflightOpen ? styles.preflightHidden : undefined}
       footer={null}
       onCancel={onClose}
       open={open}
@@ -1292,6 +1636,27 @@ export function DataImportWizard({
             <AppButton onClick={onClose} size="small" type="text">
               {t("knowledgeNetwork.dataImportCancel")}
             </AppButton>
+            {sourceMode === "dataset" && sheets.length <= 1 && datasets.length > 1 ? (
+              <AppButton
+                disabled={!spaceId || batchImporting}
+                onClick={() => void handlePreflight()}
+                size="small"
+              >
+                {t("knowledgeNetwork.dataImportPreflight")}
+              </AppButton>
+            ) : null}
+            {sourceMode === "dataset" && sheets.length <= 1 && datasets.length > 1 ? (
+              <AppButton
+                disabled={!spaceId || batchImporting}
+                loading={batchImporting}
+                onClick={() => void handleBatchImportDatasets()}
+                size="small"
+              >
+                {batchImporting
+                  ? t("knowledgeNetwork.dataImportBatchRunning")
+                  : t("knowledgeNetwork.dataImportBatchDatasets", { count: datasets.length })}
+              </AppButton>
+            ) : null}
             {sourceMode === "dataset" && sheets.length > 1 ? (
               <AppButton
                 disabled={!datasetId || batchImporting}
@@ -1302,6 +1667,16 @@ export function DataImportWizard({
                 {batchImporting
                   ? t("knowledgeNetwork.dataImportBatchRunning")
                   : t("knowledgeNetwork.dataImportBatchAll", { count: sheets.length })}
+              </AppButton>
+            ) : null}
+            {sourceMode === "dataset" && datasetId ? (
+              <AppButton
+                disabled={batchImporting}
+                onClick={() => void openRowEditor()}
+                size="small"
+              >
+                {t("knowledgeNetwork.dataImportEditRows")}
+                {rowExcluded.length > 0 ? ` (${rowExcluded.length})` : ""}
               </AppButton>
             ) : null}
             <AppButton
@@ -1606,6 +1981,12 @@ export function DataImportWizard({
               {t("knowledgeNetwork.dataImportBack")}
             </AppButton>
             <span className={styles.spacer} />
+            {sourceMode === "dataset" && datasetId ? (
+              <AppButton onClick={() => void openRowEditor()} size="small">
+                {t("knowledgeNetwork.dataImportEditRows")}
+                {rowExcluded.length > 0 ? ` (${rowExcluded.length})` : ""}
+              </AppButton>
+            ) : null}
             <AppButton
               disabled={mappingPreviewLoading || Boolean(mappingPreviewError)}
               loading={importing}
@@ -1707,6 +2088,210 @@ export function DataImportWizard({
           </div>
         </div>
       ) : null}
+      <Modal
+        footer={null}
+        onCancel={() => {
+          setPreflightOpen(false);
+        }}
+        open={preflightOpen}
+        title={t("knowledgeNetwork.dataImportPreflightTitle")}
+        width={720}
+      >
+        <p className={styles.preflightHint}>{t("knowledgeNetwork.dataImportPreflightHint")}</p>
+        {preflightRows.length === 0 ? (
+          <div className={styles.preflightLoading}>
+            {t("knowledgeNetwork.dataImportPreflightRunning")}
+          </div>
+        ) : (
+          <div className={styles.preflightList}>
+            {preflightRows.map((row) => (
+              <div className={styles.preflightRow} key={row.id}>
+                <div className={styles.preflightName}>{row.name}</div>
+                <div className={styles.preflightMeta}>
+                  {t("knowledgeNetwork.dataImportPreflightRows", { rows: row.rows })}
+                  {" · "}
+                  {row.objects.length > 0
+                    ? t("knowledgeNetwork.dataImportPreflightObjects", {
+                        names: row.objects.join("、"),
+                      })
+                    : t("knowledgeNetwork.dataImportPreflightNoObjects")}
+                </div>
+                {row.zeroObjects.length > 0 ? (
+                  <div className={styles.preflightWarning}>
+                    {t("knowledgeNetwork.dataImportPreflightZero", {
+                      names: row.zeroObjects.join("、"),
+                    })}
+                  </div>
+                ) : null}
+                {sheetLinks
+                  .filter((link) => link.leftDatasetId === row.id || link.rightDatasetId === row.id)
+                  .map((link) => {
+                    const other = link.leftDatasetId === row.id ? link.rightLabel : link.leftLabel;
+                    return (
+                      <p className={styles.preflightLink} key={`${row.id}:${link.column}:${other}`}>
+                        {t("knowledgeNetwork.dataImportSheetLink", {
+                          other,
+                          column: link.column,
+                          rate: Math.round(link.matchRate * 100),
+                        })}
+                      </p>
+                    );
+                  })}
+                {row.error ? <div className={styles.preflightError}>{row.error}</div> : null}
+              </div>
+            ))}
+          </div>
+        )}
+        {preflightWideId ? (
+          <p className={styles.preflightRecommend}>
+            {t("knowledgeNetwork.dataImportPreflightWide", { name: preflightWideName })}
+          </p>
+        ) : null}
+        <div className={styles.actions}>
+          <span className={styles.spacer} />
+          <AppButton
+            onClick={() => {
+              setPreflightOpen(false);
+            }}
+            size="small"
+            type="text"
+          >
+            {t("knowledgeNetwork.dataImportCancel")}
+          </AppButton>
+          <AppButton
+            disabled={batchImporting || preflightRows.length === 0}
+            loading={batchImporting}
+            onClick={() => {
+              setPreflightOpen(false);
+              void handleBatchImportDatasets();
+            }}
+            size="small"
+          >
+            {t("knowledgeNetwork.dataImportPreflightAll")}
+          </AppButton>
+          {preflightRows.filter((row) => row.objects.length > 0 && row.rows > 0).length >= 2 ? (
+            <AppButton
+              disabled={batchImporting}
+              loading={batchImporting}
+              onClick={() => void handleMergedImport()}
+              size="small"
+              type="primary"
+            >
+              {t("knowledgeNetwork.dataImportPreflightMerge")}
+            </AppButton>
+          ) : null}
+          {preflightWideId ? (
+            <AppButton
+              onClick={() => {
+                setPreflightOpen(false);
+                setDatasetId(preflightWideId);
+              }}
+              size="small"
+              type="primary"
+            >
+              {t("knowledgeNetwork.dataImportPreflightUseWide")}
+            </AppButton>
+          ) : null}
+        </div>
+      </Modal>
+
+      <Modal
+        footer={null}
+        onCancel={() => setRowEditorOpen(false)}
+        open={rowEditorOpen}
+        title={t("knowledgeNetwork.dataImportRowEditorTitle")}
+        width={980}
+      >
+        <p className={styles.metaText}>{t("knowledgeNetwork.dataImportRowEditorHint")}</p>
+        {!rowEditorLoading && rowEditorRows.length > 0 ? (
+          <p className={styles.metaText}>
+            {t("knowledgeNetwork.dataImportRowEditorScope", {
+              shown: visibleRowEditorRows.length,
+              total: rowEditorRows.length,
+              columns: rowEditorColumns.length,
+            })}
+          </p>
+        ) : null}
+        {!rowEditorLoading && rowEditorHasMultipleSheets ? (
+          <div className={styles.rowEditorSheetFilter}>
+            <span>{t("knowledgeNetwork.dataImportRowEditorSheet")}</span>
+            <Select
+              onChange={(value) => setRowEditorSheet(value)}
+              options={rowEditorSheets.map((name) => ({
+                label: name,
+                value: name,
+              }))}
+              value={rowEditorSheet}
+            />
+          </div>
+        ) : null}
+        {rowEditorLoading ? (
+          <Spin />
+        ) : (
+          <Table
+            columns={[
+              {
+                key: "__drop",
+                title: t("knowledgeNetwork.dataImportRowEditorDrop"),
+                width: 70,
+                render: (_value: unknown, row: Record<string, unknown>, index: number) => {
+                  const sourceIndex = rowEditorSourceIndex(row, index);
+                  return (
+                    <Checkbox
+                      checked={rowExcluded.includes(sourceIndex)}
+                      onChange={(event) => {
+                        setRowExcluded((current) =>
+                          event.target.checked
+                            ? [...current, sourceIndex]
+                            : current.filter((item) => item !== sourceIndex),
+                        );
+                      }}
+                    />
+                  );
+                },
+              },
+              ...rowEditorColumns.map((key) => ({
+                key,
+                title: <span title={key}>{key}</span>,
+                width: Math.min(260, Math.max(140, key.length * 20 + 48)),
+                render: (_value: unknown, row: Record<string, unknown>, index: number) => {
+                  const sourceIndex = rowEditorSourceIndex(row, index);
+                  return (
+                    <input
+                      className={styles.rowEditorInput}
+                      onChange={(event) => {
+                        const value = event.target.value;
+                        setRowOverrides((current) => ({
+                          ...current,
+                          [sourceIndex]: { ...(current[sourceIndex] ?? {}), [key]: value },
+                        }));
+                      }}
+                      value={rowEditorInputValue(rowOverrides[sourceIndex]?.[key] ?? row[key])}
+                    />
+                  );
+                },
+              })),
+            ]}
+            dataSource={visibleRowEditorRows}
+            locale={{ emptyText: t("knowledgeNetwork.dataImportRowEditorNoRows") }}
+            pagination={false}
+            rowKey={(row: Record<string, unknown>, index?: number) =>
+              String(rowEditorSourceIndex(row, index ?? 0))
+            }
+            scroll={{
+              x: rowEditorScrollWidth(rowEditorColumns),
+              y: 380,
+            }}
+            size="small"
+          />
+        )}
+        <div className={styles.actions}>
+          <span className={styles.spacer} />
+          <AppButton onClick={() => setRowEditorOpen(false)} size="small">
+            {t("knowledgeNetwork.dataImportRowEditorDone")}
+          </AppButton>
+        </div>
+      </Modal>
     </Modal>
   );
 }
