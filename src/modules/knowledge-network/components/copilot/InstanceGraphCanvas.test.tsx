@@ -102,4 +102,27 @@ describe("InstanceGraphCanvas", () => {
     fireEvent.click(screen.getByRole("button", { name: /显示孤立节点/ }));
     expect(screen.getByText("孤立舰")).toBeInTheDocument();
   });
+
+  it("hides dense relation labels until a connected node is focused", () => {
+    const denseNodes: InstanceGraphNode[] = Array.from({ length: 21 }, (_, index) => ({
+      id: `node-${index}`,
+      label: `节点${index}`,
+      objectTypeId: "fleet",
+      objectTypeName: "舰队",
+      row: {},
+    }));
+    const denseEdges: InstanceGraphEdge[] = Array.from({ length: 20 }, (_, index) => ({
+      id: `edge-${index}`,
+      name: `关系${index}`,
+      relationTypeId: "belongs",
+      source: "node-0",
+      target: `node-${index + 1}`,
+    }));
+
+    render(<InstanceGraphCanvas edges={denseEdges} emptyText="暂无实例" nodes={denseNodes} />);
+
+    expect(screen.queryByText("关系1")).not.toBeInTheDocument();
+    fireEvent.pointerEnter(screen.getByLabelText("节点：节点0"));
+    expect(screen.getByText("关系1")).toBeInTheDocument();
+  });
 });

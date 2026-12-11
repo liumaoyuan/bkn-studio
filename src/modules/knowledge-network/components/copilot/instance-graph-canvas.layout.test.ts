@@ -7,7 +7,7 @@
 
 import { describe, expect, it } from "vitest";
 
-import { fitPositionsToCanvas } from "./instance-graph-canvas.layout";
+import { fitPositionsToCanvas, placeNodeLabels } from "./instance-graph-canvas.layout";
 
 describe("fitPositionsToCanvas", () => {
   it("recenters a narrow layout and uses most of the available width", () => {
@@ -29,5 +29,36 @@ describe("fitPositionsToCanvas", () => {
     expect(width).toBeGreaterThanOrEqual(900);
     expect(centerX).toBeCloseTo(650, 0);
     expect(centerY).toBeCloseTo(280, 0);
+  });
+});
+
+describe("placeNodeLabels", () => {
+  it("moves a nearby label away from an occupied position", () => {
+    const placements = placeNodeLabels(
+      [
+        {
+          id: "first",
+          position: { x: 180, y: 180 },
+          radius: 20,
+          width: 110,
+          height: 24,
+          preferAbove: true,
+        },
+        {
+          id: "second",
+          position: { x: 190, y: 205 },
+          radius: 20,
+          width: 110,
+          height: 24,
+          preferAbove: true,
+        },
+      ],
+      800,
+      500,
+    );
+
+    expect(placements.first.above).toBe(true);
+    expect(placements.second.above).toBe(false);
+    expect(placements.first.y).not.toBe(placements.second.y);
   });
 });

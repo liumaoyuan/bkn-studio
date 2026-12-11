@@ -21,7 +21,7 @@ import {
   type InstanceCanvasEdge,
   type InstanceCanvasNode,
 } from "./instance-graph-canvas.model";
-import { fitPositionsToCanvas } from "./instance-graph-canvas.layout";
+import { fitPositionsToCanvas, placeNodeLabels } from "./instance-graph-canvas.layout";
 import styles from "./InstanceGraphCanvas.module.css";
 
 const TYPE_COLORS: Record<string, string> = {
@@ -290,7 +290,7 @@ export function InstanceGraphCanvas({
     zoom: initialView?.zoom ?? 1,
   });
   const [hoveredNodeId, setHoveredNodeId] = useState("");
-  const [showAllLabels, setShowAllLabels] = useState(true);
+  const [showAllLabels, setShowAllLabels] = useState(false);
   const [showIsolatedNodes, setShowIsolatedNodes] = useState(false);
 
   useEffect(() => {
@@ -413,6 +413,63 @@ export function InstanceGraphCanvas({
       position.y <= viewportBottom,
     );
   });
+  const pendingNodeLabels = viewportNodes.flatMap((node, nodeIndex) => {
+    const position = positions[node.id];
+    if (!position) return [];
+    const isRoot = node.id === visualRoot?.id;
+    const isSelected = node.id === selectedNodeId;
+    const isHovered = hoveredNodeId === node.id;
+    const isSelectedEdgeEndpoint =
+      selectedCanvasEdge?.source === node.id || selectedCanvasEdge?.target === node.id;
+    const expandedLabel = isRoot || isHovered || isSelected || isSelectedEdgeEndpoint;
+    const labelLines = expandedLabel
+      ? splitLabelLines(node.label, isRoot ? 20 : 24)
+      : [truncateLabel(node.label, denseGraph ? 10 : 18)];
+    const longestLine = Math.max(...labelLines.map((line) => line.length));
+    const labelWidth = Math.max(54, Math.min(340, longestLine * 12 + 20));
+    const labelHeight = labelLines.length * 15 + 6;
+    const degree = nodeDegrees.get(node.id) ?? 0;
+    const nodeRadius = isRoot ? 25 : Math.min(22, 14 + degree * 1.4);
+    const showLabel =
+      !denseGraph ||
+      showAllLabels ||
+      isRoot ||
+      isHovered ||
+      isSelected ||
+      defaultLabelIds.has(node.id);
+    if (!showLabel) return [];
+    return [
+      {
+        expandedLabel,
+        id: node.id,
+        input: {
+          height: labelHeight,
+          id: node.id,
+          position,
+          preferAbove: nodeIndex % 3 === 0 ? position.y >= height / 2 : position.y < height / 2,
+          radius: nodeRadius,
+          width: labelWidth,
+        },
+        labelHeight,
+        labelLines,
+        labelWidth,
+      },
+    ];
+  });
+  const nodeLabelPlacements = placeNodeLabels(
+    pendingNodeLabels.map((label) => label.input),
+    width,
+    height,
+  );
+  const nodeLabelMetrics = new Map(
+    pendingNodeLabels.map((label) => [
+      label.id,
+      {
+        ...label,
+        placement: nodeLabelPlacements[label.id],
+      },
+    ]),
+  );
   const viewportNodeIds = new Set(viewportNodes.map((node) => node.id));
   const currentNodeIds = new Set(graphData.nodes.map((node) => node.id));
 
@@ -682,7 +739,7 @@ export function InstanceGraphCanvas({
                       {edge.valid_to ? `–${edge.valid_to}` : ""}
                     </title>
                   </path>
-                  {denseGraph && !edgeHighlighted && !edgeSelected ? null : (
+                  {denseGraph && !showAllLabels && !edgeHighlighted && !edgeSelected ? null : (
                     <text className={styles.edgeLabel} x={labelPoint.x} y={labelPoint.y - 6}>
                       {edge.label}
                     </text>
@@ -692,7 +749,7 @@ export function InstanceGraphCanvas({
             })}
           </g>
           <g>
-            {viewportNodes.map((node, nodeIndex) => {
+            {viewportNodes.map((node) => {
               const position = positions[node.id];
               if (!position) {
                 return null;
@@ -703,29 +760,11 @@ export function InstanceGraphCanvas({
               const isSelectedEdgeEndpoint =
                 selectedCanvasEdge?.source === node.id || selectedCanvasEdge?.target === node.id;
               const expandedLabel = isRoot || isHovered || isSelected || isSelectedEdgeEndpoint;
-              const labelLines = expandedLabel
-                ? splitLabelLines(node.label, isRoot ? 20 : 24)
-                : [truncateLabel(node.label, denseGraph ? 10 : 18)];
-              const longestLine = Math.max(...labelLines.map((line) => line.length));
-              const labelWidth = Math.max(54, Math.min(340, longestLine * 12 + 20));
-              const labelHeight = labelLines.length * 15 + 6;
               const degree = nodeDegrees.get(node.id) ?? 0;
               const related =
                 !hasNodeFocus || highlightedNodeIds.has(node.id) || node.id === selectedNodeId;
               const nodeRadius = isRoot ? 25 : Math.min(22, 14 + degree * 1.4);
-              const labelAbove =
-                nodeIndex % 3 === 0 ? position.y >= height / 2 : position.y < height / 2;
-              const labelOffset = degree > 20 ? 39 : 34;
-              const firstLineY =
-                (labelAbove ? -labelOffset : labelOffset + 2) -
-                (labelAbove ? (labelLines.length - 1) * 15 : 0);
-              const showLabel =
-                !denseGraph ||
-                showAllLabels ||
-                isRoot ||
-                isHovered ||
-                isSelected ||
-                defaultLabelIds.has(node.id);
+              const labelMetrics = nodeLabelMetrics.get(node.id);
               return (
                 <g
                   aria-label={`${t("knowledgeNetwork.instanceGraphNodeLabelPrefix")}${node.label}`}
@@ -758,24 +797,29 @@ export function InstanceGraphCanvas({
                 >
                   {isRoot ? <circle className={styles.rootHalo} r={31} /> : null}
                   <circle className={styles.nodeCircle} fill={colorForNode(node)} r={nodeRadius} />
-                  {showLabel ? (
+                  {labelMetrics ? (
                     <>
                       {expandedLabel || isRoot ? (
                         <rect
                           className={styles.nodeLabelBackground}
-                          height={labelHeight}
+                          height={labelMetrics.labelHeight}
                           rx={7}
-                          width={labelWidth}
-                          x={-labelWidth / 2}
-                          y={firstLineY - 14}
+                          width={labelMetrics.labelWidth}
+                          x={labelMetrics.placement.x - labelMetrics.labelWidth / 2}
+                          y={labelMetrics.placement.y - 14}
                         />
                       ) : null}
-                      <text className={styles.nodeLabel} textAnchor="middle" y={firstLineY}>
-                        {labelLines.map((line, lineIndex) => (
+                      <text
+                        className={styles.nodeLabel}
+                        textAnchor="middle"
+                        x={labelMetrics.placement.x}
+                        y={labelMetrics.placement.y}
+                      >
+                        {labelMetrics.labelLines.map((line, lineIndex) => (
                           <tspan
                             dy={lineIndex === 0 ? 0 : 15}
                             key={`${node.id}-${lineIndex}`}
-                            x={0}
+                            x={labelMetrics.placement.x}
                           >
                             {line}
                           </tspan>

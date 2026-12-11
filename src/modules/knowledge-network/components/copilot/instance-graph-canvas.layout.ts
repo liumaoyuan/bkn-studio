@@ -13,6 +13,163 @@ type FitOptions = {
   paddingY?: number;
 };
 
+export type NodeLabelLayoutInput = {
+  id: string;
+  position: Position;
+  radius: number;
+  width: number;
+  height: number;
+  preferAbove: boolean;
+};
+
+export type NodeLabelPlacement = {
+  above: boolean;
+  x: number;
+  y: number;
+};
+
+type Rect = { left: number; top: number; right: number; bottom: number };
+
+function overlapArea(left: Rect, right: Rect): number {
+  const width = Math.min(left.right, right.right) - Math.max(left.left, right.left);
+  const height = Math.min(left.bottom, right.bottom) - Math.max(left.top, right.top);
+  return width > 0 && height > 0 ? width * height : 0;
+}
+
+function clamp(value: number, min: number, max: number): number {
+  if (max < min) return (min + max) / 2;
+  return Math.min(max, Math.max(min, value));
+}
+
+function labelRect(
+  input: NodeLabelLayoutInput,
+  width: number,
+  height: number,
+  x: number,
+  y: number,
+  paddingX: number,
+  paddingY: number,
+): Rect {
+  const left = clamp(x, paddingX, width - paddingX - input.width);
+  const top = clamp(y, paddingY, height - paddingY - input.height);
+  return {
+    left,
+    top,
+    right: left + input.width,
+    bottom: top + input.height,
+  };
+}
+
+export function placeNodeLabels(
+  inputs: readonly NodeLabelLayoutInput[],
+  width: number,
+  height: number,
+): Record<string, NodeLabelPlacement> {
+  const paddingX = 12;
+  const paddingY = 10;
+  const gap = 8;
+  const occupied: Rect[] = inputs.map((input) => ({
+    left: input.position.x - input.radius,
+    top: input.position.y - input.radius,
+    right: input.position.x + input.radius,
+    bottom: input.position.y + input.radius,
+  }));
+  const placements: Record<string, NodeLabelPlacement> = {};
+
+  for (const input of inputs) {
+    const { x, y } = input.position;
+    const candidates = [
+      {
+        above: input.preferAbove,
+        rect: labelRect(
+          input,
+          width,
+          height,
+          x - input.width / 2,
+          y - input.radius - gap - input.height,
+          paddingX,
+          paddingY,
+        ),
+      },
+      {
+        above: !input.preferAbove,
+        rect: labelRect(
+          input,
+          width,
+          height,
+          x - input.width / 2,
+          y + input.radius + gap,
+          paddingX,
+          paddingY,
+        ),
+      },
+      {
+        above: false,
+        rect: labelRect(
+          input,
+          width,
+          height,
+          x + input.radius + gap,
+          y - input.height / 2,
+          paddingX,
+          paddingY,
+        ),
+      },
+      {
+        above: false,
+        rect: labelRect(
+          input,
+          width,
+          height,
+          x - input.radius - gap - input.width,
+          y - input.height / 2,
+          paddingX,
+          paddingY,
+        ),
+      },
+      {
+        above: true,
+        rect: labelRect(
+          input,
+          width,
+          height,
+          x + input.radius * 0.6 + gap,
+          y - input.radius * 0.6 - gap - input.height,
+          paddingX,
+          paddingY,
+        ),
+      },
+      {
+        above: false,
+        rect: labelRect(
+          input,
+          width,
+          height,
+          x + input.radius * 0.6 + gap,
+          y + input.radius * 0.6 + gap,
+          paddingX,
+          paddingY,
+        ),
+      },
+    ];
+    const scored = candidates.map((candidate, index) => ({
+      ...candidate,
+      index,
+      overlap: occupied.reduce((sum, box) => sum + overlapArea(candidate.rect, box), 0),
+    }));
+    scored.sort((left, right) => left.overlap - right.overlap || left.index - right.index);
+    const chosen = scored[0];
+    occupied.push(chosen.rect);
+    placements[input.id] = {
+      above: chosen.above,
+      x: chosen.rect.left + input.width / 2 - x,
+      y: chosen.rect.top + 12 - y,
+    };
+  }
+
+  return placements;
+}
+
 /**
  * Expands a centered force layout into the available canvas without changing
  * the graph's topology or the user's manual zoom.
