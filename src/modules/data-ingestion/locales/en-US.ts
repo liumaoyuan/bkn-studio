@@ -1223,6 +1223,7 @@ export const dataIngestionEnUS = {
       status: "Status",
       version: "Version",
       currentVersion: "Current version",
+      historicalVersion: "Historical version",
       inserted: "Inserted",
       updated: "Updated",
       duplicates: "Duplicates",

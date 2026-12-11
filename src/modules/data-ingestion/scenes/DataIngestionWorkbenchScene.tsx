@@ -574,6 +574,8 @@ function RunDetailCard({
             <Tag color="green" style={{ marginInlineStart: 8 }}>
               {t("dataIngestion.runs.currentVersion")}
             </Tag>
+          ) : run.status === "success" && (run.version_number ?? 0) > 0 ? (
+            <Tag style={{ marginInlineStart: 8 }}>{t("dataIngestion.runs.historicalVersion")}</Tag>
           ) : null}
         </Descriptions.Item>
         <Descriptions.Item label="Dataset">
@@ -2965,6 +2967,8 @@ export function DataIngestionWorkbenchScene({
             <span>v{item.version_number}</span>
             {item.is_current ? (
               <Tag color="green">{t("dataIngestion.runs.currentVersion")}</Tag>
+            ) : item.status === "success" && (item.version_number ?? 0) > 0 ? (
+              <Tag>{t("dataIngestion.runs.historicalVersion")}</Tag>
             ) : null}
           </Space>
         ) : (

@@ -1169,6 +1169,7 @@ export const dataIngestionZhCN = {
       status: "状态",
       version: "版本",
       currentVersion: "当前版本",
+      historicalVersion: "历史版本",
       inserted: "新增",
       updated: "更新",
       duplicates: "重复",
