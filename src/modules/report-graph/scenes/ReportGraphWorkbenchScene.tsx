@@ -4857,6 +4857,128 @@ export function ReportGraphWorkbenchScene() {
                 />
               ) : null}
             </Card>
+            <Card title={t("reportGraph.reports.documentVersions")}>
+              <Space direction="vertical" size="middle" className={styles.fullWidth}>
+                <Table
+                  columns={[
+                    {
+                      title: t("reportGraph.reports.versionNumber"),
+                      dataIndex: "version_number",
+                      render: (value: number, record) => (
+                        <Space wrap>
+                          <Tag color={record.is_current ? "green" : "default"}>v{value}</Tag>
+                          <Tag color={record.status === "failed" ? "red" : undefined}>
+                            {record.is_current
+                              ? t("reportGraph.reports.currentVersion")
+                              : record.status === "failed"
+                                ? record.status
+                                : record.status === "ready"
+                                  ? t("reportGraph.reports.versionPendingActivation")
+                                  : t("reportGraph.reports.supersededVersion")}
+                          </Tag>
+                        </Space>
+                      ),
+                    },
+                    {
+                      title: t("reportGraph.reports.versionFile"),
+                      dataIndex: "original_name",
+                      render: (value: string, record) => (
+                        <Space direction="vertical" size={0}>
+                          <Typography.Text>{value || "—"}</Typography.Text>
+                          <Typography.Text code type="secondary">
+                            {record.file_fingerprint.slice(0, 12)}
+                          </Typography.Text>
+                        </Space>
+                      ),
+                    },
+                    {
+                      title: t("reportGraph.reports.versionRelations"),
+                      dataIndex: "relation_count",
+                    },
+                    {
+                      title: t("reportGraph.reports.versionRuns"),
+                      dataIndex: "run_count",
+                    },
+                    {
+                      title: t("reportGraph.reports.versionCreated"),
+                      dataIndex: "created_at",
+                      render: (value: string) => formatDateTimeYmdHms(value),
+                    },
+                  ]}
+                  dataSource={selectedReport.versions}
+                  pagination={false}
+                  rowKey="id"
+                  size="small"
+                />
+                <Divider style={{ margin: "4px 0" }} />
+                <Typography.Title level={5} style={{ margin: 0 }}>
+                  {t("reportGraph.reports.versionChanges")}
+                </Typography.Title>
+                {!selectedReport.version_changes.from_version_id ? (
+                  <Typography.Text type="secondary">
+                    {t("reportGraph.reports.firstVersionHint")}
+                  </Typography.Text>
+                ) : (
+                  <>
+                    <Space wrap>
+                      <Tag color="green">
+                        {t("reportGraph.reports.addedRelations")}：
+                        {selectedReport.version_changes.added.length}
+                      </Tag>
+                      <Tag color="red">
+                        {t("reportGraph.reports.removedRelations")}：
+                        {selectedReport.version_changes.removed.length}
+                      </Tag>
+                      <Tag>
+                        {t("reportGraph.reports.unchangedRelations", {
+                          count: selectedReport.version_changes.unchanged_count,
+                        })}
+                      </Tag>
+                    </Space>
+                    <Row gutter={[16, 16]}>
+                      <Col xs={24} lg={12}>
+                        <Card size="small" title={t("reportGraph.reports.addedRelations")}>
+                          {selectedReport.version_changes.added.length ? (
+                            <Space direction="vertical" size={4}>
+                              {selectedReport.version_changes.added.slice(0, 20).map((item) => (
+                                <Typography.Text key={item.key}>
+                                  {t("reportGraph.reports.relationChangeLine", {
+                                    subject: item.subject,
+                                    predicate: item.predicate,
+                                    object: item.object,
+                                  })}
+                                </Typography.Text>
+                              ))}
+                            </Space>
+                          ) : (
+                            <Typography.Text type="secondary">—</Typography.Text>
+                          )}
+                        </Card>
+                      </Col>
+                      <Col xs={24} lg={12}>
+                        <Card size="small" title={t("reportGraph.reports.removedRelations")}>
+                          {selectedReport.version_changes.removed.length ? (
+                            <Space direction="vertical" size={4}>
+                              {selectedReport.version_changes.removed.slice(0, 20).map((item) => (
+                                <Typography.Text key={item.key}>
+                                  {t("reportGraph.reports.relationChangeLine", {
+                                    subject: item.subject,
+                                    predicate: item.predicate,
+                                    object: item.object,
+                                  })}
+                                </Typography.Text>
+                              ))}
+                            </Space>
+                          ) : (
+                            <Typography.Text type="secondary">—</Typography.Text>
+                          )}
+                        </Card>
+                      </Col>
+                    </Row>
+                  </>
+                )}
+              </Space>
+            </Card>
             <Card title={t("reportGraph.reports.version")}>
               <Space direction="vertical" size="middle" className={styles.fullWidth}>
                 {selectedReport.runs.length > 1 ? (

@@ -140,6 +140,7 @@ export interface DataIngestionDataset {
   physical_table?: string;
   partition_mode?: string;
   record_count: number;
+  current_run_id?: string;
   publication_status?: string;
   last_ingested_at: string | null;
   created_at: string;
@@ -325,6 +326,9 @@ export interface DataIngestionRun {
   source_context?: JsonObject | null;
   file_size: number;
   fingerprint: string;
+  version_number?: number;
+  is_current?: boolean;
+  activated_at?: string | null;
   fetched_count: number;
   inserted_count: number;
   updated_count: number;

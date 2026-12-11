@@ -258,6 +258,7 @@ export type EventView = {
 };
 
 export type ReportDetail = ReportSummary & {
+  document_key: string;
   receiver: string;
   source_uri: string;
   file_fingerprint: string;
@@ -265,6 +266,10 @@ export type ReportDetail = ReportSummary & {
   version: {
     id: string;
     version_number: number;
+    original_name: string;
+    file_fingerprint: string;
+    file_size: number;
+    status: string;
     parser_version: string;
     pipeline_version: string;
     model_version: string;
@@ -274,7 +279,10 @@ export type ReportDetail = ReportSummary & {
     parse_metadata: Record<string, unknown>;
     parse_warnings: ReportGraphWarning[];
     created_at: string;
+    activated_at: string | null;
   } | null;
+  versions: ReportVersionSummary[];
+  version_changes: ReportVersionChanges;
   runs: ExtractionRun[];
   chunks: Array<{
     id: string;
@@ -310,6 +318,53 @@ export type ReportDetail = ReportSummary & {
     reviewer: string;
     reviewed_at: string;
   }>;
+};
+
+export type ReportVersionSummary = {
+  id: string;
+  version_number: number;
+  original_name: string;
+  file_fingerprint: string;
+  file_size: number;
+  status: string;
+  is_current: boolean;
+  parser_version: string;
+  pipeline_version: string;
+  model_version: string;
+  prompt_version: string;
+  lexicon_version: string;
+  ontology_version: string;
+  parse_metadata: Record<string, unknown>;
+  parse_warnings: ReportGraphWarning[];
+  created_at: string;
+  activated_at: string | null;
+  relation_count: number;
+  run_count: number;
+  latest_run_status: string;
+};
+
+export type ReportVersionRelationChange = {
+  key: string;
+  subject: string;
+  predicate: string;
+  object: string;
+  occurred_at: string | null;
+  valid_from: string | null;
+  valid_to: string | null;
+  modality: string;
+  status: string;
+  confidence: number;
+};
+
+export type ReportVersionChanges = {
+  from_version_id: string;
+  from_version_number?: number;
+  to_version_id: string;
+  to_version_number?: number;
+  added: ReportVersionRelationChange[];
+  removed: ReportVersionRelationChange[];
+  unchanged_count: number;
+  truncated?: boolean;
 };
 
 export type ReportSourceText = {

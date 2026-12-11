@@ -568,6 +568,14 @@ function RunDetailCard({
         <Descriptions.Item label={t("dataIngestion.runs.createdAt")}>
           {formatTime(run.created_at)}
         </Descriptions.Item>
+        <Descriptions.Item label={t("dataIngestion.runs.version")}>
+          {run.version_number ? `v${run.version_number}` : "—"}
+          {run.is_current ? (
+            <Tag color="green" style={{ marginInlineStart: 8 }}>
+              {t("dataIngestion.runs.currentVersion")}
+            </Tag>
+          ) : null}
+        </Descriptions.Item>
         <Descriptions.Item label="Dataset">
           <Text code>{run.dataset_id}</Text>
         </Descriptions.Item>
@@ -2947,6 +2955,21 @@ export function DataIngestionWorkbenchScene({
           {t(`dataIngestion.status.${value}`, { defaultValue: value })}
         </Tag>
       ),
+    },
+    {
+      title: t("dataIngestion.runs.version"),
+      key: "version",
+      render: (_, item) =>
+        item.version_number ? (
+          <Space>
+            <span>v{item.version_number}</span>
+            {item.is_current ? (
+              <Tag color="green">{t("dataIngestion.runs.currentVersion")}</Tag>
+            ) : null}
+          </Space>
+        ) : (
+          "—"
+        ),
     },
     {
       title: t("dataIngestion.runs.inserted"),

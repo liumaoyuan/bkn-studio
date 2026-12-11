@@ -86,6 +86,8 @@ const scopedHttp = {
 export type ReportIngestPayload = {
   file: File;
   graphId?: string;
+  documentKey?: string;
+  targetReportId?: string;
   title?: string;
   reportType?: string;
   issuer?: string;
@@ -413,6 +415,8 @@ export const reportGraphService = {
     const body = new FormData();
     body.append("file", payload.file);
     body.append("graph_id", payload.graphId ?? activeGraphId);
+    body.append("document_key", payload.documentKey ?? "");
+    body.append("target_report_id", payload.targetReportId ?? "");
     body.append("title", payload.title ?? "");
     body.append("report_type", payload.reportType ?? "report");
     body.append("issuer", payload.issuer ?? "");

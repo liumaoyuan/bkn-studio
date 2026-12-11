@@ -1221,6 +1221,8 @@ export const dataIngestionEnUS = {
       fileName: "File",
       dataset: "Dataset",
       status: "Status",
+      version: "Version",
+      currentVersion: "Current version",
       inserted: "Inserted",
       updated: "Updated",
       duplicates: "Duplicates",
