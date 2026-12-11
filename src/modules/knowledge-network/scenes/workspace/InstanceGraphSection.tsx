@@ -12,12 +12,26 @@ import {
   DownOutlined,
   EditOutlined,
   NodeIndexOutlined,
+  PauseCircleOutlined,
+  PlayCircleOutlined,
   PlusOutlined,
   ReloadOutlined,
   SearchOutlined,
   UndoOutlined,
 } from "@ant-design/icons";
-import { Alert, Checkbox, Dropdown, Empty, Input, Modal, Popover, Select, Spin, Tag } from "antd";
+import {
+  Alert,
+  Checkbox,
+  Dropdown,
+  Empty,
+  Input,
+  Modal,
+  Popover,
+  Radio,
+  Select,
+  Spin,
+  Tag,
+} from "antd";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
@@ -43,6 +57,12 @@ import {
   formatRelationProperties,
   parseRelationProperties,
 } from "@/modules/knowledge-network/services/instance-relation-properties";
+import {
+  advanceTimeline,
+  filterEdgesByTimeline,
+  timelineBounds,
+  timelineSnapshots,
+} from "@/modules/knowledge-network/services/instance-graph.timeline";
 import { paletteFor } from "@/modules/knowledge-network/components/copilot/ontology-graph.palette";
 
 import styles from "./InstanceGraphSection.module.css";
@@ -57,6 +77,15 @@ import {
 
 const GRAPH_WIDTH = 1040;
 const GRAPH_HEIGHT = 640;
+
+function timelineDateValue(value: number | null): string {
+  return value === null ? "" : new Date(value).toISOString().slice(0, 10);
+}
+
+function timelineDateTimestamp(value: string): number | null {
+  const timestamp = new Date(`${value}T00:00:00.000Z`).getTime();
+  return Number.isFinite(timestamp) ? timestamp : null;
+}
 
 type Props = {
   networkId: string;
@@ -108,6 +137,10 @@ export function InstanceGraphSection({ networkId }: Props) {
   const [query, setQuery] = useState("");
   const [timeEnabled, setTimeEnabled] = useState(false);
   const [timeAt, setTimeAt] = useState<number | null>(null);
+  const [timeMode, setTimeMode] = useState<"point" | "range">("point");
+  const [timeFrom, setTimeFrom] = useState<number | null>(null);
+  const [timeTo, setTimeTo] = useState<number | null>(null);
+  const [timePlaying, setTimePlaying] = useState(false);
   const [typeFilters, setTypeFilters] = useState<string[]>([]);
   const [viewMode, setViewMode] = useState<"net" | "tree">("net");
   const [collapsedIds, setCollapsedIds] = useState<Set<string>>(new Set());
@@ -201,6 +234,12 @@ export function InstanceGraphSection({ networkId }: Props) {
     setFocusOnly(false);
     setQuery("");
     setTypeFilters([]);
+    setTimeEnabled(false);
+    setTimeAt(null);
+    setTimeMode("point");
+    setTimeFrom(null);
+    setTimeTo(null);
+    setTimePlaying(false);
     setNotice(null);
     try {
       const data = await loadInstanceGraph(networkId);
@@ -282,36 +321,69 @@ export function InstanceGraphSection({ networkId }: Props) {
     [merged, query, typeFilters],
   );
 
-  /** 时间轴：单个可拖拽时刻，只看该时刻有效的关系（无有效期视为全程有效） */
-  const timeBounds = useMemo(() => {
-    const edges = merged?.edges ?? [];
-    let min = Number.POSITIVE_INFINITY;
-    let max = Number.NEGATIVE_INFINITY;
-    edges.forEach((edge) => {
-      const start = edge.validFrom ? new Date(edge.validFrom).getTime() : Number.NaN;
-      const end = edge.validTo ? new Date(edge.validTo).getTime() : Number.NaN;
-      if (Number.isFinite(start)) min = Math.min(min, start);
-      if (Number.isFinite(end)) max = Math.max(max, end);
-    });
-    const now = Date.now();
-    if (!Number.isFinite(min)) min = now - 5 * 365 * 24 * 3600 * 1000;
-    if (!Number.isFinite(max)) max = now;
-    if (max <= min) max = min + 24 * 3600 * 1000;
-    return { min, max };
-  }, [merged]);
+  const timelineEdges = useMemo(() => merged?.edges ?? [], [merged?.edges]);
+  const timeBounds = useMemo(() => timelineBounds(timelineEdges), [timelineEdges]);
+  const timeSnapshots = useMemo(
+    () => timelineSnapshots(timelineEdges, timeBounds),
+    [timelineEdges, timeBounds],
+  );
 
   const timeEdges = useMemo(() => {
-    const all = merged?.edges ?? [];
+    if (!timeEnabled) return filterEdgesByTimeline(timelineEdges, { enabled: false });
+    return timeMode === "range"
+      ? filterEdgesByTimeline(timelineEdges, {
+          enabled: true,
+          mode: "range",
+          from: timeFrom ?? timeBounds.min,
+          to: timeTo ?? timeBounds.max,
+        })
+      : filterEdgesByTimeline(timelineEdges, {
+          enabled: true,
+          mode: "point",
+          at: timeAt ?? timeBounds.max,
+        });
+  }, [timeAt, timeBounds, timeEnabled, timeFrom, timeMode, timeTo, timelineEdges]);
+
+  useEffect(() => {
     if (!timeEnabled) {
-      return all;
+      setTimePlaying(false);
+      return;
     }
-    const at = timeAt ?? timeBounds.max;
-    return all.filter((edge) => {
-      const start = edge.validFrom ? new Date(edge.validFrom).getTime() : Number.NEGATIVE_INFINITY;
-      const end = edge.validTo ? new Date(edge.validTo).getTime() : Number.POSITIVE_INFINITY;
-      return start <= at && end >= at;
-    });
-  }, [merged, timeEnabled, timeAt, timeBounds.max]);
+    setTimeAt((current) => current ?? timeBounds.max);
+    setTimeFrom((current) => current ?? timeBounds.min);
+    setTimeTo((current) => current ?? timeBounds.max);
+  }, [timeBounds, timeEnabled]);
+
+  useEffect(() => {
+    if (!selectedEdgeId) return;
+    if (!timeEdges.some((edge) => edge.id === selectedEdgeId)) {
+      setSelectedEdgeId(null);
+    }
+  }, [selectedEdgeId, timeEdges]);
+
+  useEffect(() => {
+    if (!timeEnabled || !timePlaying) return undefined;
+    const timer = window.setInterval(() => {
+      if (timeMode === "range") {
+        const from = timeFrom ?? timeBounds.min;
+        const to = timeTo ?? timeBounds.max;
+        const span = Math.max(0, to - from);
+        const nextFrom = advanceTimeline(
+          from,
+          timeBounds.min,
+          Math.max(timeBounds.min, timeBounds.max - span),
+        );
+        setTimeFrom(nextFrom);
+        setTimeTo(nextFrom + span);
+        if (nextFrom >= timeBounds.max - span) setTimePlaying(false);
+      } else {
+        const next = advanceTimeline(timeAt ?? timeBounds.max, timeBounds.min, timeBounds.max);
+        setTimeAt(next);
+        if (next >= timeBounds.max) setTimePlaying(false);
+      }
+    }, 700);
+    return () => window.clearInterval(timer);
+  }, [timeAt, timeBounds, timeEnabled, timeFrom, timeMode, timePlaying, timeTo]);
 
   const visibleCanvasGraph = useMemo(() => {
     if (!merged) {
@@ -795,25 +867,129 @@ export function InstanceGraphSection({ networkId }: Props) {
               <div className={styles.timeBar}>
                 <Checkbox
                   checked={timeEnabled}
-                  onChange={(event) => setTimeEnabled(event.target.checked)}
+                  onChange={(event) => {
+                    setTimeEnabled(event.target.checked);
+                    if (!event.target.checked) setTimePlaying(false);
+                  }}
                 >
                   {t("knowledgeNetwork.instanceGraphTimeToggle")}
                 </Checkbox>
                 {timeEnabled ? (
                   <>
-                    <input
-                      aria-label="时间轴"
-                      className={styles.timeSlider}
-                      max={timeBounds.max}
-                      min={timeBounds.min}
-                      onChange={(event) => setTimeAt(Number(event.target.value))}
-                      step={24 * 3600 * 1000}
-                      type="range"
-                      value={timeAt ?? timeBounds.max}
+                    <Radio.Group
+                      onChange={(event) => {
+                        const mode = event.target.value as "point" | "range";
+                        setTimeMode(mode);
+                        setTimePlaying(false);
+                        if (mode === "range") {
+                          setTimeFrom((current) => current ?? timeBounds.min);
+                          setTimeTo((current) => current ?? timeBounds.max);
+                        }
+                      }}
+                      options={[
+                        {
+                          label: t("knowledgeNetwork.instanceGraphTimePoint"),
+                          value: "point",
+                        },
+                        {
+                          label: t("knowledgeNetwork.instanceGraphTimeRange"),
+                          value: "range",
+                        },
+                      ]}
+                      optionType="button"
+                      size="small"
+                      value={timeMode}
                     />
-                    <span className={styles.legendCount}>
-                      {new Date(timeAt ?? timeBounds.max).toISOString().slice(0, 10)}
-                    </span>
+                    {timeMode === "point" ? (
+                      <>
+                        <input
+                          aria-label={t("knowledgeNetwork.instanceGraphTimeline")}
+                          className={styles.timeSlider}
+                          max={timeBounds.max}
+                          min={timeBounds.min}
+                          onChange={(event) => setTimeAt(Number(event.target.value))}
+                          step={24 * 3600 * 1000}
+                          type="range"
+                          value={timeAt ?? timeBounds.max}
+                        />
+                        <span className={styles.legendCount}>
+                          {timelineDateValue(timeAt ?? timeBounds.max)}
+                        </span>
+                      </>
+                    ) : (
+                      <>
+                        <input
+                          aria-label={t("knowledgeNetwork.instanceGraphTimeStart")}
+                          className={styles.timeInput}
+                          max={timelineDateValue(timeTo ?? timeBounds.max)}
+                          min={timelineDateValue(timeBounds.min)}
+                          onChange={(event) => {
+                            const next = timelineDateTimestamp(event.target.value);
+                            if (next !== null) {
+                              setTimeFrom(Math.min(next, timeTo ?? timeBounds.max));
+                            }
+                          }}
+                          type="date"
+                          value={timelineDateValue(timeFrom ?? timeBounds.min)}
+                        />
+                        <span className={styles.legendCount}>→</span>
+                        <input
+                          aria-label={t("knowledgeNetwork.instanceGraphTimeEnd")}
+                          className={styles.timeInput}
+                          max={timelineDateValue(timeBounds.max)}
+                          min={timelineDateValue(timeFrom ?? timeBounds.min)}
+                          onChange={(event) => {
+                            const next = timelineDateTimestamp(event.target.value);
+                            if (next !== null) {
+                              setTimeTo(Math.max(next, timeFrom ?? timeBounds.min));
+                            }
+                          }}
+                          type="date"
+                          value={timelineDateValue(timeTo ?? timeBounds.max)}
+                        />
+                      </>
+                    )}
+                    <Select
+                      aria-label={t("knowledgeNetwork.instanceGraphTimeSnapshot")}
+                      onChange={(value) => {
+                        const timestamp = timelineDateTimestamp(value);
+                        if (timestamp === null) return;
+                        setTimeMode("point");
+                        setTimeAt(timestamp);
+                        setTimePlaying(false);
+                      }}
+                      options={timeSnapshots.map((value) => ({
+                        label: timelineDateValue(value),
+                        value: timelineDateValue(value),
+                      }))}
+                      size="small"
+                      value={timelineDateValue(timeAt ?? timeBounds.max)}
+                    />
+                    <AppButton
+                      icon={timePlaying ? <PauseCircleOutlined /> : <PlayCircleOutlined />}
+                      onClick={() => {
+                        if (!timePlaying) {
+                          if (timeMode === "range") {
+                            const span = Math.max(
+                              0,
+                              (timeTo ?? timeBounds.max) - (timeFrom ?? timeBounds.min),
+                            );
+                            if (timeBounds.max - (timeTo ?? timeBounds.max) < 1) {
+                              setTimeFrom(timeBounds.min);
+                              setTimeTo(Math.min(timeBounds.max, timeBounds.min + span));
+                            }
+                          } else if ((timeAt ?? timeBounds.max) >= timeBounds.max) {
+                            setTimeAt(timeBounds.min);
+                          }
+                        }
+                        setTimePlaying((current) => !current);
+                      }}
+                      size="small"
+                    >
+                      {timePlaying
+                        ? t("knowledgeNetwork.instanceGraphTimePause")
+                        : t("knowledgeNetwork.instanceGraphTimePlay")}
+                    </AppButton>
                     <span className={styles.legendCount}>
                       {t("knowledgeNetwork.instanceGraphTimeCount", {
                         edges: timeEdges.length,
