@@ -195,7 +195,7 @@ describe("ReportExtractionImportPanel", () => {
     fireEvent.click(screen.getByRole("button", { name: "开始无 Agent 抽取" }));
 
     await waitFor(() => {
-      expect(mocks.submitBatch).toHaveBeenCalledWith([file], "graph-1", "");
+      expect(mocks.submitBatch).toHaveBeenCalledWith([file], "graph-1", "", "");
     });
     fireEvent.click(
       await screen.findByRole("button", {
@@ -236,7 +236,12 @@ describe("ReportExtractionImportPanel", () => {
     fireEvent.click(screen.getByRole("button", { name: "开始无 Agent 抽取" }));
 
     await waitFor(() => {
-      expect(mocks.submitBatch).toHaveBeenCalledWith([reportFile], "graph-1", "structured-rule-1");
+      expect(mocks.submitBatch).toHaveBeenCalledWith(
+        [reportFile],
+        "graph-1",
+        "structured-rule-1",
+        "",
+      );
     });
   });
 

@@ -28,6 +28,7 @@ import type { ReportExtractionBatchResult } from "@/modules/report-graph/types/r
 import type {
   ReportGraphCollection,
   ReportGraphRuleCatalog,
+  ReportSummary,
 } from "@/modules/report-graph/types/report-graph";
 
 const MAX_BATCH_FILES = 20;
@@ -64,6 +65,9 @@ export function ReportExtractionImportPanel({
   const [uploadingRule, setUploadingRule] = useState(false);
   const [downloadingRule, setDownloadingRule] = useState<"" | "yaml" | "json">("");
   const [files, setFiles] = useState<File[]>([]);
+  const [documentOperation, setDocumentOperation] = useState<"new" | "update">("new");
+  const [targetReportId, setTargetReportId] = useState("");
+  const [reportOptions, setReportOptions] = useState<ReportSummary[]>([]);
   const [loadingGraphs, setLoadingGraphs] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState("");
@@ -153,6 +157,32 @@ export function ReportExtractionImportPanel({
     void loadRules();
   }, [loadRules]);
 
+  useEffect(() => {
+    if (!spaceId || !graphId || documentOperation !== "update") {
+      setReportOptions([]);
+      setTargetReportId("");
+      return;
+    }
+    let cancelled = false;
+    reportGraphService.setActiveSpace(spaceId);
+    reportGraphService.setActiveGraph(graphId);
+    void reportGraphService
+      .listReports({ page: 1, pageSize: 200 })
+      .then((page) => {
+        if (!cancelled) {
+          setReportOptions(page.entries);
+        }
+      })
+      .catch((cause) => {
+        if (!cancelled) {
+          setError(extractRequestErrorMessage(cause));
+        }
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [documentOperation, graphId, spaceId]);
+
   const selectMode = useCallback((nextMode: ReportExtractionExecutionMode) => {
     setMode(nextMode);
     if (typeof window !== "undefined") {
@@ -177,6 +207,14 @@ export function ReportExtractionImportPanel({
       message.warning(t("dataIngestion.reportExtractionModes.noAgent.graphRequired"));
       return;
     }
+    if (documentOperation === "update" && files.length !== 1) {
+      message.warning(t("dataIngestion.reportExtractionModes.noAgent.updateSingleFile"));
+      return;
+    }
+    if (documentOperation === "update" && !targetReportId) {
+      message.warning(t("dataIngestion.reportExtractionModes.noAgent.updateTargetRequired"));
+      return;
+    }
     setSubmitting(true);
     setError("");
     const submittedSpaceId = spaceId;
@@ -186,6 +224,7 @@ export function ReportExtractionImportPanel({
         files,
         submittedGraphId,
         ruleProfileId,
+        documentOperation === "update" ? targetReportId : "",
       );
       if (spaceIdRef.current !== submittedSpaceId) {
         return;
@@ -315,6 +354,47 @@ export function ReportExtractionImportPanel({
                 value={graphId || undefined}
               />
             </Form.Item>
+            <Form.Item label={t("dataIngestion.reportExtractionModes.noAgent.documentOperation")}>
+              <Select
+                onChange={(value: "new" | "update") => {
+                  setDocumentOperation(value);
+                  setTargetReportId("");
+                  setResult(null);
+                }}
+                options={[
+                  {
+                    label: t("dataIngestion.reportExtractionModes.noAgent.operationNew"),
+                    value: "new",
+                  },
+                  {
+                    label: t("dataIngestion.reportExtractionModes.noAgent.operationUpdate"),
+                    value: "update",
+                  },
+                ]}
+                value={documentOperation}
+              />
+            </Form.Item>
+            {documentOperation === "update" ? (
+              <Form.Item
+                extra={t("dataIngestion.reportExtractionModes.noAgent.updateTargetHint")}
+                label={t("dataIngestion.reportExtractionModes.noAgent.updateTarget")}
+                required
+              >
+                <Select
+                  onChange={setTargetReportId}
+                  optionFilterProp="label"
+                  options={reportOptions.map((report) => ({
+                    label: `${report.title} · ${report.id}`,
+                    value: report.id,
+                  }))}
+                  placeholder={t(
+                    "dataIngestion.reportExtractionModes.noAgent.updateTargetPlaceholder",
+                  )}
+                  showSearch
+                  value={targetReportId || undefined}
+                />
+              </Form.Item>
+            ) : null}
             <Form.Item label={t("dataIngestion.reportExtractionModes.noAgent.rulePicker")}>
               <Space direction="vertical" size={8} style={{ width: "100%" }}>
                 <Select

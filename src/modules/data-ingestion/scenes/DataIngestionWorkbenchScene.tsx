@@ -789,6 +789,8 @@ export function DataIngestionWorkbenchScene({
   const uploadKeysRef = useRef(new Set<string>());
   const inspectedUploadCountRef = useRef(0);
   const [selectedDatasetId, setSelectedDatasetId] = useState(requestedDatasetId);
+  const [resourceGroupKey, setResourceGroupKey] = useState("");
+  const [resourceMemberKey, setResourceMemberKey] = useState("");
   useEffect(() => {
     if (requestedDatasetId) {
       setSelectedDatasetId(requestedDatasetId);
@@ -2313,6 +2315,8 @@ export function DataIngestionWorkbenchScene({
               sheetPlans: item.sheetPlans,
               sourceId: selectedSourceId || undefined,
               templateCode: selectedTemplateCode,
+              resourceKey: resourceGroupKey,
+              memberKey: item === uploadItems[0] ? resourceMemberKey : undefined,
             });
           } else {
             const run = await dataIngestionService.createRun({
@@ -2321,6 +2325,8 @@ export function DataIngestionWorkbenchScene({
               parsePlan: item.inspection?.parse_plan,
               sourceId: selectedSourceId || undefined,
               templateCode: selectedTemplateCode,
+              resourceKey: resourceGroupKey,
+              memberKey: item === uploadItems[0] ? resourceMemberKey : undefined,
             });
             queuedRuns = [
               {
@@ -3996,6 +4002,33 @@ export function DataIngestionWorkbenchScene({
                 </Form.Item>
               </Col>
             </Row>
+            {importMode === "files" ? (
+              <>
+                <Form.Item
+                  extra={t("dataIngestion.import.resourceGroupKeyHint")}
+                  label={t("dataIngestion.import.resourceGroupKey")}
+                >
+                  <Input
+                    allowClear
+                    onChange={(event) => setResourceGroupKey(event.target.value)}
+                    placeholder="equipment-success-a"
+                    value={resourceGroupKey}
+                  />
+                </Form.Item>
+                <Form.Item
+                  extra={t("dataIngestion.import.memberKeyHint")}
+                  label={t("dataIngestion.import.memberKey")}
+                >
+                  <Input
+                    allowClear
+                    disabled={uploadItems.length > 1}
+                    onChange={(event) => setResourceMemberKey(event.target.value)}
+                    placeholder="view-1"
+                    value={resourceMemberKey}
+                  />
+                </Form.Item>
+              </>
+            ) : null}
             {importMode === "source" ? (
               <>
                 <Form.Item

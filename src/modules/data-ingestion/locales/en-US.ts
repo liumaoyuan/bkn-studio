@@ -486,6 +486,15 @@ export const dataIngestionEnUS = {
         file: "Report file",
         fileRequired: "Select a report file.",
         graphRequired: "Select a target graph library.",
+        documentOperation: "Resource operation",
+        operationNew: "Create an independent report",
+        operationUpdate: "Create a new version of an existing report",
+        updateTarget: "Existing report",
+        updateTargetPlaceholder: "Select the report to update",
+        updateTargetHint:
+          "A new version is created only when an existing report is explicitly selected. Matching filenames never merge automatically.",
+        updateSingleFile: "Select exactly one file when updating an existing report.",
+        updateTargetRequired: "Select an existing report to update.",
         uploadHint: "Upload a TXT, MD, DOCX, or PDF report",
         replaceHint: "Click to replace the current report",
         batchHint:
@@ -860,6 +869,12 @@ export const dataIngestionEnUS = {
     },
     import: {
       title: "New Data Ingestion",
+      resourceGroupKey: "Resource group key (optional)",
+      resourceGroupKeyHint:
+        "Files in one logical resource group share this key. Reuse it only when the upload is a newer version of that same resource. Leave it empty to create independent resources.",
+      memberKey: "Member key (optional for one file)",
+      memberKeyHint:
+        "A stable member identity inside the resource group, such as view-1 or body. Enter the previous member key when a renamed file should continue an existing version chain.",
       purposeTitle: "Choose an ingestion type",
       purposeData: "Standard data ingestion",
       purposeReport: "Report entity and relation extraction",
@@ -1221,7 +1236,7 @@ export const dataIngestionEnUS = {
       fileName: "File",
       dataset: "Dataset",
       status: "Status",
-      version: "Version",
+      version: "File version",
       currentVersion: "Current version",
       historicalVersion: "Historical version",
       inserted: "Inserted",

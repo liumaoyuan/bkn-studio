@@ -21,11 +21,12 @@ function spaceHeaders() {
 }
 
 export const reportExtractionBatchService = {
-  submit: (files: File[], graphId: string, ruleProfileId = "") => {
+  submit: (files: File[], graphId: string, ruleProfileId = "", targetReportId = "") => {
     const body = new FormData();
     files.forEach((file) => body.append("files", file));
     body.append("graph_id", graphId);
     body.append("rule_profile_id", ruleProfileId);
+    body.append("target_report_id", targetReportId);
     return http
       .post<ReportExtractionBatchResult>(`${PREFIX}/report-extraction-batches`, body, {
         headers: spaceHeaders(),

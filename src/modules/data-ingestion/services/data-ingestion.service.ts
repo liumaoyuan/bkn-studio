@@ -867,6 +867,8 @@ export const dataIngestionService = {
     templateCode: string;
     sourceId?: string;
     parsePlan?: DataIngestionSheetParsePlan;
+    resourceKey?: string;
+    memberKey?: string;
   }) => {
     const body = new FormData();
     body.append("file", payload.file);
@@ -878,6 +880,12 @@ export const dataIngestionService = {
     if (payload.parsePlan) {
       body.append("parse_plan", JSON.stringify(payload.parsePlan));
     }
+    if (payload.resourceKey) {
+      body.append("resource_key", payload.resourceKey);
+    }
+    if (payload.memberKey) {
+      body.append("member_key", payload.memberKey);
+    }
     return scopedHttp.post<DataIngestionRun>(`${PREFIX}/runs`, body).then((r) => r.data);
   },
 
@@ -888,6 +896,8 @@ export const dataIngestionService = {
     sourceId?: string;
     sheetNames: string[];
     sheetPlans?: DataIngestionSheetParsePlan[];
+    resourceKey?: string;
+    memberKey?: string;
   }) => {
     const body = new FormData();
     body.append("file", payload.file);
@@ -899,6 +909,12 @@ export const dataIngestionService = {
     }
     if (payload.sourceId) {
       body.append("source_id", payload.sourceId);
+    }
+    if (payload.resourceKey) {
+      body.append("resource_key", payload.resourceKey);
+    }
+    if (payload.memberKey) {
+      body.append("member_key", payload.memberKey);
     }
     return scopedHttp
       .post<{ items: DataIngestionExcelSheetRunItem[] }>(`${PREFIX}/runs/excel-sheets`, body)

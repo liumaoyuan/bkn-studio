@@ -326,6 +326,8 @@ export interface DataIngestionRun {
   source_context?: JsonObject | null;
   file_size: number;
   fingerprint: string;
+  resource_key?: string;
+  member_key?: string;
   version_number?: number;
   is_current?: boolean;
   activated_at?: string | null;
