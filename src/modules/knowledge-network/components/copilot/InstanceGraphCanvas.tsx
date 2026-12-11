@@ -1,0 +1,857 @@
+/**
+ * Copyright (c) 2026 OpenBKN
+ * SPDX-License-Identifier: LicenseRef-OpenBKN
+ * Licensed under the OpenBKN License, a modified Apache 2.0 with Additional
+ * Conditions. See LICENSE for the full text.
+ */
+
+import { useEffect, useMemo, useRef, useState } from "react";
+import type { PointerEvent as ReactPointerEvent } from "react";
+import { useTranslation } from "react-i18next";
+
+import { EmptyStatePanel } from "@/framework/ui/common/EmptyStatePanel";
+import { paletteFor } from "@/modules/knowledge-network/components/copilot/ontology-graph.palette";
+import type {
+  InstanceGraphEdge,
+  InstanceGraphNode,
+} from "@/modules/knowledge-network/services/instance-graph.service";
+
+import {
+  buildInstanceCanvasGraph,
+  type InstanceCanvasEdge,
+  type InstanceCanvasNode,
+} from "./instance-graph-canvas.model";
+import { fitPositionsToCanvas, placeNodeLabels } from "./instance-graph-canvas.layout";
+import styles from "./InstanceGraphCanvas.module.css";
+
+const TYPE_COLORS: Record<string, string> = {
+  军港: "#13c2c2",
+  军官: "#fa8c16",
+  司令部: "#722ed1",
+  基地: "#13c2c2",
+  组织: "#722ed1",
+  舰艇: "#1677ff",
+  设备: "#eb2f96",
+  事件: "#52c41a",
+};
+
+type Position = { x: number; y: number };
+type ViewTransform = { x: number; y: number; zoom: number };
+
+type DragState =
+  | {
+      kind: "node";
+      nodeId: string;
+      offsetX: number;
+      offsetY: number;
+      startClientX: number;
+      startClientY: number;
+      dragging: boolean;
+    }
+  | {
+      kind: "canvas";
+      startClientX: number;
+      startClientY: number;
+      originX: number;
+      originY: number;
+      dragging: boolean;
+    };
+
+type InstanceGraphCanvasProps = {
+  edges: readonly InstanceGraphEdge[];
+  emptyText: string;
+  height?: number;
+  initialOffsets?: Record<string, Position>;
+  initialView?: { zoom: number; pan: Position };
+  nodes: readonly InstanceGraphNode[];
+  onEdgeSelect?: (edge: InstanceGraphEdge | null) => void;
+  onNodeSelect?: (node: InstanceGraphNode | null) => void;
+  onPositionsChange?: (positions: Record<string, Position>) => void;
+  onViewChange?: (view: { zoom: number; pan: Position }) => void;
+  resetToken?: number;
+  rootEntityId?: string;
+  selectedEdgeId?: string;
+  selectedNodeId?: string;
+  width?: number;
+};
+
+function graphDegrees(nodes: InstanceCanvasNode[], edges: InstanceCanvasEdge[]) {
+  const degrees = new Map(nodes.map((node) => [node.id, 0]));
+  for (const edge of edges) {
+    if (degrees.has(edge.source)) {
+      degrees.set(edge.source, (degrees.get(edge.source) ?? 0) + 1);
+    }
+    if (degrees.has(edge.target)) {
+      degrees.set(edge.target, (degrees.get(edge.target) ?? 0) + 1);
+    }
+  }
+  return degrees;
+}
+
+function selectLayoutRoot(
+  nodes: InstanceCanvasNode[],
+  edges: InstanceCanvasEdge[],
+  rootEntityId: string,
+) {
+  const explicit = rootEntityId ? nodes.find((node) => node.id === rootEntityId) : undefined;
+  if (explicit) {
+    return explicit;
+  }
+  const degrees = graphDegrees(nodes, edges);
+  return (
+    [...nodes].sort(
+      (left, right) =>
+        (degrees.get(right.id) ?? 0) - (degrees.get(left.id) ?? 0) ||
+        right.confidence - left.confidence,
+    )[0] ?? nodes[0]
+  );
+}
+
+function splitLabelLines(label: string, maxCharacters: number) {
+  const characters = Array.from(label.trim());
+  if (characters.length === 0) {
+    return [""];
+  }
+  const lines: string[] = [];
+  for (let index = 0; index < characters.length; index += maxCharacters) {
+    lines.push(characters.slice(index, index + maxCharacters).join(""));
+  }
+  return lines;
+}
+
+function truncateLabel(label: string, maxCharacters: number) {
+  const characters = Array.from(label.trim());
+  if (characters.length <= maxCharacters) {
+    return label.trim();
+  }
+  return `${characters.slice(0, maxCharacters).join("")}…`;
+}
+
+function layoutNodes(
+  nodes: InstanceCanvasNode[],
+  edges: InstanceCanvasEdge[],
+  rootEntityId: string,
+  width: number,
+  height: number,
+): Record<string, Position> {
+  const root = selectLayoutRoot(nodes, edges, rootEntityId);
+  if (!root) {
+    return {};
+  }
+  const result: Record<string, Position> = {
+    [root.id]: { x: width / 2, y: height / 2 },
+  };
+  const others = nodes.filter((node) => node.id !== root.id);
+  const compactScale = Math.min(1, width / 900, height / 540);
+  const radiusX = (others.length > 14 ? 355 : others.length > 7 ? 305 : 225) * compactScale;
+  const radiusY = (others.length > 14 ? 220 : others.length > 7 ? 185 : 140) * compactScale;
+  let ringStart = 0;
+  let ringIndex = 0;
+  const rings =
+    others.length > 16
+      ? [
+          { size: 10, scale: 0.62 },
+          { size: 16, scale: 0.9 },
+          { size: Number.POSITIVE_INFINITY, scale: 1.16 },
+        ]
+      : [{ size: Number.POSITIVE_INFINITY, scale: 1 }];
+  let ring = rings[0];
+  others.forEach((node, index) => {
+    while (ringStart + ring.size <= index) {
+      ringStart += ring.size;
+      ringIndex += 1;
+      ring = rings[Math.min(rings.length - 1, ringIndex)];
+    }
+    const ringNodes = Math.min(ring.size, others.length - ringStart);
+    const itemIndex = index - ringStart;
+    const itemAngle = -Math.PI / 2 + (itemIndex / Math.max(1, ringNodes)) * Math.PI * 2;
+    result[node.id] = {
+      x: width / 2 + Math.cos(itemAngle) * radiusX * ring.scale,
+      y: height / 2 + Math.sin(itemAngle) * radiusY * ring.scale,
+    };
+  });
+  return result;
+}
+
+function organicLayout(
+  nodes: InstanceCanvasNode[],
+  edges: InstanceCanvasEdge[],
+  rootEntityId: string,
+  width: number,
+  height: number,
+): Record<string, Position> {
+  const result = layoutNodes(nodes, edges, rootEntityId, width, height);
+  const root = selectLayoutRoot(nodes, edges, rootEntityId);
+  if (!root) {
+    return result;
+  }
+  const nodeIds = new Set(nodes.map((node) => node.id));
+  const graphEdges = edges.filter((edge) => nodeIds.has(edge.source) && nodeIds.has(edge.target));
+  const iterations = nodes.length > 60 ? 24 : nodes.length > 28 ? 42 : 72;
+  for (let iteration = 0; iteration < iterations; iteration += 1) {
+    const forces = Object.fromEntries(nodes.map((node) => [node.id, { x: 0, y: 0 }])) as Record<
+      string,
+      Position
+    >;
+    for (let leftIndex = 0; leftIndex < nodes.length; leftIndex += 1) {
+      for (let rightIndex = leftIndex + 1; rightIndex < nodes.length; rightIndex += 1) {
+        const left = nodes[leftIndex];
+        const right = nodes[rightIndex];
+        const deltaX = result[right.id].x - result[left.id].x;
+        const deltaY = result[right.id].y - result[left.id].y;
+        const distance = Math.max(1, Math.hypot(deltaX, deltaY));
+        const push = distance < 82 ? (82 - distance) * 0.14 : 1300 / (distance * distance);
+        const unitX = deltaX / distance;
+        const unitY = deltaY / distance;
+        forces[left.id].x -= unitX * push;
+        forces[left.id].y -= unitY * push;
+        forces[right.id].x += unitX * push;
+        forces[right.id].y += unitY * push;
+      }
+    }
+    for (const edge of graphEdges) {
+      const deltaX = result[edge.target].x - result[edge.source].x;
+      const deltaY = result[edge.target].y - result[edge.source].y;
+      const distance = Math.max(1, Math.hypot(deltaX, deltaY));
+      const pull = (distance - 145) * 0.016;
+      const unitX = deltaX / distance;
+      const unitY = deltaY / distance;
+      forces[edge.source].x += unitX * pull;
+      forces[edge.source].y += unitY * pull;
+      forces[edge.target].x -= unitX * pull;
+      forces[edge.target].y -= unitY * pull;
+    }
+    for (const node of nodes) {
+      if (node.id === root.id) {
+        result[node.id] = { x: width / 2, y: height / 2 };
+        continue;
+      }
+      const force = forces[node.id];
+      const centerPullX = (width / 2 - result[node.id].x) * 0.003;
+      const centerPullY = (height / 2 - result[node.id].y) * 0.003;
+      result[node.id] = {
+        x: Math.max(74, Math.min(width - 74, result[node.id].x + (force.x + centerPullX) * 0.55)),
+        y: Math.max(62, Math.min(height - 68, result[node.id].y + (force.y + centerPullY) * 0.55)),
+      };
+    }
+  }
+  return result;
+}
+
+function colorForNode(node: InstanceCanvasNode) {
+  return TYPE_COLORS[node.entity_type] ?? paletteFor(node.entity_type).dot;
+}
+
+function edgeValidity(edge: InstanceCanvasEdge) {
+  if (!edge.valid_from && !edge.valid_to) {
+    return undefined;
+  }
+  const now = Date.now();
+  const from = edge.valid_from ? new Date(edge.valid_from).getTime() : Number.NEGATIVE_INFINITY;
+  const to = edge.valid_to ? new Date(edge.valid_to).getTime() : Number.POSITIVE_INFINITY;
+  if (Number.isFinite(to) && to < now) {
+    return "expired";
+  }
+  if (Number.isFinite(from) && from > now) {
+    return "upcoming";
+  }
+  return edge.valid_to ? "active" : "open";
+}
+
+export function InstanceGraphCanvas({
+  edges,
+  emptyText,
+  height = 540,
+  initialOffsets = {},
+  initialView,
+  nodes,
+  onEdgeSelect,
+  onNodeSelect,
+  onPositionsChange,
+  onViewChange,
+  resetToken,
+  rootEntityId = "",
+  selectedEdgeId = "",
+  selectedNodeId = "",
+  width = 900,
+}: InstanceGraphCanvasProps) {
+  const { t } = useTranslation();
+  const graphData = useMemo(() => buildInstanceCanvasGraph(nodes, edges), [edges, nodes]);
+  const svgRef = useRef<SVGSVGElement | null>(null);
+  const dragRef = useRef<DragState | null>(null);
+  const pointerSelectedNodeRef = useRef("");
+  const initialOffsetsRef = useRef(initialOffsets);
+  const initialViewRef = useRef(initialView);
+  const resetSeenRef = useRef(resetToken);
+  const [positions, setPositions] = useState<Record<string, Position>>({});
+  const [view, setView] = useState<ViewTransform>({
+    x: initialView?.pan.x ?? 0,
+    y: initialView?.pan.y ?? 0,
+    zoom: initialView?.zoom ?? 1,
+  });
+  const [hoveredNodeId, setHoveredNodeId] = useState("");
+  const [showAllLabels, setShowAllLabels] = useState(false);
+  const [showIsolatedNodes, setShowIsolatedNodes] = useState(false);
+
+  useEffect(() => {
+    initialOffsetsRef.current = initialOffsets;
+  }, [initialOffsets]);
+
+  useEffect(() => {
+    initialViewRef.current = initialView;
+  }, [initialView]);
+
+  useEffect(() => {
+    const next = fitPositionsToCanvas(
+      {
+        ...organicLayout(graphData.nodes, graphData.edges, rootEntityId, width, height),
+        ...initialOffsetsRef.current,
+      },
+      width,
+      height,
+    );
+    setPositions(next);
+    setView({
+      x: initialViewRef.current?.pan.x ?? 0,
+      y: initialViewRef.current?.pan.y ?? 0,
+      zoom: initialViewRef.current?.zoom ?? 1,
+    });
+    setHoveredNodeId("");
+    setShowIsolatedNodes(false);
+    pointerSelectedNodeRef.current = "";
+  }, [graphData.edges, graphData.nodes, height, rootEntityId, width]);
+
+  useEffect(() => {
+    onPositionsChange?.(positions);
+  }, [onPositionsChange, positions]);
+
+  useEffect(() => {
+    onViewChange?.({ pan: { x: view.x, y: view.y }, zoom: view.zoom });
+  }, [onViewChange, view]);
+
+  useEffect(() => {
+    if (resetToken === undefined || resetSeenRef.current === resetToken) {
+      return;
+    }
+    resetSeenRef.current = resetToken;
+    setPositions(
+      fitPositionsToCanvas(
+        organicLayout(graphData.nodes, graphData.edges, rootEntityId, width, height),
+        width,
+        height,
+      ),
+    );
+    setView({ x: 0, y: 0, zoom: 1 });
+  }, [graphData.edges, graphData.nodes, height, resetToken, rootEntityId, width]);
+
+  if (graphData.nodes.length === 0) {
+    return <EmptyStatePanel title={emptyText} />;
+  }
+
+  const layoutRoot =
+    selectLayoutRoot(graphData.nodes, graphData.edges, rootEntityId) ?? graphData.nodes[0];
+  const visualRoot = rootEntityId
+    ? graphData.nodes.find((node) => node.id === rootEntityId)
+    : undefined;
+  const denseGraph = graphData.nodes.length > 20 || graphData.edges.length > 18;
+  const nodeDegrees = graphDegrees(graphData.nodes, graphData.edges);
+  const displayNodes = showIsolatedNodes
+    ? graphData.nodes
+    : graphData.nodes.filter(
+        (node) => node.id === rootEntityId || (nodeDegrees.get(node.id) ?? 0) > 0,
+      );
+  const defaultLabelIds = new Set(
+    [...displayNodes]
+      .filter((node) => (nodeDegrees.get(node.id) ?? 0) > 0)
+      .sort(
+        (left, right) =>
+          (nodeDegrees.get(right.id) ?? 0) - (nodeDegrees.get(left.id) ?? 0) ||
+          right.confidence - left.confidence,
+      )
+      .slice(0, 16)
+      .map((node) => node.id),
+  );
+  const isolatedCount = graphData.nodes.filter(
+    (node) => (nodeDegrees.get(node.id) ?? 0) === 0,
+  ).length;
+  const highlightedNodeId = hoveredNodeId || selectedNodeId;
+  const selectedCanvasEdge = selectedEdgeId
+    ? graphData.edges.find((edge) => edge.id === selectedEdgeId)
+    : undefined;
+  const highlightedNodeIds = new Set<string>();
+  if (highlightedNodeId) {
+    highlightedNodeIds.add(highlightedNodeId);
+    for (const edge of graphData.edges) {
+      if (edge.source === highlightedNodeId) {
+        highlightedNodeIds.add(edge.target);
+      }
+      if (edge.target === highlightedNodeId) {
+        highlightedNodeIds.add(edge.source);
+      }
+    }
+  }
+  if (selectedCanvasEdge) {
+    highlightedNodeIds.add(selectedCanvasEdge.source);
+    highlightedNodeIds.add(selectedCanvasEdge.target);
+  }
+  const hasNodeFocus = highlightedNodeIds.size > 0;
+  const viewportPadding = 80 / view.zoom;
+  const viewportLeft = -view.x / view.zoom - viewportPadding;
+  const viewportTop = -view.y / view.zoom - viewportPadding;
+  const viewportRight = (width - view.x) / view.zoom + viewportPadding;
+  const viewportBottom = (height - view.y) / view.zoom + viewportPadding;
+  const viewportNodes = displayNodes.filter((node) => {
+    if (node.id === layoutRoot.id || node.id === selectedNodeId) {
+      return true;
+    }
+    const position = positions[node.id];
+    return Boolean(
+      position &&
+      position.x >= viewportLeft &&
+      position.x <= viewportRight &&
+      position.y >= viewportTop &&
+      position.y <= viewportBottom,
+    );
+  });
+  const pendingNodeLabels = viewportNodes.flatMap((node, nodeIndex) => {
+    const position = positions[node.id];
+    if (!position) return [];
+    const isRoot = node.id === visualRoot?.id;
+    const isSelected = node.id === selectedNodeId;
+    const isHovered = hoveredNodeId === node.id;
+    const isSelectedEdgeEndpoint =
+      selectedCanvasEdge?.source === node.id || selectedCanvasEdge?.target === node.id;
+    const expandedLabel = isRoot || isHovered || isSelected || isSelectedEdgeEndpoint;
+    const labelLines = expandedLabel
+      ? splitLabelLines(node.label, isRoot ? 20 : 24)
+      : [truncateLabel(node.label, denseGraph ? 10 : 18)];
+    const longestLine = Math.max(...labelLines.map((line) => line.length));
+    const labelWidth = Math.max(54, Math.min(340, longestLine * 12 + 20));
+    const labelHeight = labelLines.length * 15 + 6;
+    const degree = nodeDegrees.get(node.id) ?? 0;
+    const nodeRadius = isRoot ? 25 : Math.min(22, 14 + degree * 1.4);
+    const showLabel =
+      !denseGraph ||
+      showAllLabels ||
+      isRoot ||
+      isHovered ||
+      isSelected ||
+      defaultLabelIds.has(node.id);
+    if (!showLabel) return [];
+    return [
+      {
+        expandedLabel,
+        id: node.id,
+        input: {
+          height: labelHeight,
+          id: node.id,
+          position,
+          preferAbove: nodeIndex % 3 === 0 ? position.y >= height / 2 : position.y < height / 2,
+          radius: nodeRadius,
+          width: labelWidth,
+        },
+        labelHeight,
+        labelLines,
+        labelWidth,
+      },
+    ];
+  });
+  const nodeLabelPlacements = placeNodeLabels(
+    pendingNodeLabels.map((label) => label.input),
+    width,
+    height,
+  );
+  const nodeLabelMetrics = new Map(
+    pendingNodeLabels.map((label) => [
+      label.id,
+      {
+        ...label,
+        placement: nodeLabelPlacements[label.id],
+      },
+    ]),
+  );
+  const viewportNodeIds = new Set(viewportNodes.map((node) => node.id));
+  const currentNodeIds = new Set(graphData.nodes.map((node) => node.id));
+
+  const clientToGraph = (clientX: number, clientY: number): Position => {
+    const rect = svgRef.current?.getBoundingClientRect();
+    if (!rect) {
+      return { x: 0, y: 0 };
+    }
+    const x = ((clientX - rect.left) / rect.width) * width;
+    const y = ((clientY - rect.top) / rect.height) * height;
+    return {
+      x: (x - view.x) / view.zoom,
+      y: (y - view.y) / view.zoom,
+    };
+  };
+
+  const zoomBy = (factor: number) => {
+    setView((current) => {
+      const nextZoom = Math.max(0.5, Math.min(2.5, current.zoom * factor));
+      const centerX = width / 2;
+      const centerY = height / 2;
+      const graphX = (centerX - current.x) / current.zoom;
+      const graphY = (centerY - current.y) / current.zoom;
+      return {
+        zoom: nextZoom,
+        x: centerX - graphX * nextZoom,
+        y: centerY - graphY * nextZoom,
+      };
+    });
+  };
+
+  const beginNodeDrag = (node: InstanceCanvasNode, event: ReactPointerEvent<SVGGElement>) => {
+    event.preventDefault();
+    event.stopPropagation();
+    const position = positions[node.id];
+    if (!position) {
+      return;
+    }
+    const point = clientToGraph(event.clientX, event.clientY);
+    dragRef.current = {
+      dragging: false,
+      kind: "node",
+      nodeId: node.id,
+      offsetX: point.x - position.x,
+      offsetY: point.y - position.y,
+      startClientX: event.clientX,
+      startClientY: event.clientY,
+    };
+    event.currentTarget.setPointerCapture(event.pointerId);
+  };
+
+  const beginCanvasDrag = (event: ReactPointerEvent<SVGSVGElement>) => {
+    dragRef.current = {
+      dragging: false,
+      kind: "canvas",
+      originX: view.x,
+      originY: view.y,
+      startClientX: event.clientX,
+      startClientY: event.clientY,
+    };
+    event.currentTarget.setPointerCapture(event.pointerId);
+  };
+
+  const movePointer = (event: ReactPointerEvent<SVGSVGElement>) => {
+    const drag = dragRef.current;
+    if (!drag) {
+      return;
+    }
+    if (
+      Math.abs(event.clientX - drag.startClientX) > 2 ||
+      Math.abs(event.clientY - drag.startClientY) > 2
+    ) {
+      drag.dragging = true;
+    }
+    if (!drag.dragging) {
+      return;
+    }
+    if (drag.kind === "canvas") {
+      setView((current) => ({
+        ...current,
+        x: drag.originX + event.clientX - drag.startClientX,
+        y: drag.originY + event.clientY - drag.startClientY,
+      }));
+      return;
+    }
+    const point = clientToGraph(event.clientX, event.clientY);
+    setPositions((current) => ({
+      ...current,
+      [drag.nodeId]: {
+        x: point.x - drag.offsetX,
+        y: point.y - drag.offsetY,
+      },
+    }));
+  };
+
+  const endPointer = (event: ReactPointerEvent<SVGSVGElement>) => {
+    const drag = dragRef.current;
+    if (svgRef.current?.hasPointerCapture?.(event.pointerId)) {
+      svgRef.current.releasePointerCapture?.(event.pointerId);
+    }
+    dragRef.current = null;
+    if (!drag) {
+      return;
+    }
+    if (drag.kind === "node") {
+      pointerSelectedNodeRef.current = drag.nodeId;
+      if (!drag.dragging) {
+        onNodeSelect?.(graphData.instanceNodeById.get(drag.nodeId) ?? null);
+      }
+      return;
+    }
+    if (!drag.dragging) {
+      onNodeSelect?.(null);
+      onEdgeSelect?.(null);
+    }
+  };
+
+  return (
+    <div className={styles.graphShell}>
+      <div
+        className={styles.graphToolbar}
+        aria-label={t("knowledgeNetwork.instanceGraphCanvasTools")}
+      >
+        <button
+          aria-label={t("knowledgeNetwork.instanceGraphZoomIn")}
+          type="button"
+          onClick={() => zoomBy(1.2)}
+        >
+          +
+        </button>
+        <button
+          aria-label={t("knowledgeNetwork.instanceGraphZoomOut")}
+          type="button"
+          onClick={() => zoomBy(1 / 1.2)}
+        >
+          −
+        </button>
+        {denseGraph ? (
+          <button
+            aria-pressed={showAllLabels}
+            className={styles.labelToggle}
+            type="button"
+            onClick={() => setShowAllLabels((current) => !current)}
+          >
+            {showAllLabels
+              ? t("knowledgeNetwork.instanceGraphCompactNames")
+              : t("knowledgeNetwork.instanceGraphShowAllNames")}
+          </button>
+        ) : null}
+        {isolatedCount ? (
+          <button
+            aria-pressed={showIsolatedNodes}
+            className={styles.labelToggle}
+            type="button"
+            onClick={() => setShowIsolatedNodes((current) => !current)}
+          >
+            {showIsolatedNodes
+              ? t("knowledgeNetwork.instanceGraphHideIsolated")
+              : t("knowledgeNetwork.instanceGraphShowIsolated", { count: isolatedCount })}
+          </button>
+        ) : null}
+        <button
+          className={styles.resetButton}
+          type="button"
+          onClick={() => {
+            setPositions(
+              fitPositionsToCanvas(
+                organicLayout(graphData.nodes, graphData.edges, rootEntityId, width, height),
+                width,
+                height,
+              ),
+            );
+            setView({ x: 0, y: 0, zoom: 1 });
+          }}
+        >
+          {t("knowledgeNetwork.instanceGraphResetLayout")}
+        </button>
+      </div>
+      <svg
+        ref={svgRef}
+        aria-label={t("knowledgeNetwork.instanceGraphCanvasLabel")}
+        className={`${styles.graph} ${denseGraph ? styles.denseGraph : ""}`}
+        onPointerCancel={endPointer}
+        onPointerDown={beginCanvasDrag}
+        onPointerMove={movePointer}
+        onPointerUp={endPointer}
+        onWheel={(event) => {
+          event.preventDefault();
+          zoomBy(event.deltaY < 0 ? 1.1 : 1 / 1.1);
+        }}
+        role="img"
+        viewBox={`0 0 ${width} ${height}`}
+      >
+        <g transform={`translate(${view.x} ${view.y}) scale(${view.zoom})`}>
+          <g>
+            {graphData.edges.map((edge) => {
+              const source = positions[edge.source];
+              const target = positions[edge.target];
+              if (
+                !currentNodeIds.has(edge.source) ||
+                !currentNodeIds.has(edge.target) ||
+                !source ||
+                !target ||
+                !viewportNodeIds.has(edge.source) ||
+                !viewportNodeIds.has(edge.target)
+              ) {
+                return null;
+              }
+              const midpoint = {
+                x: (source.x + target.x) / 2,
+                y: (source.y + target.y) / 2,
+              };
+              const deltaX = target.x - source.x;
+              const deltaY = target.y - source.y;
+              const distance = Math.max(1, Math.hypot(deltaX, deltaY));
+              const curveDirection =
+                [...edge.id].reduce((total, character) => total + character.charCodeAt(0), 0) %
+                  2 ===
+                0
+                  ? 1
+                  : -1;
+              const curveOffset = Math.min(32, 12 + distance * 0.035) * curveDirection;
+              const control = {
+                x: midpoint.x + (-deltaY / distance) * curveOffset,
+                y: midpoint.y + (deltaX / distance) * curveOffset,
+              };
+              const labelPoint = {
+                x: source.x * 0.25 + control.x * 0.5 + target.x * 0.25,
+                y: source.y * 0.25 + control.y * 0.5 + target.y * 0.25,
+              };
+              const edgeHighlighted =
+                Boolean(highlightedNodeId) &&
+                (edge.source === highlightedNodeId || edge.target === highlightedNodeId);
+              const edgeSelected = selectedEdgeId === edge.id;
+              return (
+                <g
+                  key={edge.id}
+                  onClick={(event) => {
+                    event.stopPropagation();
+                    onEdgeSelect?.(graphData.instanceEdgeById.get(edge.id) ?? null);
+                  }}
+                  onKeyDown={(event) => {
+                    if (event.key === "Enter" || event.key === " ") {
+                      onEdgeSelect?.(graphData.instanceEdgeById.get(edge.id) ?? null);
+                    }
+                  }}
+                >
+                  <path
+                    className={`${styles.edgeLine} ${
+                      edgeSelected
+                        ? styles.edgeSelected
+                        : hasNodeFocus
+                          ? edgeHighlighted
+                            ? styles.edgeFocused
+                            : styles.edgeDimmed
+                          : ""
+                    }`}
+                    data-kind={edge.kind}
+                    data-validity={edgeValidity(edge)}
+                    d={`M ${source.x} ${source.y} Q ${control.x} ${control.y} ${target.x} ${target.y}`}
+                    role="button"
+                    tabIndex={0}
+                  >
+                    <title>
+                      {edge.label} · {edge.modality}
+                      {edge.valid_from ? ` · ${edge.valid_from}` : ""}
+                      {edge.valid_to ? `–${edge.valid_to}` : ""}
+                    </title>
+                  </path>
+                  {denseGraph && !showAllLabels && !edgeHighlighted && !edgeSelected ? null : (
+                    <text className={styles.edgeLabel} x={labelPoint.x} y={labelPoint.y - 6}>
+                      {edge.label}
+                    </text>
+                  )}
+                </g>
+              );
+            })}
+          </g>
+          <g>
+            {viewportNodes.map((node) => {
+              const position = positions[node.id];
+              if (!position) {
+                return null;
+              }
+              const isRoot = node.id === visualRoot?.id;
+              const isSelected = node.id === selectedNodeId;
+              const isHovered = hoveredNodeId === node.id;
+              const isSelectedEdgeEndpoint =
+                selectedCanvasEdge?.source === node.id || selectedCanvasEdge?.target === node.id;
+              const expandedLabel = isRoot || isHovered || isSelected || isSelectedEdgeEndpoint;
+              const degree = nodeDegrees.get(node.id) ?? 0;
+              const related =
+                !hasNodeFocus || highlightedNodeIds.has(node.id) || node.id === selectedNodeId;
+              const nodeRadius = isRoot ? 25 : Math.min(22, 14 + degree * 1.4);
+              const labelMetrics = nodeLabelMetrics.get(node.id);
+              return (
+                <g
+                  aria-label={`${t("knowledgeNetwork.instanceGraphNodeLabelPrefix")}${node.label}`}
+                  className={`${styles.node} ${degree === 0 ? styles.nodeIsolated : ""} ${
+                    hasNodeFocus ? (related ? styles.nodeRelated : styles.nodeDimmed) : ""
+                  } ${isSelected ? styles.nodeSelected : ""}`}
+                  data-root={isRoot || undefined}
+                  data-selected={isSelected || undefined}
+                  key={node.id}
+                  onClick={(event) => {
+                    event.stopPropagation();
+                    if (pointerSelectedNodeRef.current === node.id) {
+                      pointerSelectedNodeRef.current = "";
+                      return;
+                    }
+                    pointerSelectedNodeRef.current = "";
+                    onNodeSelect?.(graphData.instanceNodeById.get(node.id) ?? null);
+                  }}
+                  onKeyDown={(event) => {
+                    if (event.key === "Enter" || event.key === " ") {
+                      onNodeSelect?.(graphData.instanceNodeById.get(node.id) ?? null);
+                    }
+                  }}
+                  onPointerDown={(event) => beginNodeDrag(node, event)}
+                  onPointerEnter={() => setHoveredNodeId(node.id)}
+                  onPointerLeave={() => setHoveredNodeId("")}
+                  role="button"
+                  tabIndex={0}
+                  transform={`translate(${position.x}, ${position.y})`}
+                >
+                  {isRoot ? <circle className={styles.rootHalo} r={31} /> : null}
+                  <circle className={styles.nodeCircle} fill={colorForNode(node)} r={nodeRadius} />
+                  {labelMetrics ? (
+                    <>
+                      {expandedLabel || isRoot ? (
+                        <rect
+                          className={styles.nodeLabelBackground}
+                          height={labelMetrics.labelHeight}
+                          rx={7}
+                          width={labelMetrics.labelWidth}
+                          x={labelMetrics.placement.x - labelMetrics.labelWidth / 2}
+                          y={labelMetrics.placement.y - 14}
+                        />
+                      ) : null}
+                      <text
+                        className={styles.nodeLabel}
+                        textAnchor="middle"
+                        x={labelMetrics.placement.x}
+                        y={labelMetrics.placement.y}
+                      >
+                        {labelMetrics.labelLines.map((line, lineIndex) => (
+                          <tspan
+                            dy={lineIndex === 0 ? 0 : 15}
+                            key={`${node.id}-${lineIndex}`}
+                            x={labelMetrics.placement.x}
+                          >
+                            {line}
+                          </tspan>
+                        ))}
+                      </text>
+                    </>
+                  ) : null}
+                  <title>
+                    {node.label} · {node.entity_type}
+                  </title>
+                </g>
+              );
+            })}
+          </g>
+        </g>
+        {displayNodes.length === 0 ? (
+          <text className={styles.emptyGraphLabel} textAnchor="middle" x={width / 2} y={height / 2}>
+            {t("knowledgeNetwork.instanceGraphCanvasNoVisible")}
+          </text>
+        ) : null}
+      </svg>
+      <div className={styles.graphHint}>
+        {t("knowledgeNetwork.instanceGraphCanvasHint", {
+          visible: viewportNodes.length,
+          total: graphData.nodes.length,
+        })}
+        {isolatedCount
+          ? showIsolatedNodes
+            ? ` · ${t("knowledgeNetwork.instanceGraphCanvasIsolated", { count: isolatedCount })}`
+            : ` · ${t("knowledgeNetwork.instanceGraphHiddenIsolated", { count: isolatedCount })}`
+          : ""}
+      </div>
+    </div>
+  );
+}

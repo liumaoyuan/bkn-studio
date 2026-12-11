@@ -1,4 +1,4 @@
-/**
+﻿/**
  * Copyright (c) 2026 OpenBKN
  * SPDX-License-Identifier: LicenseRef-OpenBKN
  * Licensed under the OpenBKN License, a modified Apache 2.0 with Additional
@@ -8,11 +8,11 @@
 .page {
   display: flex;
   flex-direction: column;
-  gap: 16px;
+  gap: 10px;
   height: 100%;
   min-height: 0;
-  overflow: auto;
-  padding: 20px 24px 24px;
+  overflow: hidden;
+  padding: 12px 16px 12px;
 }
 
 .header {
@@ -24,17 +24,20 @@
 
 .title {
   color: var(--color-text-primary, #0f172a);
-  font-size: 18px;
+  font-size: 16px;
   font-weight: 600;
-  margin: 0 0 6px;
+  margin: 0 0 2px;
 }
 
 .subtitle {
   color: var(--color-text-secondary, #64748b);
-  font-size: 13px;
-  line-height: 1.6;
+  font-size: 12px;
+  line-height: 1.4;
   margin: 0;
   max-width: 760px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .center {
@@ -105,6 +108,7 @@
 .graphCard {
   display: flex;
   flex-direction: column;
+  overflow: hidden;
 }
 
 .limitNote {
@@ -118,6 +122,26 @@
   flex-wrap: wrap;
   gap: 14px;
   padding: 8px 4px 2px;
+}
+
+.timeBar {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 6px 4px 2px;
+}
+
+.timeInput {
+  border: 1px solid #d9d9d9;
+  border-radius: 6px;
+  font-size: 12px;
+  padding: 3px 6px;
+}
+
+.timeSlider {
+  accent-color: #2563eb;
+  width: 220px;
 }
 
 .legendItem {
@@ -195,6 +219,12 @@
   color: #2563eb;
   font-size: 12px;
   margin-top: 4px;
+}
+
+.relationDropped {
+  color: #94a3b8;
+  font-size: 12px;
+  margin-left: 6px;
 }
 
 .relationEmpty .relationCount {
@@ -357,7 +387,8 @@
 
 .graphWrap {
   flex: 1;
-  min-height: 560px;
+  min-height: 0;
+  height: 100%;
   position: relative;
 }
 
@@ -399,4 +430,67 @@
 
 .selectionClose:hover {
   color: #0f172a;
+}
+
+.fileButton {
+  display: inline-flex;
+}
+
+.tree {
+  background: #fff;
+  border: 1px solid #e2e8f0;
+  border-radius: 12px;
+  height: 100%;
+  overflow: auto;
+  padding: 12px 14px;
+}
+
+.treeRow {
+  align-items: center;
+  border-radius: 6px;
+  cursor: pointer;
+  display: flex;
+  gap: 6px;
+  min-height: 30px;
+  padding: 2px 8px;
+}
+
+.treeRow:hover {
+  background: #f1f5f9;
+}
+
+.treeRowActive {
+  background: #e0edff;
+}
+
+.treeToggle {
+  background: none;
+  border: 0;
+  color: #64748b;
+  cursor: pointer;
+  flex: 0 0 16px;
+  font-size: 12px;
+  line-height: 1;
+  padding: 0;
+  text-align: center;
+}
+
+.treeName {
+  color: #0f172a;
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.treeType {
+  color: #64748b;
+  font-size: 11px;
+}
+
+.treeCount {
+  background: #f1f5f9;
+  border-radius: 8px;
+  color: #475569;
+  font-size: 11px;
+  margin-left: auto;
+  padding: 0 6px;
 }

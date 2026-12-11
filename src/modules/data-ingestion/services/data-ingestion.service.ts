@@ -330,9 +330,7 @@ export const dataIngestionService = {
       .then((r) => r.data),
 
   deleteDataSpace: (spaceId: string) =>
-    http
-      .delete<void>(`${PREFIX}/spaces/${encodeURIComponent(spaceId)}`)
-      .then((r) => r.data),
+    http.delete<void>(`${PREFIX}/spaces/${encodeURIComponent(spaceId)}`).then((r) => r.data),
 
   setDefaultDataSpace: (spaceId: string) =>
     http
@@ -347,9 +345,7 @@ export const dataIngestionService = {
         database_label: string;
         connected: boolean;
         schema_initialized: boolean;
-      }>(
-        `${PREFIX}/spaces/${spaceId}/test`,
-      )
+      }>(`${PREFIX}/spaces/${spaceId}/test`)
       .then((r) => r.data),
 
   syncDataSpaceCatalog: (spaceId: string) =>

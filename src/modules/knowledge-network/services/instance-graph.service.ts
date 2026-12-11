@@ -14,6 +14,7 @@ import {
   getKnowledgeNetworkRelationTypeDetail,
   listKnowledgeNetworkRelationTypes,
 } from "@/modules/knowledge-network/services/relation-type.service";
+import { listInstanceRelations } from "@/modules/knowledge-network/services/instance-relations.service";
 
 export type InstanceGraphNode = {
   id: string;
@@ -30,6 +31,13 @@ export type InstanceGraphEdge = {
   relationTypeId: string;
   source: string;
   target: string;
+  /** 人工维护/文件导入的关系，删除时走持久化接口。 */
+  manual?: boolean;
+  /** 关系有效期（可空=不限）。 */
+  validFrom?: string | null;
+  validTo?: string | null;
+  /** 人工关系持久化的附加属性。 */
+  properties?: Record<string, unknown> | null;
 };
 
 export type InstanceGraphObjectTypeStat = {
@@ -42,6 +50,8 @@ export type InstanceGraphObjectTypeStat = {
 
 export type InstanceGraphRelationStat = {
   edges: number;
+  /** 因连接字段为空/占位值（-、无、N/A 等）被忽略的行数。 */
+  droppedKeys: number;
   id: string;
   loaded: boolean;
   name: string;
@@ -49,11 +59,15 @@ export type InstanceGraphRelationStat = {
   sourceObjectTypeName: string;
   targetObjectTypeId: string;
   targetObjectTypeName: string;
+  /** 本次实际使用的连接列（sourceProperty → targetProperty），用于排查“有节点无边”。 */
+  joinColumns?: string[];
 };
 
 export type InstanceGraphStats = {
   boundObjectTypes: number;
   connectableRelations: number;
+  /** 全部关系因空/占位连接键被忽略的行数合计。 */
+  droppedKeys: number;
   edges: number;
   emptyRelations: number;
   instances: number;
@@ -137,6 +151,98 @@ function cellToKey(value: unknown): string {
   return "";
 }
 
+/**
+ * join 时被视为“没有值”的占位符：这类值如果参与匹配，会把大量互不相关的实例连成一片
+ * （典型是 `"" = ""` 或 `"-" = "-"`），所以统一按空键丢弃。
+ */
+const PLACEHOLDER_JOIN_KEYS = new Set([
+  "-",
+  "--",
+  "---",
+  "—",
+  "–",
+  "/",
+  "\\",
+  "n/a",
+  "na",
+  "null",
+  "none",
+  "nil",
+  "undefined",
+  "无",
+  "未知",
+  "暂无",
+  "空",
+]);
+
+/** 规范化连接键：去空白，占位值一律返回空串，调用方据此跳过该行。 */
+export function normalizeJoinKey(value: unknown): string {
+  const key = cellToKey(value);
+  if (!key) {
+    return "";
+  }
+  return PLACEHOLDER_JOIN_KEYS.has(key.toLowerCase()) ? "" : key;
+}
+
+/**
+ * 关系未配置连接字段且没有同名列时，按两侧属性的值重叠率猜一对连接列。
+ * 用于"导入后关系丢失"的兜底：如 舰艇.port_code ↔ 军港.port_code、舰艇.org_ref ↔ 组织单位.ref。
+ */
+export function guessJoinPairByValues(
+  sourceRows: Record<string, string | number>[],
+  targetRows: Record<string, string | number>[],
+  minOverlap = 0.5,
+): readonly [string, string] | null {
+  if (sourceRows.length === 0 || targetRows.length === 0) {
+    return null;
+  }
+  const targetValueSet = new Set<string>();
+  for (const row of targetRows) {
+    for (const [key, cell] of Object.entries(row)) {
+      if (key.startsWith("_")) {
+        continue;
+      }
+      const value = normalizeJoinKey(cell);
+      if (value) {
+        targetValueSet.add(value);
+      }
+    }
+  }
+  const sourceKeys = Object.keys(sourceRows[0] ?? {})
+    .filter((key) => !key.startsWith("_"))
+    .slice(0, 16);
+  let best: { key: string; ratio: number } | null = null;
+  for (const sourceKey of sourceKeys) {
+    const values = new Set<string>();
+    for (const row of sourceRows) {
+      const value = normalizeJoinKey(row[sourceKey]);
+      if (value) {
+        values.add(value);
+      }
+    }
+    // 只考虑"业务键"列：不同值数适中、且不是纯数字度量（如 排水量/航速）。
+    if (values.size < 2 || values.size >= sourceRows.length) {
+      continue;
+    }
+    const numeric = [...values].filter((value) => /^-?\d+(\.\d+)?$/.test(value)).length;
+    if (numeric / values.size > 0.8) {
+      continue;
+    }
+    let matched = 0;
+    for (const value of values) {
+      if (targetValueSet.has(value)) {
+        matched += 1;
+      }
+    }
+    const ratio = matched / values.size;
+    if (ratio >= minOverlap && (!best || ratio > best.ratio)) {
+      best = { key: sourceKey, ratio };
+    }
+  }
+  // 目标侧用"任意属性值"匹配（多键索引），故目标列名用 * 占位。
+  return best ? ([best.key, "*"] as const) : null;
+}
+
 function instanceIdOf(
   row: Record<string, string | number>,
   objectTypeId: string,
@@ -157,21 +263,64 @@ function instanceLabelOf(
   id: string,
   displayKey?: string,
 ): string {
-  const display = cellToKey(row._display);
+  const machineId = (value: string) =>
+    /^auto[_-]?[0-9a-f]{8,}$/i.test(value) || /^[0-9a-f]{16,}$/i.test(value);
+  const pick = (value: string): string => (value && !machineId(value) ? value : "");
+  const display = pick(cellToKey(row._display));
   if (display && /[\u4e00-\u9fa5]/.test(display)) {
     return display;
   }
-  const keyed = displayKey ? cellToKey(row[displayKey]) : "";
+  const keyed = displayKey ? pick(cellToKey(row[displayKey])) : "";
   if (keyed && /[\u4e00-\u9fa5]/.test(keyed)) {
     return keyed;
   }
-  // 显示键/_display 常是编码（F017/BG_212/ORG_…），可读性差；优先取 *name 字段做标签。
+  // Business labels often use Chinese suffixes such as 舰级/名称 or 姓名.
+  for (const key of Object.keys(row)) {
+    if (!/(名称|姓名|舰名)$/i.test(key) || /原文/.test(key)) {
+      continue;
+    }
+    const value = pick(cellToKey(row[key]));
+    if (value && /[^\d.\s-]/.test(value)) {
+      return value;
+    }
+  }
+  const semanticLabelKey = Object.keys(row).find((key) =>
+    /^(ship_?class|vessel_?class|vessel_?name|ship_?name)$/i.test(key),
+  );
+  if (semanticLabelKey) {
+    const value = pick(cellToKey(row[semanticLabelKey]));
+    if (value) {
+      return value;
+    }
+  }
+  // 优先取 *name 字段做标签。
   for (const key of Object.keys(row)) {
     if (!/name$/i.test(key)) {
       continue;
     }
     const value = cellToKey(row[key]);
     if (value) {
+      return value;
+    }
+  }
+  // 再退到业务主键（舰艇ID / 军官ID / 组织ID / code / 编号），跳过度量值（如 9.7公尺）。
+  const preferred = Object.keys(row).find((key) =>
+    /^(舰艇ID|军官ID|组织ID|ship_?class|vessel_?class|ship_?id|officer_?id|org_?id|code|编号)$/i.test(
+      key,
+    ),
+  );
+  if (preferred) {
+    const value = pick(cellToKey(row[preferred]));
+    if (value) {
+      return value;
+    }
+  }
+  for (const key of Object.keys(row)) {
+    if (/^_/.test(key)) {
+      continue;
+    }
+    const value = pick(cellToKey(row[key]));
+    if (value && /[^\d.\s-]/.test(value)) {
       return value;
     }
   }
@@ -292,36 +441,119 @@ export async function loadInstanceGraph(
     const targetRows = rowsByType.get(relation.targetObjectTypeId) ?? [];
     const loaded = sourceNodes.length > 0 && targetNodes.length > 0;
     let relationEdges = 0;
+    let relationDroppedKeys = 0;
+    const joinColumnsUsed: string[] = [];
 
     if (loaded && edges.length < maxEdges) {
       const detail = await getKnowledgeNetworkRelationTypeDetail(networkId, relation.id).catch(
         () => null,
       );
       const mappings = detail?.propertyMappings ?? [];
-      for (const mapping of mappings) {
+      let joinPairs = mappings
+        .map((mapping) => [mapping.sourcePropertyName, mapping.targetPropertyName] as const)
+        .filter((pair): pair is readonly [string, string] => Boolean(pair[0] && pair[1]));
+      // 映射里的列名可能已过时（ref_id vs org_id），优先用实际数据的值重叠猜列。
+      if (sourceRows.length > 0 && targetRows.length > 0) {
+        const guessed = guessJoinPairByValues(sourceRows, targetRows);
+        if (guessed) {
+          joinPairs = [guessed];
+        }
+      }
+      // 关系未配置连接字段时，退化为按同名属性 + 值重叠推断，避免"有实例、无关系"。
+      if (joinPairs.length === 0 && sourceRows.length > 0 && targetRows.length > 0) {
+        const sourceKeys = new Set(Object.keys(sourceRows[0] ?? {}));
+        const candidates = Object.keys(targetRows[0] ?? {}).filter(
+          (key) => sourceKeys.has(key) && key !== "id" && key !== "ref",
+        );
+        for (const key of candidates) {
+          const hasOverlap = sourceRows.some((row) => {
+            const value = normalizeJoinKey(row[key]);
+            if (!value) return false;
+            return targetRows.some((target) => normalizeJoinKey(target[key]) === value);
+          });
+          if (hasOverlap) {
+            joinPairs = [[key, key]];
+            break;
+          }
+        }
+        // 同名匹配不到时，按"值重叠率"猜列（如 舰艇.org_ref ↔ 组织单位.ref）。
+        if (joinPairs.length === 0) {
+          const guessed = guessJoinPairByValues(sourceRows, targetRows);
+          if (guessed) {
+            joinPairs = [guessed];
+          }
+        }
+      }
+      if (joinPairs.length === 0) {
+        // 最后兜底：源行任意字段文本里包含目标名称即连边（如「海军左营军港」包含「左营」）。
+        const targetEntries = targetRows.map((row, index) => ({
+          id: instanceIdOf(row, relation.targetObjectTypeId, index),
+          texts: Object.entries(row)
+            .filter(([key]) => !key.startsWith("_"))
+            .map(([, value]) => String(value ?? "").trim())
+            .filter((value) => value.length >= 3),
+        }));
+        for (let index = 0; index < sourceRows.length; index += 1) {
+          if (relationEdges >= maxEdgesPerRelation || edges.length >= maxEdges) break;
+          const row = sourceRows[index];
+          const haystack = Object.entries(row)
+            .filter(([key]) => !key.startsWith("_"))
+            .map(([, value]) => String(value ?? ""))
+            .join(" ");
+          const sourceId = instanceIdOf(row, relation.sourceObjectTypeId, index);
+          for (const target of targetEntries) {
+            if (target.id === sourceId) continue;
+            if (!target.texts.some((text) => haystack.includes(text))) continue;
+            const edgeId = `${relation.id}:${sourceId}->${target.id}`;
+            if (edgeIds.has(edgeId)) continue;
+            edgeIds.add(edgeId);
+            relationEdges += 1;
+            edges.push({
+              id: edgeId,
+              name: relation.name,
+              relationTypeId: relation.id,
+              source: sourceId,
+              target: target.id,
+            });
+            if (relationEdges >= maxEdgesPerRelation || edges.length >= maxEdges) break;
+          }
+        }
+        if (relationEdges > 0) joinColumnsUsed.push("名称包含匹配");
+      }
+      // 目标行没有任何可用连接键时与源行一样计入丢弃统计，避免诊断值少算。
+      relationDroppedKeys += targetRows.filter((row) =>
+        Object.entries(row).every(
+          ([key, value]) => key.startsWith("_") || !normalizeJoinKey(value),
+        ),
+      ).length;
+      for (const pair of joinPairs) {
+        const sourceProperty = pair[0];
+        joinColumnsUsed.push(`${pair[0]} → ${pair[1]}`);
         if (relationEdges >= maxEdgesPerRelation || edges.length >= maxEdges) {
           break;
         }
-        const sourceProperty = mapping.sourcePropertyName;
-        const targetProperty = mapping.targetPropertyName;
-        if (!sourceProperty || !targetProperty) {
-          continue;
-        }
         const targetIndex = new Map<string, string>();
         targetRows.forEach((row, index) => {
-          const key = cellToKey(row[targetProperty]);
-          if (!key || targetIndex.has(key)) {
-            return;
+          const targetId = instanceIdOf(row, relation.targetObjectTypeId, index);
+          // 目标侧多键索引：任一非空属性值都能作为连接键（ref/id/name 不会互相干扰）。
+          for (const [key, value] of Object.entries(row)) {
+            if (key.startsWith("_")) {
+              continue;
+            }
+            const normalized = normalizeJoinKey(value);
+            if (normalized && !targetIndex.has(normalized)) {
+              targetIndex.set(normalized, targetId);
+            }
           }
-          targetIndex.set(key, instanceIdOf(row, relation.targetObjectTypeId, index));
         });
         for (let index = 0; index < sourceRows.length; index += 1) {
           if (relationEdges >= maxEdgesPerRelation || edges.length >= maxEdges) {
             break;
           }
           const row = sourceRows[index];
-          const key = cellToKey(row[sourceProperty]);
+          const key = normalizeJoinKey(row[sourceProperty]);
           if (!key) {
+            relationDroppedKeys += 1;
             continue;
           }
           const targetId = targetIndex.get(key);
@@ -351,6 +583,7 @@ export async function loadInstanceGraph(
     }
 
     relationStats.push({
+      droppedKeys: relationDroppedKeys,
       edges: relationEdges,
       id: relation.id,
       loaded,
@@ -365,10 +598,62 @@ export async function loadInstanceGraph(
         relation.targetObjectTypeName ||
         relationNames.get(relation.id)?.targetObjectTypeName ||
         relation.targetObjectTypeId,
+      joinColumns: joinColumnsUsed,
+    });
+  }
+
+  const nodeIndex = new Map(Array.from(nodeById.values()).map((node) => [node.id, node]));
+  const relationNameById = new Map(relationStats.map((item) => [item.id, item.name]));
+  const keyIndex = new Map<string, { id: string }>();
+  for (const node of nodeById.values()) {
+    const keys = [node.label, ...Object.values(node.row ?? {}).map((value) => String(value ?? ""))];
+    for (const key of keys) {
+      const trimmed = String(key ?? "").trim();
+      if (trimmed && !keyIndex.has(trimmed)) keyIndex.set(trimmed, node);
+    }
+  }
+  const resolveManualRef = (ref: string) => {
+    const direct = nodeIndex.get(ref);
+    if (direct) return direct;
+    const key = ref.startsWith("key:") ? ref.slice(4).trim() : "";
+    if (!key) return undefined;
+    const indexed = keyIndex.get(key);
+    if (indexed) return indexed;
+    // 名称可能带/不带「海军」前缀，做一次双向包含匹配。
+    for (const node of nodeById.values()) {
+      if (node.objectTypeId === "unknown") continue;
+      for (const value of Object.values(node.row ?? {})) {
+        const text = String(value ?? "").trim();
+        if (text && (text.endsWith(key) || key.endsWith(text))) {
+          return node;
+        }
+      }
+    }
+    return undefined;
+  };
+  const manualRelations = await listInstanceRelations(networkId).catch(() => []);
+  for (const item of manualRelations) {
+    const source = resolveManualRef(item.sourceInstanceId);
+    const target = resolveManualRef(item.targetInstanceId);
+    if (!source || !target) continue;
+    const edgeId = `manual:${item.id}`;
+    if (edgeIds.has(edgeId)) continue;
+    edgeIds.add(edgeId);
+    edges.push({
+      id: edgeId,
+      name: relationNameById.get(item.relationTypeId) || item.relationTypeId,
+      relationTypeId: item.relationTypeId,
+      source: source.id,
+      target: target.id,
+      manual: true,
+      validFrom: item.validFrom ?? null,
+      validTo: item.validTo ?? null,
+      properties: item.properties ?? null,
     });
   }
 
   const connectableRelations = relationStats.filter((item) => item.edges > 0).length;
+  const droppedKeys = relationStats.reduce((sum, item) => sum + item.droppedKeys, 0);
   const loadedRelations = relationStats.filter((item) => item.loaded);
   const truncatedInstances = selectedTypes.some((objectType) => {
     const total = totalsByType.get(objectType.id) ?? 0;
@@ -384,6 +669,7 @@ export async function loadInstanceGraph(
     stats: {
       boundObjectTypes: boundTypes.length,
       connectableRelations,
+      droppedKeys,
       edges: edges.length,
       emptyRelations: loadedRelations.length - connectableRelations,
       instances: nodeById.size,
@@ -479,7 +765,7 @@ async function expandOneHop(
       if (!localField || !counterpartField) {
         continue;
       }
-      const value = cellToKey(node.row[localField]);
+      const value = normalizeJoinKey(node.row[localField]);
       if (!value) {
         continue;
       }

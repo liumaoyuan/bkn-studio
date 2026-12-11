@@ -1682,14 +1682,14 @@ export function DataIngestionWorkbenchScene({
   async function testSpaceConnectionBeforeCreate() {
     setTestingSpaceConnection(true);
     try {
-      const values = (await spaceForm.validateFields([
+      const values = await spaceForm.validateFields([
         "database_type",
         "database_name",
         "host",
         "password",
         "port",
         "username",
-      ])) as DataSpaceFormValues;
+      ]);
       const result = await dataIngestionService.testDataSpaceConnection(
         dataSpaceDatabaseUrl(values),
       );
@@ -1699,11 +1699,7 @@ export function DataIngestionWorkbenchScene({
         }),
       );
     } catch (error) {
-      if (
-        typeof error === "object" &&
-        error !== null &&
-        "errorFields" in error
-      ) {
+      if (typeof error === "object" && error !== null && "errorFields" in error) {
         return;
       }
       message.error(extractRequestErrorMessage(error));
@@ -1787,9 +1783,7 @@ export function DataIngestionWorkbenchScene({
       const result = await dataIngestionService.testDataSpace(activeSpace.id);
       setSpaces((current) =>
         current.map((space) =>
-          space.id === activeSpace.id
-            ? { ...space, status: result.status, last_error: "" }
-            : space,
+          space.id === activeSpace.id ? { ...space, status: result.status, last_error: "" } : space,
         ),
       );
       message.success(
@@ -4427,7 +4421,9 @@ export function DataIngestionWorkbenchScene({
                         ? [
                             <Button
                               key="agent"
-                              onClick={() => navigate("/report-graph/agent")}
+                              onClick={() => {
+                                void navigate("/report-graph/agent");
+                              }}
                               type="link"
                             >
                               {t("dataIngestion.pipelines.goToReportAgent")}
@@ -4948,9 +4944,7 @@ export function DataIngestionWorkbenchScene({
               {t("dataIngestion.spaces.retest")}
             </Button>
           }
-          description={
-            activeSpace.last_error || t("dataIngestion.spaces.unavailableHint")
-          }
+          description={activeSpace.last_error || t("dataIngestion.spaces.unavailableHint")}
           message={t("dataIngestion.spaces.unavailable", {
             name: activeSpace.name,
           })}

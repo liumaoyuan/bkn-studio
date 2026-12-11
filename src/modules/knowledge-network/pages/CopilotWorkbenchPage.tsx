@@ -82,6 +82,7 @@ export function CopilotWorkbenchPage() {
   const [highlightIds, setHighlightIds] = useState<string[]>([]);
   const [historyOpen, setHistoryOpen] = useState(true);
   const [previewOpen, setPreviewOpen] = useState(false);
+  const [buildFailed, setBuildFailed] = useState(false);
   const hadDraftRef = useRef(false);
   const [versionsOpen, setVersionsOpen] = useState(false);
 
@@ -443,6 +444,7 @@ export function CopilotWorkbenchPage() {
               void navigate(`/knowledge-network/workspace/${networkId}/overview`)
             }
             onSnapshotChange={handleSnapshotChange}
+            onBuildStateChange={setBuildFailed}
             open
             ref={drawerRef}
             variant="inline"
@@ -488,9 +490,11 @@ export function CopilotWorkbenchPage() {
               </AppButton>
             ) : null}
             <AppButton
+              disabled={buildFailed}
               icon={<CloudUploadOutlined />}
               onClick={() => drawerRef.current?.importDraft()}
               size="small"
+              title={buildFailed ? t("knowledgeNetwork.copilotBuildFailed") : undefined}
               type="primary"
             >
               {t("knowledgeNetwork.copilotImport")}
