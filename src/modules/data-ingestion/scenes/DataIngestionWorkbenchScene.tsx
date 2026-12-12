@@ -95,6 +95,11 @@ import {
 } from "@/modules/data-ingestion/lib/dataset-selection";
 import { mediaRuntimeStatus, mediaStatusColor } from "@/modules/data-ingestion/lib/media-status";
 import {
+  UniformZipError,
+  expandUniformZip,
+  isZipFile,
+} from "@/modules/data-ingestion/lib/uniform-zip";
+import {
   clearDataIngestionSpace,
   dataIngestionService,
   setDataIngestionGraph,
@@ -2094,8 +2099,27 @@ export function DataIngestionWorkbenchScene({
     );
   }
 
-  function queueUploadFiles(files: File[]) {
-    const nextItems = files
+  async function queueUploadFiles(files: File[]) {
+    const expandedFiles: File[] = [];
+    for (const file of files) {
+      if (!isZipFile(file)) {
+        expandedFiles.push(file);
+        continue;
+      }
+      try {
+        expandedFiles.push(...(await expandUniformZip(file)));
+      } catch (error) {
+        const detail =
+          error instanceof UniformZipError
+            ? t(`dataIngestion.import.uniformZip.${error.code}`, {
+                detail: error.detail,
+                count: error.detail,
+              })
+            : extractRequestErrorMessage(error);
+        message.error(`${file.name}: ${detail}`, 8);
+      }
+    }
+    const nextItems = expandedFiles
       .filter((file) => {
         const key = `${file.name}:${file.size}:${file.lastModified}`;
         if (uploadKeysRef.current.has(key)) {
@@ -3801,7 +3825,7 @@ export function DataIngestionWorkbenchScene({
             <>
               <Upload.Dragger
                 beforeUpload={(file) => {
-                  queueUploadFiles([file]);
+                  void queueUploadFiles([file]);
                   return Upload.LIST_IGNORE;
                 }}
                 disabled={ingesting}

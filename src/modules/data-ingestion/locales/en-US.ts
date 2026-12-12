@@ -496,10 +496,10 @@ export const dataIngestionEnUS = {
         updateSingleFile: "Select exactly one file when updating an existing report.",
         updateTargetRequired: "Select an existing report to update.",
         uploadHint:
-          "Upload TXT, MD, DOCX, PDF, a shooting-bulletin CSV/Excel/ZIP, or an annotated image",
+          "Upload TXT, MD, DOCX, PDF, a shooting-bulletin CSV/Excel, or an annotated image. Homogeneous tabular or image ZIP archives are also supported.",
         replaceHint: "Click to replace the current file",
         batchHint:
-          "Multi-file and batched submission are supported, up to {{count}} files per batch. ZIP contents are deduplicated and expanded before extraction; bounded background workers run the tasks.",
+          "Multi-file and batched submission are supported, up to {{count}} files per batch. Homogeneous ZIP archives are safely expanded and processed file by file; mixed-type archives are not yet supported.",
         ruleNoticeTitle: "No-Agent rule selection",
         ruleNotice:
           "This mode creates no Agent session and calls no model. The platform default applies when no user rule is selected; users may upload and select structured JSON/YAML rules. Natural-language Markdown rules remain Agent-only.",
@@ -885,7 +885,19 @@ export const dataIngestionEnUS = {
       modeSource: "Source Ingestion",
       uploadHint: "Click or drag one or more files here",
       uploadFormats:
-        "CSV, XLSX/XLSM, PDF, DOCX, TXT/MD, images, and video are supported up to 128 MB each. Multi-sheet Excel files are split into independent datasets.",
+        "CSV, XLSX/XLSM, PDF, DOCX, TXT/MD, images, and video are supported up to 128 MB each. Homogeneous ZIP archives can be uploaded as a batch. Multi-sheet Excel files are split into independent datasets.",
+      uniformZip: {
+        empty: "The ZIP contains no processable data files.",
+        unsafe_path: "The ZIP contains an unsafe path: {{detail}}",
+        nested_archive: "Nested archives are not supported: {{detail}}",
+        unsupported_type: "The ZIP contains an unsupported file type: {{detail}}",
+        mixed_types:
+          "Mixed-type ZIP archives are not supported. All files must belong to one data group.",
+        too_many_files: "The ZIP contains more than {{count}} files. Split it before uploading.",
+        file_too_large: "A file in the ZIP exceeds 128 MB: {{detail}}",
+        archive_too_large: "The expanded ZIP exceeds the 256 MB limit.",
+        compression_ratio: "The ZIP has an unsafe compression ratio.",
+      },
       dataset: "Target Dataset",
       datasetTypeIncompatible:
         "The selected files require a {{type}} or mixed dataset. Other dataset types are disabled.",

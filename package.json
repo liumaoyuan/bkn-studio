@@ -39,6 +39,7 @@
     "crypto-js": "^4.2.0",
     "dayjs": "^1.11.21",
     "echarts": "^6.1.0",
+    "fflate": "0.8.4",
     "i18next": "^25.6.0",
     "json-bigint": "^1.0.0",
     "monaco-editor": "^0.52.2",

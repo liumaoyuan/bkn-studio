@@ -477,10 +477,11 @@ export const dataIngestionZhCN = {
         updateTargetHint: "只有明确选择已有报文时才创建新版本；同名文件不会自动合并。",
         updateSingleFile: "更新已有报文时每次只能选择一个文件",
         updateTargetRequired: "请选择要更新的已有报文",
-        uploadHint: "上传 TXT、MD、DOCX、PDF，或射击公告 CSV/Excel/ZIP、带框图片",
+        uploadHint:
+          "上传 TXT、MD、DOCX、PDF，或射击公告 CSV/Excel、带框图片；同类型表格或图片也可打包为 ZIP",
         replaceHint: "点击可替换当前文件",
         batchHint:
-          "支持多文件与分批提交，单批最多 {{count}} 份；ZIP 会按内容去重后展开公告，后台按有界工作线程执行。",
+          "支持多文件与分批提交，单批最多 {{count}} 份；同类型 ZIP 会安全展开并逐文件处理，混合类型 ZIP 暂不支持。",
         ruleNoticeTitle: "无 Agent 规则选择",
         ruleNotice:
           "该方式不会创建 Agent 会话，也不会调用模型。未选择用户规则时使用平台默认规则；用户可以上传并选择 JSON/YAML 结构化规则。自然语言 Markdown 规则仍只由 Agent 模型执行。",
@@ -853,7 +854,18 @@ export const dataIngestionZhCN = {
       modeSource: "数据源入库",
       uploadHint: "点击或拖拽一个或多个文件到此处",
       uploadFormats:
-        "支持 CSV、XLSX/XLSM、PDF、DOCX、TXT/MD、图片和视频，单文件最大 128 MB；多 Sheet Excel 会拆分为独立数据集，多个文件会逐个预览并串行执行入库管线。",
+        "支持 CSV、XLSX/XLSM、PDF、DOCX、TXT/MD、图片和视频，单文件最大 128 MB；同类型 ZIP 可批量上传。多 Sheet Excel 会拆分为独立数据集，多个文件会逐个预览并串行执行入库管线。",
+      uniformZip: {
+        empty: "ZIP 内没有可处理的数据文件。",
+        unsafe_path: "ZIP 包含不安全路径：{{detail}}",
+        nested_archive: "暂不支持 ZIP 内嵌套压缩包：{{detail}}",
+        unsupported_type: "ZIP 内包含不支持的文件类型：{{detail}}",
+        mixed_types: "暂不支持混合类型 ZIP，请确保包内文件属于同一数据组。",
+        too_many_files: "ZIP 文件数超过 {{count}} 个，请拆分后上传。",
+        file_too_large: "ZIP 内单个文件超过 128 MB：{{detail}}",
+        archive_too_large: "ZIP 解压后总大小超过 256 MB。",
+        compression_ratio: "ZIP 压缩比异常，已拒绝解压。",
+      },
       dataset: "目标数据集",
       datasetTypeIncompatible: "当前文件需要 {{type}} 数据集或 mixed 数据集，已禁用其他类型。",
       datasetTypeDisabled: "类型不兼容",
