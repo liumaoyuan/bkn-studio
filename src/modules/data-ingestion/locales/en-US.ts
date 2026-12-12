@@ -1449,7 +1449,7 @@ export const dataIngestionEnUS = {
       attachFile: "Attach File",
       attachmentHint: "Up to 20 files and 1 GB total for grouped batch planning",
       messageGraphAttachmentHint:
-        "Up to 20 files and 1 GB total; TXT, MD, DOCX, and PDF are supported",
+        "Up to 20 files and 1 GB total; ordinary reports, shooting-bulletin CSV/Excel/ZIP files, and annotated images are supported",
       attachmentSent: "Attached file",
       attachmentsSummary: "{{count}} files selected, {{size}} MB total",
       attachmentInspectPending: "Inspecting",

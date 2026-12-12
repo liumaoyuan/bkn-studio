@@ -1388,7 +1388,8 @@ export const dataIngestionZhCN = {
       platformModelHint: "使用 OpenBKN 模型管理中的默认大模型",
       attachFile: "附加文件",
       attachmentHint: "最多 20 个文件、总计 1 GB；Agent 会分组并生成入库计划",
-      messageGraphAttachmentHint: "最多 20 个文件、总计 1 GB；支持 TXT、MD、DOCX、PDF",
+      messageGraphAttachmentHint:
+        "最多 20 个文件、总计 1 GB；支持普通报文、射击公告 CSV/Excel/ZIP 和带标注图片",
       attachmentSent: "已附加文件",
       attachmentsSummary: "已选择 {{count}} 个文件，共 {{size}} MB",
       attachmentInspectPending: "识别中",
