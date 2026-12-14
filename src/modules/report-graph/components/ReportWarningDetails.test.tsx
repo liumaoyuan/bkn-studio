@@ -80,4 +80,21 @@ describe("ReportWarningDetails", () => {
     fireEvent.click(screen.getByRole("button", { name: "前往质量评测" }));
     expect(onOpenEvaluation).toHaveBeenCalledTimes(1);
   });
+
+  it("explains unresolved image targets instead of using the unknown fallback", () => {
+    render(
+      <ReportWarningDetails
+        warnings={[
+          {
+            code: "image_targets_unresolved",
+            message: "检测到 68 个目标框未找到唯一可靠舰号",
+          },
+        ]}
+      />,
+    );
+
+    expect(screen.getByText("图片目标框未匹配到可靠舰号")).toBeInTheDocument();
+    expect(screen.getByText(/系统不会猜测舰号/)).toBeInTheDocument();
+    expect(screen.queryByText("抽取过程产生了未分类提示")).not.toBeInTheDocument();
+  });
 });

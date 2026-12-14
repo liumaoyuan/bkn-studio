@@ -18,6 +18,20 @@ export const WARNING_META: Record<
   pdf_table_redundant: { key: "pdfTableRedundant", informational: true },
   pdf_page_limit: { key: "pdfPageLimit", action: "report" },
   chunk_limit: { key: "chunkLimit", action: "report" },
+  image_targets_unresolved: {
+    key: "imageTargetsUnresolved",
+    action: "report",
+  },
+  image_annotations_not_found: {
+    key: "imageAnnotationsNotFound",
+    action: "report",
+    informational: true,
+  },
+  image_no_extractable_data: {
+    key: "imageNoExtractableData",
+    action: "report",
+    informational: true,
+  },
   model_rule_fallback: { key: "modelRuleFallback", action: "retry" },
   model_extraction_fallback: {
     key: "modelExtractionFallback",

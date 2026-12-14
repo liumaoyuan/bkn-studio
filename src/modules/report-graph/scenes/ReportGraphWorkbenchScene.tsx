@@ -2828,6 +2828,9 @@ export function ReportGraphWorkbenchScene() {
             />
             <Button onClick={() => void loadEntities()}>{t("reportGraph.actions.refresh")}</Button>
           </Space>
+          {!entityStatus ? (
+            <Alert message={t("reportGraph.entities.defaultFilterHint")} showIcon type="info" />
+          ) : null}
           <Table
             columns={entityColumns}
             dataSource={entities.entries}
@@ -2877,6 +2880,9 @@ export function ReportGraphWorkbenchScene() {
               {t("reportGraph.actions.refresh")}
             </Button>
           </Space>
+          {!assertionStatus ? (
+            <Alert message={t("reportGraph.assertions.defaultFilterHint")} showIcon type="info" />
+          ) : null}
           <Table
             columns={assertionColumns}
             dataSource={assertions.entries}
@@ -2945,21 +2951,8 @@ export function ReportGraphWorkbenchScene() {
               onFocusItem={focusTimelineItem}
             />
           )}
-          <RelationIntervalPanel
-            assertions={visibleTimelineAssertions}
-            context={TIMELINE_DISPLAY_CONTEXT}
-            onSelectAssertion={inspectAssertionOnGraph}
-          />
-          <Space>
-            <Button
-              onClick={() => {
-                void loadTimeline().catch(showTemporalQueryError);
-              }}
-            >
-              {t("reportGraph.actions.refresh")}
-            </Button>
-          </Space>
-          <Space wrap>
+          <div className={styles.sectionPagination}>
+            <Typography.Text strong>{t("reportGraph.timeline.timelinePagerLabel")}</Typography.Text>
             <Pagination
               current={timelinePage}
               pageSize={TIMELINE_PAGE_SIZE}
@@ -2969,11 +2962,21 @@ export function ReportGraphWorkbenchScene() {
             />
             <Typography.Text type="secondary">
               {t("reportGraph.timeline.timelinePage", {
-                count: timeline.length,
+                count: visibleTimeline.length,
                 total: timelineTotal,
               })}
             </Typography.Text>
-            {timelineAssertionTotal > 0 ? (
+          </div>
+          <RelationIntervalPanel
+            assertions={visibleTimelineAssertions}
+            context={TIMELINE_DISPLAY_CONTEXT}
+            onSelectAssertion={inspectAssertionOnGraph}
+          />
+          {timelineAssertionTotal > 0 ? (
+            <div className={styles.sectionPagination}>
+              <Typography.Text strong>
+                {t("reportGraph.timeline.relationPagerLabel")}
+              </Typography.Text>
               <Pagination
                 current={timelineAssertionPage}
                 pageSize={TIMELINE_ASSERTION_PAGE_SIZE}
@@ -2981,13 +2984,22 @@ export function ReportGraphWorkbenchScene() {
                 total={timelineAssertionTotal}
                 onChange={setTimelineAssertionPage}
               />
-            ) : null}
-            <Typography.Text type="secondary">
-              {t("reportGraph.timeline.relationPage", {
-                count: timelineAssertions.length,
-                total: timelineAssertionTotal,
-              })}
-            </Typography.Text>
+              <Typography.Text type="secondary">
+                {t("reportGraph.timeline.relationPage", {
+                  count: timelineAssertions.length,
+                  total: timelineAssertionTotal,
+                })}
+              </Typography.Text>
+            </div>
+          ) : null}
+          <Space>
+            <Button
+              onClick={() => {
+                void loadTimeline().catch(showTemporalQueryError);
+              }}
+            >
+              {t("reportGraph.actions.refresh")}
+            </Button>
           </Space>
           <Table
             columns={timelineColumns}

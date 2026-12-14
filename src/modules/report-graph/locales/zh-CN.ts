@@ -303,6 +303,26 @@ export const reportGraphZhCN = {
         impact: "末尾部分内容可能没有进入本次抽取。",
         action: "将长报文拆分后重新提交。",
       },
+      imageTargetsUnresolved: {
+        title: "图片目标框未匹配到可靠舰号",
+        reason: "图片中检测到了目标框，但舰号文字缺失、多个候选互相冲突，或置信度不足以唯一确认。",
+        impact:
+          "系统不会猜测舰号；未确定目标会保留在解析诊断中等待人工核对，不会作为确定实体写入正式图谱。",
+        action:
+          "查看原图和报文详情，重点核对目标框附近的舰号；无需因为此提示直接判定整次抽取失败。",
+      },
+      imageAnnotationsNotFound: {
+        title: "图片中没有可关联的舰船文字",
+        reason: "图片可能被云层遮挡、没有有效舰船目标，或舰号文字过小、模糊而无法识别。",
+        impact: "本次结果为空数据，但图片记录仍会保留用于时间连续性，不代表服务异常。",
+        action: "无需重复重试；如有更清晰的同期影像或人工标注，可补充后再处理。",
+      },
+      imageNoExtractableData: {
+        title: "无数据图片已正常跳过",
+        reason: "图片解析未得到可抽取的舰船记录。",
+        impact: "系统按无数据结果完成处理，不会生成错误实体或猜测舰号。",
+        action: "保留原图用于时间连续性即可，无需重试。",
+      },
       modelRuleFallback: {
         title: "模型不可用，已使用内置规则",
         reason: "本次未指定用户规则，平台模型在能力检查时不可用。",
@@ -359,6 +379,8 @@ export const reportGraphZhCN = {
       search: "搜索规范名称或别名",
       type: "实体类型",
       status: "状态",
+      defaultFilterHint:
+        "当前默认仅显示已发布且已审核实体。待审核或候选实体请在状态筛选中选择“待审核”或“候选”，并不是数据丢失。",
       columns: {
         name: "规范名称",
         aliases: "别名",
@@ -393,6 +415,8 @@ export const reportGraphZhCN = {
     assertions: {
       predicate: "关系类型",
       status: "状态",
+      defaultFilterHint:
+        "当前默认仅显示已发布关系。待审核、候选或已撤回关系请在状态筛选中切换，并不是数据丢失。",
       columns: {
         relation: "主体 → 关系 → 客体",
         time: "时间",
@@ -508,7 +532,9 @@ export const reportGraphZhCN = {
       windowTruncatedTitle: "当前只展示有界时间窗口的一页数据",
       windowTruncatedHint:
         "当前显示第 {{page}} 页，每页最多 {{pageSize}} 项；匹配总数 {{total}}，服务端上限 {{limit}}。请翻页或缩短时间窗口。",
+      timelinePagerLabel: "事件时间轴分页",
       timelinePage: "本页 {{count}} / 总计 {{total}} 项",
+      relationPagerLabel: "实体对关系区间分页",
       relationPage: "本页 {{count}} / 总计 {{total}} 段关系区间",
       intervalCount: "{{count}} 段",
       overlapCount: "{{count}} 处重叠",

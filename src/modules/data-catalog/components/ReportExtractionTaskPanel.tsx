@@ -76,6 +76,7 @@ export function ReportExtractionTaskPanel() {
   const [selectedTaskKeys, setSelectedTaskKeys] = useState<string[]>([]);
   const [batchRetrying, setBatchRetrying] = useState(false);
   const [retryingTaskKeys, setRetryingTaskKeys] = useState<string[]>([]);
+  const [retrySubmittedKeys, setRetrySubmittedKeys] = useState<string[]>([]);
   const requestRef = useRef(false);
   const requestIdRef = useRef(0);
   const pageRef = useRef(1);
@@ -83,13 +84,27 @@ export function ReportExtractionTaskPanel() {
     ["queued", "running", "cancelling"].includes(item.status),
   );
   const retryableTasks = items.filter((item) => item.can_requeue);
-  const retryInFlight = batchRetrying || retryingTaskKeys.length > 0;
+  const retryInFlight =
+    batchRetrying || retryingTaskKeys.length > 0 || retrySubmittedKeys.length > 0;
 
   useEffect(() => {
     const retryableKeys = new Set(
       items.filter((task) => task.can_requeue).map((task) => task.task_key),
     );
     setSelectedTaskKeys((current) => current.filter((key) => retryableKeys.has(key)));
+  }, [items]);
+
+  useEffect(() => {
+    const refreshedKeys = new Set(
+      items
+        .filter(
+          (task) =>
+            ["queued", "running", "success", "success_with_warnings"].includes(task.status) ||
+            !task.can_requeue,
+        )
+        .map((task) => task.task_key),
+    );
+    setRetrySubmittedKeys((current) => current.filter((key) => !refreshedKeys.has(key)));
   }, [items]);
 
   useEffect(() => {
@@ -205,11 +220,40 @@ export function ReportExtractionTaskPanel() {
     try {
       await retryTask(task);
       message.success(t("dataIngestion.assets.taskRetried"));
+      setRetrySubmittedKeys((current) =>
+        current.includes(task.task_key) ? current : [...current, task.task_key],
+      );
       await load(false);
     } catch (error) {
       message.error(extractRequestErrorMessage(error));
     } finally {
       setRetryingTaskKeys((current) => current.filter((key) => key !== task.task_key));
+    }
+  }
+
+  async function openSource(task: DataIngestionUnifiedTask) {
+    if (!task.report_id) {
+      message.warning(t("dataIngestion.assets.sourceUnavailable"));
+      return;
+    }
+    const popup = window.open("", "_blank");
+    reportGraphService.setActiveSpace(spaceId);
+    reportGraphService.setActiveGraph(task.asset_id);
+    try {
+      const blob = await reportGraphService.getReportSourceBlob(task.report_id);
+      const objectUrl = URL.createObjectURL(blob);
+      if (popup) {
+        popup.location.href = objectUrl;
+      } else {
+        const link = document.createElement("a");
+        link.href = objectUrl;
+        link.download = task.filename || "report-source";
+        link.click();
+      }
+      window.setTimeout(() => URL.revokeObjectURL(objectUrl), 60_000);
+    } catch (error) {
+      popup?.close();
+      message.error(extractRequestErrorMessage(error));
     }
   }
 
@@ -234,6 +278,9 @@ export function ReportExtractionTaskPanel() {
           try {
             await retryTask(task);
             succeeded += 1;
+            setRetrySubmittedKeys((current) =>
+              current.includes(task.task_key) ? current : [...current, task.task_key],
+            );
           } catch {
             failed += 1;
           }
@@ -311,6 +358,11 @@ export function ReportExtractionTaskPanel() {
             </Tag>
             <Typography.Text type="secondary">{item.current_stage || "-"}</Typography.Text>
             <Progress percent={item.progress} showInfo={false} size="small" />
+            {retrySubmittedKeys.includes(item.task_key) ? (
+              <Typography.Text type="secondary">
+                {t("dataIngestion.assets.retrySubmittedHint")}
+              </Typography.Text>
+            ) : null}
             {item.warnings?.length ? (
               <>
                 <Typography.Text
@@ -365,6 +417,11 @@ export function ReportExtractionTaskPanel() {
               type="link"
             >
               {t("dataIngestion.assets.retryFailedTask")}
+            </Button>
+          ) : null}
+          {item.report_id ? (
+            <Button onClick={() => void openSource(item)} size="small" type="link">
+              {t("dataIngestion.assets.viewSource")}
             </Button>
           ) : null}
           {item.asset_id ? (
@@ -437,6 +494,15 @@ export function ReportExtractionTaskPanel() {
             type="info"
           />
         ) : null}
+        {retryInFlight ? (
+          <Alert
+            message={t("dataIngestion.assets.retryInFlight", {
+              count: new Set([...retryingTaskKeys, ...retrySubmittedKeys]).size,
+            })}
+            showIcon
+            type="info"
+          />
+        ) : null}
         {retryableTasks.length ? (
           <Space wrap>
             <Button
@@ -495,6 +561,11 @@ export function ReportExtractionTaskPanel() {
               pendingReviewCount={Number(detail.counts.review_items ?? 0)}
               warnings={detail.warnings ?? []}
             />
+            {detail.report_id ? (
+              <Button onClick={() => void openSource(detail)}>
+                {t("dataIngestion.assets.viewSource")}
+              </Button>
+            ) : null}
             <Descriptions bordered column={1} size="small">
               <Descriptions.Item label="Run ID">{detail.id}</Descriptions.Item>
               <Descriptions.Item label={t("dataIngestion.assets.taskFile")}>

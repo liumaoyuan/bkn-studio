@@ -313,6 +313,31 @@ export const reportGraphEnUS = {
         impact: "The final part may not have been extracted.",
         action: "Split the long report and submit the parts again.",
       },
+      imageTargetsUnresolved: {
+        title: "Image targets have no reliable hull number",
+        reason:
+          "Target boxes were detected, but hull text was missing, conflicting across candidates, or below the confidence needed for a unique match.",
+        impact:
+          "The system does not guess hull numbers. Unresolved targets remain in parsing diagnostics for manual verification and do not become confirmed graph entities.",
+        action:
+          "Open the source image and extraction details and check hull labels near the target boxes. This notice alone does not mean the whole extraction failed.",
+      },
+      imageAnnotationsNotFound: {
+        title: "No linkable vessel text was found in the image",
+        reason:
+          "The image may be obscured by clouds, contain no usable vessels, or have hull text that is too small or blurry for OCR.",
+        impact:
+          "This run produces an empty-data result, while the image remains recorded for timeline continuity. It does not indicate a service failure.",
+        action:
+          "No retry is required. Add a clearer image or manual annotation if available and process it later.",
+      },
+      imageNoExtractableData: {
+        title: "No-data image skipped successfully",
+        reason: "Image parsing produced no extractable vessel records.",
+        impact:
+          "The run completed as an empty-data result without inventing entities or guessing hull numbers.",
+        action: "Keep the source image for timeline continuity; no retry is required.",
+      },
       modelRuleFallback: {
         title: "Model unavailable; built-in rules used",
         reason: "No user rule was selected and the platform model failed capability preflight.",
@@ -378,6 +403,8 @@ export const reportGraphEnUS = {
       search: "Search canonical name or alias",
       type: "Entity type",
       status: "Status",
+      defaultFilterHint:
+        "Only published and approved entities are shown by default. Select Review or Candidate in the status filter to view other results; they are not missing.",
       columns: {
         name: "Canonical name",
         aliases: "Aliases",
@@ -412,6 +439,8 @@ export const reportGraphEnUS = {
     assertions: {
       predicate: "Relation type",
       status: "Status",
+      defaultFilterHint:
+        "Only published relations are shown by default. Switch the status filter to Review, Candidate, or Withdrawn to view other facts; they are not missing.",
       columns: {
         relation: "Subject → relation → object",
         time: "Time",
@@ -528,7 +557,9 @@ export const reportGraphEnUS = {
       windowTruncatedTitle: "Showing one page from a bounded time window",
       windowTruncatedHint:
         "Showing page {{page}}, up to {{pageSize}} items per page. Matches: {{total}}, server limit: {{limit}}. Change pages or shorten the time window.",
+      timelinePagerLabel: "Event timeline pagination",
       timelinePage: "{{count}} / {{total}} timeline items on this page",
+      relationPagerLabel: "Entity-pair relation interval pagination",
       relationPage: "{{count}} / {{total}} relation intervals on this page",
       intervalCount: "{{count}} intervals",
       overlapCount: "{{count}} overlaps",

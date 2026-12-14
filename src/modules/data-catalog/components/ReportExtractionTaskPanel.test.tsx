@@ -17,6 +17,11 @@ const mocks = vi.hoisted(() => ({
   listDataSpaces: vi.fn(),
   requeueDataAssetTaskForSpace: vi.fn(),
   retryReportExtractionTaskForSpace: vi.fn(),
+  reportGraph: {
+    getReportSourceBlob: vi.fn(),
+    setActiveGraph: vi.fn(),
+    setActiveSpace: vi.fn(),
+  },
   services: {
     message: {
       error: vi.fn(),
@@ -44,6 +49,10 @@ vi.mock("@/modules/data-ingestion/services/data-ingestion.service", () => ({
   },
 }));
 
+vi.mock("@/modules/report-graph/services/report-graph.service", () => ({
+  reportGraphService: mocks.reportGraph,
+}));
+
 import { ReportExtractionTaskPanel } from "./ReportExtractionTaskPanel";
 
 function task() {
@@ -55,6 +64,7 @@ function task() {
     current_stage: "verify",
     asset_key: "report_graph:graph-1",
     asset_id: "graph-1",
+    report_id: "report-1",
     asset_name: "默认图谱",
     filename: "R01.txt",
     source_object: "R01",
@@ -230,6 +240,39 @@ describe("ReportExtractionTaskPanel", () => {
       ),
     );
     expect(mocks.requeueDataAssetTaskForSpace).not.toHaveBeenCalled();
+    expect(await screen.findByText("dataIngestion.assets.retrySubmittedHint")).toBeInTheDocument();
+  });
+
+  it("opens the original uploaded file for an extraction task", async () => {
+    const sourceBlob = new Blob(["source"], { type: "image/jpeg" });
+    mocks.reportGraph.getReportSourceBlob.mockResolvedValue(sourceBlob);
+    const popup = {
+      close: vi.fn(),
+      location: { href: "" },
+    };
+    vi.spyOn(window, "open").mockReturnValue(popup as unknown as Window);
+    vi.spyOn(URL, "createObjectURL").mockReturnValue("blob:source");
+
+    render(
+      <MemoryRouter>
+        <ReportExtractionTaskPanel />
+      </MemoryRouter>,
+    );
+
+    fireEvent.click(
+      await screen.findByRole(
+        "button",
+        {
+          name: "dataIngestion.assets.viewSource",
+        },
+        { timeout: 5_000 },
+      ),
+    );
+
+    await waitFor(() =>
+      expect(mocks.reportGraph.getReportSourceBlob).toHaveBeenCalledWith("report-1"),
+    );
+    expect(popup.location.href).toBe("blob:source");
   });
 
   it("batch retries only the selected failed tasks", async () => {

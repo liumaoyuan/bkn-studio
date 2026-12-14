@@ -587,6 +587,10 @@ export const dataIngestionEnUS = {
       retrySelectedSuccess: "Submitted {{count}} failed tasks for retry",
       retrySelectedPartial:
         "{{count}} tasks failed to restart. Review the error and retry them individually.",
+      viewSource: "View extraction source",
+      sourceUnavailable: "This task has no source file available",
+      retrySubmittedHint: "Retry submitted; status refreshes every 2 seconds",
+      retryInFlight: "Submitting or tracking {{count}} retry task(s)",
       taskCancelled: "Queued task cancelled",
       taskCancelledCooperative:
         "Cooperative cancellation requested; a running task stops at the next safe check",
