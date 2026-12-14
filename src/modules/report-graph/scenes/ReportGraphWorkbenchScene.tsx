@@ -62,6 +62,7 @@ import { RevisionHistoryDrawer } from "@/modules/report-graph/components/Revisio
 import { SourceClaimsPanel } from "@/modules/report-graph/components/SourceClaimsPanel";
 import { TemporalContextBar } from "@/modules/report-graph/components/TemporalContextBar";
 import { TemporalTimeline } from "@/modules/report-graph/components/TemporalTimeline";
+import { applyAssertionFilterChange } from "@/modules/report-graph/scenes/assertion-filters";
 import {
   REPORT_GRAPH_COLLECTIONS_CHANGED_EVENT,
   reportGraphService,
@@ -607,13 +608,19 @@ export function ReportGraphWorkbenchScene() {
   );
 
   const loadAssertions = useCallback(
-    async (page = 1) => {
+    async (
+      page = 1,
+      filters?: {
+        predicate?: string;
+        status?: string;
+      },
+    ) => {
       const requestId = ++assertionsRequestIdRef.current;
       const result = await reportGraphService.listAssertions({
         page,
         pageSize: 20,
-        predicate: predicateFilter,
-        status: assertionStatus,
+        predicate: filters?.predicate ?? predicateFilter,
+        status: filters?.status ?? assertionStatus,
       });
       if (requestId === assertionsRequestIdRef.current) {
         setAssertions(result);
@@ -2858,7 +2865,16 @@ export function ReportGraphWorkbenchScene() {
               showSearch
               placeholder={t("reportGraph.assertions.predicate")}
               value={predicateFilter || undefined}
-              onChange={(value) => setPredicateFilter(value ?? "")}
+              onChange={(value) => {
+                const predicate = value ?? "";
+                const next = applyAssertionFilterChange(
+                  { predicate: predicateFilter, status: assertionStatus },
+                  { predicate },
+                  loadAssertions,
+                  (error) => showError("reportGraph.errors.load", error),
+                );
+                setPredicateFilter(next.predicate);
+              }}
               options={capabilities?.predicates.map((item) => ({
                 value: item.name,
                 label: item.name,
@@ -2868,7 +2884,16 @@ export function ReportGraphWorkbenchScene() {
               allowClear
               placeholder={t("reportGraph.assertions.status")}
               value={assertionStatus || undefined}
-              onChange={(value) => setAssertionStatus(value ?? "")}
+              onChange={(value) => {
+                const status = value ?? "";
+                const next = applyAssertionFilterChange(
+                  { predicate: predicateFilter, status: assertionStatus },
+                  { status },
+                  loadAssertions,
+                  (error) => showError("reportGraph.errors.load", error),
+                );
+                setAssertionStatus(next.status);
+              }}
               options={["published", "review", "candidate", "rejected", "withdrawn"].map(
                 (value) => ({
                   value,
@@ -2876,7 +2901,11 @@ export function ReportGraphWorkbenchScene() {
                 }),
               )}
             />
-            <Button onClick={() => void loadAssertions()}>
+            <Button
+              onClick={() =>
+                void loadAssertions().catch((error) => showError("reportGraph.errors.load", error))
+              }
+            >
               {t("reportGraph.actions.refresh")}
             </Button>
           </Space>
