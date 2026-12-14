@@ -143,6 +143,8 @@ describe("data-ingestion service", () => {
     });
     await dataIngestionService.cancelDataAssetTaskForSpace("space-task", "run-1");
     await dataIngestionService.requeueDataAssetTaskForSpace("space-task", "run-1");
+    await dataIngestionService.retryReportExtractionTaskForSpace("space-task", "graph-1", "run-1");
+    await dataIngestionService.cancelReportExtractionTaskForSpace("space-task", "graph-1", "run-1");
 
     expect(http.get).toHaveBeenCalledWith("/data-ingestion/data-assets/tasks", {
       headers: { "x-data-ingestion-space": "space-task" },
@@ -164,6 +166,28 @@ describe("data-ingestion service", () => {
       "/data-ingestion/data-assets/tasks/report_extraction/run-1/requeue",
       undefined,
       { headers: { "x-data-ingestion-space": "space-task" } },
+    );
+    expect(http.post).toHaveBeenNthCalledWith(
+      3,
+      "/data-ingestion/report-graph/runs/run-1/retry",
+      undefined,
+      {
+        headers: {
+          "x-data-ingestion-space": "space-task",
+          "x-data-ingestion-graph": "graph-1",
+        },
+      },
+    );
+    expect(http.post).toHaveBeenNthCalledWith(
+      4,
+      "/data-ingestion/report-graph/runs/run-1/cancel",
+      { reason: "" },
+      {
+        headers: {
+          "x-data-ingestion-space": "space-task",
+          "x-data-ingestion-graph": "graph-1",
+        },
+      },
     );
   });
 

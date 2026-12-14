@@ -182,6 +182,8 @@ export const reportGraphEnUS = {
       modelName: "Model name override (optional)",
       modelOverrideHint: "Leave blank to use the default LLM configured in Model Management.",
       uploaded: "Report submitted for background extraction",
+      retrySubmitted:
+        "Re-extraction submitted; current status: {{status}}. Task status refreshes automatically.",
       deleted: "Report and extraction results deleted",
       deleteTitle: "Delete report",
       deleteConfirm:
@@ -793,6 +795,18 @@ export const reportGraphEnUS = {
     },
     evaluation: {
       title: "Extraction quality evaluation",
+      autoHint:
+        "Evaluation runs automatically and the latest result is recorded. No manual action is required; current business reports are not used as evaluation data.",
+      rulesTitle: "Evaluation rules and release gates",
+      rulesDataset: "Dataset: {{dataset}} (platform built-in gold-standard samples).",
+      rulesEntity: "Entities: precision and recall must both be at least 0.80.",
+      rulesRelation:
+        "Relations: precision, recall, and direction accuracy must all be at least 0.80.",
+      rulesAlignment:
+        "Entity alignment precision, event alignment accuracy, and time normalization accuracy must all be at least 0.80.",
+      rulesEvidence: "Evidence coverage must be at least 0.95 and publish error rate at most 0.05.",
+      rulesAutomatic:
+        "A passing version combination is reused. Missing or failing results are recorded; auto mode continues extraction with a warning.",
       gatePassed: "Release gate passed",
       gateFailed: "Release gate failed",
       dataset: "Evaluation dataset",

@@ -5,7 +5,7 @@
  * Conditions. See LICENSE for the full text.
  */
 
-import { act, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { ReportGraphRuleCatalog } from "@/modules/report-graph/types/report-graph";
@@ -91,6 +91,9 @@ describe("ReportExtractionRulesPanel", () => {
       expect(screen.queryByText("space-a rules")).not.toBeInTheDocument();
     });
     expect(screen.getByText("space-b rules")).toBeInTheDocument();
-    expect(screen.getByText("content-space-b rules")).toBeInTheDocument();
+    expect(screen.queryByText("content-space-b rules")).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByText("reportGraph.rules.effectiveRules"));
+    expect(await screen.findByText("content-space-b rules")).toBeInTheDocument();
   });
 });

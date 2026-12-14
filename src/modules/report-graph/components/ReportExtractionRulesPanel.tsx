@@ -158,7 +158,6 @@ export function ReportExtractionRulesPanel({
           </Space>
         ) : null}
         <Collapse
-          defaultActiveKey={["effective"]}
           items={[
             {
               key: "effective",

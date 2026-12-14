@@ -491,6 +491,34 @@ export const dataIngestionService = {
       )
       .then((r) => r.data),
 
+  retryReportExtractionTaskForSpace: (spaceId: string, graphId: string, runId: string) =>
+    http
+      .post<{ run_id: string; status: string }>(
+        `${PREFIX}/report-graph/runs/${encodeURIComponent(runId)}/retry`,
+        undefined,
+        {
+          headers: {
+            "x-data-ingestion-space": spaceId,
+            "x-data-ingestion-graph": graphId,
+          },
+        },
+      )
+      .then((r) => r.data),
+
+  cancelReportExtractionTaskForSpace: (spaceId: string, graphId: string, runId: string) =>
+    http
+      .post<{ run_id: string; status: string }>(
+        `${PREFIX}/report-graph/runs/${encodeURIComponent(runId)}/cancel`,
+        { reason: "" },
+        {
+          headers: {
+            "x-data-ingestion-space": spaceId,
+            "x-data-ingestion-graph": graphId,
+          },
+        },
+      )
+      .then((r) => r.data),
+
   listSources: () =>
     scopedHttp.get<DataIngestionDataSource[]>(`${PREFIX}/sources`).then((r) => r.data),
 
