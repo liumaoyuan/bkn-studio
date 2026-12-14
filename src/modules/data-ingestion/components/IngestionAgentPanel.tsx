@@ -86,6 +86,7 @@ type IngestionAgentPanelProps = {
   canManage?: boolean;
   interactionDisabled?: boolean;
   messageContext?: string;
+  sessionScopeKey?: string;
   onDataChanged?: () => void | Promise<void>;
   showBatchPlans?: boolean;
   showCapabilityManagers?: boolean;
@@ -244,6 +245,7 @@ export function IngestionAgentPanel({
   canManage = true,
   interactionDisabled = false,
   messageContext = "",
+  sessionScopeKey = "",
   onDataChanged,
   showBatchPlans = true,
   showCapabilityManagers = true,
@@ -260,7 +262,7 @@ export function IngestionAgentPanel({
   const [sessions, setSessions] = useState<DataIngestionAgentSession[]>([]);
   const [detail, setDetail] = useState<DataIngestionAgentSessionDetail | null>(null);
   const [selectedSessionId, setSelectedSessionId] = useState<string | undefined>(() =>
-    readSelectedSessionId(agentKey),
+    readSelectedSessionId(agentKey, sessionScopeKey),
   );
   const [input, setInput] = useState("");
   const [pendingAttachments, setPendingAttachments] = useState<File[]>([]);
@@ -322,7 +324,7 @@ export function IngestionAgentPanel({
       const requestSeq = ++sessionRequestSeqRef.current;
       selectedSessionIdRef.current = sessionId;
       setSelectedSessionId(sessionId);
-      persistSelectedSessionId(agentKey, sessionId);
+      persistSelectedSessionId(agentKey, sessionId, sessionScopeKey);
       const [next, plans] = await Promise.all([
         dataIngestionService.getAgentSession(sessionId),
         showBatchPlans
@@ -361,7 +363,7 @@ export function IngestionAgentPanel({
       );
       return next;
     },
-    [agentKey, resetSessionScopedUi, showBatchPlans],
+    [agentKey, resetSessionScopedUi, sessionScopeKey, showBatchPlans],
   );
 
   const load = useCallback(async () => {
@@ -393,7 +395,7 @@ export function IngestionAgentPanel({
       } else {
         selectedSessionIdRef.current = undefined;
         setSelectedSessionId(undefined);
-        persistSelectedSessionId(agentKey, undefined);
+        persistSelectedSessionId(agentKey, undefined, sessionScopeKey);
         setDetail(null);
       }
     } catch (error) {
@@ -405,7 +407,7 @@ export function IngestionAgentPanel({
     } finally {
       setLoading(false);
     }
-  }, [agentKey, loadSession, message, showBatchPlans, t]);
+  }, [agentKey, loadSession, message, sessionScopeKey, showBatchPlans, t]);
 
   useEffect(() => {
     mountedRef.current = true;
@@ -586,7 +588,7 @@ export function IngestionAgentPanel({
       setLoadingSessionId(undefined);
       selectedSessionIdRef.current = session.id;
       setSelectedSessionId(session.id);
-      persistSelectedSessionId(agentKey, session.id);
+      persistSelectedSessionId(agentKey, session.id, sessionScopeKey);
       setSessions((current) => [session, ...current.filter((item) => item.id !== session.id)]);
       setDetail({
         ...session,

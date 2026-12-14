@@ -367,6 +367,7 @@ export function ReportGraphAgentPage() {
             interactionDisabled={!storageConfirmed}
             key={`${spaceId}:${graphId}`}
             messageContext={messageContext}
+            sessionScopeKey={`${spaceId}:${graphId}`}
             showBatchPlans={false}
             showCapabilityManagers={false}
           />

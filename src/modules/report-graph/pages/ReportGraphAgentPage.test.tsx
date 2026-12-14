@@ -41,15 +41,18 @@ vi.mock("@/modules/data-ingestion", () => ({
     acceptedFileTypes,
     interactionDisabled,
     messageContext,
+    sessionScopeKey,
   }: {
     acceptedFileTypes?: string;
     interactionDisabled?: boolean;
     messageContext?: string;
+    sessionScopeKey?: string;
   }) => (
     <div
       data-accepted-file-types={acceptedFileTypes}
       data-interaction-disabled={interactionDisabled ? "true" : "false"}
       data-message-context={messageContext}
+      data-session-scope={sessionScopeKey}
       data-testid="agent-workbench"
     />
   ),
@@ -186,6 +189,10 @@ describe("ReportGraphAgentPage", () => {
     expect(screen.getByTestId("agent-workbench")).toHaveAttribute(
       "data-accepted-file-types",
       expect.stringContaining(".csv,.xlsx,.xlsm,.zip"),
+    );
+    expect(screen.getByTestId("agent-workbench")).toHaveAttribute(
+      "data-session-scope",
+      "space-test:graph-test",
     );
     expect(screen.queryByTestId("extraction-rules")).not.toBeInTheDocument();
     fireEvent.click(screen.getByTestId("confirm-storage-location"));
@@ -351,6 +358,10 @@ describe("ReportGraphAgentPage", () => {
       expect(screen.getByTestId("agent-workbench")).toHaveAttribute(
         "data-interaction-disabled",
         "true",
+      );
+      expect(screen.getByTestId("agent-workbench")).toHaveAttribute(
+        "data-session-scope",
+        "space-test:graph-next",
       );
       expect(screen.getByTestId("confirm-storage-location")).toBeInTheDocument();
     });

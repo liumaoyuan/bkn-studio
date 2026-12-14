@@ -9,22 +9,29 @@ import type { DataIngestionDataset } from "@/modules/data-ingestion/types/data-i
 
 const AGENT_SESSION_STORAGE_PREFIX = "bkn-studio:data-ingestion-agent-session:";
 
-export function selectedSessionStorageKey(agentKey: string) {
-  return `${AGENT_SESSION_STORAGE_PREFIX}${agentKey}`;
+export function selectedSessionStorageKey(agentKey: string, sessionScopeKey = "") {
+  const scope = sessionScopeKey.trim();
+  return `${AGENT_SESSION_STORAGE_PREFIX}${scope ? `${scope}:` : ""}${agentKey}`;
 }
 
-export function readSelectedSessionId(agentKey: string) {
+export function readSelectedSessionId(agentKey: string, sessionScopeKey = "") {
   if (typeof window === "undefined") {
     return undefined;
   }
-  return window.localStorage.getItem(selectedSessionStorageKey(agentKey)) || undefined;
+  return (
+    window.localStorage.getItem(selectedSessionStorageKey(agentKey, sessionScopeKey)) || undefined
+  );
 }
 
-export function persistSelectedSessionId(agentKey: string, sessionId?: string) {
+export function persistSelectedSessionId(
+  agentKey: string,
+  sessionId?: string,
+  sessionScopeKey = "",
+) {
   if (typeof window === "undefined") {
     return;
   }
-  const key = selectedSessionStorageKey(agentKey);
+  const key = selectedSessionStorageKey(agentKey, sessionScopeKey);
   if (sessionId) {
     window.localStorage.setItem(key, sessionId);
   } else {
