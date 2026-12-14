@@ -2828,6 +2828,9 @@ export function ReportGraphWorkbenchScene() {
             />
             <Button onClick={() => void loadEntities()}>{t("reportGraph.actions.refresh")}</Button>
           </Space>
+          {!entityStatus ? (
+            <Alert message={t("reportGraph.entities.defaultFilterHint")} showIcon type="info" />
+          ) : null}
           <Table
             columns={entityColumns}
             dataSource={entities.entries}
@@ -2877,6 +2880,9 @@ export function ReportGraphWorkbenchScene() {
               {t("reportGraph.actions.refresh")}
             </Button>
           </Space>
+          {!assertionStatus ? (
+            <Alert message={t("reportGraph.assertions.defaultFilterHint")} showIcon type="info" />
+          ) : null}
           <Table
             columns={assertionColumns}
             dataSource={assertions.entries}

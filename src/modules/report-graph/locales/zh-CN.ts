@@ -379,6 +379,8 @@ export const reportGraphZhCN = {
       search: "搜索规范名称或别名",
       type: "实体类型",
       status: "状态",
+      defaultFilterHint:
+        "当前默认仅显示已发布且已审核实体。待审核或候选实体请在状态筛选中选择“待审核”或“候选”，并不是数据丢失。",
       columns: {
         name: "规范名称",
         aliases: "别名",
@@ -413,6 +415,8 @@ export const reportGraphZhCN = {
     assertions: {
       predicate: "关系类型",
       status: "状态",
+      defaultFilterHint:
+        "当前默认仅显示已发布关系。待审核、候选或已撤回关系请在状态筛选中切换，并不是数据丢失。",
       columns: {
         relation: "主体 → 关系 → 客体",
         time: "时间",

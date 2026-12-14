@@ -403,6 +403,8 @@ export const reportGraphEnUS = {
       search: "Search canonical name or alias",
       type: "Entity type",
       status: "Status",
+      defaultFilterHint:
+        "Only published and approved entities are shown by default. Select Review or Candidate in the status filter to view other results; they are not missing.",
       columns: {
         name: "Canonical name",
         aliases: "Aliases",
@@ -437,6 +439,8 @@ export const reportGraphEnUS = {
     assertions: {
       predicate: "Relation type",
       status: "Status",
+      defaultFilterHint:
+        "Only published relations are shown by default. Switch the status filter to Review, Candidate, or Withdrawn to view other facts; they are not missing.",
       columns: {
         relation: "Subject → relation → object",
         time: "Time",
