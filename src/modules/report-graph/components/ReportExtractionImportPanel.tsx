@@ -18,6 +18,7 @@ import { useTranslation } from "react-i18next";
 
 import { useAppServices } from "@/framework/context/use-app-services";
 import { extractRequestErrorMessage } from "@/framework/request/error-message";
+import { REPORT_EXTRACTION_ACCEPTED_FILE_TYPES } from "@/modules/data-ingestion/lib/report-input-types";
 import {
   ReportExtractionModeGuide,
   type ReportExtractionExecutionMode,
@@ -450,7 +451,7 @@ export function ReportExtractionImportPanel({
             </Form.Item>
             <Form.Item label={t("dataIngestion.reportExtractionModes.noAgent.file")}>
               <Upload.Dragger
-                accept=".txt,.md,.docx,.pdf,.csv,.xlsx,.xlsm,.zip,.jpg,.jpeg,.png,.webp,.bmp,.tif,.tiff"
+                accept={REPORT_EXTRACTION_ACCEPTED_FILE_TYPES}
                 beforeUpload={(nextFile) => {
                   setFiles((current) => {
                     if (

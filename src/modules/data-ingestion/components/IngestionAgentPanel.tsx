@@ -53,6 +53,7 @@ import { useAppServices } from "@/framework/context/use-app-services";
 import { formatDateTimeYmdHms } from "@/framework/i18n/format";
 import { extractRequestErrorMessage } from "@/framework/request/error-message";
 import { MarkdownText } from "@/framework/ui/common/MarkdownText";
+import { DATA_INGESTION_AGENT_ACCEPTED_FILE_TYPES } from "@/modules/data-ingestion/lib/report-input-types";
 import { dataIngestionService } from "@/modules/data-ingestion/services/data-ingestion.service";
 import type {
   DataIngestionAgentManifest,
@@ -238,7 +239,7 @@ function McpToolList({
 
 export function IngestionAgentPanel({
   agentKey = "marine-data-ingestion-agent",
-  acceptedFileTypes = ".csv,.xlsx,.xlsm,.pdf,.docx,.png,.jpg,.jpeg,.webp,.gif,.mp4,.mov,.avi,.mkv,.webm",
+  acceptedFileTypes = DATA_INGESTION_AGENT_ACCEPTED_FILE_TYPES,
   canCreate = true,
   canManage = true,
   interactionDisabled = false,

@@ -38,13 +38,16 @@ vi.mock("@/modules/data-ingestion/services/data-ingestion.service", () => ({
 
 vi.mock("@/modules/data-ingestion", () => ({
   AgentWorkbenchScene: ({
+    acceptedFileTypes,
     interactionDisabled,
     messageContext,
   }: {
+    acceptedFileTypes?: string;
     interactionDisabled?: boolean;
     messageContext?: string;
   }) => (
     <div
+      data-accepted-file-types={acceptedFileTypes}
       data-interaction-disabled={interactionDisabled ? "true" : "false"}
       data-message-context={messageContext}
       data-testid="agent-workbench"
@@ -175,6 +178,14 @@ describe("ReportGraphAgentPage", () => {
     expect(screen.getByTestId("agent-workbench")).toHaveAttribute(
       "data-interaction-disabled",
       "true",
+    );
+    expect(screen.getByTestId("agent-workbench")).toHaveAttribute(
+      "data-accepted-file-types",
+      expect.stringContaining(".jpg,.jpeg,.png,.webp,.bmp,.tif,.tiff"),
+    );
+    expect(screen.getByTestId("agent-workbench")).toHaveAttribute(
+      "data-accepted-file-types",
+      expect.stringContaining(".csv,.xlsx,.xlsm,.zip"),
     );
     expect(screen.queryByTestId("extraction-rules")).not.toBeInTheDocument();
     fireEvent.click(screen.getByTestId("confirm-storage-location"));
@@ -414,9 +425,7 @@ describe("ReportGraphAgentPage", () => {
 
     const ruleSelect = await screen.findByTestId("agent-rule-select");
     fireEvent.mouseDown(ruleSelect.querySelector(".ant-select-selector") ?? ruleSelect);
-    expect(
-      screen.queryByText("无 Agent 结构化规则 · structured.yaml"),
-    ).not.toBeInTheDocument();
+    expect(screen.queryByText("无 Agent 结构化规则 · structured.yaml")).not.toBeInTheDocument();
     fireEvent.click(await screen.findByText("舰船规则 · ships.md"));
 
     await waitFor(() => {

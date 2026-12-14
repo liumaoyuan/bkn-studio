@@ -29,6 +29,7 @@ import { useCallback, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { AgentWorkbenchScene } from "@/modules/data-ingestion";
+import { REPORT_EXTRACTION_ACCEPTED_FILE_TYPES } from "@/modules/data-ingestion/lib/report-input-types";
 import { ReportExtractionModeGuide } from "@/modules/report-graph/components/ReportExtractionModeGuide";
 import { ReportExtractionRulesPanel } from "@/modules/report-graph/components/ReportExtractionRulesPanel";
 import { useWorkspaceScope } from "@/modules/report-graph/context/useWorkspaceScope";
@@ -361,7 +362,7 @@ export function ReportGraphAgentPage() {
             </Card>
           ) : null}
           <AgentWorkbenchScene
-            acceptedFileTypes=".txt,.md,.docx,.pdf"
+            acceptedFileTypes={REPORT_EXTRACTION_ACCEPTED_FILE_TYPES}
             agentKey="marine-message-graph-agent"
             interactionDisabled={!storageConfirmed}
             key={`${spaceId}:${graphId}`}
