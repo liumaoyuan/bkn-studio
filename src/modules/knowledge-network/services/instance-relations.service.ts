@@ -129,7 +129,7 @@ export async function restoreInstanceRelation(
 ): Promise<InstanceRelationRecord> {
   const payload = await call<{ ok: boolean; item: InstanceRelationRecord | null }>(
     `${PATH}/${encodeURIComponent(id)}/restore?networkId=${encodeURIComponent(networkId)}`,
-    { method: "POST" },
+    { method: "POST", body: JSON.stringify({}) },
   );
   if (!payload.ok || !payload.item) {
     throw new Error("没有可恢复的识别原值");
