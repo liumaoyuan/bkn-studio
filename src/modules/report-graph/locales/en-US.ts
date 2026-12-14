@@ -528,7 +528,9 @@ export const reportGraphEnUS = {
       windowTruncatedTitle: "Showing one page from a bounded time window",
       windowTruncatedHint:
         "Showing page {{page}}, up to {{pageSize}} items per page. Matches: {{total}}, server limit: {{limit}}. Change pages or shorten the time window.",
+      timelinePagerLabel: "Event timeline pagination",
       timelinePage: "{{count}} / {{total}} timeline items on this page",
+      relationPagerLabel: "Entity-pair relation interval pagination",
       relationPage: "{{count}} / {{total}} relation intervals on this page",
       intervalCount: "{{count}} intervals",
       overlapCount: "{{count}} overlaps",

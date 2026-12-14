@@ -508,7 +508,9 @@ export const reportGraphZhCN = {
       windowTruncatedTitle: "当前只展示有界时间窗口的一页数据",
       windowTruncatedHint:
         "当前显示第 {{page}} 页，每页最多 {{pageSize}} 项；匹配总数 {{total}}，服务端上限 {{limit}}。请翻页或缩短时间窗口。",
+      timelinePagerLabel: "事件时间轴分页",
       timelinePage: "本页 {{count}} / 总计 {{total}} 项",
+      relationPagerLabel: "实体对关系区间分页",
       relationPage: "本页 {{count}} / 总计 {{total}} 段关系区间",
       intervalCount: "{{count}} 段",
       overlapCount: "{{count}} 处重叠",
