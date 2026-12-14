@@ -198,6 +198,7 @@ export interface DataIngestionUnifiedTask {
   progress: number;
   can_cancel: boolean;
   can_requeue: boolean;
+  execution_mode?: "agent" | "no_agent";
   /** @deprecated Compatibility alias for older task responses. */
   can_resume?: boolean;
 }

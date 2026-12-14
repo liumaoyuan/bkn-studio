@@ -39,8 +39,12 @@ import { warningTitleKey } from "@/modules/report-graph/components/warning-detai
 import { reportGraphService } from "@/modules/report-graph/services/report-graph.service";
 
 const PAGE_SIZE = 20;
+const BATCH_RETRY_CONCURRENCY = 2;
 
 function taskMode(task: DataIngestionUnifiedTask) {
+  if (task.execution_mode) {
+    return task.execution_mode;
+  }
   return task.model_name || task.rule_source === "user" ? "agent" : "no_agent";
 }
 
@@ -69,12 +73,24 @@ export function ReportExtractionTaskPanel() {
   const [loading, setLoading] = useState(false);
   const [queue, setQueue] = useState<DataIngestionDataTaskQueue | null>(null);
   const [detail, setDetail] = useState<DataIngestionUnifiedTask | null>(null);
+  const [selectedTaskKeys, setSelectedTaskKeys] = useState<string[]>([]);
+  const [batchRetrying, setBatchRetrying] = useState(false);
+  const [retryingTaskKeys, setRetryingTaskKeys] = useState<string[]>([]);
   const requestRef = useRef(false);
   const requestIdRef = useRef(0);
   const pageRef = useRef(1);
   const hasActiveTasks = items.some((item) =>
     ["queued", "running", "cancelling"].includes(item.status),
   );
+  const retryableTasks = items.filter((item) => item.can_requeue);
+  const retryInFlight = batchRetrying || retryingTaskKeys.length > 0;
+
+  useEffect(() => {
+    const retryableKeys = new Set(
+      items.filter((task) => task.can_requeue).map((task) => task.task_key),
+    );
+    setSelectedTaskKeys((current) => current.filter((key) => retryableKeys.has(key)));
+  }, [items]);
 
   useEffect(() => {
     void dataIngestionService
@@ -149,7 +165,7 @@ export function ReportExtractionTaskPanel() {
         void load(true);
       }
     };
-    const timer = window.setInterval(refresh, hasActiveTasks ? 2_000 : 15_000);
+    const timer = window.setInterval(refresh, hasActiveTasks || retryInFlight ? 2_000 : 15_000);
     const refreshWhenVisible = () => {
       if (!document.hidden) {
         refresh();
@@ -162,11 +178,15 @@ export function ReportExtractionTaskPanel() {
       window.removeEventListener("focus", refresh);
       document.removeEventListener("visibilitychange", refreshWhenVisible);
     };
-  }, [hasActiveTasks, load]);
+  }, [hasActiveTasks, load, retryInFlight]);
 
   async function cancelTask(task: DataIngestionUnifiedTask) {
     try {
-      await dataIngestionService.cancelDataAssetTaskForSpace(spaceId, task.id);
+      await dataIngestionService.cancelReportExtractionTaskForSpace(
+        spaceId,
+        task.asset_id,
+        task.id,
+      );
       message.success(t("dataCatalog.taskManagement.reportExtraction.cancelled"));
       await load(false);
     } catch (error) {
@@ -174,13 +194,72 @@ export function ReportExtractionTaskPanel() {
     }
   }
 
+  async function retryTask(task: DataIngestionUnifiedTask) {
+    await dataIngestionService.retryReportExtractionTaskForSpace(spaceId, task.asset_id, task.id);
+  }
+
   async function requeueTask(task: DataIngestionUnifiedTask) {
+    setRetryingTaskKeys((current) =>
+      current.includes(task.task_key) ? current : [...current, task.task_key],
+    );
     try {
-      await dataIngestionService.requeueDataAssetTaskForSpace(spaceId, task.id);
-      message.success(t("dataCatalog.taskManagement.reportExtraction.requeued"));
+      await retryTask(task);
+      message.success(t("dataIngestion.assets.taskRetried"));
       await load(false);
     } catch (error) {
       message.error(extractRequestErrorMessage(error));
+    } finally {
+      setRetryingTaskKeys((current) => current.filter((key) => key !== task.task_key));
+    }
+  }
+
+  async function retrySelectedTasks() {
+    const selected = retryableTasks.filter((task) => selectedTaskKeys.includes(task.task_key));
+    if (!selected.length || batchRetrying) {
+      return;
+    }
+    setBatchRetrying(true);
+    setRetryingTaskKeys(selected.map((task) => task.task_key));
+    const queueToRetry = [...selected];
+    let succeeded = 0;
+    let failed = 0;
+    const workers = Array.from(
+      { length: Math.min(BATCH_RETRY_CONCURRENCY, queueToRetry.length) },
+      async () => {
+        for (;;) {
+          const task = queueToRetry.shift();
+          if (!task) {
+            return;
+          }
+          try {
+            await retryTask(task);
+            succeeded += 1;
+          } catch {
+            failed += 1;
+          }
+          setRetryingTaskKeys((current) => current.filter((key) => key !== task.task_key));
+          void load(true);
+        }
+      },
+    );
+    await Promise.all(workers);
+    setBatchRetrying(false);
+    setRetryingTaskKeys([]);
+    setSelectedTaskKeys([]);
+    await load(false);
+    if (succeeded) {
+      message.success(
+        t("dataIngestion.assets.retrySelectedSuccess", {
+          count: succeeded,
+        }),
+      );
+    }
+    if (failed) {
+      message.warning(
+        t("dataIngestion.assets.retrySelectedPartial", {
+          count: failed,
+        }),
+      );
     }
   }
 
@@ -273,30 +352,26 @@ export function ReportExtractionTaskPanel() {
           <Button onClick={() => setDetail(item)} size="small" type="link">
             {t("dataIngestion.runs.detail")}
           </Button>
-          <Button
-            disabled={!item.can_cancel}
-            onClick={() => void cancelTask(item)}
-            size="small"
-            type="link"
-          >
-            {t("dataIngestion.assets.cancelTask")}
-          </Button>
-          <Button
-            disabled={!item.can_requeue}
-            onClick={() => void requeueTask(item)}
-            size="small"
-            type="link"
-          >
-            {t("dataIngestion.assets.resumeTask")}
-          </Button>
-          <Button
-            disabled={!item.asset_id}
-            onClick={() => openResult(item)}
-            size="small"
-            type="link"
-          >
-            {t("dataCatalog.taskManagement.reportExtraction.openResult")}
-          </Button>
+          {item.can_cancel ? (
+            <Button onClick={() => void cancelTask(item)} size="small" type="link">
+              {t("dataIngestion.assets.cancelTask")}
+            </Button>
+          ) : null}
+          {item.can_requeue ? (
+            <Button
+              loading={retryingTaskKeys.includes(item.task_key)}
+              onClick={() => void requeueTask(item)}
+              size="small"
+              type="link"
+            >
+              {t("dataIngestion.assets.retryFailedTask")}
+            </Button>
+          ) : null}
+          {item.asset_id ? (
+            <Button onClick={() => openResult(item)} size="small" type="link">
+              {t("dataCatalog.taskManagement.reportExtraction.openResult")}
+            </Button>
+          ) : null}
         </Space>
       ),
     },
@@ -362,6 +437,23 @@ export function ReportExtractionTaskPanel() {
             type="info"
           />
         ) : null}
+        {retryableTasks.length ? (
+          <Space wrap>
+            <Button
+              disabled={!selectedTaskKeys.length}
+              loading={batchRetrying}
+              onClick={() => void retrySelectedTasks()}
+              type="primary"
+            >
+              {t("dataIngestion.assets.retrySelectedTasks", {
+                count: selectedTaskKeys.length,
+              })}
+            </Button>
+            <Typography.Text type="secondary">
+              {t("dataIngestion.assets.retrySelectedHint")}
+            </Typography.Text>
+          </Space>
+        ) : null}
         <Table
           columns={columns}
           dataSource={items}
@@ -372,6 +464,13 @@ export function ReportExtractionTaskPanel() {
             total,
             onChange: (nextPage) => void load(false, nextPage),
             showSizeChanger: false,
+          }}
+          rowSelection={{
+            getCheckboxProps: (record) => ({
+              disabled: !record.can_requeue || batchRetrying,
+            }),
+            onChange: (keys) => setSelectedTaskKeys(keys.map(String)),
+            selectedRowKeys: selectedTaskKeys,
           }}
           rowKey="task_key"
           scroll={{ x: 1300 }}

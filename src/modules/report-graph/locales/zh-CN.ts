@@ -177,6 +177,7 @@ export const reportGraphZhCN = {
       modelName: "模型名称覆盖（可选）",
       modelOverrideHint: "留空时使用“模型管理”的默认大模型。",
       uploaded: "报文已提交后台抽取",
+      retrySubmitted: "已提交重新抽取，当前状态：{{status}}；任务状态会自动刷新",
       deleted: "报文及其抽取结果已删除",
       deleteTitle: "删除报文",
       deleteConfirm:
@@ -766,6 +767,16 @@ export const reportGraphZhCN = {
     },
     evaluation: {
       title: "抽取质量评测",
+      autoHint:
+        "评测由系统自动执行并记录最近一次结果，不需要用户手动运行。评测不读取当前业务报文，不会修改抽取结果。",
+      rulesTitle: "评测规则与上线门槛",
+      rulesDataset: "评测集：{{dataset}}（平台内置金标准样本）。",
+      rulesEntity: "实体：精确率、召回率均不低于 0.80。",
+      rulesRelation: "关系：精确率、召回率、方向准确率均不低于 0.80。",
+      rulesAlignment: "实体对齐精确率、事件对齐准确率、时间规范化准确率均不低于 0.80。",
+      rulesEvidence: "证据覆盖率不低于 0.95；错误发布率不高于 0.05。",
+      rulesAutomatic:
+        "版本组合已通过评测时直接复用；未通过或缺失时记录评测结果，auto 模式仍继续抽取并标记警告。",
       gatePassed: "通过上线门槛",
       gateFailed: "未通过上线门槛",
       dataset: "评测集",

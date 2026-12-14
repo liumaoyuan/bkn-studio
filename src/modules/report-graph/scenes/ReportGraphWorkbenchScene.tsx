@@ -11,6 +11,7 @@ import {
   Card,
   Checkbox,
   Col,
+  Collapse,
   DatePicker,
   Descriptions,
   Divider,
@@ -308,6 +309,7 @@ export function ReportGraphWorkbenchScene() {
   const [loading, setLoading] = useState(false);
   const [retryingFallbacks, setRetryingFallbacks] = useState(false);
   const [reports, setReports] = useState<PageResult<ReportSummary>>(emptyPage());
+  const [retryingReportIds, setRetryingReportIds] = useState<string[]>([]);
   const [reportQuery, setReportQuery] = useState("");
   const [reportStatus, setReportStatus] = useState("");
   const lastReportFilterRef = useRef({ query: "", status: "" });
@@ -338,8 +340,6 @@ export function ReportGraphWorkbenchScene() {
     dataset_version: string;
     runs: EvaluationRunView[];
   } | null>(null);
-  const [evaluationLoading, setEvaluationLoading] = useState(false);
-  const [evaluationError, setEvaluationError] = useState("");
   const [terms, setTerms] = useState<PageResult<LexiconTermView>>(emptyPage());
   const [termQuery, setTermQuery] = useState("");
   const [termPage, setTermPage] = useState(1);
@@ -1365,6 +1365,27 @@ export function ReportGraphWorkbenchScene() {
     }
   };
 
+  const retryReport = async (report: ReportSummary) => {
+    const latestRun = report.latest_run;
+    if (!latestRun || retryingReportIds.includes(report.id)) {
+      return;
+    }
+    setRetryingReportIds((current) => [...current, report.id]);
+    try {
+      const result = await reportGraphService.retryRun(latestRun.id);
+      const status = t(`reportGraph.status.${result.status}`, {
+        defaultValue: result.status,
+      });
+      message.success(t("reportGraph.reports.retrySubmitted", { status }));
+      await loadReports(reports.page);
+      await openReport(report.id);
+    } catch (error) {
+      showError("reportGraph.errors.action", error);
+    } finally {
+      setRetryingReportIds((current) => current.filter((id) => id !== report.id));
+    }
+  };
+
   const refreshGraph = () => {
     if (graphScope === "entity" && !graphRootId) {
       return;
@@ -1520,25 +1541,6 @@ export function ReportGraphWorkbenchScene() {
     [selectedReport],
   );
 
-  const startEvaluation = (extractionMode: "rules" | "model") => {
-    setEvaluationLoading(true);
-    setEvaluationError("");
-    void reportGraphService
-      .runEvaluation({
-        extractionMode,
-      })
-      .then((result) => {
-        setEvaluation({
-          dataset_version: "report-graph-gold-v2",
-          runs: [result],
-        });
-      })
-      .catch((error) => {
-        setEvaluationError(extractRequestErrorMessage(error));
-        showError("reportGraph.errors.action", error);
-      })
-      .finally(() => setEvaluationLoading(false));
-  };
   const graphMoments = useMemo(() => graphChangeMoments(graph?.edges ?? []), [graph?.edges]);
 
   const removeReviewSelection = (
@@ -2178,20 +2180,12 @@ export function ReportGraphWorkbenchScene() {
                 })}
               </Button>
             ) : null}
-            {record.latest_run?.status === "failed" || modelFallback ? (
+            {record.latest_run?.status === "failed" ||
+            record.latest_run?.status === "cancelled" ||
+            modelFallback ? (
               <Button
-                onClick={() => {
-                  if (!record.latest_run) {
-                    return;
-                  }
-                  void reportGraphService
-                    .retryRun(record.latest_run.id)
-                    .then(() => {
-                      message.success(t("reportGraph.reports.uploaded"));
-                      return openReport(record.id).then(() => loadReports());
-                    })
-                    .catch((error) => showError("reportGraph.errors.action", error));
-                }}
+                loading={retryingReportIds.includes(record.id)}
+                onClick={() => void retryReport(record)}
               >
                 {modelFallback
                   ? t("reportGraph.actions.retryWithModel")
@@ -4443,28 +4437,40 @@ export function ReportGraphWorkbenchScene() {
               scroll={{ x: 850 }}
             />
           </Card>
-          <Card
-            extra={
-              <Space wrap>
-                <Button loading={evaluationLoading} onClick={() => startEvaluation("rules")}>
-                  {t("reportGraph.actions.runRuleEvaluation")}
-                </Button>
-                <Button loading={evaluationLoading} onClick={() => startEvaluation("model")}>
-                  {t("reportGraph.actions.runModelEvaluation")}
-                </Button>
-              </Space>
-            }
-            title={t("reportGraph.evaluation.title")}
-          >
-            {evaluationError ? (
-              <Alert
-                showIcon
-                description={evaluationError}
-                message={t("reportGraph.evaluation.failed")}
-                style={{ marginBottom: 16 }}
-                type="error"
-              />
-            ) : null}
+          <Card title={t("reportGraph.evaluation.title")}>
+            <Alert
+              message={t("reportGraph.evaluation.autoHint")}
+              showIcon
+              style={{ marginBottom: 16 }}
+              type="info"
+            />
+            <Collapse
+              items={[
+                {
+                  key: "evaluation-rules",
+                  label: t("reportGraph.evaluation.rulesTitle"),
+                  children: (
+                    <Space direction="vertical" size={8}>
+                      <Typography.Text>
+                        {t("reportGraph.evaluation.rulesDataset", {
+                          dataset: evaluation?.dataset_version || "report-graph-gold-v2",
+                        })}
+                      </Typography.Text>
+                      <Typography.Text>{t("reportGraph.evaluation.rulesEntity")}</Typography.Text>
+                      <Typography.Text>{t("reportGraph.evaluation.rulesRelation")}</Typography.Text>
+                      <Typography.Text>
+                        {t("reportGraph.evaluation.rulesAlignment")}
+                      </Typography.Text>
+                      <Typography.Text>{t("reportGraph.evaluation.rulesEvidence")}</Typography.Text>
+                      <Typography.Text type="secondary">
+                        {t("reportGraph.evaluation.rulesAutomatic")}
+                      </Typography.Text>
+                    </Space>
+                  ),
+                },
+              ]}
+              style={{ marginBottom: 16 }}
+            />
             {evaluation?.runs[0] ? (
               <Space direction="vertical" size="middle" className={styles.fullWidth}>
                 <Alert
@@ -4777,14 +4783,7 @@ export function ReportGraphWorkbenchScene() {
                 void loadSync();
               }}
               onRetry={() => {
-                if (!selectedReportRun) {
-                  return;
-                }
-                void reportGraphService
-                  .retryRun(selectedReportRun.id)
-                  .then(() => openReport(selectedReport.id))
-                  .then(() => loadReports())
-                  .catch((error) => showError("reportGraph.errors.action", error));
+                void retryReport(selectedReport);
               }}
               onReview={() => {
                 setSelectedReport(null);

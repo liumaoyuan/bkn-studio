@@ -12,10 +12,11 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { formatDateTimeYmdHms } from "@/framework/i18n/format";
 
 const mocks = vi.hoisted(() => ({
-  cancelDataAssetTaskForSpace: vi.fn(),
+  cancelReportExtractionTaskForSpace: vi.fn(),
   listDataAssetTasksForSpace: vi.fn(),
   listDataSpaces: vi.fn(),
   requeueDataAssetTaskForSpace: vi.fn(),
+  retryReportExtractionTaskForSpace: vi.fn(),
   services: {
     message: {
       error: vi.fn(),
@@ -35,10 +36,11 @@ vi.mock("@/framework/context/use-app-services", () => ({
 
 vi.mock("@/modules/data-ingestion/services/data-ingestion.service", () => ({
   dataIngestionService: {
-    cancelDataAssetTaskForSpace: mocks.cancelDataAssetTaskForSpace,
+    cancelReportExtractionTaskForSpace: mocks.cancelReportExtractionTaskForSpace,
     listDataAssetTasksForSpace: mocks.listDataAssetTasksForSpace,
     listDataSpaces: mocks.listDataSpaces,
     requeueDataAssetTaskForSpace: mocks.requeueDataAssetTaskForSpace,
+    retryReportExtractionTaskForSpace: mocks.retryReportExtractionTaskForSpace,
   },
 }));
 
@@ -68,6 +70,7 @@ function task() {
     progress: 100,
     can_cancel: false,
     can_requeue: true,
+    execution_mode: "no_agent" as const,
   };
 }
 
@@ -180,6 +183,119 @@ describe("ReportExtractionTaskPanel", () => {
     expect(within(dialog).getByText(/reportGraph\.warnings\.actionLabel/)).toBeInTheDocument();
   });
 
+  it("only shows retry on failed tasks and retries the selected task", async () => {
+    mocks.listDataAssetTasksForSpace.mockResolvedValue({
+      items: [
+        { ...task(), status: "success", can_requeue: false },
+        {
+          ...task(),
+          task_key: "report_extraction:agent-run-failed",
+          id: "agent-run-failed",
+          status: "failed",
+          model_name: "qwen3.8-27b",
+          execution_mode: "agent",
+          can_requeue: true,
+        },
+      ],
+      total: 2,
+      page: 1,
+      page_size: 20,
+      queue: {
+        ingestion_workers: 2,
+        report_extraction_workers: 2,
+        max_report_batch_files: 20,
+      },
+    });
+
+    render(
+      <MemoryRouter>
+        <ReportExtractionTaskPanel />
+      </MemoryRouter>,
+    );
+
+    await waitFor(() => expect(screen.getByText("agent-run-failed")).toBeInTheDocument(), {
+      timeout: 5_000,
+    });
+    const retryButtons = screen.getAllByRole("button", {
+      name: "dataIngestion.assets.retryFailedTask",
+    });
+    expect(retryButtons).toHaveLength(1);
+    fireEvent.click(retryButtons[0]);
+
+    await waitFor(() =>
+      expect(mocks.retryReportExtractionTaskForSpace).toHaveBeenCalledWith(
+        "space-1",
+        "graph-1",
+        "agent-run-failed",
+      ),
+    );
+    expect(mocks.requeueDataAssetTaskForSpace).not.toHaveBeenCalled();
+  });
+
+  it("batch retries only the selected failed tasks", async () => {
+    mocks.listDataAssetTasksForSpace.mockResolvedValue({
+      items: [
+        { ...task(), status: "success", can_requeue: false },
+        {
+          ...task(),
+          task_key: "report_extraction:no-agent-failed",
+          id: "no-agent-failed",
+          status: "failed",
+          execution_mode: "no_agent",
+          can_requeue: true,
+        },
+        {
+          ...task(),
+          task_key: "report_extraction:agent-failed",
+          id: "agent-failed",
+          status: "failed",
+          model_name: "qwen3.8-27b",
+          execution_mode: "agent",
+          can_requeue: true,
+        },
+      ],
+      total: 3,
+      page: 1,
+      page_size: 20,
+      queue: {
+        ingestion_workers: 2,
+        report_extraction_workers: 2,
+        max_report_batch_files: 20,
+      },
+    });
+
+    render(
+      <MemoryRouter>
+        <ReportExtractionTaskPanel />
+      </MemoryRouter>,
+    );
+
+    const noAgentRow = (await screen.findByText("no-agent-failed")).closest("tr");
+    const agentRow = (await screen.findByText("agent-failed")).closest("tr");
+    expect(noAgentRow).not.toBeNull();
+    expect(agentRow).not.toBeNull();
+    fireEvent.click(within(noAgentRow!).getByRole("checkbox"));
+    fireEvent.click(within(agentRow!).getByRole("checkbox"));
+    fireEvent.click(
+      screen.getByRole("button", {
+        name: "dataIngestion.assets.retrySelectedTasks",
+      }),
+    );
+
+    await waitFor(() => {
+      expect(mocks.retryReportExtractionTaskForSpace).toHaveBeenCalledWith(
+        "space-1",
+        "graph-1",
+        "no-agent-failed",
+      );
+      expect(mocks.retryReportExtractionTaskForSpace).toHaveBeenCalledWith(
+        "space-1",
+        "graph-1",
+        "agent-failed",
+      );
+    });
+  });
+
   it("keeps the selected page after pagination", async () => {
     const firstPage = Array.from({ length: 20 }, (_, index) => ({
       ...task(),
@@ -248,7 +364,7 @@ describe("ReportExtractionTaskPanel", () => {
         max_report_batch_files: 20,
       },
     });
-    mocks.cancelDataAssetTaskForSpace.mockResolvedValue({
+    mocks.cancelReportExtractionTaskForSpace.mockResolvedValue({
       run_id: runningTask.id,
       status: "cancelling",
     });
@@ -277,7 +393,11 @@ describe("ReportExtractionTaskPanel", () => {
 
     fireEvent.click(screen.getByText("dataIngestion.assets.cancelTask"));
     await waitFor(() =>
-      expect(mocks.cancelDataAssetTaskForSpace).toHaveBeenCalledWith("space-1", runningTask.id),
+      expect(mocks.cancelReportExtractionTaskForSpace).toHaveBeenCalledWith(
+        "space-1",
+        "graph-1",
+        runningTask.id,
+      ),
     );
     await waitFor(() =>
       expect(mocks.listDataAssetTasksForSpace.mock.calls.length).toBe(initialCalls + 2),

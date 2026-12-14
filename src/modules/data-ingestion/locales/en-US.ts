@@ -579,6 +579,14 @@ export const dataIngestionEnUS = {
       taskActions: "Actions",
       cancelTask: "Cancel",
       resumeTask: "Re-run (full restart)",
+      retryFailedTask: "Retry this failed task",
+      taskRetried: "Failed task restarted",
+      retrySelectedTasks: "Retry selected failed tasks ({{count}})",
+      retrySelectedHint:
+        "Only failed or cancelled tasks can be selected. Selected tasks are retried individually.",
+      retrySelectedSuccess: "Submitted {{count}} failed tasks for retry",
+      retrySelectedPartial:
+        "{{count}} tasks failed to restart. Review the error and retry them individually.",
       taskCancelled: "Queued task cancelled",
       taskCancelledCooperative:
         "Cooperative cancellation requested; a running task stops at the next safe check",
