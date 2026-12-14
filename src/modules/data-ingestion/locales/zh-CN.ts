@@ -189,9 +189,392 @@ export const dataIngestionZhCN = {
       import: "新建入库",
       pipelines: "入库管线",
       sources: "数据源",
-      catalog: "数据集管理",
+      catalog: "数据资产",
       autoScan: "自动扫描",
       agent: "智能体与工具",
+    },
+    reportExtractionModes: {
+      title: "报文抽取执行方式",
+      description:
+        "两种方式都写入数据空间中的同一个图谱库，产出实体、关系、事件、时间和原文证据；区别只在执行环境与规则能力。",
+      current: "当前方式",
+      select: "选择此方式",
+      selected: "已选择",
+      enterMode: "进入此抽取方式",
+      viewDetails: "查看详细步骤",
+      flowLabel: "处理流程",
+      ruleLabel: "规则来源",
+      userRuleLabel: "用户规则",
+      modelLabel: "模型依赖",
+      outputLabel: "抽取结果",
+      common: {
+        supported: "支持上传并由模型执行",
+        unsupported: "不支持上传，固定使用平台内置规则",
+        required: "需要平台模型与 Agent/MCP",
+        notRequired: "不需要模型、MCP 或 GPU 算力",
+        output: "实体、关系、事件、时间、原文证据、审核与图谱投影",
+      },
+      flowDetails: {
+        title: "详细步骤",
+        summaryTitle: "执行边界",
+        stepsTitle: "每一步具体做什么",
+        dependenciesTitle: "关键依赖",
+        stepOutput: "本步产物",
+        summaryLabels: {
+          environment: "执行环境",
+          rules: "规则执行",
+          writePath: "数据落点",
+          failurePolicy: "失败处理",
+        },
+        agent: {
+          summary: {
+            environment:
+              "创建 Agent 会话，由 Agent Runtime 调用平台默认大模型和 MCP 工具；用户浏览器不直接执行抽取模型。",
+            rules:
+              "优先使用本次明确选择的用户规则；一旦选择用户规则，模型失败或超时即终止，不会静默改用内置规则。",
+            writePath:
+              "原始报文与版本 → 分段和证据 → 关系数据库事实与审核记录 → Outbox → BKN 图谱投影。",
+            failurePolicy:
+              "能力预检失败时不创建任务；运行中失败会保存当前阶段和错误。重新执行从报文接收阶段开始。",
+          },
+          steps: [
+            {
+              title: "确认数据空间、图谱库与规则",
+              description:
+                "检查目标数据空间是否可用、图谱库是否属于当前空间，并读取本次选择的规则。若选择了用户规则，同时锁定规则版本和校验值。",
+              output: "运行上下文、规则名称、版本和校验值",
+            },
+            {
+              title: "上传并检查报文",
+              description:
+                "校验文件类型、大小、MIME、文件名和指纹，确认支持普通报文、射击公告 CSV/Excel/ZIP 和带标注图片；重复文件保留去重依据。",
+              output: "文件清单、文件指纹和去重键",
+            },
+            {
+              title: "执行能力预检",
+              description:
+                "检查平台默认模型、Agent Runtime、MCP 工具、对象存储、关系数据库、OCR 和目标 BKN 图谱投影是否可用。预检失败时停止在提交任务之前。",
+              output: "各项能力检查状态和阻断原因",
+            },
+            {
+              title: "创建 Agent 会话并保存附件",
+              description:
+                "创建独立的 Agent 会话，保存上传附件和会话上下文；后续工具调用、审批和失败信息都进入该会话审计记录。",
+              output: "Agent 会话、附件和会话审计",
+            },
+            {
+              title: "Agent 编排并提交抽取任务",
+              description:
+                "Agent 根据用户要求选择规则查询、报文提交、能力检查等工具，创建 Report、ReportVersion 和 ExtractionRun，不直接把抽取结果写入图谱。",
+              output: "正式报文任务和 ExtractionRun",
+            },
+            {
+              title: "解析文档并按需 OCR",
+              description:
+                "识别文档结构；扫描 PDF 或图片型页面进入 OCR。保留页码、字符区间和原文位置，供后续实体、关系和事件证据回指。",
+              output: "可检索正文、页码和原文偏移",
+            },
+            {
+              title: "分段并构建抽取上下文",
+              description:
+                "按章节、段落、表格和有限字符窗口拆分长报文，携带相邻段上下文，避免单次模型输入超过上限或丢失跨段关系。",
+              output: "分段、上下文窗口和分段证据",
+            },
+            {
+              title: "规则基线与模型结构化抽取",
+              description:
+                "先用内置词典、正则和关系模板形成确定性基线，再由模型抽取实体、关系、事件、时间和原文证据；两条结果都保留来源，不能互相覆盖。",
+              output: "规则候选、模型结果和原文证据",
+            },
+            {
+              title: "合并、规范化与候选对齐",
+              description:
+                "合并重复候选，规范名称、舷号、型号、地点和时间；对同一实体、关系和事件执行候选召回与冲突检查。证据不足或归属冲突时进入待审核。",
+              output: "规范候选、对齐关系和冲突原因",
+            },
+            {
+              title: "校验并保存事实",
+              description:
+                "执行时间粒度和置信度校验、方向与参与方校验、证据完整度检查，然后写入规范事实、历史修订、审核项和 Outbox。关系数据库是事实主存储。",
+              output: "实体、关系、事件、时间、证据和审核队列",
+            },
+            {
+              title: "异步投影 BKN 图谱",
+              description:
+                "由 Outbox 异步把已保存事实投影到目标图谱。投影失败会保留失败记录并重试，不回滚关系数据库中的原文和审核结果。",
+              output: "投影状态、失败原因和重试记录",
+            },
+            {
+              title: "人工审核、纠错与重新执行",
+              description:
+                "审核人员可确认、拒绝、合并或修正候选；失败项按阶段定位处理。重新抽取会从报文接收阶段重新执行，并保留每次运行的规则和模型版本。",
+              output: "审核结论、修订记录和新的 ExtractionRun",
+            },
+          ],
+          dependencies: [
+            "平台默认大模型",
+            "Agent Runtime",
+            "MCP 工具服务",
+            "对象存储或本地存储",
+            "关系数据库",
+            "BKN 图谱投影网关",
+          ],
+          restart:
+            "指定用户规则时模型失败会直接终止，不会静默改用内置规则。重新执行会从报文接收阶段开始，并保留上一轮失败阶段和错误信息。",
+        },
+        noAgent: {
+          summary: {
+            environment:
+              "由数据入库后端的报文抽取服务直接执行；不创建 Agent 会话，不调用大模型，不依赖 MCP 或 GPU。",
+            rules:
+              "可以使用平台默认规则，或本次选择的结构化 JSON/YAML 用户规则。用户规则在任务创建前校验，可选择扩展或替换内置业务规则；不接受自然语言规则。",
+            writePath:
+              "原始报文与版本 → 分段和证据 → 关系数据库事实与审核记录 → Outbox → BKN 图谱投影。",
+            failurePolicy:
+              "预检失败时不创建任务；解析、规则或投影失败会保存阶段错误和诊断信息，修复后执行全量重跑。",
+          },
+          steps: [
+            {
+              title: "确认数据空间、图谱库和规则",
+              description:
+                "确认目标数据空间、图谱库和本次规则。未选择用户规则时锁定平台默认规则；选择用户规则时锁定规则 ID、版本、校验值和执行模式。",
+              output: "运行上下文、规则版本和执行模式",
+            },
+            {
+              title: "上传并校验报文",
+              description:
+                "校验普通报文、CSV/ZIP 公告和带标注图片的类型、大小和内容可读性，计算结果指纹。类型不兼容或文件超限时在任务创建前阻止提交。",
+              output: "文件清单、文件指纹和校验结果",
+            },
+            {
+              title: "直接提交后端抽取任务",
+              description:
+                "跳过 Agent 会话、模型选择和 MCP 工具调用，直接创建报文记录、版本和 ExtractionRun，任务进入后端抽取队列。",
+              output: "Report、ReportVersion 和 ExtractionRun",
+            },
+            {
+              title: "保存原文、版本和去重信息",
+              description:
+                "把原始报文写入配置的存储，保存版本、来源、指纹和去重键；后续每个实体、关系和事件都可回指到这份原文。",
+              output: "原文对象、版本记录和审计信息",
+            },
+            {
+              title: "解析文档并按需 OCR",
+              description:
+                "解析正文、表格和文档结构；扫描 PDF 使用本地 OCR。只保留可核验的来源坐标，无法解析的页面会明确标记。",
+              output: "正文、页面结构和 OCR 状态",
+            },
+            {
+              title: "分段并保留原文证据",
+              description:
+                "按章节、段落、表格和字符窗口切分报文，每个分段保留页码、字符起止和来源文本，供规则命中定位。",
+              output: "分段、字符区间和原始证据",
+            },
+            {
+              title: "校验并加载本次规则包",
+              description:
+                "后端再次校验结构化规则格式、正则和校验值，并按 extend 或 replace 模式加载。用户规则不可用时任务直接失败，不会静默切换默认规则。",
+              output: "规则版本、校验值、执行模式和编译结果",
+            },
+            {
+              title: "抽取实体与规范化名称",
+              description:
+                "执行平台实体规则和用户实体规则，使用词典、别名、正则和实体模式识别舰艇、飞机、部队、装备、阵地、地点和时间，并规范舷号、型号和地名写法。",
+              output: "实体候选、规范名称、别名和原文证据",
+            },
+            {
+              title: "抽取关系与角色",
+              description:
+                "执行平台关系模板和用户关系正则，识别部署、隶属、经过、位于、会合、侦察、驻泊、指挥等关系，同时校验方向、参与方、类型约束和关系角色。",
+              output: "关系候选、方向、参与方和证据",
+            },
+            {
+              title: "抽取事件、时间与 AIS 轨迹",
+              description:
+                "执行平台事件规则和用户事件触发规则，把原文时间规范为点或区间；对船舶航迹按顺序解析经纬度点，形成可用于时间轴和图谱的观测轨迹。",
+              output: "事件区间、时间精度、AIS 点和事件参与方",
+            },
+            {
+              title: "对齐候选并校验证据",
+              description:
+                "对实体、关系和事件做去重、规范化和候选对齐；检查同类型冲突、时间区间、方向、置信度和证据来源，无法安全确认的进入人工审核。",
+              output: "对齐结果、冲突原因和待审候选",
+            },
+            {
+              title: "保存关系事实和审核记录",
+              description:
+                "把已通过校验的实体、关系、事件、时间、证据和修订记录写入关系数据库，并生成审核项和图谱投影 Outbox。",
+              output: "事实数据、审核队列和 Outbox 消息",
+            },
+            {
+              title: "异步投影到 BKN 图谱",
+              description:
+                "后台消费 Outbox，将事实投影到目标图谱；投影失败只影响图谱可见性，关系数据库中的事实、原文和审核结果仍完整保留。",
+              output: "投影状态、失败批次和重试记录",
+            },
+            {
+              title: "人工审核、诊断与全量重跑",
+              description:
+                "审核人员确认、拒绝或修正候选，并可从失败阶段诊断原因。重新执行不依赖模型状态，按本次记录的规则版本从报文接收开始全量重跑。",
+              output: "审核结论、修订历史和一个新的 ExtractionRun",
+            },
+          ],
+          dependencies: [
+            "报文抽取后端",
+            "固定内置规则包",
+            "结构化规则编译器",
+            "对象存储或本地存储",
+            "关系数据库",
+            "扫描 PDF 时需要 OCR",
+            "BKN 图谱投影网关",
+          ],
+          restart:
+            "无 Agent 抽取不调用模型，也不执行用户自然语言规则。重新执行会按已记录的规则版本从报文接收阶段全量重跑，不是检查点续跑；上一轮规则版本和错误信息会保留。",
+        },
+      },
+      agent: {
+        title: "Agent 抽取",
+        badge: "具备算力时使用",
+        fit: "适用于允许部署 Agent、MCP 和平台模型的环境。",
+        flow: "上传报文 → 选择平台默认或用户规则 → Agent 编排模型和工具 → 解析与分段 → 模型结构化抽取 → 规则结果合并 → 对齐与校验 → 保存事实 → 图谱投影 → 人工审核",
+        rules: "平台默认规则，或本次明确选择的用户规则",
+        pageTitle: "Agent 抽取在独立工作台完成",
+        pageHint:
+          "Agent 入口会检查模型、规则、MCP、存储和图谱投影能力；用户规则由模型执行，失败时直接报错，不会静默改用内置规则。",
+        open: "前往 Agent 抽取",
+        selectOnPage: "在 Agent 页面选择",
+      },
+      agentRuleCard: {
+        mode: "执行方式",
+        source: "规则来源",
+        userSource: "用户规则",
+        defaultSource: "平台默认规则",
+        name: "规则名称",
+        defaultName: "平台默认抽取方案",
+        version: "规则版本",
+        defaultVersion: "report-graph-default-rules-v4",
+        checksum: "规则校验值",
+        failurePolicy: "失败策略",
+        failClosed: "模型失败即终止，不切换内置规则",
+        defaultFallback: "模型不可用时可回退内置规则并标记原因",
+      },
+      noAgent: {
+        title: "无 Agent 基础抽取",
+        badge: "受限基础设施使用",
+        fit: "适用于没有 Agent、MCP、模型或算力的环境。",
+        flow: "上传报文、射击公告 CSV/Excel/ZIP 或带框图片 → 自动选择确定性适配器 → 不创建 Agent 会话 → 公告去重与时间展开或图片框文关联 → 规则实体抽取 → 关系与事件生成 → 对齐与校验 → 保存事实 → 图谱投影 → 人工审核",
+        rules: "平台默认规则，或本次选择的 JSON/YAML 结构化用户规则",
+        structuredRules: "支持上传 JSON/YAML 结构化规则；自然语言规则仍由 Agent 模型执行",
+        formTitle: "无 Agent 报文与结构化数据处理",
+        file: "报文文件",
+        fileRequired: "请选择报文文件",
+        graphRequired: "请选择目标图谱库",
+        documentOperation: "资源处理方式",
+        operationNew: "新增独立报文",
+        operationUpdate: "更新已有报文版本",
+        updateTarget: "更新目标报文",
+        updateTargetPlaceholder: "选择要更新的已有报文",
+        updateTargetHint: "只有明确选择已有报文时才创建新版本；同名文件不会自动合并。",
+        updateSingleFile: "更新已有报文时每次只能选择一个文件",
+        updateTargetRequired: "请选择要更新的已有报文",
+        uploadHint:
+          "上传 TXT、MD、DOCX、PDF，或射击公告 CSV/Excel、带框图片；同类型文档、表格或图片也可打包为 ZIP",
+        replaceHint: "点击可替换当前文件",
+        batchHint:
+          "支持多文件与分批提交，单批最多 {{count}} 份；同类型 ZIP 会安全展开并逐文件处理，混合类型 ZIP 暂不支持。",
+        ruleNoticeTitle: "无 Agent 规则选择",
+        ruleNotice:
+          "该方式不会创建 Agent 会话，也不会调用模型。未选择用户规则时使用平台默认规则；用户可以上传并选择 JSON/YAML 结构化规则。自然语言 Markdown 规则仍只由 Agent 模型执行。",
+        ruleCardTitle: "当前规则详情",
+        rulePicker: "规则方案",
+        defaultRuleOption: "平台默认规则（不应用用户规则）",
+        rulePickerHint:
+          "结构化规则会在提交任务前完成格式、正则和执行模式校验；未选择时默认使用平台内置规则。",
+        uploadRule: "上传 JSON/YAML 规则",
+        downloadYamlRule: "下载 YAML 示例",
+        downloadJsonRule: "下载 JSON 示例",
+        ruleUploaded: "结构化规则已上传并选中",
+        ruleApplication: "执行方式",
+        ruleApplicationDefault: "使用平台内置业务规则",
+        ruleApplicationExtend: "在内置规则基础上追加",
+        ruleApplicationReplace: "替换平台内置业务规则",
+        ruleChecksum: "规则校验值",
+        ruleProfile: "规则方案",
+        ruleProfileValue: "report-graph-default-rules-v4",
+        engineVersion: "规则引擎",
+        engineVersionValue: "rules-report-extractor-v3",
+        supportedEntities: "支持实体",
+        supportedEntitiesValue: "国家、组织、装备、设施、地点、事件、人物",
+        supportedRelations: "支持关系",
+        supportedRelationsValue:
+          "隶属、驻泊、位于、出发、驶往、驶离、经过、巡逻、侦察、跟踪、拦截、部署、演习等方向关系",
+        supportedEvents: "支持事件",
+        supportedEventsValue: "移动、航渡、巡逻、演习、部署、抵离港、侦察、跟踪、拦截、交火等",
+        ocr: "OCR",
+        ocrValue:
+          "扫描 PDF 和带框图片按文件自动 OCR；图片同时用 OpenCV 检测框选轮廓并关联框旁文字，未启用 Tesseract 时会明确返回不可用",
+        submit: "开始无 Agent 抽取",
+        submitted: "报文已提交无 Agent 基础抽取",
+        failed: "无 Agent 抽取提交失败",
+        taskTitle: "抽取任务已创建",
+        resultRule: "本次规则",
+        status: "任务状态",
+        openResult: "打开报文图谱查看结果",
+        loadingGraphs: "正在加载图谱库…",
+        queueBoundary:
+          "本批最多 {{files}} 份，后台并发 {{concurrency}} 个抽取任务；超出请拆分批次。",
+      },
+    },
+    assets: {
+      title: "数据资产",
+      description:
+        "普通数据集和报文图谱库分别保存在原有业务表中，这里按数据空间汇总展示。点击报文图谱资产会打开对应图谱，不会要求创建普通数据集。",
+      empty: "当前数据空间暂无数据资产",
+      name: "资产",
+      status: "状态",
+      metrics: "数据量",
+      storage: "存储位置",
+      space: "数据空间",
+      updatedAt: "更新时间",
+      open: "打开",
+      openRecords: "查看记录",
+      manageDataset: "管理数据集",
+      openTasks: "查看任务管理",
+      tasksMovedHint:
+        "普通入库任务和报文抽取任务统一在“任务管理”中查看、取消和重新执行；这里只管理数据资产。",
+      records: "{{count}} 条记录",
+      reports: "{{count}} 份报文",
+      entities: "{{count}} 个实体",
+      relations: "{{count}} 条关系",
+      events: "{{count}} 个事件",
+      taskType: "任务类型",
+      taskFile: "文件",
+      taskTarget: "目标资产",
+      taskStatus: "状态 / 阶段",
+      taskCounts: "任务计数",
+      taskRule: "规则 / 模型",
+      taskOwner: "发起人",
+      taskError: "错误信息",
+      taskCreatedAt: "创建时间",
+      taskActions: "操作",
+      cancelTask: "取消",
+      resumeTask: "重新执行（全量重跑）",
+      taskCancelled: "排队任务已取消",
+      taskCancelledCooperative: "已请求协作式取消；运行中任务会在安全检查点停止",
+      cancelTaskReason: "用户从数据资产任务列表取消",
+      taskResumed: "任务已重新执行；当前不支持检查点续跑，将从报文接收阶段全量重跑",
+      queueBoundary:
+        "队列边界：普通入库并发 {{ingestion}}，报文抽取并发 {{extraction}}，单批报文最多 {{files}} 份。",
+      tasksTitle: "统一任务",
+      tasksEmpty: "暂无普通入库或报文抽取任务",
+      types: {
+        dataset: "普通数据集",
+        report_graph_collection: "报文图谱库",
+      },
+      taskTypes: {
+        ingestion: "普通入库",
+        report_extraction: "报文抽取",
+      },
     },
     actions: {
       refresh: "刷新",
@@ -457,11 +840,32 @@ export const dataIngestionZhCN = {
     },
     import: {
       title: "新建数据入库",
+      resourceGroupKey: "资源组标识（可选）",
+      resourceGroupKeyHint:
+        "同一资源组的多个文件共享该标识。只有确认是同一逻辑资源的新版本时才复用该标识；留空时本次文件按独立资源处理。",
+      memberKey: "成员标识（单文件可选）",
+      memberKeyHint:
+        "同一资源组内文件的稳定标识，例如 view-1、正文文件。文件改名后仍需关联旧版本时，必须填写原成员标识。",
+      purposeTitle: "选择入库类型",
+      purposeData: "普通数据入库",
+      purposeReport: "报文实体关系抽取",
+      purposeHint: "普通数据入库选择数据集；报文抽取选择数据空间和图谱库，不要求创建占位数据集。",
       modeFiles: "多文件入库",
       modeSource: "数据源入库",
       uploadHint: "点击或拖拽一个或多个文件到此处",
       uploadFormats:
-        "支持 CSV、XLSX/XLSM、PDF、DOCX、TXT/MD、图片和视频，单文件最大 128 MB；多 Sheet Excel 会拆分为独立数据集，多个文件会逐个预览并串行执行入库管线。",
+        "支持 CSV、XLSX/XLSM、PDF、DOCX、TXT/MD、图片和视频，单文件最大 128 MB；同类型 ZIP 可批量上传。多 Sheet Excel 会拆分为独立数据集，多个文件会逐个预览并串行执行入库管线。",
+      uniformZip: {
+        empty: "ZIP 内没有可处理的数据文件。",
+        unsafe_path: "ZIP 包含不安全路径：{{detail}}",
+        nested_archive: "暂不支持 ZIP 内嵌套压缩包：{{detail}}",
+        unsupported_type: "ZIP 内包含不支持的文件类型：{{detail}}",
+        mixed_types: "暂不支持混合类型 ZIP，请确保包内文件属于同一数据组。",
+        too_many_files: "ZIP 文件数超过 {{count}} 个，请拆分后上传。",
+        file_too_large: "ZIP 内单个文件超过 128 MB：{{detail}}",
+        archive_too_large: "ZIP 解压后总大小超过 256 MB。",
+        compression_ratio: "ZIP 压缩比异常，已拒绝解压。",
+      },
       dataset: "目标数据集",
       datasetTypeIncompatible: "当前文件需要 {{type}} 数据集或 mixed 数据集，已禁用其他类型。",
       datasetTypeDisabled: "类型不兼容",
@@ -523,7 +927,7 @@ export const dataIngestionZhCN = {
       previewConfirmContent: "文件还没有完成预览，是否确认直接入库？",
       previewConfirmOk: "确认入库",
       pipelineUnsupportedFiles: "当前入库管线不能处理全部已选文件，请调整文件或更换管线。",
-      reportGraphAgentOnly: "报文抽取已统一由“报文入库 Agent”处理，请前往该页面导入报文。",
+      reportGraphAgentOnly: "该文件适合报文抽取，请选择报文抽取入口。",
       uploadStatus: {
         inspecting: "正在解析",
         ready: "可以预览",
@@ -584,13 +988,14 @@ export const dataIngestionZhCN = {
       editTitle: "编辑数据管线",
       steps: "步骤",
       useTemplate: "使用此管线",
-      goToReportAgent: "前往报文入库 Agent",
-      reportGraphAgentOnly: "仅由报文入库 Agent 调用",
+      goToReportAgent: "使用报文抽取入口",
+      reportGraphAgentOnly: "兼容管线 · 不作为新任务主路径",
       create: "新增用户管线",
       created: "用户管线已创建",
       updated: "用户管线已更新",
       deleted: "用户管线已删除",
       builtInLocked: "系统默认 · 不可删除",
+      viewDefinition: "查看定义",
       code: "管线代码",
       name: "管线名称",
       descriptionLabel: "管线说明",
@@ -790,11 +1195,16 @@ export const dataIngestionZhCN = {
       fileName: "文件",
       dataset: "数据集",
       status: "状态",
+      version: "文件版本",
+      currentVersion: "当前版本",
+      historicalVersion: "历史版本",
       inserted: "新增",
       updated: "更新",
       duplicates: "重复",
       size: "大小",
       createdAt: "创建时间",
+      startedAt: "开始时间",
+      finishedAt: "完成时间",
       detail: "任务详情",
       statusFilter: "全部状态",
       stages: "阶段",
@@ -807,7 +1217,7 @@ export const dataIngestionZhCN = {
       autoRefreshing: "运行中，自动刷新",
     },
     catalog: {
-      title: "数据集管理",
+      title: "数据集",
       description: "管理入库后的数据集与规范记录；数据集同时会出现在所属数据连接的统一数据目录中。",
       editTitle: "编辑数据集",
       datasetName: "数据集名称",
@@ -978,7 +1388,8 @@ export const dataIngestionZhCN = {
       platformModelHint: "使用 OpenBKN 模型管理中的默认大模型",
       attachFile: "附加文件",
       attachmentHint: "最多 20 个文件、总计 1 GB；Agent 会分组并生成入库计划",
-      messageGraphAttachmentHint: "最多 20 个文件、总计 1 GB；支持 TXT、MD、DOCX、PDF",
+      messageGraphAttachmentHint:
+        "最多 20 个文件、总计 1 GB；支持普通报文、射击公告 CSV/Excel/ZIP 和带标注图片",
       attachmentSent: "已附加文件",
       attachmentsSummary: "已选择 {{count}} 个文件，共 {{size}} MB",
       attachmentInspectPending: "识别中",

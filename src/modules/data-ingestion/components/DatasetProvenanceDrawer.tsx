@@ -32,6 +32,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { useAppServices } from "@/framework/context/use-app-services";
+import { formatDateTimeYmdHms } from "@/framework/i18n/format";
 import { extractRequestErrorMessage } from "@/framework/request/error-message";
 import { InstanceMountModal } from "@/modules/data-ingestion/components/InstanceMountModal";
 import { instanceMountService } from "@/modules/data-ingestion/services/instance-mount.service";
@@ -63,11 +64,7 @@ interface DatasetProvenanceDrawerProps {
 }
 
 function formatTime(value?: string | null) {
-  if (!value) {
-    return "-";
-  }
-  const date = new Date(value);
-  return Number.isNaN(date.getTime()) ? value : date.toLocaleString();
+  return formatDateTimeYmdHms(value);
 }
 
 function formatJson(value: unknown) {

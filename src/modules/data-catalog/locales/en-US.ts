@@ -108,12 +108,28 @@ export const dataCatalogEnUS = {
       "Manage data-resource tasks, including viewing, pausing, restarting, and deleting tasks.",
     taskManagement: {
       tabs: {
-        dataIngestion: "Ingestion Runs",
+        dataIngestion: "Ingestion and Report Extraction",
         indexBuild: "Index Build Tasks",
         discover: "Discovery Tasks",
         semanticUnderstanding: "Semantic Understanding Tasks",
       },
+      taskKinds: {
+        ingestion: "Data ingestion",
+        reportExtraction: "Report extraction",
+      },
+      reportExtraction: {
+        title: "Report extraction tasks",
+        openResult: "Open graph results",
+        cancelled: "Cancellation requested; the task will stop at the next safe batch boundary",
+        requeued: "The task was restarted from the beginning",
+        queue: "{{workers}} report extraction workers; up to {{files}} reports per batch",
+        detailTitle: "Report extraction task detail",
+        restartHint:
+          "Restarting performs a full run from report ingestion, not checkpoint resume. A running cancellation takes effect after the current safe batch.",
+      },
       ingestionRunsTitle: "Ingestion Runs ({{spaces}} data spaces)",
+      ingestionBoundedHint:
+        "To keep large deployments responsive, each data space loads the latest {{count}} runs and pipeline executions; active tasks are loaded additionally.",
       pipelineExecutionsTitle: "User Pipeline Executions",
       columns: {
         task: "Task ID",

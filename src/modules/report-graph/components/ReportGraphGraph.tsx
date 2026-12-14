@@ -8,6 +8,10 @@
 import { useEffect, useRef, useState } from "react";
 
 import { EmptyStatePanel } from "@/framework/ui/common/EmptyStatePanel";
+import {
+  edgeTemporalState,
+  type SharedTemporalContext,
+} from "@/modules/report-graph/scenes/temporal";
 import type { GraphEdge, GraphNode } from "@/modules/report-graph/types/report-graph";
 
 import styles from "./ReportGraphGraph.module.css";
@@ -71,6 +75,8 @@ type ReportGraphGraphProps = {
   onEdgeSelect?: (edge: GraphEdge) => void;
   onNodeSelect?: (node: GraphNode) => void;
   rootEntityId: string;
+  temporalContext?: SharedTemporalContext;
+  temporalHint?: string;
 };
 
 function graphDegrees(nodes: GraphNode[], edges: GraphEdge[]) {
@@ -280,6 +286,8 @@ export function ReportGraphGraph({
   onEdgeSelect,
   onNodeSelect,
   rootEntityId,
+  temporalContext,
+  temporalHint,
 }: ReportGraphGraphProps) {
   const svgRef = useRef<SVGSVGElement | null>(null);
   const dragRef = useRef<DragState | null>(null);
@@ -288,6 +296,7 @@ export function ReportGraphGraph({
   const [view, setView] = useState<ViewTransform>({ x: 0, y: 0, zoom: 1 });
   const [hoveredNodeId, setHoveredNodeId] = useState("");
   const [showAllLabels, setShowAllLabels] = useState(true);
+  const [showIsolatedNodes, setShowIsolatedNodes] = useState(false);
   const evidenceExpandedGraph = nodes.some((node) => !["entity", "event"].includes(node.kind));
   const evidenceOverviewLayout = evidenceExpandedGraph && !rootEntityId;
   const currentNodeIds = new Set(nodes.map((node) => node.id));
@@ -302,7 +311,8 @@ export function ReportGraphGraph({
     );
     setView({ x: 0, y: 0, zoom: 1 });
     setHoveredNodeId("");
-    setShowAllLabels(!evidenceExpandedGraph);
+    setShowAllLabels(true);
+    setShowIsolatedNodes(false);
     pointerSelectedNodeRef.current = "";
   }, [edges, evidenceExpandedGraph, evidenceOverviewLayout, nodes, rootEntityId]);
 
@@ -314,9 +324,12 @@ export function ReportGraphGraph({
   const visualRoot = rootEntityId ? nodes.find((node) => node.id === rootEntityId) : undefined;
   const denseGraph = evidenceExpandedGraph || nodes.length > 20 || edges.length > 18;
   const nodeDegrees = graphDegrees(nodes, edges);
+  const displayNodes = showIsolatedNodes
+    ? nodes
+    : nodes.filter((node) => node.id === rootEntityId || (nodeDegrees.get(node.id) ?? 0) > 0);
   const labelCandidates = evidenceExpandedGraph
-    ? nodes.filter((node) => !isEvidenceSourceNode(node))
-    : nodes;
+    ? displayNodes.filter((node) => !isEvidenceSourceNode(node))
+    : displayNodes;
   const defaultLabelIds = new Set(
     [...labelCandidates]
       .filter((node) => (nodeDegrees.get(node.id) ?? 0) > 0)
@@ -346,7 +359,7 @@ export function ReportGraphGraph({
   const viewportTop = -view.y / view.zoom - viewportPadding;
   const viewportRight = (VIEW_WIDTH - view.x) / view.zoom + viewportPadding;
   const viewportBottom = (VIEW_HEIGHT - view.y) / view.zoom + viewportPadding;
-  const viewportNodes = nodes.filter((node) => {
+  const viewportNodes = displayNodes.filter((node) => {
     if (node.id === layoutRoot.id) {
       return true;
     }
@@ -481,7 +494,6 @@ export function ReportGraphGraph({
         <button aria-label="放大图谱" type="button" onClick={() => zoomBy(1.2)}>
           +
         </button>
-        <span>{Math.round(view.zoom * 100)}%</span>
         <button aria-label="缩小图谱" type="button" onClick={() => zoomBy(1 / 1.2)}>
           −
         </button>
@@ -493,6 +505,16 @@ export function ReportGraphGraph({
             onClick={() => setShowAllLabels((current) => !current)}
           >
             {showAllLabels ? "精简名称" : "显示全部名称"}
+          </button>
+        ) : null}
+        {isolatedCount ? (
+          <button
+            aria-pressed={showIsolatedNodes}
+            className={styles.labelToggle}
+            type="button"
+            onClick={() => setShowIsolatedNodes((current) => !current)}
+          >
+            {showIsolatedNodes ? "隐藏孤立节点" : `显示孤立节点（${isolatedCount}）`}
           </button>
         ) : null}
         <button
@@ -509,7 +531,9 @@ export function ReportGraphGraph({
       <svg
         ref={svgRef}
         aria-label="Report graph neighborhood"
-        className={`${styles.graph} ${evidenceOverviewLayout ? styles.evidenceGraph : ""}`}
+        className={`${styles.graph} ${evidenceOverviewLayout ? styles.evidenceGraph : ""} ${
+          denseGraph ? styles.denseGraph : ""
+        }`}
         role="img"
         viewBox={`0 0 ${VIEW_WIDTH} ${VIEW_HEIGHT}`}
         onPointerDown={beginCanvasDrag}
@@ -584,6 +608,16 @@ export function ReportGraphGraph({
                 (edge.source === hoveredNodeId || edge.target === hoveredNodeId);
               const edgeLabel =
                 (edge.support_count ?? 1) > 1 ? `${edge.label} ×${edge.support_count}` : edge.label;
+              const temporalState = temporalContext
+                ? edgeTemporalState(edge, temporalContext)
+                : undefined;
+              const validityText = edge.valid_from
+                ? `${new Date(edge.valid_from).toLocaleString()} – ${
+                    edge.valid_to ? new Date(edge.valid_to).toLocaleString() : "…"
+                  }`
+                : edge.occurred_at
+                  ? new Date(edge.occurred_at).toLocaleString()
+                  : "";
               return (
                 <g key={edge.id}>
                   <path
@@ -595,6 +629,7 @@ export function ReportGraphGraph({
                         : ""
                     }`}
                     data-kind={edge.kind}
+                    data-validity={temporalState}
                     onClick={() => onEdgeSelect?.(edge)}
                     role="button"
                     tabIndex={0}
@@ -607,13 +642,13 @@ export function ReportGraphGraph({
                   >
                     <title>
                       {edgeLabel} · {edge.confidence.toFixed(2)} · {edge.modality} ·{" "}
-                      {edge.occurred_at
-                        ? new Date(edge.occurred_at).toLocaleString()
-                        : edge.valid_from
-                          ? `${new Date(edge.valid_from).toLocaleDateString()} – ${
-                              edge.valid_to ? new Date(edge.valid_to).toLocaleDateString() : "…"
-                            }`
-                          : "no time"}
+                      {validityText || "no time"}
+                      {temporalState ? ` · ${temporalState}` : ""}
+                      {edge.evidence_ids?.length
+                        ? ` · ${edge.evidence_ids.length} evidence`
+                        : edge.assertion_id
+                          ? " · evidence available from relation detail"
+                          : ""}
                     </title>
                   </path>
                   {denseGraph && !edgeHighlighted ? null : (
@@ -692,14 +727,16 @@ export function ReportGraphGraph({
                   <circle className={styles.nodeCircle} fill={color} r={nodeRadius} />
                   {showLabel ? (
                     <>
-                      <rect
-                        className={styles.nodeLabelBackground}
-                        height={labelHeight}
-                        rx={7}
-                        width={labelWidth}
-                        x={-labelWidth / 2}
-                        y={firstLineY - 14}
-                      />
+                      {expandedLabel || isRoot ? (
+                        <rect
+                          className={styles.nodeLabelBackground}
+                          height={labelHeight}
+                          rx={7}
+                          width={labelWidth}
+                          x={-labelWidth / 2}
+                          y={firstLineY - 14}
+                        />
+                      ) : null}
                       <text className={styles.nodeLabel} textAnchor="middle" y={firstLineY}>
                         {labelLines.map((line, lineIndex) => (
                           <tspan
@@ -720,17 +757,32 @@ export function ReportGraphGraph({
               );
             })}
           </g>
+          {displayNodes.length === 0 ? (
+            <text
+              className={styles.emptyGraphLabel}
+              textAnchor="middle"
+              x={VIEW_WIDTH / 2}
+              y={VIEW_HEIGHT / 2}
+            >
+              当前时间没有有效关系，可显示孤立节点查看实体
+            </text>
+          ) : null}
         </g>
       </svg>
       <div className={styles.graphHint}>
         拖动节点或空白区域 · 滚轮缩放 · 点击名称或节点查看详情 · 视口内显示 {viewportNodes.length}/
-        {nodes.length} 个节点
+        {displayNodes.length} 个节点
         {evidenceOverviewLayout
           ? " · 证据链按原文证据 → 关系事实 → 实体与事件分层显示 · 证据和原文名称悬停展开"
           : denseGraph
             ? " · 悬停名称可展开完整内容"
             : ""}
-        {isolatedCount ? ` · 孤立节点 ${isolatedCount} 个` : ""}
+        {temporalHint ? ` · ${temporalHint}` : ""}
+        {isolatedCount
+          ? showIsolatedNodes
+            ? ` · 孤立节点 ${isolatedCount} 个`
+            : ` · 已隐藏孤立节点 ${isolatedCount} 个`
+          : ""}
       </div>
     </div>
   );

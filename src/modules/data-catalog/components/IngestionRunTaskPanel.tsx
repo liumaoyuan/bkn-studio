@@ -19,6 +19,7 @@ import {
   Popconfirm,
   Select,
   Space,
+  Alert,
   Table,
   Tag,
   Tooltip,
@@ -28,6 +29,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { useAppServices } from "@/framework/context/use-app-services";
+import { formatDateTimeYmdHms } from "@/framework/i18n/format";
 import { extractRequestErrorMessage } from "@/framework/request/error-message";
 import { dataIngestionService } from "@/modules/data-ingestion/services/data-ingestion.service";
 import type {
@@ -50,12 +52,36 @@ type ScanTaskRow = DataIngestionScanRun & {
 };
 
 const ACTIVE_RUN_STATUSES = new Set(["queued", "running"]);
+const TASK_PAGE_SIZE = 200;
+const SPACE_LOAD_CONCURRENCY = 2;
+
+async function mapWithConcurrency<T, R>(
+  items: T[],
+  concurrency: number,
+  mapper: (item: T) => Promise<R>,
+) {
+  const results = new Array<R>(items.length);
+  let cursor = 0;
+  async function worker() {
+    while (cursor < items.length) {
+      const index = cursor;
+      cursor += 1;
+      results[index] = await mapper(items[index]);
+    }
+  }
+  await Promise.all(
+    Array.from({ length: Math.min(Math.max(1, concurrency), items.length) }, () => worker()),
+  );
+  return results;
+}
 
 function statusColor(status: string) {
-  if (status === "success") return "green";
-  if (status === "failed") return "red";
+  if (status === "success" || status === "completed") return "green";
+  if (status === "success_with_warnings" || status === "warning") return "gold";
+  if (status === "failed" || status === "failure") return "red";
   if (status === "running") return "blue";
   if (status === "queued" || status === "pending") return "gold";
+  if (status === "cancelled") return "default";
   return "default";
 }
 
@@ -74,13 +100,17 @@ export function IngestionRunTaskPanel() {
   const [pipelineDetail, setPipelineDetail] = useState<DataIngestionPipelineExecution | null>(null);
   const [scanDetail, setScanDetail] = useState<ScanTaskRow | null>(null);
   const loadInFlightRef = useRef(false);
+  const loadRequestIdRef = useRef(0);
   const detailInFlightRef = useRef(false);
+  const detailRequestIdRef = useRef(0);
+  const scanDetailRequestIdRef = useRef(0);
 
   const load = useCallback(
     async (silent = false) => {
-      if (loadInFlightRef.current) {
+      if (silent && loadInFlightRef.current) {
         return;
       }
+      const requestId = ++loadRequestIdRef.current;
       loadInFlightRef.current = true;
       if (!silent) {
         setLoading(true);
@@ -88,31 +118,60 @@ export function IngestionRunTaskPanel() {
       try {
         const nextSpaces = await dataIngestionService.listDataSpaces();
         setSpaces(nextSpaces);
-        const perSpace = await Promise.all(
-          nextSpaces.map(async (space) => {
-            const [runs, datasets, executions, scans] = await Promise.all([
-              silent
-                ? dataIngestionService
-                    .listRunsForSpacePage(space.id, {
-                      page: 1,
-                      pageSize: 200,
-                      status: status || undefined,
-                    })
-                    .then((result) => result.items)
-                : dataIngestionService.listAllRunsForSpace(space.id, {
-                    status: status || undefined,
-                  }),
-              dataIngestionService.listDatasetsForSpace(space.id),
-              silent
-                ? dataIngestionService
-                    .listPipelineExecutionsForSpacePage(space.id, 1, 200)
-                    .then((result) => result.items)
-                : dataIngestionService.listAllPipelineExecutionsForSpace(space.id),
+        const perSpace = await mapWithConcurrency(
+          nextSpaces,
+          SPACE_LOAD_CONCURRENCY,
+          async (space) => {
+            const [recentRunPage, datasetPage, recentExecutionPage, scans] = await Promise.all([
+              dataIngestionService.listRunsForSpacePage(space.id, {
+                page: 1,
+                pageSize: TASK_PAGE_SIZE,
+                status: status || undefined,
+              }),
+              dataIngestionService.listDatasetsForSpacePage(space.id, 1, TASK_PAGE_SIZE),
+              dataIngestionService.listPipelineExecutionsForSpacePage(space.id, 1, TASK_PAGE_SIZE),
               dataIngestionService.listScanRunsForSpace(space.id, {
                 limit: 100,
               }),
             ]);
-            const datasetNames = new Map(datasets.map((dataset) => [dataset.id, dataset.name]));
+            let runs = recentRunPage.items;
+            let executions = recentExecutionPage.items;
+            if (!status && runs.length >= TASK_PAGE_SIZE) {
+              const activeRuns = await Promise.all(
+                ["queued", "running"].map((activeStatus) =>
+                  dataIngestionService
+                    .listRunsForSpacePage(space.id, {
+                      page: 1,
+                      pageSize: TASK_PAGE_SIZE,
+                      status: activeStatus,
+                    })
+                    .then((result) => result.items),
+                ),
+              );
+              runs = [
+                ...new Map([...runs, ...activeRuns.flat()].map((run) => [run.id, run])).values(),
+              ];
+            }
+            if (executions.length >= TASK_PAGE_SIZE) {
+              const activeExecutions = await Promise.all(
+                ["queued", "running"].map((activeStatus) =>
+                  dataIngestionService
+                    .listPipelineExecutionsForSpacePage(space.id, 1, TASK_PAGE_SIZE, activeStatus)
+                    .then((result) => result.items),
+                ),
+              );
+              executions = [
+                ...new Map(
+                  [...executions, ...activeExecutions.flat()].map((execution) => [
+                    execution.id,
+                    execution,
+                  ]),
+                ).values(),
+              ];
+            }
+            const datasetNames = new Map(
+              datasetPage.items.map((dataset) => [dataset.id, dataset.name]),
+            );
             return {
               executions,
               scans: scans.map((scan) => ({
@@ -127,8 +186,11 @@ export function IngestionRunTaskPanel() {
                 space_name: space.name,
               })),
             };
-          }),
+          },
         );
+        if (requestId !== loadRequestIdRef.current) {
+          return;
+        }
         const freshRows = perSpace
           .flatMap((item) => item.runs)
           .sort((a, b) => b.created_at.localeCompare(a.created_at));
@@ -169,12 +231,14 @@ export function IngestionRunTaskPanel() {
             : null,
         );
       } catch (error) {
-        if (!silent) {
+        if (!silent && requestId === loadRequestIdRef.current) {
           message.error(extractRequestErrorMessage(error));
         }
       } finally {
-        loadInFlightRef.current = false;
-        if (!silent) {
+        if (requestId === loadRequestIdRef.current) {
+          loadInFlightRef.current = false;
+        }
+        if (!silent && requestId === loadRequestIdRef.current) {
           setLoading(false);
         }
       }
@@ -194,13 +258,24 @@ export function IngestionRunTaskPanel() {
   );
 
   useEffect(() => {
-    if (!hasActiveTasks) {
-      return;
-    }
-    const timer = window.setInterval(() => {
-      void load(true);
-    }, 2_000);
-    return () => window.clearInterval(timer);
+    const refresh = () => {
+      if (!document.hidden) {
+        void load(true);
+      }
+    };
+    const timer = window.setInterval(refresh, hasActiveTasks ? 2_000 : 15_000);
+    const refreshWhenVisible = () => {
+      if (!document.hidden) {
+        refresh();
+      }
+    };
+    window.addEventListener("focus", refresh);
+    document.addEventListener("visibilitychange", refreshWhenVisible);
+    return () => {
+      window.clearInterval(timer);
+      window.removeEventListener("focus", refresh);
+      document.removeEventListener("visibilitychange", refreshWhenVisible);
+    };
   }, [hasActiveTasks, load]);
 
   const detailSpaceId = useMemo(
@@ -209,7 +284,9 @@ export function IngestionRunTaskPanel() {
   );
 
   useEffect(() => {
-    if (!detail || !detailSpaceId || !ACTIVE_RUN_STATUSES.has(detail.status)) {
+    const detailRunId = detail?.id;
+    const detailStatus = detail?.status;
+    if (!detailRunId || !detailStatus || !detailSpaceId || !ACTIVE_RUN_STATUSES.has(detailStatus)) {
       return;
     }
     let cancelled = false;
@@ -219,7 +296,7 @@ export function IngestionRunTaskPanel() {
       }
       detailInFlightRef.current = true;
       void dataIngestionService
-        .getRunForSpace(detailSpaceId, detail.id)
+        .getRunForSpace(detailSpaceId, detailRunId)
         .then((next) => {
           if (!cancelled) {
             setDetail(next);
@@ -236,14 +313,41 @@ export function IngestionRunTaskPanel() {
       cancelled = true;
       window.clearInterval(timer);
     };
-  }, [detail, detailSpaceId]);
+  }, [detail?.id, detail?.status, detailSpaceId]);
 
   const openDetail = useCallback(
     async (row: IngestionTaskRow) => {
+      const requestId = ++detailRequestIdRef.current;
       try {
-        setDetail(await dataIngestionService.getRunForSpace(row.space_id, row.id));
+        const next = await dataIngestionService.getRunForSpace(row.space_id, row.id);
+        if (requestId === detailRequestIdRef.current) {
+          setDetail(next);
+        }
       } catch (error) {
-        message.error(extractRequestErrorMessage(error));
+        if (requestId === detailRequestIdRef.current) {
+          message.error(extractRequestErrorMessage(error));
+        }
+      }
+    },
+    [message],
+  );
+
+  const openScanDetail = useCallback(
+    async (row: ScanTaskRow) => {
+      const requestId = ++scanDetailRequestIdRef.current;
+      try {
+        const next = await dataIngestionService.getScanRunForSpace(row.space_id, row.id);
+        if (requestId === scanDetailRequestIdRef.current) {
+          setScanDetail({
+            ...next,
+            space_id: row.space_id,
+            space_name: row.space_name,
+          });
+        }
+      } catch (error) {
+        if (requestId === scanDetailRequestIdRef.current) {
+          message.error(extractRequestErrorMessage(error));
+        }
       }
     },
     [message],
@@ -323,7 +427,7 @@ export function IngestionRunTaskPanel() {
       {
         dataIndex: "created_at",
         key: "created",
-        render: (value: string) => value.replace("T", " ").replace(/\.\d+Z?$/, ""),
+        render: (value: string) => formatDateTimeYmdHms(value),
         title: t("dataIngestion.runs.createdAt"),
       },
       {
@@ -394,7 +498,7 @@ export function IngestionRunTaskPanel() {
         dataIndex: "created_at",
         key: "created",
         title: t("dataIngestion.runs.createdAt"),
-        render: (value: string) => value.replace("T", " ").replace(/\.\d+Z?$/, ""),
+        render: (value: string) => formatDateTimeYmdHms(value),
       },
       {
         key: "actions",
@@ -474,30 +578,19 @@ export function IngestionRunTaskPanel() {
         dataIndex: "created_at",
         key: "created",
         title: t("dataIngestion.runs.createdAt"),
-        render: (value: string) => value.replace("T", " ").replace(/\.\d+Z?$/, ""),
+        render: (value: string) => formatDateTimeYmdHms(value),
       },
       {
         key: "actions",
         title: t("dataIngestion.agent.actions"),
         render: (_: unknown, row) => (
-          <Button
-            onClick={() =>
-              void dataIngestionService.getScanRunForSpace(row.space_id, row.id).then((detail) => {
-                setScanDetail({
-                  ...detail,
-                  space_id: row.space_id,
-                  space_name: row.space_name,
-                });
-              })
-            }
-            type="link"
-          >
+          <Button onClick={() => void openScanDetail(row)} type="link">
             {t("dataIngestion.runs.detail")}
           </Button>
         ),
       },
     ],
-    [t],
+    [openScanDetail, t],
   );
 
   return (
@@ -528,6 +621,14 @@ export function IngestionRunTaskPanel() {
           spaces: spaces.length,
         })}
       >
+        <Alert
+          message={t("dataCatalog.taskManagement.ingestionBoundedHint", {
+            count: TASK_PAGE_SIZE,
+          })}
+          showIcon
+          style={{ marginBottom: 12 }}
+          type="info"
+        />
         <Table
           columns={columns}
           dataSource={rows}
@@ -574,7 +675,11 @@ export function IngestionRunTaskPanel() {
             <Descriptions bordered column={2} size="small">
               <Descriptions.Item label="Run ID">{detail.id}</Descriptions.Item>
               <Descriptions.Item label={t("dataIngestion.runs.status")}>
-                <Tag color={statusColor(detail.status)}>{detail.status}</Tag>
+                <Tag color={statusColor(detail.status)}>
+                  {t(`dataIngestion.status.${detail.status}`, {
+                    defaultValue: detail.status,
+                  })}
+                </Tag>
               </Descriptions.Item>
               <Descriptions.Item label={t("dataIngestion.runs.inserted")}>
                 {detail.inserted_count}
@@ -589,7 +694,13 @@ export function IngestionRunTaskPanel() {
                 {detail.file_size}
               </Descriptions.Item>
               <Descriptions.Item label={t("dataIngestion.runs.createdAt")}>
-                {detail.created_at}
+                {formatDateTimeYmdHms(detail.created_at)}
+              </Descriptions.Item>
+              <Descriptions.Item label={t("dataIngestion.runs.startedAt")}>
+                {formatDateTimeYmdHms(detail.started_at)}
+              </Descriptions.Item>
+              <Descriptions.Item label={t("dataIngestion.runs.finishedAt")}>
+                {formatDateTimeYmdHms(detail.finished_at)}
               </Descriptions.Item>
             </Descriptions>
             <Table
@@ -599,7 +710,13 @@ export function IngestionRunTaskPanel() {
                 {
                   dataIndex: "status",
                   key: "status",
-                  render: (value: string) => <Tag color={statusColor(value)}>{value}</Tag>,
+                  render: (value: string) => (
+                    <Tag color={statusColor(value)}>
+                      {t(`dataIngestion.status.${value}`, {
+                        defaultValue: value,
+                      })}
+                    </Tag>
+                  ),
                   title: t("dataIngestion.runs.status"),
                 },
                 {
@@ -690,7 +807,13 @@ export function IngestionRunTaskPanel() {
                         onClick={() =>
                           void dataIngestionService
                             .getRunForSpace(scanDetail.space_id, event.ingestion_run_id as string)
-                            .then(setDetail)
+                            .then((next) => {
+                              detailRequestIdRef.current += 1;
+                              setDetail(next);
+                            })
+                            .catch((error) => {
+                              message.error(extractRequestErrorMessage(error));
+                            })
                         }
                         type="link"
                       >
@@ -721,13 +844,17 @@ export function IngestionRunTaskPanel() {
             <Descriptions bordered column={2} size="small">
               <Descriptions.Item label="Execution ID">{pipelineDetail.id}</Descriptions.Item>
               <Descriptions.Item label={t("dataIngestion.runs.status")}>
-                <Tag color={statusColor(pipelineDetail.status)}>{pipelineDetail.status}</Tag>
+                <Tag color={statusColor(pipelineDetail.status)}>
+                  {t(`dataIngestion.status.${pipelineDetail.status}`, {
+                    defaultValue: pipelineDetail.status,
+                  })}
+                </Tag>
               </Descriptions.Item>
               <Descriptions.Item label={t("dataIngestion.pipelines.executionSteps")}>
                 {pipelineDetail.results.length}
               </Descriptions.Item>
               <Descriptions.Item label={t("dataIngestion.runs.createdAt")}>
-                {pipelineDetail.created_at}
+                {formatDateTimeYmdHms(pipelineDetail.created_at)}
               </Descriptions.Item>
             </Descriptions>
             {pipelineDetail.error_message ? (

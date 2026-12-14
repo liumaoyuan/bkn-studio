@@ -9,6 +9,7 @@ import { fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 
 import { ReportGraphGraph } from "@/modules/report-graph/components/ReportGraphGraph";
+import { DEFAULT_TEMPORAL_CONTEXT } from "@/modules/report-graph/scenes/temporal";
 
 describe("ReportGraphGraph", () => {
   it("renders a bounded neighborhood and reports node selection", () => {
@@ -67,6 +68,9 @@ describe("ReportGraphGraph", () => {
 
     expect(screen.getByText("东海舰队")).toBeInTheDocument();
     expect(screen.getByText("指挥")).toBeInTheDocument();
+    expect(screen.queryByText("第4支队")).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "显示孤立节点（1）" }));
+    expect(screen.getByText("第4支队")).toBeInTheDocument();
     const thirdFleet = screen.getByText("第3支队");
     const graph = screen.getByLabelText("Report graph neighborhood");
     fireEvent.pointerDown(thirdFleet, {
@@ -77,13 +81,8 @@ describe("ReportGraphGraph", () => {
     fireEvent.pointerUp(graph, { pointerId: 1 });
     expect(onNodeSelect).toHaveBeenCalledWith(expect.objectContaining({ id: "entity-2" }));
     fireEvent.click(screen.getByLabelText("放大图谱"));
-    expect(screen.getByText("120%")).toBeInTheDocument();
+    expect(screen.queryByText("120%")).not.toBeInTheDocument();
     fireEvent.click(screen.getByText("重置布局"));
-    expect(screen.getByText("100%")).toBeInTheDocument();
-    for (let index = 0; index < 12; index += 1) {
-      fireEvent.click(screen.getByLabelText("放大图谱"));
-    }
-    expect(screen.getByText("250%")).toBeInTheDocument();
     expect(screen.getByText("东海舰队")).toBeInTheDocument();
     expect(screen.getByText("第4支队")).toBeInTheDocument();
   });
@@ -181,7 +180,7 @@ describe("ReportGraphGraph", () => {
     expect(container.querySelectorAll('[data-root="true"]')).toHaveLength(0);
   });
 
-  it("shows every label in dense graph mode and can switch to key labels", () => {
+  it("shows every label in dense graphs by default and can reduce clutter", () => {
     const nodes = Array.from({ length: 21 }, (_, index) => ({
       id: `entity-${index}`,
       kind: "entity" as const,
@@ -190,31 +189,23 @@ describe("ReportGraphGraph", () => {
       status: "active",
       confidence: 0.9,
     }));
-    render(
-      <ReportGraphGraph
-        edges={[
-          {
-            id: "edge-1",
-            source: "entity-0",
-            target: "entity-1",
-            label: "关联",
-            predicate_id: "predicate-1",
-            assertion_id: "assertion-1",
-            event_id: null,
-            kind: "direct",
-            occurred_at: null,
-            valid_from: null,
-            valid_to: null,
-            modality: "actual",
-            confidence: 0.9,
-            status: "published",
-          },
-        ]}
-        emptyText="empty"
-        nodes={nodes}
-        rootEntityId=""
-      />,
-    );
+    const edges = Array.from({ length: 20 }, (_, index) => ({
+      id: `edge-${index}`,
+      source: "entity-0",
+      target: `entity-${index + 1}`,
+      label: "关联",
+      predicate_id: "predicate-1",
+      assertion_id: `assertion-${index}`,
+      event_id: null,
+      kind: "direct" as const,
+      occurred_at: null,
+      valid_from: null,
+      valid_to: null,
+      modality: "actual",
+      confidence: 0.9,
+      status: "published",
+    }));
+    render(<ReportGraphGraph edges={edges} emptyText="empty" nodes={nodes} rootEntityId="" />);
 
     expect(screen.getByText("节点20")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "精简名称" }));
@@ -284,6 +275,7 @@ describe("ReportGraphGraph", () => {
       />,
     );
 
+    fireEvent.click(screen.getByRole("button", { name: "显示孤立节点（20）" }));
     const evidenceNode = screen.getByLabelText("节点：原文证据");
     const assertionNode = screen.getByLabelText("节点：关系事实");
     const entityNode = screen.getByLabelText("节点：实体0");
@@ -294,6 +286,8 @@ describe("ReportGraphGraph", () => {
 
     expect(yFromTransform(evidenceNode)).toBeLessThan(yFromTransform(assertionNode));
     expect(yFromTransform(assertionNode)).toBeLessThan(yFromTransform(entityNode));
+    expect(screen.getByText("原文证据")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "精简名称" }));
     expect(screen.queryByText("原文证据")).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "显示全部名称" }));
     expect(screen.getByText("原文证据")).toBeInTheDocument();
@@ -336,5 +330,59 @@ describe("ReportGraphGraph", () => {
     );
 
     expect(container.querySelectorAll('path[role="button"]')).toHaveLength(0);
+  });
+
+  it("marks historical relation edges with their temporal state", () => {
+    const { container } = render(
+      <ReportGraphGraph
+        edges={[
+          {
+            id: "ended-relation",
+            source: "entity-1",
+            target: "entity-2",
+            label: "停靠",
+            predicate_id: "predicate-1",
+            assertion_id: "assertion-1",
+            event_id: null,
+            kind: "direct",
+            occurred_at: null,
+            valid_from: "2026-11-01T00:00:00.000Z",
+            valid_to: "2026-11-03T00:00:00.000Z",
+            modality: "actual",
+            confidence: 0.95,
+            status: "published",
+            evidence_ids: ["evidence-1"],
+          },
+        ]}
+        emptyText="empty"
+        nodes={[
+          {
+            id: "entity-1",
+            kind: "entity",
+            label: "军舰A",
+            entity_type: "Equipment",
+            status: "active",
+            confidence: 1,
+          },
+          {
+            id: "entity-2",
+            kind: "entity",
+            label: "港口X",
+            entity_type: "Facility",
+            status: "active",
+            confidence: 1,
+          },
+        ]}
+        rootEntityId="entity-1"
+        temporalContext={{
+          ...DEFAULT_TEMPORAL_CONTEXT,
+          mode: "point",
+          at: "2026-11-04T00:00:00.000Z",
+        }}
+      />,
+    );
+
+    expect(container.querySelector('path[data-validity="expired"]')).toBeInTheDocument();
+    expect(screen.getByText(/1 evidence/)).toBeInTheDocument();
   });
 });

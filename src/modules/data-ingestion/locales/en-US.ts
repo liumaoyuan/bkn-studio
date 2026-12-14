@@ -203,9 +203,399 @@ export const dataIngestionEnUS = {
       import: "New Ingestion",
       pipelines: "Pipelines",
       sources: "Data Sources",
-      catalog: "Dataset Management",
+      catalog: "Data Assets",
       autoScan: "Auto Scan",
       agent: "Agent & Tools",
+    },
+    reportExtractionModes: {
+      title: "Report extraction execution mode",
+      description:
+        "Both modes write to the same graph library in the selected data space and produce entities, relations, events, time, and source evidence. They differ only in runtime environment and rule capability.",
+      current: "Current mode",
+      select: "Select this mode",
+      selected: "Selected",
+      enterMode: "Enter this extraction mode",
+      viewDetails: "View detailed steps",
+      flowLabel: "Pipeline",
+      ruleLabel: "Rule source",
+      userRuleLabel: "User rules",
+      modelLabel: "Model dependency",
+      outputLabel: "Extraction output",
+      common: {
+        supported: "Upload supported and executed by the model",
+        unsupported: "Upload not supported; the platform's fixed built-in rules are always used",
+        required: "Requires the platform model plus Agent/MCP",
+        notRequired: "No model, MCP, or GPU compute required",
+        output: "Entities, relations, events, time, source evidence, review, and graph projection",
+      },
+      flowDetails: {
+        title: "Detailed steps",
+        summaryTitle: "Execution boundaries",
+        stepsTitle: "What happens in each step",
+        dependenciesTitle: "Required capabilities",
+        stepOutput: "Step output",
+        summaryLabels: {
+          environment: "Execution environment",
+          rules: "Rule execution",
+          writePath: "Data path",
+          failurePolicy: "Failure handling",
+        },
+        agent: {
+          summary: {
+            environment:
+              "An Agent session lets Agent Runtime call the platform default model and MCP tools. Extraction models do not run in the user's browser.",
+            rules:
+              "An explicitly selected user rule takes precedence. If the selected model fails or times out, execution stops instead of silently falling back to built-in rules.",
+            writePath:
+              "Source report and version → chunks and evidence → relational facts and review records → outbox → BKN graph projection.",
+            failurePolicy:
+              "Capability preflight failures block task creation. Runtime failures preserve the current stage and error; reruns start again from report ingestion.",
+          },
+          steps: [
+            {
+              title: "Confirm data space, graph, and rules",
+              description:
+                "Verify that the target data space is available, the graph belongs to that space, and the selected rule can be resolved. User rules also lock their version and checksum.",
+              output: "Execution context, rule name, version, and checksum",
+            },
+            {
+              title: "Upload and inspect the report",
+              description:
+                "Validate file type, size, MIME type, filename, and fingerprint for ordinary reports, shooting-bulletin CSV/Excel/ZIP files, and annotated images. Repeated files retain deduplication evidence.",
+              output: "File inventory, fingerprint, and deduplication key",
+            },
+            {
+              title: "Run capability preflight",
+              description:
+                "Check the platform model, Agent Runtime, MCP tools, object storage, relational database, OCR, and target BKN graph projection. Preflight failures stop before task creation.",
+              output: "Capability statuses and blocking reasons",
+            },
+            {
+              title: "Create the Agent session and attachment",
+              description:
+                "Create a dedicated Agent session and persist the uploaded attachment and conversation context. Tool calls, approvals, and failures remain in the session audit trail.",
+              output: "Agent session, attachment, and audit trail",
+            },
+            {
+              title: "Let the Agent orchestrate and submit extraction",
+              description:
+                "The Agent selects tools for rule lookup, capability checks, and report submission, then creates the Report, ReportVersion, and ExtractionRun without writing facts directly to the graph.",
+              output: "Formal report task and ExtractionRun",
+            },
+            {
+              title: "Parse the document and run OCR",
+              description:
+                "Identify document structure and OCR scanned PDFs or image-only pages. Preserve page numbers, character ranges, and source positions for later evidence links.",
+              output: "Searchable text, page metadata, and source offsets",
+            },
+            {
+              title: "Segment and build extraction context",
+              description:
+                "Split long reports by chapter, paragraph, table, and bounded character window. Neighboring chunks travel together so model inputs stay bounded without losing cross-chunk context.",
+              output: "Chunks, context windows, and chunk evidence",
+            },
+            {
+              title: "Run rule baseline and model extraction",
+              description:
+                "Built-in dictionaries, regular expressions, and relation templates produce a deterministic baseline. The model then extracts structured entities, relations, events, time, and evidence; both sources remain traceable.",
+              output: "Rule candidates, model results, and source evidence",
+            },
+            {
+              title: "Merge, normalize, and align candidates",
+              description:
+                "Deduplicate candidates and normalize names, hull numbers, equipment models, locations, and time. Recall candidates for entities, relations, and events, then check conflicts; uncertain or conflicting items require review.",
+              output: "Normalized candidates, alignments, and conflict reasons",
+            },
+            {
+              title: "Validate and persist facts",
+              description:
+                "Validate time granularity, confidence, direction, participants, and evidence completeness. Persist canonical facts, revisions, review items, and outbox messages; the relational database remains the source of truth.",
+              output: "Entities, relations, events, time, evidence, and review queue",
+            },
+            {
+              title: "Project to the BKN graph asynchronously",
+              description:
+                "Outbox processing projects persisted facts into the selected graph. Projection failures retain retry records and do not roll back source reports or review decisions.",
+              output: "Projection status, failure reason, and retry record",
+            },
+            {
+              title: "Review, correct, and rerun",
+              description:
+                "Reviewers can approve, reject, merge, or correct candidates. Diagnose failures by stage; reruns start from report ingestion and retain the model and rule versions used by every run.",
+              output: "Review decisions, revisions, and a new ExtractionRun",
+            },
+          ],
+          dependencies: [
+            "Platform default LLM",
+            "Agent Runtime",
+            "MCP tools",
+            "Object or local storage",
+            "Relational database",
+            "BKN graph projection gateway",
+          ],
+          restart:
+            "An explicitly selected user rule fails closed if the model fails. Re-running starts again from report ingestion and preserves the previous stage and error details.",
+        },
+        noAgent: {
+          summary: {
+            environment:
+              "The data-ingestion report extraction service executes directly. No Agent session, LLM, MCP, or GPU is required.",
+            rules:
+              "Use the platform default or a structured JSON/YAML user rule selected for this import. User rules are validated before task creation and can extend or replace built-in business rules; natural-language rules are not accepted.",
+            writePath:
+              "Source report and version → chunks and evidence → relational facts and review records → outbox → BKN graph projection.",
+            failurePolicy:
+              "Preflight failures block task creation. Parsing, rule, or projection failures preserve stage errors and diagnostics; after correction, the full task can be rerun.",
+          },
+          steps: [
+            {
+              title: "Confirm data space, graph, and rule",
+              description:
+                "Confirm the data space, graph, and rule. The platform default is locked when no user rule is selected; a selected rule locks its ID, version, checksum, and application mode.",
+              output: "Execution context, rule version, and application mode",
+            },
+            {
+              title: "Upload and validate the report",
+              description:
+                "Validate type, size, and readability for ordinary reports, CSV/ZIP bulletins, and annotated images, then calculate the content fingerprint. Incompatible or oversized files are blocked before task creation.",
+              output: "File inventory, fingerprint, and validation result",
+            },
+            {
+              title: "Submit directly to the backend",
+              description:
+                "Skip Agent sessions, model selection, and MCP tool calls. Create the report, version, and ExtractionRun directly and enqueue the extraction task.",
+              output: "Report, ReportVersion, and ExtractionRun",
+            },
+            {
+              title: "Persist source, version, and deduplication data",
+              description:
+                "Write the source report to configured storage and retain its version, origin, fingerprint, and deduplication key so every fact can link back to the original document.",
+              output: "Source object, version record, and audit data",
+            },
+            {
+              title: "Parse the document and run OCR",
+              description:
+                "Parse text, tables, and document structure. Scanned PDFs use local OCR. Unparsable pages are explicitly marked with their source location.",
+              output: "Text, page structure, and OCR status",
+            },
+            {
+              title: "Segment while preserving source evidence",
+              description:
+                "Split reports by chapter, paragraph, table, and bounded character window. Every chunk keeps its page, character range, and source text for rule-hit tracing.",
+              output: "Chunks, character ranges, and source evidence",
+            },
+            {
+              title: "Validate and load the selected rule package",
+              description:
+                "Revalidate structured rule format, regular expressions, and checksum, then load it in extend or replace mode. An unusable user rule fails the task instead of silently using the default.",
+              output: "Rule version, checksum, application mode, and compiled rules",
+            },
+            {
+              title: "Extract and normalize entities",
+              description:
+                "Apply built-in and user entity rules using dictionaries, aliases, regular expressions, and entity patterns to detect ships, aircraft, units, equipment, facilities, locations, and time; normalize hull numbers, models, and place names.",
+              output: "Entity candidates, canonical names, aliases, and evidence",
+            },
+            {
+              title: "Extract relations and roles",
+              description:
+                "Apply built-in templates and user relation patterns for deployment, affiliation, transit, location, rendezvous, reconnaissance, berthing, and command relations; validate direction, participants, type constraints, and roles.",
+              output: "Relation candidates, direction, participants, and evidence",
+            },
+            {
+              title: "Extract events, time, and AIS tracks",
+              description:
+                "Apply built-in and user event triggers, normalize source time into points or intervals, and turn ordered vessel latitude/longitude points into observable AIS tracks for the timeline and graph.",
+              output: "Event intervals, time precision, AIS points, and participants",
+            },
+            {
+              title: "Align candidates and validate evidence",
+              description:
+                "Deduplicate and normalize entities, relations, and events. Check type conflicts, time intervals, direction, confidence, and evidence; items without a safe conclusion enter human review.",
+              output: "Alignments, conflict reasons, and review candidates",
+            },
+            {
+              title: "Persist facts and review records",
+              description:
+                "Write validated entities, relations, events, time, evidence, and revisions to the relational database, then create review items and graph-projection outbox messages.",
+              output: "Facts, review queue, and outbox messages",
+            },
+            {
+              title: "Project to the BKN graph asynchronously",
+              description:
+                "A background worker consumes the outbox and projects facts into the target graph. Projection failures affect graph visibility only; facts, source text, and review decisions remain intact.",
+              output: "Projection status, failed batches, and retries",
+            },
+            {
+              title: "Review, diagnose, and rerun the full task",
+              description:
+                "Reviewers approve, reject, or correct candidates and can diagnose the failed stage. Reruns use the recorded rule version and start again from report ingestion.",
+              output: "Review decisions, revision history, and a new ExtractionRun",
+            },
+          ],
+          dependencies: [
+            "Report extraction backend",
+            "Fixed built-in rule package",
+            "Structured rule compiler",
+            "Object or local storage",
+            "Relational database",
+            "OCR for scanned PDFs",
+            "BKN graph projection gateway",
+          ],
+          restart:
+            "No-Agent extraction calls no model and cannot execute natural-language user rules. Re-running uses the recorded rule version and performs a full restart from report ingestion, not checkpoint resume; the previous rule version and error details are retained.",
+        },
+      },
+      agent: {
+        title: "Agent extraction",
+        badge: "Use when compute is available",
+        fit: "For environments that can deploy the Agent, MCP, and platform model.",
+        flow: "Upload report → choose platform default or user rule → Agent orchestrates model and tools → parse and segment → structured model extraction → merge with rule results → align and validate → persist facts → project graph → human review",
+        rules: "Platform default rules or a user rule explicitly selected for this import",
+        pageTitle: "Agent extraction runs in its dedicated workbench",
+        pageHint:
+          "The Agent entry checks model, rules, MCP, storage, and graph projection capabilities. User rules are executed by the model and fail visibly instead of silently falling back to built-in rules.",
+        open: "Open Agent extraction",
+        selectOnPage: "Select on the Agent page",
+      },
+      agentRuleCard: {
+        mode: "Execution mode",
+        source: "Rule source",
+        userSource: "User rule",
+        defaultSource: "Platform default rule",
+        name: "Rule name",
+        defaultName: "Platform default extraction plan",
+        version: "Rule version",
+        defaultVersion: "report-graph-default-rules-v4",
+        checksum: "Rule checksum",
+        failurePolicy: "Failure policy",
+        failClosed: "Stop on model failure without switching to built-in rules",
+        defaultFallback:
+          "Fall back to built-in rules with an explicit warning when the model is unavailable",
+      },
+      noAgent: {
+        title: "No-Agent basic extraction",
+        badge: "For constrained infrastructure",
+        fit: "For environments without Agent, MCP, model, or compute.",
+        flow: "Upload a report, shooting-bulletin CSV/Excel/ZIP, or annotated image → select a deterministic adapter → no Agent session → deduplicate and expand bulletins or associate image boxes with OCR text → rule entity extraction → relation and event generation → align and validate → persist facts → project graph → human review",
+        rules:
+          "Platform default rules or a structured JSON/YAML user rule selected for this import",
+        structuredRules:
+          "Structured JSON/YAML rules can be uploaded; natural-language rules remain Agent-model only",
+        formTitle: "No-Agent report and structured-data processing",
+        file: "Report file",
+        fileRequired: "Select a report file.",
+        graphRequired: "Select a target graph library.",
+        documentOperation: "Resource operation",
+        operationNew: "Create an independent report",
+        operationUpdate: "Create a new version of an existing report",
+        updateTarget: "Existing report",
+        updateTargetPlaceholder: "Select the report to update",
+        updateTargetHint:
+          "A new version is created only when an existing report is explicitly selected. Matching filenames never merge automatically.",
+        updateSingleFile: "Select exactly one file when updating an existing report.",
+        updateTargetRequired: "Select an existing report to update.",
+        uploadHint:
+          "Upload TXT, MD, DOCX, PDF, a shooting-bulletin CSV/Excel, or an annotated image. Homogeneous document, tabular, or image ZIP archives are also supported.",
+        replaceHint: "Click to replace the current file",
+        batchHint:
+          "Multi-file and batched submission are supported, up to {{count}} files per batch. Homogeneous ZIP archives are safely expanded and processed file by file; mixed-type archives are not yet supported.",
+        ruleNoticeTitle: "No-Agent rule selection",
+        ruleNotice:
+          "This mode creates no Agent session and calls no model. The platform default applies when no user rule is selected; users may upload and select structured JSON/YAML rules. Natural-language Markdown rules remain Agent-only.",
+        ruleCardTitle: "Current rule details",
+        rulePicker: "Rule plan",
+        defaultRuleOption: "Platform default rules (no user rule)",
+        rulePickerHint:
+          "Structured rules are validated for format, regular expressions, and application mode before task submission. Built-in rules apply when no rule is selected.",
+        uploadRule: "Upload JSON/YAML rule",
+        downloadYamlRule: "Download YAML example",
+        downloadJsonRule: "Download JSON example",
+        ruleUploaded: "Structured rule uploaded and selected",
+        ruleApplication: "Application mode",
+        ruleApplicationDefault: "Use built-in business rules",
+        ruleApplicationExtend: "Extend built-in rules",
+        ruleApplicationReplace: "Replace built-in business rules",
+        ruleChecksum: "Rule checksum",
+        ruleProfile: "Rule plan",
+        ruleProfileValue: "report-graph-default-rules-v4",
+        engineVersion: "Rule engine",
+        engineVersionValue: "rules-report-extractor-v3",
+        supportedEntities: "Supported entities",
+        supportedEntitiesValue:
+          "Country, organization, equipment, facility, location, event, person",
+        supportedRelations: "Supported relations",
+        supportedRelationsValue:
+          "Affiliation, berthing, location, departure, transit, patrol, reconnaissance, tracking, interception, deployment, exercise, and other directed relations",
+        supportedEvents: "Supported events",
+        supportedEventsValue:
+          "Movement, transit, patrol, exercise, deployment, arrival, departure, reconnaissance, tracking, interception, engagement, and related events",
+        ocr: "OCR",
+        ocrValue:
+          "Scanned PDFs and annotated images are OCRed automatically. Images also use OpenCV to detect annotation boxes and associate nearby text; unavailable Tesseract is reported explicitly.",
+        submit: "Start no-Agent extraction",
+        submitted: "Report submitted for no-Agent basic extraction",
+        failed: "No-Agent extraction submission failed",
+        taskTitle: "Extraction task created",
+        resultRule: "Rule used",
+        status: "Task status",
+        openResult: "Open the report graph to inspect results",
+        loadingGraphs: "Loading graph libraries…",
+        queueBoundary:
+          "Up to {{files}} files are accepted per batch with {{concurrency}} concurrent extraction workers. Split larger submissions into additional batches.",
+      },
+    },
+    assets: {
+      title: "Data assets",
+      description:
+        "Datasets and report graph libraries remain in their existing business tables and are summarized by data space. Opening a report graph asset does not create or require a dataset.",
+      empty: "No data assets in the current data space",
+      name: "Asset",
+      status: "Status",
+      metrics: "Volume",
+      storage: "Storage",
+      space: "Data space",
+      updatedAt: "Updated",
+      open: "Open",
+      openRecords: "Records",
+      manageDataset: "Manage dataset",
+      openTasks: "Open task management",
+      tasksMovedHint:
+        "Ingestion and report extraction tasks are viewed, cancelled, and restarted in Task Management. This page manages data assets only.",
+      records: "{{count}} records",
+      reports: "{{count}} reports",
+      entities: "{{count}} entities",
+      relations: "{{count}} relations",
+      events: "{{count}} events",
+      taskType: "Task type",
+      taskFile: "File",
+      taskTarget: "Target asset",
+      taskStatus: "Status / stage",
+      taskCounts: "Task counts",
+      taskRule: "Rules / model",
+      taskOwner: "Owner",
+      taskError: "Error",
+      taskCreatedAt: "Created",
+      taskActions: "Actions",
+      cancelTask: "Cancel",
+      resumeTask: "Re-run (full restart)",
+      taskCancelled: "Queued task cancelled",
+      taskCancelledCooperative:
+        "Cooperative cancellation requested; a running task stops at the next safe check",
+      cancelTaskReason: "Cancelled from the data asset task list",
+      taskResumed: "Task re-run started with a full restart; checkpoint resume is not supported",
+      queueBoundary:
+        "Queue limits: {{ingestion}} ingestion workers, {{extraction}} report extraction workers, and at most {{files}} report files per batch.",
+      tasksTitle: "Unified tasks",
+      tasksEmpty: "No ingestion or report extraction tasks",
+      types: {
+        dataset: "Dataset",
+        report_graph_collection: "Report graph library",
+      },
+      taskTypes: {
+        ingestion: "Ingestion",
+        report_extraction: "Report extraction",
+      },
     },
     actions: {
       refresh: "Refresh",
@@ -480,11 +870,34 @@ export const dataIngestionEnUS = {
     },
     import: {
       title: "New Data Ingestion",
+      resourceGroupKey: "Resource group key (optional)",
+      resourceGroupKeyHint:
+        "Files in one logical resource group share this key. Reuse it only when the upload is a newer version of that same resource. Leave it empty to create independent resources.",
+      memberKey: "Member key (optional for one file)",
+      memberKeyHint:
+        "A stable member identity inside the resource group, such as view-1 or body. Enter the previous member key when a renamed file should continue an existing version chain.",
+      purposeTitle: "Choose an ingestion type",
+      purposeData: "Standard data ingestion",
+      purposeReport: "Report entity and relation extraction",
+      purposeHint:
+        "Standard ingestion targets a dataset. Report extraction selects a data space and graph library and does not require a placeholder dataset.",
       modeFiles: "Multi-file Ingestion",
       modeSource: "Source Ingestion",
       uploadHint: "Click or drag one or more files here",
       uploadFormats:
-        "CSV, XLSX/XLSM, PDF, DOCX, TXT/MD, images, and video are supported up to 128 MB each. Multi-sheet Excel files are split into independent datasets.",
+        "CSV, XLSX/XLSM, PDF, DOCX, TXT/MD, images, and video are supported up to 128 MB each. Homogeneous ZIP archives can be uploaded as a batch. Multi-sheet Excel files are split into independent datasets.",
+      uniformZip: {
+        empty: "The ZIP contains no processable data files.",
+        unsafe_path: "The ZIP contains an unsafe path: {{detail}}",
+        nested_archive: "Nested archives are not supported: {{detail}}",
+        unsupported_type: "The ZIP contains an unsupported file type: {{detail}}",
+        mixed_types:
+          "Mixed-type ZIP archives are not supported. All files must belong to one data group.",
+        too_many_files: "The ZIP contains more than {{count}} files. Split it before uploading.",
+        file_too_large: "A file in the ZIP exceeds 128 MB: {{detail}}",
+        archive_too_large: "The expanded ZIP exceeds the 256 MB limit.",
+        compression_ratio: "The ZIP has an unsafe compression ratio.",
+      },
       dataset: "Target Dataset",
       datasetTypeIncompatible:
         "The selected files require a {{type}} or mixed dataset. Other dataset types are disabled.",
@@ -551,7 +964,7 @@ export const dataIngestionEnUS = {
       pipelineUnsupportedFiles:
         "The selected pipeline cannot process every file. Adjust the files or choose another pipeline.",
       reportGraphAgentOnly:
-        "Report extraction is handled by Report Ingestion Agent. Open that page to import reports.",
+        "This file is intended for report extraction. Choose the report extraction entry.",
       uploadStatus: {
         inspecting: "Inspecting",
         ready: "Ready to preview",
@@ -615,13 +1028,14 @@ export const dataIngestionEnUS = {
       editTitle: "Edit data pipeline",
       steps: "Steps",
       useTemplate: "Use this Pipeline",
-      goToReportAgent: "Open Report Ingestion Agent",
-      reportGraphAgentOnly: "Available only through Report Ingestion Agent",
+      goToReportAgent: "Use report extraction entry",
+      reportGraphAgentOnly: "Compatibility pipeline · not the primary path for new tasks",
       create: "Create User Pipeline",
       created: "User pipeline created",
       updated: "User pipeline updated",
       deleted: "User pipeline deleted",
       builtInLocked: "System default · Locked",
+      viewDefinition: "View definition",
       code: "Pipeline code",
       name: "Pipeline name",
       descriptionLabel: "Description",
@@ -835,11 +1249,16 @@ export const dataIngestionEnUS = {
       fileName: "File",
       dataset: "Dataset",
       status: "Status",
+      version: "File version",
+      currentVersion: "Current version",
+      historicalVersion: "Historical version",
       inserted: "Inserted",
       updated: "Updated",
       duplicates: "Duplicates",
       size: "Size",
       createdAt: "Created",
+      startedAt: "Started",
+      finishedAt: "Finished",
       detail: "Run Detail",
       statusFilter: "All statuses",
       stages: "Stages",
@@ -852,7 +1271,7 @@ export const dataIngestionEnUS = {
       autoRefreshing: "Active, refreshing automatically",
     },
     catalog: {
-      title: "Dataset Management",
+      title: "Datasets",
       description:
         "Manage ingested datasets and canonical records. Each dataset also appears under its source connection in the unified Data Catalog.",
       editTitle: "Edit Dataset",
@@ -1030,7 +1449,7 @@ export const dataIngestionEnUS = {
       attachFile: "Attach File",
       attachmentHint: "Up to 20 files and 1 GB total for grouped batch planning",
       messageGraphAttachmentHint:
-        "Up to 20 files and 1 GB total; TXT, MD, DOCX, and PDF are supported",
+        "Up to 20 files and 1 GB total; ordinary reports, shooting-bulletin CSV/Excel/ZIP files, and annotated images are supported",
       attachmentSent: "Attached file",
       attachmentsSummary: "{{count}} files selected, {{size}} MB total",
       attachmentInspectPending: "Inspecting",

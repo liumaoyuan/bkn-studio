@@ -6,7 +6,7 @@
  */
 
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
   listSpaces: vi.fn(),
@@ -38,15 +38,21 @@ vi.mock("@/modules/data-ingestion/services/data-ingestion.service", () => ({
 
 vi.mock("@/modules/data-ingestion", () => ({
   AgentWorkbenchScene: ({
+    acceptedFileTypes,
     interactionDisabled,
     messageContext,
+    sessionScopeKey,
   }: {
+    acceptedFileTypes?: string;
     interactionDisabled?: boolean;
     messageContext?: string;
+    sessionScopeKey?: string;
   }) => (
     <div
+      data-accepted-file-types={acceptedFileTypes}
       data-interaction-disabled={interactionDisabled ? "true" : "false"}
       data-message-context={messageContext}
+      data-session-scope={sessionScopeKey}
       data-testid="agent-workbench"
     />
   ),
@@ -72,12 +78,26 @@ vi.mock("@/modules/report-graph/components/ReportExtractionRulesPanel", async ()
         onCatalogLoaded?.({
           precedence: ["explicit_user", "default", "builtin_fallback"],
           effective: {},
-          default: {},
+          default: {
+            source: "default",
+            rule_profile_id: "",
+            version: "report-graph-default-rules-v4",
+            checksum: "abcdef1234567890",
+            name: "平台默认抽取方案",
+            content: "默认规则：保留原文证据并区分发生时间和观察时间。",
+          },
           user_profiles: [
             {
               id: "rule-1",
               name: "舰船规则",
               file_name: "ships.md",
+              rule_format: "natural_language",
+            },
+            {
+              id: "structured-rule-1",
+              name: "无 Agent 结构化规则",
+              file_name: "structured.yaml",
+              rule_format: "structured-v1",
             },
           ],
         });
@@ -91,6 +111,7 @@ vi.mock("@/modules/report-graph/components/ReportExtractionRulesPanel", async ()
 });
 
 import { ReportGraphAgentPage } from "@/modules/report-graph/pages/ReportGraphAgentPage";
+import { buildNoAgentImportPath } from "@/modules/report-graph/paths";
 import { WorkspaceScopeProvider } from "@/modules/report-graph/context/WorkspaceScopeProvider";
 
 function renderPage() {
@@ -102,6 +123,10 @@ function renderPage() {
 }
 
 describe("ReportGraphAgentPage", () => {
+  afterEach(() => {
+    window.__BKN_STUDIO_RUNTIME__ = undefined;
+  });
+
   beforeEach(() => {
     vi.clearAllMocks();
     mocks.rulesMounts = 0;
@@ -136,6 +161,14 @@ describe("ReportGraphAgentPage", () => {
     mocks.rememberedGraphId.mockReturnValue("graph-test");
   });
 
+  it("keeps the no-Agent entry under the deployment basename", () => {
+    window.__BKN_STUDIO_RUNTIME__ = { router: { basename: "/studio" } };
+
+    expect(buildNoAgentImportPath()).toBe(
+      "/studio/data-ingestion/import?purpose=report_extraction&mode=no_agent",
+    );
+  });
+
   it("binds the selected space to both report graph and Agent services", async () => {
     renderPage();
 
@@ -149,6 +182,18 @@ describe("ReportGraphAgentPage", () => {
       "data-interaction-disabled",
       "true",
     );
+    expect(screen.getByTestId("agent-workbench")).toHaveAttribute(
+      "data-accepted-file-types",
+      expect.stringContaining(".jpg,.jpeg,.png,.webp,.bmp,.tif,.tiff"),
+    );
+    expect(screen.getByTestId("agent-workbench")).toHaveAttribute(
+      "data-accepted-file-types",
+      expect.stringContaining(".csv,.xlsx,.xlsm,.zip"),
+    );
+    expect(screen.getByTestId("agent-workbench")).toHaveAttribute(
+      "data-session-scope",
+      "space-test:graph-test",
+    );
     expect(screen.queryByTestId("extraction-rules")).not.toBeInTheDocument();
     fireEvent.click(screen.getByTestId("confirm-storage-location"));
     expect(screen.getByTestId("agent-workbench")).toHaveAttribute(
@@ -156,6 +201,7 @@ describe("ReportGraphAgentPage", () => {
       "false",
     );
     expect(screen.getByTestId("extraction-rules")).toBeInTheDocument();
+    expect(screen.getByText("abcdef123456")).toBeInTheDocument();
   });
 
   it("reloads extraction rules when the data space changes", async () => {
@@ -313,6 +359,10 @@ describe("ReportGraphAgentPage", () => {
         "data-interaction-disabled",
         "true",
       );
+      expect(screen.getByTestId("agent-workbench")).toHaveAttribute(
+        "data-session-scope",
+        "space-test:graph-next",
+      );
       expect(screen.getByTestId("confirm-storage-location")).toBeInTheDocument();
     });
   });
@@ -386,6 +436,7 @@ describe("ReportGraphAgentPage", () => {
 
     const ruleSelect = await screen.findByTestId("agent-rule-select");
     fireEvent.mouseDown(ruleSelect.querySelector(".ant-select-selector") ?? ruleSelect);
+    expect(screen.queryByText("无 Agent 结构化规则 · structured.yaml")).not.toBeInTheDocument();
     fireEvent.click(await screen.findByText("舰船规则 · ships.md"));
 
     await waitFor(() => {

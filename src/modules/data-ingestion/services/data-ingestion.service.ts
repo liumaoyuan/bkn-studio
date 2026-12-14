@@ -32,6 +32,8 @@ import type {
   DataIngestionCustomSkill,
   DataIngestionDatabaseCatalog,
   DataIngestionDataSource,
+  DataIngestionDataAsset,
+  DataIngestionDataTaskQueue,
   DataIngestionDataset,
   DataIngestionDatasetContract,
   DataIngestionDatasetPublication,
@@ -56,6 +58,7 @@ import type {
   DataIngestionSourceRoutePlan,
   DataIngestionSourceRouteSpec,
   DataIngestionStorageInfo,
+  DataIngestionUnifiedTask,
   JsonObject,
 } from "@/modules/data-ingestion/types/data-ingestion";
 
@@ -359,6 +362,134 @@ export const dataIngestionService = {
       .then((r) => r.data),
 
   overview: () => scopedHttp.get<DataIngestionOverview>(`${PREFIX}/overview`).then((r) => r.data),
+
+  listDataAssets: (
+    params: { q?: string; assetType?: string; page?: number; pageSize?: number } = {},
+  ) =>
+    scopedHttp
+      .get<{
+        items: DataIngestionDataAsset[];
+        total: number;
+        page: number;
+        page_size: number;
+      }>(`${PREFIX}/data-assets`, {
+        params: {
+          q: params.q || undefined,
+          asset_type: params.assetType || undefined,
+          page: params.page ?? 1,
+          page_size: params.pageSize ?? 100,
+        },
+      })
+      .then((r) => r.data),
+
+  listDataAssetTasks: (
+    params: {
+      q?: string;
+      taskType?: "ingestion" | "report_extraction";
+      status?: string;
+      page?: number;
+      pageSize?: number;
+    } = {},
+  ) =>
+    scopedHttp
+      .get<{
+        items: DataIngestionUnifiedTask[];
+        total: number;
+        page: number;
+        page_size: number;
+        queue: DataIngestionDataTaskQueue;
+      }>(`${PREFIX}/data-assets/tasks`, {
+        params: {
+          q: params.q || undefined,
+          task_type: params.taskType || undefined,
+          status: params.status || undefined,
+          page: params.page ?? 1,
+          page_size: params.pageSize ?? 20,
+        },
+      })
+      .then((r) => ({
+        ...r.data,
+        items: r.data.items.map((item) => ({
+          ...item,
+          can_cancel: item.can_cancel || ["queued", "running"].includes(item.status),
+          can_requeue: Boolean(item.can_requeue ?? item.can_resume),
+        })),
+      })),
+
+  listDataAssetTasksForSpace: (
+    spaceId: string,
+    params: {
+      q?: string;
+      taskType?: "ingestion" | "report_extraction";
+      status?: string;
+      page?: number;
+      pageSize?: number;
+    } = {},
+  ) =>
+    http
+      .get<{
+        items: DataIngestionUnifiedTask[];
+        total: number;
+        page: number;
+        page_size: number;
+        queue: DataIngestionDataTaskQueue;
+      }>(`${PREFIX}/data-assets/tasks`, {
+        headers: { "x-data-ingestion-space": spaceId },
+        params: {
+          q: params.q || undefined,
+          task_type: params.taskType || undefined,
+          status: params.status || undefined,
+          page: params.page ?? 1,
+          page_size: params.pageSize ?? 20,
+        },
+      })
+      .then((r) => ({
+        ...r.data,
+        items: r.data.items.map((item) => ({
+          ...item,
+          can_cancel: item.can_cancel || ["queued", "running"].includes(item.status),
+          can_requeue: Boolean(item.can_requeue ?? item.can_resume),
+        })),
+      })),
+
+  cancelDataAssetTask: (runId: string) =>
+    scopedHttp
+      .post<{ run_id: string; status: string }>(
+        `${PREFIX}/data-assets/tasks/report_extraction/${encodeURIComponent(runId)}/cancel`,
+      )
+      .then((r) => r.data),
+
+  cancelDataAssetTaskForSpace: (spaceId: string, runId: string) =>
+    http
+      .post<{ run_id: string; status: string }>(
+        `${PREFIX}/data-assets/tasks/report_extraction/${encodeURIComponent(runId)}/cancel`,
+        undefined,
+        { headers: { "x-data-ingestion-space": spaceId } },
+      )
+      .then((r) => r.data),
+
+  resumeDataAssetTask: (runId: string) =>
+    scopedHttp
+      .post<{ run_id: string; status: string }>(
+        `${PREFIX}/data-assets/tasks/report_extraction/${encodeURIComponent(runId)}/resume`,
+      )
+      .then((r) => r.data),
+
+  requeueDataAssetTask: (runId: string) =>
+    scopedHttp
+      .post<{ run_id: string; status: string }>(
+        `${PREFIX}/data-assets/tasks/report_extraction/${encodeURIComponent(runId)}/requeue`,
+      )
+      .then((r) => r.data),
+
+  requeueDataAssetTaskForSpace: (spaceId: string, runId: string) =>
+    http
+      .post<{ run_id: string; status: string }>(
+        `${PREFIX}/data-assets/tasks/report_extraction/${encodeURIComponent(runId)}/requeue`,
+        undefined,
+        { headers: { "x-data-ingestion-space": spaceId } },
+      )
+      .then((r) => r.data),
 
   listSources: () =>
     scopedHttp.get<DataIngestionDataSource[]>(`${PREFIX}/sources`).then((r) => r.data),
@@ -669,7 +800,7 @@ export const dataIngestionService = {
       })
       .then((r) => r.data),
 
-  listPipelineExecutionsForSpacePage: (spaceId: string, page = 1, pageSize = 200) =>
+  listPipelineExecutionsForSpacePage: (spaceId: string, page = 1, pageSize = 200, status = "") =>
     http
       .get<{
         items: DataIngestionPipelineExecution[];
@@ -678,7 +809,11 @@ export const dataIngestionService = {
         total: number;
       }>(`${PREFIX}/capabilities/pipeline-executions/page`, {
         headers: { "x-data-ingestion-space": spaceId },
-        params: { page, page_size: pageSize },
+        params: {
+          page,
+          page_size: pageSize,
+          status: status || undefined,
+        },
       })
       .then((r) => r.data),
 
@@ -732,6 +867,8 @@ export const dataIngestionService = {
     templateCode: string;
     sourceId?: string;
     parsePlan?: DataIngestionSheetParsePlan;
+    resourceKey?: string;
+    memberKey?: string;
   }) => {
     const body = new FormData();
     body.append("file", payload.file);
@@ -743,6 +880,12 @@ export const dataIngestionService = {
     if (payload.parsePlan) {
       body.append("parse_plan", JSON.stringify(payload.parsePlan));
     }
+    if (payload.resourceKey) {
+      body.append("resource_key", payload.resourceKey);
+    }
+    if (payload.memberKey) {
+      body.append("member_key", payload.memberKey);
+    }
     return scopedHttp.post<DataIngestionRun>(`${PREFIX}/runs`, body).then((r) => r.data);
   },
 
@@ -753,6 +896,8 @@ export const dataIngestionService = {
     sourceId?: string;
     sheetNames: string[];
     sheetPlans?: DataIngestionSheetParsePlan[];
+    resourceKey?: string;
+    memberKey?: string;
   }) => {
     const body = new FormData();
     body.append("file", payload.file);
@@ -764,6 +909,12 @@ export const dataIngestionService = {
     }
     if (payload.sourceId) {
       body.append("source_id", payload.sourceId);
+    }
+    if (payload.resourceKey) {
+      body.append("resource_key", payload.resourceKey);
+    }
+    if (payload.memberKey) {
+      body.append("member_key", payload.memberKey);
     }
     return scopedHttp
       .post<{ items: DataIngestionExcelSheetRunItem[] }>(`${PREFIX}/runs/excel-sheets`, body)
@@ -841,6 +992,19 @@ export const dataIngestionService = {
     } while (items.length < total);
     return items;
   },
+
+  listDatasetsForSpacePage: (spaceId: string, page = 1, pageSize = 200) =>
+    http
+      .get<{
+        items: DataIngestionDataset[];
+        total: number;
+        page: number;
+        page_size: number;
+      }>(`${PREFIX}/datasets/page`, {
+        headers: { "x-data-ingestion-space": spaceId },
+        params: { page, page_size: pageSize },
+      })
+      .then((result) => result.data),
 
   listDatasetsForSpace: (spaceId: string) =>
     loadAllDatasetPages(async (page, pageSize) => {

@@ -32,6 +32,34 @@
   width: 100%;
 }
 
+.changeMoments {
+  display: flex;
+  gap: 8px;
+  overflow-x: auto;
+  padding: 2px 1px 8px;
+}
+
+.changeMoments :global(.ant-btn) {
+  display: inline-flex;
+  height: auto;
+  flex: 0 0 auto;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 1px;
+  padding: 6px 10px;
+  white-space: nowrap;
+}
+
+.changeMoments :global(.ant-btn span:last-child) {
+  color: var(--openbkn-color-text-secondary, #667085);
+  font-size: 11px;
+}
+
+.changeMomentSelected {
+  border-color: var(--openbkn-color-primary, #1677ff);
+  background: var(--openbkn-color-primary-bg, #e6f4ff);
+}
+
 .reviewWorkspace {
   display: flex;
   flex-direction: column;

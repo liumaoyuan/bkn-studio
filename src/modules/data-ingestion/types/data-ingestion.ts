@@ -140,9 +140,72 @@ export interface DataIngestionDataset {
   physical_table?: string;
   partition_mode?: string;
   record_count: number;
+  current_run_id?: string;
   publication_status?: string;
   last_ingested_at: string | null;
   created_at: string;
+}
+
+export interface DataIngestionAssetMetrics {
+  records: number;
+  reports: number;
+  entities: number;
+  relations: number;
+  events: number;
+}
+
+export interface DataIngestionDataAsset {
+  asset_key: string;
+  id: string;
+  asset_type: "dataset" | "report_graph_collection";
+  name: string;
+  description: string;
+  status: string;
+  space_id: string;
+  space_name: string;
+  storage_location: string;
+  detail_path: string;
+  metrics: DataIngestionAssetMetrics;
+  created_at: string | null;
+  updated_at: string | null;
+}
+
+export interface DataIngestionUnifiedTask {
+  task_key: string;
+  id: string;
+  task_type: "ingestion" | "report_extraction";
+  status: string;
+  current_stage: string;
+  asset_key: string;
+  asset_id: string;
+  asset_name: string;
+  filename: string;
+  source_object: string;
+  owner_subject: string;
+  counts: Record<string, number>;
+  model_name: string;
+  rule_source: string;
+  rule_version: string;
+  created_at: string | null;
+  started_at: string | null;
+  finished_at: string | null;
+  error_message: string;
+  warnings?: Array<{
+    code?: string;
+    message?: string;
+    severity?: "info" | "warning" | string;
+  }>;
+  progress: number;
+  can_cancel: boolean;
+  can_requeue: boolean;
+  /** @deprecated Compatibility alias for older task responses. */
+  can_resume?: boolean;
+}
+
+export interface DataIngestionDataTaskQueue {
+  ingestion_workers: number;
+  report_extraction_workers: number;
+  max_report_batch_files: number;
 }
 
 export interface DataIngestionExcelSheetRunItem {
@@ -263,6 +326,11 @@ export interface DataIngestionRun {
   source_context?: JsonObject | null;
   file_size: number;
   fingerprint: string;
+  resource_key?: string;
+  member_key?: string;
+  version_number?: number;
+  is_current?: boolean;
+  activated_at?: string | null;
   fetched_count: number;
   inserted_count: number;
   updated_count: number;

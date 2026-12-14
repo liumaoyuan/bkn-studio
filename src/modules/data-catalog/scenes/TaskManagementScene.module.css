@@ -35,3 +35,9 @@
 .tabs :global(.ant-tabs-nav) {
   margin-bottom: 16px;
 }
+
+.taskKindView {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}

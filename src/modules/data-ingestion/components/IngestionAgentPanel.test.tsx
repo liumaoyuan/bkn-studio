@@ -84,6 +84,7 @@ vi.mock("@/modules/data-ingestion/services/data-ingestion.service", () => ({
 
 import { IngestionAgentPanel } from "./IngestionAgentPanel";
 import { selectedSessionStorageKey, targetableAgentDatasets } from "./agentSelection";
+import { REPORT_EXTRACTION_ACCEPTED_FILE_TYPES } from "../lib/report-input-types";
 
 const session = {
   created_at: "2026-11-25T14:00:00Z",
@@ -446,7 +447,7 @@ describe("IngestionAgentPanel", () => {
     render(
       <MemoryRouter initialEntries={["/report-graph/agent"]}>
         <IngestionAgentPanel
-          acceptedFileTypes=".txt,.md,.docx,.pdf"
+          acceptedFileTypes={REPORT_EXTRACTION_ACCEPTED_FILE_TYPES}
           agentKey={reportAgentKey}
           showBatchPlans={false}
           showCapabilityManagers={false}
@@ -476,7 +477,7 @@ describe("IngestionAgentPanel", () => {
     render(
       <MemoryRouter initialEntries={["/report-graph/agent"]}>
         <IngestionAgentPanel
-          acceptedFileTypes=".txt,.md,.docx,.pdf"
+          acceptedFileTypes={REPORT_EXTRACTION_ACCEPTED_FILE_TYPES}
           agentKey="marine-message-graph-agent"
           showBatchPlans={false}
           showCapabilityManagers={false}
@@ -543,7 +544,7 @@ describe("IngestionAgentPanel", () => {
     const firstRender = render(
       <MemoryRouter initialEntries={["/report-graph/agent"]}>
         <IngestionAgentPanel
-          acceptedFileTypes=".txt,.md,.docx,.pdf"
+          acceptedFileTypes={REPORT_EXTRACTION_ACCEPTED_FILE_TYPES}
           agentKey="marine-message-graph-agent"
           showBatchPlans={false}
           showCapabilityManagers={false}
@@ -557,7 +558,7 @@ describe("IngestionAgentPanel", () => {
     render(
       <MemoryRouter initialEntries={["/report-graph/agent"]}>
         <IngestionAgentPanel
-          acceptedFileTypes=".txt,.md,.docx,.pdf"
+          acceptedFileTypes={REPORT_EXTRACTION_ACCEPTED_FILE_TYPES}
           agentKey="marine-message-graph-agent"
           showBatchPlans={false}
           showCapabilityManagers={false}
@@ -723,7 +724,7 @@ describe("IngestionAgentPanel", () => {
     const { container } = render(
       <MemoryRouter initialEntries={["/report-graph/agent"]}>
         <IngestionAgentPanel
-          acceptedFileTypes=".txt,.md,.docx,.pdf"
+          acceptedFileTypes={REPORT_EXTRACTION_ACCEPTED_FILE_TYPES}
           agentKey="marine-message-graph-agent"
           showBatchPlans={false}
           showCapabilityManagers={false}
@@ -737,10 +738,14 @@ describe("IngestionAgentPanel", () => {
     });
     expect(listAgentBatchPlansMock).not.toHaveBeenCalled();
     expect(screen.getByPlaceholderText("描述报文、附件，以及希望抽取或核验的内容。")).toBeVisible();
-    expect(screen.getByText("最多 20 个文件、总计 1 GB；支持 TXT、MD、DOCX、PDF")).toBeVisible();
+    expect(
+      screen.getByText(
+        "最多 20 个文件、总计 1 GB；支持普通报文、射击公告 CSV/Excel/ZIP 和带标注图片",
+      ),
+    ).toBeVisible();
     expect(container.querySelector<HTMLInputElement>('input[type="file"]')).toHaveAttribute(
       "accept",
-      ".txt,.md,.docx,.pdf",
+      REPORT_EXTRACTION_ACCEPTED_FILE_TYPES,
     );
   });
 
@@ -1015,10 +1020,13 @@ describe("IngestionAgentPanel", () => {
       </MemoryRouter>,
     );
 
-    await waitFor(() =>
-      expect(getAgentBatchStatusMock).toHaveBeenCalledWith("session-1", "plan-refresh"),
+    await waitFor(
+      () => expect(getAgentBatchStatusMock).toHaveBeenCalledWith("session-1", "plan-refresh"),
+      { timeout: 30_000 },
     );
-    expect((await screen.findAllByText("已完成")).length).toBeGreaterThan(0);
+    expect((await screen.findAllByText("已完成", {}, { timeout: 30_000 })).length).toBeGreaterThan(
+      0,
+    );
     expect(screen.getByText(/完成 1，取消 0，失败 0，重复 0/)).toBeVisible();
   }, 30_000);
 

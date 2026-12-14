@@ -18,6 +18,7 @@ import type {
   EvaluationRunView,
   EventView,
   EventAlignmentView,
+  FactRevisionPage,
   HardCaseView,
   LexiconTermView,
   PageResult,
@@ -31,7 +32,7 @@ import type {
   ReportSummary,
   SubgraphView,
   SyncOverview,
-  TimelineItem,
+  TimelineResult,
 } from "@/modules/report-graph/types/report-graph";
 
 const DATA_INGESTION_PREFIX = "/data-ingestion";
@@ -85,6 +86,8 @@ const scopedHttp = {
 export type ReportIngestPayload = {
   file: File;
   graphId?: string;
+  documentKey?: string;
+  targetReportId?: string;
   title?: string;
   reportType?: string;
   issuer?: string;
@@ -125,6 +128,35 @@ export type BatchReviewPayload = {
   decision: "approve" | "reject" | "publish";
   reason?: string;
 };
+
+type BatchReviewResponse = {
+  processed: number;
+  failed: number;
+  errors: Array<{
+    target_type: string;
+    target_id: string;
+    candidate_id: string;
+    error: string;
+  }>;
+  results: Array<{
+    id: string;
+    target_type: string;
+    target_id: string;
+    decision: string;
+    new_status: string;
+  }>;
+  sync: {
+    processed: number;
+    succeeded: number;
+    skipped: number;
+    failed: number;
+    dead_lettered: number;
+    error?: string;
+  };
+  saved?: boolean;
+};
+
+const MAX_BATCH_REVIEW_REQUEST_ITEMS = 500;
 
 export const reportGraphService = {
   setActiveSpace(spaceId: string) {
@@ -186,6 +218,13 @@ export const reportGraphService = {
       .post<ReportGraphRuleProfile>(`${PREFIX}/rules`, body)
       .then((response) => response.data);
   },
+
+  getRuleTemplate: (ruleFormat: "yaml" | "json" = "yaml") =>
+    scopedHttp
+      .get<{ filename: string; content: string }>(`${PREFIX}/rules/template`, {
+        params: { rule_format: ruleFormat },
+      })
+      .then((response) => response.data),
 
   deleteRule: (profileId: string) =>
     scopedHttp
@@ -315,10 +354,37 @@ export const reportGraphService = {
       })
       .then((response) => response.data),
 
-  getReportText: (reportId: string) =>
-    scopedHttp
-      .get<ReportSourceText>(`${PREFIX}/reports/${encodeURIComponent(reportId)}/text`)
-      .then((response) => response.data),
+  getReportText: (
+    reportId: string,
+    params: {
+      chunkStart?: number;
+      charOffset?: number;
+      chunkLimit?: number;
+      maxChars?: number;
+    } = {},
+  ) => {
+    const url = `${PREFIX}/reports/${encodeURIComponent(reportId)}/text`;
+    const hasParams =
+      params.chunkStart !== undefined ||
+      params.charOffset !== undefined ||
+      params.chunkLimit !== undefined ||
+      params.maxChars !== undefined;
+    return scopedHttp
+      .get<ReportSourceText>(
+        url,
+        hasParams
+          ? {
+              params: {
+                chunk_start: params.chunkStart,
+                char_offset: params.charOffset,
+                chunk_limit: params.chunkLimit,
+                max_chars: params.maxChars,
+              },
+            }
+          : undefined,
+      )
+      .then((response) => response.data);
+  },
 
   retryRun: (runId: string) =>
     scopedHttp
@@ -331,10 +397,26 @@ export const reportGraphService = {
       }>(`${PREFIX}/runs/${encodeURIComponent(runId)}/retry`)
       .then((response) => response.data),
 
+  cancelRun: (runId: string, reason = "") =>
+    scopedHttp
+      .post<{
+        run_id: string;
+        status: string;
+        cancellation: Record<string, unknown>;
+        execution_mode: string;
+        checkpoint_resume: boolean;
+        requeue_semantics: string;
+      }>(`${PREFIX}/runs/${encodeURIComponent(runId)}/cancel`, {
+        reason,
+      })
+      .then((response) => response.data),
+
   ingestReport: (payload: ReportIngestPayload) => {
     const body = new FormData();
     body.append("file", payload.file);
     body.append("graph_id", payload.graphId ?? activeGraphId);
+    body.append("document_key", payload.documentKey ?? "");
+    body.append("target_report_id", payload.targetReportId ?? "");
     body.append("title", payload.title ?? "");
     body.append("report_type", payload.reportType ?? "report");
     body.append("issuer", payload.issuer ?? "");
@@ -438,8 +520,13 @@ export const reportGraphService = {
       evidenceDepth?: "summary" | "assertion" | "evidence";
       includeUnreviewed?: boolean;
       relationTypes?: string[];
+      at?: string;
       startAt?: string;
       endAt?: string;
+      asOfSystemTime?: string;
+      includeHistory?: boolean;
+      includeSuperseded?: boolean;
+      timeBasis?: string;
     },
   ) =>
     scopedHttp
@@ -453,8 +540,13 @@ export const reportGraphService = {
           evidence_depth: params.evidenceDepth ?? "summary",
           include_unreviewed: params.includeUnreviewed ?? false,
           relation_types: params.relationTypes?.join(",") || undefined,
+          at: params.at || undefined,
           start_at: params.startAt || undefined,
           end_at: params.endAt || undefined,
+          as_of_system_time: params.asOfSystemTime || undefined,
+          include_history: params.includeHistory || undefined,
+          include_superseded: params.includeSuperseded || undefined,
+          time_basis: params.timeBasis || undefined,
         },
       })
       .then((response) => response.data),
@@ -467,8 +559,13 @@ export const reportGraphService = {
     evidenceDepth?: "summary" | "assertion" | "evidence";
     includeUnreviewed?: boolean;
     relationTypes?: string[];
+    at?: string;
     startAt?: string;
     endAt?: string;
+    asOfSystemTime?: string;
+    includeHistory?: boolean;
+    includeSuperseded?: boolean;
+    timeBasis?: string;
   }) =>
     scopedHttp
       .get<SubgraphView>(`${PREFIX}/graph-overview`, {
@@ -480,8 +577,13 @@ export const reportGraphService = {
           evidence_depth: params.evidenceDepth ?? "summary",
           include_unreviewed: params.includeUnreviewed ?? false,
           relation_types: params.relationTypes?.join(",") || undefined,
+          at: params.at || undefined,
           start_at: params.startAt || undefined,
           end_at: params.endAt || undefined,
+          as_of_system_time: params.asOfSystemTime || undefined,
+          include_history: params.includeHistory || undefined,
+          include_superseded: params.includeSuperseded || undefined,
+          time_basis: params.timeBasis || undefined,
         },
       })
       .then((response) => response.data),
@@ -494,8 +596,13 @@ export const reportGraphService = {
     objectEntityId?: string;
     status?: string;
     q?: string;
+    at?: string;
     startAt?: string;
     endAt?: string;
+    asOfSystemTime?: string;
+    includeHistory?: boolean;
+    includeSuperseded?: boolean;
+    timeBasis?: string;
   }) =>
     scopedHttp
       .get<PageResult<AssertionView>>(`${PREFIX}/assertions`, {
@@ -507,8 +614,13 @@ export const reportGraphService = {
           object_entity_id: params.objectEntityId || undefined,
           status: params.status || undefined,
           q: params.q || undefined,
+          at: params.at || undefined,
           start_at: params.startAt || undefined,
           end_at: params.endAt || undefined,
+          as_of_system_time: params.asOfSystemTime || undefined,
+          include_history: params.includeHistory || undefined,
+          include_superseded: params.includeSuperseded || undefined,
+          time_basis: params.timeBasis || undefined,
         },
       })
       .then((response) => response.data),
@@ -523,8 +635,13 @@ export const reportGraphService = {
     pageSize?: number;
     q?: string;
     status?: string;
+    at?: string;
     startAt?: string;
     endAt?: string;
+    asOfSystemTime?: string;
+    includeHistory?: boolean;
+    includeSuperseded?: boolean;
+    timeBasis?: string;
   }) =>
     scopedHttp
       .get<PageResult<EventView>>(`${PREFIX}/events`, {
@@ -533,8 +650,13 @@ export const reportGraphService = {
           page_size: params.pageSize ?? 20,
           q: params.q || undefined,
           status: params.status || undefined,
+          at: params.at || undefined,
           start_at: params.startAt || undefined,
           end_at: params.endAt || undefined,
+          as_of_system_time: params.asOfSystemTime || undefined,
+          include_history: params.includeHistory || undefined,
+          include_superseded: params.includeSuperseded || undefined,
+          time_basis: params.timeBasis || undefined,
         },
       })
       .then((response) => response.data),
@@ -573,19 +695,120 @@ export const reportGraphService = {
       })
       .then((response) => response.data),
 
-  timeline: (params: { reportId?: string; startAt?: string; endAt?: string }) =>
+  timeline: (params: {
+    reportId?: string;
+    at?: string;
+    startAt?: string;
+    endAt?: string;
+    asOfSystemTime?: string;
+    includeHistory?: boolean;
+    includeSuperseded?: boolean;
+    page?: number;
+    pageSize?: number;
+    maxItems?: number;
+    timeBasis?: string;
+  }) =>
     scopedHttp
-      .get<{ entries: TimelineItem[]; total: number }>(
+      .get<TimelineResult>(
         params.reportId
           ? `${PREFIX}/reports/${encodeURIComponent(params.reportId)}/timeline`
           : `${PREFIX}/timeline`,
         {
           params: {
+            at: params.at || undefined,
             start_at: params.startAt || undefined,
             end_at: params.endAt || undefined,
+            as_of_system_time: params.asOfSystemTime || undefined,
+            include_history: params.includeHistory || undefined,
+            include_superseded: params.includeSuperseded || undefined,
+            page: params.page ?? undefined,
+            page_size: params.pageSize ?? undefined,
+            limit: params.maxItems ?? undefined,
+            time_basis: params.timeBasis || undefined,
           },
         },
       )
+      .then((response) => response.data),
+
+  getAssertionRevisions: (
+    assertionId: string,
+    params: { page?: number; pageSize?: number; includeSnapshots?: boolean } = {},
+  ) =>
+    scopedHttp
+      .get<FactRevisionPage>(`${PREFIX}/assertions/${encodeURIComponent(assertionId)}/revisions`, {
+        params: {
+          page: params.page ?? 1,
+          page_size: params.pageSize ?? 50,
+          include_snapshots: params.includeSnapshots ?? true,
+        },
+      })
+      .then((response) => response.data),
+
+  getEventRevisions: (
+    eventId: string,
+    params: { page?: number; pageSize?: number; includeSnapshots?: boolean } = {},
+  ) =>
+    scopedHttp
+      .get<FactRevisionPage>(`${PREFIX}/events/${encodeURIComponent(eventId)}/revisions`, {
+        params: {
+          page: params.page ?? 1,
+          page_size: params.pageSize ?? 50,
+          include_snapshots: params.includeSnapshots ?? true,
+        },
+      })
+      .then((response) => response.data),
+
+  async getFactRevision(
+    targetType: "assertion" | "event",
+    targetId: string,
+    revisionId: string,
+  ): Promise<FactRevisionPage["revisions"][number] | null> {
+    const pageSize = 200;
+    let page = 1;
+    let total = Number.POSITIVE_INFINITY;
+    while ((page - 1) * pageSize < total) {
+      const result =
+        targetType === "assertion"
+          ? await reportGraphService.getAssertionRevisions(targetId, {
+              page,
+              pageSize,
+            })
+          : await reportGraphService.getEventRevisions(targetId, {
+              page,
+              pageSize,
+            });
+      const revision = result.revisions.find((item) => item.id === revisionId);
+      if (revision) {
+        return revision;
+      }
+      total = result.total;
+      if (!result.next_cursor) {
+        break;
+      }
+      page += 1;
+    }
+    return null;
+  },
+
+  replaceEvent: (payload: {
+    eventId: string;
+    replacementEventId: string;
+    reason: string;
+    evidenceIds?: string[];
+  }) =>
+    scopedHttp
+      .post<{
+        source_event_id: string;
+        replacement_event_id: string;
+        source_revision: Record<string, unknown>;
+        replacement_revision: Record<string, unknown>;
+        changed_assertions: Array<{ assertion_id: string; revision_id: string }>;
+        sync?: Record<string, unknown>;
+      }>(`${PREFIX}/events/${encodeURIComponent(payload.eventId)}/replace`, {
+        replacement_event_id: payload.replacementEventId,
+        reason: payload.reason,
+        evidence_ids: payload.evidenceIds ?? [],
+      })
       .then((response) => response.data),
 
   getEvidence: (evidenceId: string) =>
@@ -618,6 +841,11 @@ export const reportGraphService = {
         target_id: string;
         decision: string;
         new_status: string;
+        saved?: boolean;
+        sync?: {
+          failed?: number;
+          error?: string;
+        };
       }>(`${PREFIX}/reviews`, {
         target_type: payload.targetType,
         target_id: payload.targetId,
@@ -627,41 +855,62 @@ export const reportGraphService = {
       })
       .then((response) => response.data),
 
-  batchReview: (payload: BatchReviewPayload) =>
-    scopedHttp
-      .post<{
-        processed: number;
-        failed: number;
-        errors: Array<{
-          target_type: string;
-          target_id: string;
-          candidate_id: string;
-          error: string;
-        }>;
-        results: Array<{
-          id: string;
-          target_type: string;
-          target_id: string;
-          decision: string;
-          new_status: string;
-        }>;
-        sync: {
-          processed: number;
-          succeeded: number;
-          skipped: number;
-          failed: number;
-          dead_lettered: number;
-        };
-      }>(`${PREFIX}/reviews/batch`, {
-        items: payload.items.map((item) => ({
-          target_type: item.targetType,
-          target_id: item.targetId,
-          candidate_id: item.candidateId ?? "",
-        })),
-        decision: payload.decision,
-        reason: payload.reason ?? "",
-      })
-      .then((response) => response.data),
+  batchReview: async (payload: BatchReviewPayload): Promise<BatchReviewResponse> => {
+    const aggregate: BatchReviewResponse = {
+      processed: 0,
+      failed: 0,
+      errors: [],
+      results: [],
+      sync: {
+        processed: 0,
+        succeeded: 0,
+        skipped: 0,
+        failed: 0,
+        dead_lettered: 0,
+      },
+      saved: false,
+    };
+    for (let offset = 0; offset < payload.items.length; offset += MAX_BATCH_REVIEW_REQUEST_ITEMS) {
+      const items = payload.items.slice(offset, offset + MAX_BATCH_REVIEW_REQUEST_ITEMS);
+      try {
+        const response = await scopedHttp.post<BatchReviewResponse>(`${PREFIX}/reviews/batch`, {
+          items: items.map((item) => ({
+            target_type: item.targetType,
+            target_id: item.targetId,
+            candidate_id: item.candidateId ?? "",
+          })),
+          decision: payload.decision,
+          reason: payload.reason ?? "",
+        });
+        const result = response.data;
+        const sync = result.sync ?? aggregate.sync;
+        aggregate.processed += result.processed ?? 0;
+        aggregate.failed += result.failed ?? 0;
+        aggregate.errors.push(...(result.errors ?? []));
+        aggregate.results.push(...(result.results ?? []));
+        aggregate.saved = aggregate.saved || Boolean(result.saved);
+        aggregate.sync.processed += sync.processed ?? 0;
+        aggregate.sync.succeeded += sync.succeeded ?? 0;
+        aggregate.sync.skipped += sync.skipped ?? 0;
+        aggregate.sync.failed += sync.failed ?? 0;
+        aggregate.sync.dead_lettered += sync.dead_lettered ?? 0;
+        aggregate.sync.error ||= sync.error;
+      } catch (error) {
+        const message = error instanceof Error ? error.message : String(error);
+        aggregate.failed += items.length;
+        aggregate.errors.push(
+          ...items.map((item) => ({
+            target_type: item.targetType,
+            target_id: item.targetId,
+            candidate_id: item.candidateId ?? "",
+            error: message,
+          })),
+        );
+        break;
+      }
+    }
+    return aggregate;
+  },
 
   mergeEntity: (payload: { sourceEntityId: string; targetEntityId: string; reason?: string }) =>
     scopedHttp
@@ -747,7 +996,7 @@ export const reportGraphService = {
         failed: number;
         dead_lettered: number;
       }>(`${PREFIX}/sync/process`, {
-        limit: 1000,
+        limit: 200,
         worker_id: "studio-report-graph",
         max_attempts: 8,
       })
@@ -846,12 +1095,28 @@ export const reportGraphService = {
       }>(`${PREFIX}/evaluation`)
       .then((response) => response.data),
 
-  runEvaluation: (datasetVersion = "report-graph-gold-v2") =>
+  runEvaluation: (
+    options: {
+      datasetVersion?: string;
+      extractionMode?: "rules" | "model";
+      modelId?: string;
+      modelName?: string;
+    } = {},
+  ) =>
     scopedHttp
-      .post<EvaluationRunView>(`${PREFIX}/evaluation/run`, {
-        dataset_version: datasetVersion,
-        thresholds: {},
-      })
+      .post<EvaluationRunView>(
+        `${PREFIX}/evaluation/run`,
+        {
+          dataset_version: options.datasetVersion ?? "report-graph-gold-v2",
+          thresholds: {},
+          extraction_mode: options.extractionMode ?? "rules",
+          model_id: options.modelId ?? "",
+          model_name: options.modelName ?? "",
+        },
+        {
+          timeout: 180_000,
+        },
+      )
       .then((response) => response.data),
 
   listHardCases: (params: { status?: string; page?: number; pageSize?: number }) =>

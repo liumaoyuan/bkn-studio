@@ -5,7 +5,7 @@
  * Conditions. See LICENSE for the full text.
  */
 
-import { Tabs } from "antd";
+import { Segmented, Tabs } from "antd";
 import { useEffect } from "react";
 import { useTranslation } from "react-i18next";
 import { useSearchParams } from "react-router-dom";
@@ -13,6 +13,7 @@ import { useSearchParams } from "react-router-dom";
 import { IndexBuildListScene } from "@/modules/data-catalog/scenes/IndexBuildListScene";
 
 import { IngestionRunTaskPanel } from "../components/IngestionRunTaskPanel";
+import { ReportExtractionTaskPanel } from "../components/ReportExtractionTaskPanel";
 import {
   DiscoverTaskListPanel,
   SemanticUnderstandingTaskListPanel,
@@ -20,6 +21,7 @@ import {
 import styles from "./TaskManagementScene.module.css";
 
 type TaskManagementTab = "data-ingestion" | "discover" | "index-build" | "semantic-understanding";
+type DataIngestionTaskKind = "ingestion" | "report_extraction";
 
 function resolveTaskManagementTab(value: string | null): TaskManagementTab {
   if (value === "data-ingestion" || value === "index-build" || value === "semantic-understanding") {
@@ -28,10 +30,15 @@ function resolveTaskManagementTab(value: string | null): TaskManagementTab {
   return "discover";
 }
 
+function resolveDataIngestionTaskKind(value: string | null): DataIngestionTaskKind {
+  return value === "report_extraction" ? "report_extraction" : "ingestion";
+}
+
 export function TaskManagementScene() {
   const { t } = useTranslation();
   const [searchParams, setSearchParams] = useSearchParams();
   const activeTab = resolveTaskManagementTab(searchParams.get("tab"));
+  const dataIngestionTaskKind = resolveDataIngestionTaskKind(searchParams.get("kind"));
 
   useEffect(() => {
     if (searchParams.get("tab") === activeTab) return;
@@ -54,7 +61,37 @@ export function TaskManagementScene() {
           {
             key: "data-ingestion",
             label: t("dataCatalog.taskManagement.tabs.dataIngestion"),
-            children: <IngestionRunTaskPanel />,
+            children: (
+              <div className={styles.taskKindView}>
+                <Segmented
+                  block
+                  data-testid="task-kind-switch"
+                  onChange={(value) => {
+                    const nextKind = resolveDataIngestionTaskKind(String(value));
+                    const nextParams = new URLSearchParams(searchParams);
+                    nextParams.set("tab", "data-ingestion");
+                    nextParams.set("kind", nextKind);
+                    setSearchParams(nextParams, { replace: true });
+                  }}
+                  options={[
+                    {
+                      label: t("dataCatalog.taskManagement.taskKinds.ingestion"),
+                      value: "ingestion",
+                    },
+                    {
+                      label: t("dataCatalog.taskManagement.taskKinds.reportExtraction"),
+                      value: "report_extraction",
+                    },
+                  ]}
+                  value={dataIngestionTaskKind}
+                />
+                {dataIngestionTaskKind === "report_extraction" ? (
+                  <ReportExtractionTaskPanel />
+                ) : (
+                  <IngestionRunTaskPanel />
+                )}
+              </div>
+            ),
           },
           {
             key: "discover",

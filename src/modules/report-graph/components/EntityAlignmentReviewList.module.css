@@ -27,7 +27,34 @@
   display: flex;
   flex-direction: column;
   gap: 6px;
-  max-height: 280px;
+  max-height: 560px;
   padding: 10px 0 4px 24px;
   overflow-y: auto;
+}
+
+.candidate {
+  padding: 8px 10px;
+  border: 1px solid var(--ant-color-border-secondary);
+  border-radius: 8px;
+  background: var(--ant-color-fill-quaternary);
+}
+
+.policyDetails {
+  margin-top: 8px;
+  padding: 8px 10px;
+  border-radius: 6px;
+  background: var(--ant-color-bg-container);
+}
+
+.policyDetails summary {
+  color: var(--ant-color-primary);
+  cursor: pointer;
+  user-select: none;
+}
+
+.policyGrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+  gap: 8px 18px;
+  margin-top: 10px;
 }

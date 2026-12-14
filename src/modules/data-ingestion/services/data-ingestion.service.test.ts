@@ -45,6 +45,128 @@ describe("data-ingestion service", () => {
     });
   });
 
+  it("loads unified data assets and tasks for the active space", async () => {
+    http.get
+      .mockResolvedValueOnce({
+        data: { items: [], total: 0, page: 1, page_size: 100 },
+      })
+      .mockResolvedValueOnce({
+        data: { items: [], total: 0, page: 1, page_size: 20 },
+      });
+
+    await dataIngestionService.listDataAssets({ q: "海空", page: 3 });
+    await dataIngestionService.listDataAssetTasks({
+      taskType: "report_extraction",
+      page: 2,
+    });
+
+    expect(http.get).toHaveBeenNthCalledWith(1, "/data-ingestion/data-assets", {
+      headers: { "x-data-ingestion-space": "default" },
+      params: { q: "海空", page: 3, page_size: 100 },
+    });
+    expect(http.get).toHaveBeenNthCalledWith(2, "/data-ingestion/data-assets/tasks", {
+      headers: { "x-data-ingestion-space": "default" },
+      params: {
+        task_type: "report_extraction",
+        page: 2,
+        page_size: 20,
+      },
+    });
+  });
+
+  it("respects backend authority for report extraction cancellation and requeue", async () => {
+    http.get.mockResolvedValueOnce({
+      data: {
+        items: [
+          {
+            id: "run-running",
+            task_type: "report_extraction",
+            status: "running",
+            can_cancel: false,
+          },
+          {
+            id: "run-failed",
+            task_type: "report_extraction",
+            status: "failed",
+            can_cancel: false,
+            can_resume: true,
+          },
+          {
+            id: "run-cancelled",
+            task_type: "report_extraction",
+            status: "cancelled",
+            can_cancel: false,
+            can_resume: false,
+          },
+        ],
+        total: 3,
+        page: 1,
+        page_size: 20,
+      },
+    });
+
+    const result = await dataIngestionService.listDataAssetTasks({
+      taskType: "report_extraction",
+    });
+
+    expect(result.items[0].can_cancel).toBe(true);
+    expect(result.items[1].can_requeue).toBe(true);
+    expect(result.items[2].can_requeue).toBe(false);
+  });
+
+  it("queries and controls report extraction tasks for an explicit space", async () => {
+    http.get.mockResolvedValueOnce({
+      data: {
+        items: [
+          {
+            id: "run-1",
+            task_type: "report_extraction",
+            status: "failed",
+            can_cancel: false,
+            can_requeue: true,
+          },
+        ],
+        total: 1,
+        page: 1,
+        page_size: 20,
+        queue: {
+          ingestion_workers: 2,
+          report_extraction_workers: 2,
+          max_report_batch_files: 20,
+        },
+      },
+    });
+
+    await dataIngestionService.listDataAssetTasksForSpace("space-task", {
+      taskType: "report_extraction",
+      status: "failed",
+    });
+    await dataIngestionService.cancelDataAssetTaskForSpace("space-task", "run-1");
+    await dataIngestionService.requeueDataAssetTaskForSpace("space-task", "run-1");
+
+    expect(http.get).toHaveBeenCalledWith("/data-ingestion/data-assets/tasks", {
+      headers: { "x-data-ingestion-space": "space-task" },
+      params: {
+        status: "failed",
+        task_type: "report_extraction",
+        page: 1,
+        page_size: 20,
+      },
+    });
+    expect(http.post).toHaveBeenNthCalledWith(
+      1,
+      "/data-ingestion/data-assets/tasks/report_extraction/run-1/cancel",
+      undefined,
+      { headers: { "x-data-ingestion-space": "space-task" } },
+    );
+    expect(http.post).toHaveBeenNthCalledWith(
+      2,
+      "/data-ingestion/data-assets/tasks/report_extraction/run-1/requeue",
+      undefined,
+      { headers: { "x-data-ingestion-space": "space-task" } },
+    );
+  });
+
   it("preflights and deletes data spaces through control-level endpoints", async () => {
     http.post.mockResolvedValueOnce({
       data: {

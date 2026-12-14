@@ -16,6 +16,24 @@ vi.mock("react-i18next", async (importOriginal) => ({
 }));
 
 vi.mock("antd", () => ({
+  Segmented: ({
+    options,
+    value,
+    onChange,
+  }: {
+    options: Array<{ label: ReactNode; value: string }>;
+    value: string;
+    onChange: (value: string) => void;
+  }) => (
+    <div>
+      <output data-testid="active-task-kind">{value}</output>
+      {options.map((option) => (
+        <button key={option.value} onClick={() => onChange(option.value)} type="button">
+          {option.label}
+        </button>
+      ))}
+    </div>
+  ),
   Tabs: ({
     activeKey,
     items,
@@ -45,6 +63,10 @@ vi.mock("../components/IngestionRunTaskPanel", () => ({
   IngestionRunTaskPanel: () => <div>ingestion run panel</div>,
 }));
 
+vi.mock("../components/ReportExtractionTaskPanel", () => ({
+  ReportExtractionTaskPanel: () => <div>report extraction panel</div>,
+}));
+
 vi.mock("./TaskManagementTaskPanels", () => ({
   DiscoverTaskListPanel: () => <div>discover panel</div>,
   SemanticUnderstandingTaskListPanel: () => <div>semantic panel</div>,
@@ -66,6 +88,31 @@ describe("TaskManagementScene", () => {
     );
 
     expect(screen.getByTestId("active-tab").textContent).toBe("data-ingestion");
+    expect(screen.getByTestId("active-task-kind").textContent).toBe("ingestion");
+    expect(screen.getByText("ingestion run panel")).toBeTruthy();
+    expect(screen.queryByText("report extraction panel")).toBeNull();
+  });
+
+  it("switches between ingestion and report extraction tasks independently", () => {
+    render(
+      <MemoryRouter initialEntries={["/task-management?tab=data-ingestion&kind=report_extraction"]}>
+        <TaskManagementScene />
+        <LocationState />
+      </MemoryRouter>,
+    );
+
+    expect(screen.getByTestId("active-task-kind").textContent).toBe("report_extraction");
+    expect(screen.getByText("report extraction panel")).toBeTruthy();
+    expect(screen.queryByText("ingestion run panel")).toBeNull();
+
+    fireEvent.click(
+      screen.getByRole("button", {
+        name: "dataCatalog.taskManagement.taskKinds.ingestion",
+      }),
+    );
+    expect(screen.getByTestId("location").textContent).toBe(
+      "/task-management?tab=data-ingestion&kind=ingestion",
+    );
     expect(screen.getByText("ingestion run panel")).toBeTruthy();
   });
 

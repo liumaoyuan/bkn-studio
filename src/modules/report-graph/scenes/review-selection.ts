@@ -69,6 +69,17 @@ export function entityAlignmentBatchSelection(
   if (!preferred) {
     return null;
   }
+  const policy = preferred.evidence.policy;
+  const blockers =
+    policy?.candidate_blockers ??
+    policy?.blockers ??
+    policy?.checks
+      ?.filter((check) => check.status === "conflict" || !check.passed)
+      .map((check) => check.message ?? check.label) ??
+    [];
+  if (blockers.length > 0) {
+    return null;
+  }
   return {
     targetType: "entity_alignment",
     targetId: item.source_entity.id,
@@ -112,4 +123,19 @@ export async function collectAllPages<T>(
     }
   }
   return entries;
+}
+
+export async function loadReviewPage<T>(
+  loadPage: (page: number, pageSize: number) => Promise<PageResult<T>>,
+  requestedPage: number,
+  pageSize = 20,
+) {
+  let result = await loadPage(requestedPage, pageSize);
+  if (requestedPage > 1 && result.entries.length === 0 && result.total > 0) {
+    const lastPage = Math.max(1, Math.ceil(result.total / pageSize));
+    if (lastPage !== requestedPage) {
+      result = await loadPage(lastPage, pageSize);
+    }
+  }
+  return result;
 }
