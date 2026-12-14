@@ -178,6 +178,7 @@ export interface DataIngestionUnifiedTask {
   current_stage: string;
   asset_key: string;
   asset_id: string;
+  report_id?: string;
   asset_name: string;
   filename: string;
   source_object: string;
