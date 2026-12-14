@@ -496,7 +496,7 @@ export const dataIngestionEnUS = {
         updateSingleFile: "Select exactly one file when updating an existing report.",
         updateTargetRequired: "Select an existing report to update.",
         uploadHint:
-          "Upload TXT, MD, DOCX, PDF, a shooting-bulletin CSV/Excel, or an annotated image. Homogeneous tabular or image ZIP archives are also supported.",
+          "Upload TXT, MD, DOCX, PDF, a shooting-bulletin CSV/Excel, or an annotated image. Homogeneous document, tabular, or image ZIP archives are also supported.",
         replaceHint: "Click to replace the current file",
         batchHint:
           "Multi-file and batched submission are supported, up to {{count}} files per batch. Homogeneous ZIP archives are safely expanded and processed file by file; mixed-type archives are not yet supported.",

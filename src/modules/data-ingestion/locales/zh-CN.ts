@@ -478,7 +478,7 @@ export const dataIngestionZhCN = {
         updateSingleFile: "更新已有报文时每次只能选择一个文件",
         updateTargetRequired: "请选择要更新的已有报文",
         uploadHint:
-          "上传 TXT、MD、DOCX、PDF，或射击公告 CSV/Excel、带框图片；同类型表格或图片也可打包为 ZIP",
+          "上传 TXT、MD、DOCX、PDF，或射击公告 CSV/Excel、带框图片；同类型文档、表格或图片也可打包为 ZIP",
         replaceHint: "点击可替换当前文件",
         batchHint:
           "支持多文件与分批提交，单批最多 {{count}} 份；同类型 ZIP 会安全展开并逐文件处理，混合类型 ZIP 暂不支持。",
