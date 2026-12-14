@@ -15,6 +15,11 @@ import {
   listKnowledgeNetworkRelationTypes,
 } from "@/modules/knowledge-network/services/relation-type.service";
 import { listInstanceRelations } from "@/modules/knowledge-network/services/instance-relations.service";
+import { listDataImportRelationMappings } from "@/modules/knowledge-network/services/data-import.service";
+import {
+  resolveRelationValidity,
+  type RelationValidityConfig,
+} from "@/modules/knowledge-network/services/relation-validity";
 
 export type InstanceGraphNode = {
   id: string;
@@ -38,6 +43,10 @@ export type InstanceGraphEdge = {
   validTo?: string | null;
   /** 人工关系持久化的附加属性。 */
   properties?: Record<string, unknown> | null;
+  /** 该记录经过人工修改，重新识别时保留人工值。 */
+  manualEdited?: boolean;
+  /** 最近一次自动识别原值，可用于一键恢复。 */
+  sourceValues?: Record<string, unknown> | null;
 };
 
 export type InstanceGraphObjectTypeStat = {
@@ -430,6 +439,16 @@ export async function loadInstanceGraph(
   });
 
   const relationNames = new Map(relationTypes.map((item) => [item.id, item]));
+  const relationMappings = await listDataImportRelationMappings(networkId).catch(() => []);
+  const validityByRelation = new Map<string, RelationValidityConfig>(
+    relationMappings.map((item) => [
+      item.id,
+      {
+        validFromProperty: item.validFromProperty,
+        validToProperty: item.validToProperty,
+      },
+    ]),
+  );
   const relationStats: InstanceGraphRelationStat[] = [];
   const edges: InstanceGraphEdge[] = [];
   const edgeIds = new Set<string>();
@@ -448,6 +467,7 @@ export async function loadInstanceGraph(
       const detail = await getKnowledgeNetworkRelationTypeDetail(networkId, relation.id).catch(
         () => null,
       );
+      const validityConfig = validityByRelation.get(relation.id) ?? {};
       const mappings = detail?.propertyMappings ?? [];
       let joinPairs = mappings
         .map((mapping) => [mapping.sourcePropertyName, mapping.targetPropertyName] as const)
@@ -514,6 +534,7 @@ export async function loadInstanceGraph(
               relationTypeId: relation.id,
               source: sourceId,
               target: target.id,
+              ...resolveRelationValidity(row, validityConfig),
             });
             if (relationEdges >= maxEdgesPerRelation || edges.length >= maxEdges) break;
           }
@@ -577,6 +598,7 @@ export async function loadInstanceGraph(
             relationTypeId: relation.id,
             source: sourceId,
             target: targetId,
+            ...resolveRelationValidity(row, validityConfig),
           });
         }
       }
@@ -649,6 +671,8 @@ export async function loadInstanceGraph(
       validFrom: item.validFrom ?? null,
       validTo: item.validTo ?? null,
       properties: item.properties ?? null,
+      manualEdited: item.manualEdited ?? false,
+      sourceValues: item.sourceValues ?? null,
     });
   }
 
@@ -732,6 +756,16 @@ async function expandOneHop(
   const nodes: InstanceGraphNode[] = [];
   const edges: InstanceGraphEdge[] = [];
   const perRelation: ExpandInstanceNeighborsResult["perRelation"] = [];
+  const relationMappings = await listDataImportRelationMappings(networkId).catch(() => []);
+  const validityByRelation = new Map<string, RelationValidityConfig>(
+    relationMappings.map((item) => [
+      item.id,
+      {
+        validFromProperty: item.validFromProperty,
+        validToProperty: item.validToProperty,
+      },
+    ]),
+  );
 
   const touched = relationTypes.filter(
     (relation) =>
@@ -807,6 +841,10 @@ async function expandOneHop(
             relationTypeId: relation.id,
             source: isSource ? node.id : id,
             target: isSource ? id : node.id,
+            ...resolveRelationValidity(
+              isSource ? node.row : row,
+              validityByRelation.get(relation.id) ?? {},
+            ),
           });
         }
         added += 1;

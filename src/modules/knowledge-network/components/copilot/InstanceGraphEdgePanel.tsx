@@ -36,6 +36,12 @@ export function InstanceGraphEdgePanel({
   const sourceLabel = nodeById.get(edge.source)?.label ?? edge.source;
   const targetLabel = nodeById.get(edge.target)?.label ?? edge.target;
   const manual = Boolean(edge.manual || edge.id.startsWith("manual:"));
+  const statusClass = edge.manualEdited ? styles.manualEdited : manual ? styles.manual : styles.mapped;
+  const statusText = edge.manualEdited
+    ? t("knowledgeNetwork.instanceGraphRelationManualEdited")
+    : manual
+      ? t("knowledgeNetwork.instanceGraphRelationManual")
+      : t("knowledgeNetwork.instanceGraphRelationMapped");
 
   return (
     <aside className={styles.panel}>
@@ -55,11 +61,7 @@ export function InstanceGraphEdgePanel({
       <div className={styles.route}>
         {sourceLabel} <span>→</span> {targetLabel}
       </div>
-      <span className={manual ? styles.manual : styles.mapped}>
-        {manual
-          ? t("knowledgeNetwork.instanceGraphRelationManual")
-          : t("knowledgeNetwork.instanceGraphRelationMapped")}
-      </span>
+      <span className={statusClass}>{statusText}</span>
 
       <dl className={styles.meta}>
         <div>
@@ -83,12 +85,12 @@ export function InstanceGraphEdgePanel({
       {manual ? (
         <div className={styles.actions}>
           <AppButton
-            aria-label={t("knowledgeNetwork.instanceRelationEditProps")}
+            aria-label={t("knowledgeNetwork.instanceRelationEdit")}
             icon={<EditOutlined />}
             onClick={() => onEdit(edge.id)}
             size="small"
           >
-            {t("knowledgeNetwork.instanceRelationEditProps")}
+            {t("knowledgeNetwork.instanceRelationEdit")}
           </AppButton>
           <AppButton
             aria-label={t("knowledgeNetwork.instanceRelationDelete")}

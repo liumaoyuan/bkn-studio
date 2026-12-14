@@ -14,6 +14,7 @@ const listInstancesMock = vi.hoisted(() => vi.fn());
 const listRelationsMock = vi.hoisted(() => vi.fn());
 const getRelationDetailMock = vi.hoisted(() => vi.fn());
 const listInstanceRelationsMock = vi.hoisted(() => vi.fn());
+const listRelationMappingsMock = vi.hoisted(() => vi.fn());
 
 vi.mock("@/modules/knowledge-network/services/object-type.service", () => ({
   getKnowledgeNetworkObjectTypeDetail: vi.fn(() => Promise.resolve(null)),
@@ -30,6 +31,10 @@ vi.mock("@/modules/knowledge-network/services/instance-relations.service", () =>
   listInstanceRelations: listInstanceRelationsMock,
 }));
 
+vi.mock("@/modules/knowledge-network/services/data-import.service", () => ({
+  listDataImportRelationMappings: listRelationMappingsMock,
+}));
+
 describe("instance-graph.service - loadInstanceGraph", () => {
   beforeEach(() => {
     listObjectTypesMock.mockReset();
@@ -38,6 +43,8 @@ describe("instance-graph.service - loadInstanceGraph", () => {
     getRelationDetailMock.mockReset();
     listInstanceRelationsMock.mockReset();
     listInstanceRelationsMock.mockResolvedValue([]);
+    listRelationMappingsMock.mockReset();
+    listRelationMappingsMock.mockResolvedValue([]);
   });
 
   it("只拉取已绑定对象类，并按属性映射 join 出实例边", async () => {
@@ -111,6 +118,67 @@ describe("instance-graph.service - loadInstanceGraph", () => {
     });
     // 「会晤」一端对象类未绑定，不应计入空边。
     expect(data.relations.find((item) => item.id === "meet")?.loaded).toBe(false);
+  });
+
+  it("把来源行的任职日期写到映射关系边上", async () => {
+    listObjectTypesMock.mockResolvedValue([
+      { id: "officer", name: "军官", dataSource: { id: "res-officer", type: "resource" } },
+      { id: "organization", name: "组织单位", dataSource: { id: "res-org", type: "resource" } },
+    ]);
+    listInstancesMock.mockImplementation((_networkId: string, objectTypeId: string) => {
+      if (objectTypeId === "officer") {
+        return Promise.resolve({
+          rows: [
+            {
+              _instance_id: "officer_1",
+              _display: "邱俊荣",
+              org_ref: "O1",
+              start_date: "2018-05-03",
+              end_date: "2020-08-31",
+            },
+          ],
+          total: 1,
+        });
+      }
+      return Promise.resolve({
+        rows: [{ _instance_id: "org_1", _display: "海军司令部", org_id: "O1" }],
+        total: 1,
+      });
+    });
+    listRelationsMock.mockResolvedValue([
+      {
+        id: "serves",
+        name: "任职于",
+        sourceObjectTypeId: "officer",
+        targetObjectTypeId: "organization",
+      },
+    ]);
+    getRelationDetailMock.mockResolvedValue({
+      propertyMappings: [{ sourcePropertyName: "org_ref", targetPropertyName: "org_id" }],
+    });
+    listRelationMappingsMock.mockResolvedValue([
+      {
+        id: "serves",
+        name: "任职于",
+        sourceObjectTypeId: "officer",
+        targetObjectTypeId: "organization",
+        sourceProperty: "org_ref",
+        targetProperty: "org_id",
+        validFromProperty: "start_date",
+        validToProperty: "end_date",
+      },
+    ]);
+
+    const { loadInstanceGraph } =
+      await import("@/modules/knowledge-network/services/instance-graph.service");
+    const data = await loadInstanceGraph("kn-1");
+
+    expect(data.edges[0]).toMatchObject({
+      source: "officer_1",
+      target: "org_1",
+      validFrom: "2018-05-03T00:00:00.000Z",
+      validTo: "2020-08-31T23:59:59.999Z",
+    });
   });
 
   it("业务名称优先于显示编码作为实例标签", async () => {
@@ -479,6 +547,17 @@ describe("instance-graph.service - filterInstanceNodes", () => {
 });
 
 describe("instance-graph.service - manual relation properties", () => {
+  beforeEach(() => {
+    listObjectTypesMock.mockReset();
+    listInstancesMock.mockReset();
+    listRelationsMock.mockReset();
+    getRelationDetailMock.mockReset();
+    listInstanceRelationsMock.mockReset();
+    listInstanceRelationsMock.mockResolvedValue([]);
+    listRelationMappingsMock.mockReset();
+    listRelationMappingsMock.mockResolvedValue([]);
+  });
+
   it("keeps persisted properties on the manual graph edge", async () => {
     listObjectTypesMock.mockResolvedValue([
       { id: "fleet", name: "舰队", dataSource: { id: "res-1", type: "resource" } },
@@ -509,14 +588,66 @@ describe("instance-graph.service - manual relation properties", () => {
       },
     ]);
 
-    const { loadInstanceGraph } = await import(
-      "@/modules/knowledge-network/services/instance-graph.service"
-    );
+    const { loadInstanceGraph } =
+      await import("@/modules/knowledge-network/services/instance-graph.service");
     const data = await loadInstanceGraph("kn-1");
 
     expect(data.edges.find((edge) => edge.id === "manual:rel-1")).toMatchObject({
       manual: true,
       properties: { note: "保持原值", vesselCount: 2 },
+    });
+  });
+
+  it("keeps manual edit provenance on the graph edge", async () => {
+    listObjectTypesMock.mockResolvedValue([
+      { id: "fleet", name: "舰队", dataSource: { id: "res-1", type: "resource" } },
+      { id: "port", name: "军港", dataSource: { id: "res-2", type: "resource" } },
+    ]);
+    listInstancesMock.mockImplementation((_networkId: string, objectTypeId: string) =>
+      Promise.resolve({
+        rows: [
+          {
+            _instance_id: objectTypeId === "fleet" ? "fleet_1" : "port_1",
+            _display: objectTypeId === "fleet" ? "第一舰队" : "左营军港",
+          },
+        ],
+        total: 1,
+      }),
+    );
+    listRelationsMock.mockResolvedValue([]);
+    listInstanceRelationsMock.mockResolvedValue([
+      {
+        id: "rel-2",
+        networkId: "kn-1",
+        relationTypeId: "dock",
+        sourceTypeId: "fleet",
+        sourceInstanceId: "fleet_1",
+        targetTypeId: "port",
+        targetInstanceId: "port_1",
+        manualEdited: true,
+        sourceValues: {
+          relationTypeId: "dock",
+          sourceTypeId: "fleet",
+          sourceInstanceId: "fleet_1",
+          targetTypeId: "port",
+          targetInstanceId: "port_2",
+          properties: { note: "识别原值" },
+          validFrom: "2020-01-01",
+          validTo: null,
+        },
+      },
+    ]);
+
+    const { loadInstanceGraph } =
+      await import("@/modules/knowledge-network/services/instance-graph.service");
+    const data = await loadInstanceGraph("kn-1");
+
+    expect(data.edges.find((edge) => edge.id === "manual:rel-2")).toMatchObject({
+      manualEdited: true,
+      sourceValues: {
+        targetInstanceId: "port_2",
+        properties: { note: "识别原值" },
+      },
     });
   });
 });

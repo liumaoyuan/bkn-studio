@@ -7,7 +7,11 @@
 
 import { describe, expect, it } from "vitest";
 
-import { suggestRelationJoins, type DataImportRelationMapping } from "./data-import.service";
+import {
+  resolveSheetLinkRelationMappings,
+  suggestRelationJoins,
+  type DataImportRelationMapping,
+} from "./data-import.service";
 
 const relation = (
   overrides: Partial<DataImportRelationMapping> = {},
@@ -99,5 +103,293 @@ describe("suggestRelationJoins", () => {
     });
 
     expect(suggestions).toHaveLength(0);
+  });
+});
+
+describe("resolveSheetLinkRelationMappings", () => {
+  it("translates sheet columns into mapped relation endpoint properties", () => {
+    expect(
+      resolveSheetLinkRelationMappings({
+        links: [
+          {
+            leftDatasetId: "officers",
+            leftLabel: "军官",
+            rightDatasetId: "orgs",
+            rightLabel: "组织",
+            column: "单位代码",
+            matchRate: 0.92,
+          },
+        ],
+        datasets: [
+          {
+            datasetId: "officers",
+            objects: [
+              {
+                objectTypeId: "officer",
+                fields: [{ sourceColumn: "单位代码", propertyName: "org_ref" }],
+              },
+            ],
+          },
+          {
+            datasetId: "orgs",
+            objects: [
+              {
+                objectTypeId: "organization",
+                fields: [{ sourceColumn: "单位代码", propertyName: "org_id" }],
+              },
+            ],
+          },
+        ],
+        relations: [
+          relation({
+            id: "serves",
+            name: "任职于",
+            sourceObjectTypeId: "officer",
+            targetObjectTypeId: "organization",
+          }),
+        ],
+      }).candidates,
+    ).toEqual([
+      {
+        relationId: "serves",
+        relationName: "任职于",
+        sourceObjectTypeId: "officer",
+        targetObjectTypeId: "organization",
+        sourceDatasetId: "officers",
+        targetDatasetId: "orgs",
+        sourceProperty: "org_ref",
+        targetProperty: "org_id",
+        column: "单位代码",
+        matchRate: 0.92,
+      },
+    ]);
+  });
+
+  it("uses relation direction even when the detected link is reversed", () => {
+    const result = resolveSheetLinkRelationMappings({
+      links: [
+        {
+          leftDatasetId: "orgs",
+          leftLabel: "组织",
+          rightDatasetId: "officers",
+          rightLabel: "军官",
+          column: "单位代码",
+          matchRate: 0.8,
+        },
+      ],
+      datasets: [
+        {
+          datasetId: "orgs",
+          objects: [{ objectTypeId: "organization", fields: [] }],
+        },
+        {
+          datasetId: "officers",
+          objects: [{ objectTypeId: "officer", fields: [] }],
+        },
+      ],
+      relations: [
+        relation({
+          id: "serves",
+          name: "任职于",
+          sourceObjectTypeId: "officer",
+          targetObjectTypeId: "organization",
+        }),
+      ],
+    });
+
+    expect(result.candidates[0]).toMatchObject({
+      sourceDatasetId: "officers",
+      targetDatasetId: "orgs",
+      sourceProperty: "单位代码",
+      targetProperty: "单位代码",
+    });
+  });
+
+  it("maps different left and right columns independently for semantic sheet links", () => {
+    const result = resolveSheetLinkRelationMappings({
+      links: [
+        {
+          leftDatasetId: "officers",
+          leftLabel: "军官",
+          rightDatasetId: "orgs",
+          rightLabel: "组织",
+          leftColumn: "当前单位",
+          rightColumn: "组织名称",
+          column: "当前单位 → 组织名称",
+          matchRate: 0.9,
+        },
+      ],
+      datasets: [
+        {
+          datasetId: "officers",
+          objects: [
+            {
+              objectTypeId: "officer",
+              fields: [{ sourceColumn: "当前单位", propertyName: "current_unit" }],
+            },
+          ],
+        },
+        {
+          datasetId: "orgs",
+          objects: [
+            {
+              objectTypeId: "organization",
+              fields: [{ sourceColumn: "组织名称", propertyName: "org_name" }],
+            },
+          ],
+        },
+      ],
+      relations: [
+        relation({
+          id: "serves",
+          name: "任职于",
+          sourceObjectTypeId: "officer",
+          targetObjectTypeId: "organization",
+        }),
+      ],
+    });
+
+    expect(result.candidates[0]).toMatchObject({
+      sourceProperty: "current_unit",
+      targetProperty: "org_name",
+      column: "当前单位 → 组织名称",
+    });
+  });
+
+  it("ignores links whose dataset object types do not match the relation endpoints", () => {
+    const result = resolveSheetLinkRelationMappings({
+      links: [
+        {
+          leftDatasetId: "ships",
+          leftLabel: "舰艇",
+          rightDatasetId: "ports",
+          rightLabel: "军港",
+          column: "base_id",
+          matchRate: 1,
+        },
+      ],
+      datasets: [
+        {
+          datasetId: "ships",
+          objects: [{ objectTypeId: "ship", fields: [] }],
+        },
+        {
+          datasetId: "ports",
+          objects: [{ objectTypeId: "port", fields: [] }],
+        },
+      ],
+      relations: [
+        relation({
+          id: "serves",
+          name: "任职于",
+          sourceObjectTypeId: "officer",
+          targetObjectTypeId: "organization",
+        }),
+      ],
+    });
+
+    expect(result).toEqual({ candidates: [], skipped: 1 });
+  });
+
+  it("keeps only the strongest detected column for each relation", () => {
+    const result = resolveSheetLinkRelationMappings({
+      links: [
+        {
+          leftDatasetId: "officers-a",
+          leftLabel: "军官 A",
+          rightDatasetId: "orgs",
+          rightLabel: "组织",
+          column: "旧代码",
+          matchRate: 0.55,
+        },
+        {
+          leftDatasetId: "officers-b",
+          leftLabel: "军官 B",
+          rightDatasetId: "orgs",
+          rightLabel: "组织",
+          column: "单位代码",
+          matchRate: 0.95,
+        },
+      ],
+      datasets: [
+        {
+          datasetId: "officers-a",
+          objects: [{ objectTypeId: "officer", fields: [] }],
+        },
+        {
+          datasetId: "officers-b",
+          objects: [{ objectTypeId: "officer", fields: [] }],
+        },
+        {
+          datasetId: "orgs",
+          objects: [{ objectTypeId: "organization", fields: [] }],
+        },
+      ],
+      relations: [
+        relation({
+          id: "serves",
+          name: "任职于",
+          sourceObjectTypeId: "officer",
+          targetObjectTypeId: "organization",
+        }),
+      ],
+    });
+
+    expect(result.candidates).toHaveLength(1);
+    expect(result.candidates[0]).toMatchObject({
+      relationId: "serves",
+      column: "单位代码",
+      matchRate: 0.95,
+    });
+  });
+
+  it("limits relation suggestions to the datasets currently selected for import", () => {
+    const result = resolveSheetLinkRelationMappings({
+      selectedDatasetIds: ["officers", "orgs"],
+      links: [
+        {
+          leftDatasetId: "officers",
+          leftLabel: "军官",
+          rightDatasetId: "orgs",
+          rightLabel: "组织",
+          column: "单位代码",
+          matchRate: 0.9,
+        },
+        {
+          leftDatasetId: "ships",
+          leftLabel: "舰艇",
+          rightDatasetId: "ports",
+          rightLabel: "军港",
+          column: "base_id",
+          matchRate: 1,
+        },
+      ],
+      datasets: [
+        { datasetId: "officers", objects: [{ objectTypeId: "officer", fields: [] }] },
+        {
+          datasetId: "orgs",
+          objects: [{ objectTypeId: "organization", fields: [] }],
+        },
+        { datasetId: "ships", objects: [{ objectTypeId: "ship", fields: [] }] },
+        { datasetId: "ports", objects: [{ objectTypeId: "port", fields: [] }] },
+      ],
+      relations: [
+        relation({
+          id: "serves",
+          name: "任职于",
+          sourceObjectTypeId: "officer",
+          targetObjectTypeId: "organization",
+        }),
+        relation({
+          id: "berths",
+          name: "驻泊于",
+          sourceObjectTypeId: "ship",
+          targetObjectTypeId: "port",
+        }),
+      ],
+    });
+
+    expect(result.candidates.map((candidate) => candidate.relationId)).toEqual(["serves"]);
+    expect(result.skipped).toBe(0);
   });
 });

@@ -19,8 +19,27 @@ export type InstanceRelationRecord = {
   validFrom?: string | null;
   validTo?: string | null;
   properties?: Record<string, unknown> | null;
+  manualEdited?: boolean;
+  sourceValues?: Omit<
+    InstanceRelationRecord,
+    "id" | "networkId" | "createdAt" | "manualEdited" | "sourceValues"
+  > | null;
   createdAt?: string;
 };
+
+export type InstanceRelationEdit = Partial<
+  Pick<
+    InstanceRelationRecord,
+    | "relationTypeId"
+    | "sourceTypeId"
+    | "sourceInstanceId"
+    | "targetTypeId"
+    | "targetInstanceId"
+    | "properties"
+    | "validFrom"
+    | "validTo"
+  >
+>;
 
 const PATH = "/api/copilot/data/instance-relations";
 
@@ -87,4 +106,33 @@ export async function updateInstanceRelationProperties(
     { method: "PUT", body: JSON.stringify({ properties }) },
   );
   return payload.ok;
+}
+
+export async function updateInstanceRelation(
+  networkId: string,
+  id: string,
+  patch: InstanceRelationEdit,
+): Promise<InstanceRelationRecord> {
+  const payload = await call<{ ok: boolean; item: InstanceRelationRecord | null }>(
+    `${PATH}/${encodeURIComponent(id)}?networkId=${encodeURIComponent(networkId)}`,
+    { method: "PUT", body: JSON.stringify(patch) },
+  );
+  if (!payload.ok || !payload.item) {
+    throw new Error("关系不存在或已被删除");
+  }
+  return payload.item;
+}
+
+export async function restoreInstanceRelation(
+  networkId: string,
+  id: string,
+): Promise<InstanceRelationRecord> {
+  const payload = await call<{ ok: boolean; item: InstanceRelationRecord | null }>(
+    `${PATH}/${encodeURIComponent(id)}/restore?networkId=${encodeURIComponent(networkId)}`,
+    { method: "POST" },
+  );
+  if (!payload.ok || !payload.item) {
+    throw new Error("没有可恢复的识别原值");
+  }
+  return payload.item;
 }

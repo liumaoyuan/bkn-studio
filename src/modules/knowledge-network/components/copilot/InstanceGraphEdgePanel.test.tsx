@@ -43,6 +43,7 @@ describe("InstanceGraphEdgePanel", () => {
       source: ship.id,
       target: base.id,
       validFrom: "2026-01-01",
+      manualEdited: true,
     };
 
     render(
@@ -57,8 +58,8 @@ describe("InstanceGraphEdgePanel", () => {
 
     expect(screen.getByText("人工核对停靠")).toBeInTheDocument();
     expect(screen.getByText(/中和级战车登陆舰.*左营军港/)).toBeInTheDocument();
-    expect(screen.getByText("人工关系")).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "编辑关系属性" }));
+    expect(screen.getByText("人工修改")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "编辑关系" }));
     fireEvent.click(screen.getByRole("button", { name: "删除关系" }));
     expect(onEdit).toHaveBeenCalledWith("manual:rel-1");
     expect(onDelete).toHaveBeenCalledWith("manual:rel-1");

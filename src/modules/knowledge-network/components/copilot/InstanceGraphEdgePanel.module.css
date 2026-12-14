@@ -69,6 +69,7 @@
 }
 
 .manual,
+.manualEdited,
 .mapped {
   display: inline-flex;
   margin-top: 9px;
@@ -80,6 +81,11 @@
 .manual {
   color: #b45309;
   background: #fff7ed;
+}
+
+.manualEdited {
+  color: #7c3aed;
+  background: #f5f3ff;
 }
 
 .mapped {

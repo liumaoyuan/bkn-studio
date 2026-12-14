@@ -25,7 +25,6 @@ import {
   Dropdown,
   Empty,
   Input,
-  Modal,
   Popover,
   Radio,
   Select,
@@ -41,6 +40,7 @@ import { AppButton } from "@/framework/ui/common/AppButton";
 
 import { InstanceGraphCanvas } from "@/modules/knowledge-network/components/copilot/InstanceGraphCanvas";
 import { InstanceGraphEdgePanel } from "@/modules/knowledge-network/components/copilot/InstanceGraphEdgePanel";
+import { InstanceRelationEditorModal } from "@/modules/knowledge-network/components/copilot/InstanceRelationEditorModal";
 import {
   expandInstanceNeighbors,
   filterInstanceNodes,
@@ -49,14 +49,7 @@ import {
   type InstanceGraphEdge,
   type InstanceGraphNode,
 } from "@/modules/knowledge-network/services/instance-graph.service";
-import {
-  deleteInstanceRelation,
-  updateInstanceRelationProperties,
-} from "@/modules/knowledge-network/services/instance-relations.service";
-import {
-  formatRelationProperties,
-  parseRelationProperties,
-} from "@/modules/knowledge-network/services/instance-relation-properties";
+import { deleteInstanceRelation } from "@/modules/knowledge-network/services/instance-relations.service";
 import {
   advanceTimeline,
   filterEdgesByTimeline,
@@ -161,6 +154,7 @@ export function InstanceGraphSection({ networkId }: Props) {
     relationTypeId: string;
     node: InstanceGraphNode;
   } | null>(null);
+  const [relationEditorEdge, setRelationEditorEdge] = useState<InstanceGraphEdge | null>(null);
   const layoutRef = useRef(layoutStore);
   const saveTimerRef = useRef<number | null>(null);
 
@@ -501,29 +495,6 @@ export function InstanceGraphSection({ networkId }: Props) {
     } catch (error) {
       setNotice(
         t("knowledgeNetwork.instanceRelationDeleteFailed", {
-          reason: error instanceof Error ? error.message : String(error),
-        }),
-      );
-    }
-  };
-
-  const [edgePropsEditor, setEdgePropsEditor] = useState<{ draft: string; id: string } | null>(
-    null,
-  );
-
-  const handleSaveEdgeProps = async () => {
-    if (!edgePropsEditor) {
-      return;
-    }
-    try {
-      const properties = parseRelationProperties(edgePropsEditor.draft);
-      await updateInstanceRelationProperties(networkId, edgePropsEditor.id, properties);
-      setNotice(t("knowledgeNetwork.instanceRelationPropsSaved"));
-      setEdgePropsEditor(null);
-      await load();
-    } catch (error) {
-      setNotice(
-        t("knowledgeNetwork.instanceRelationPropsFailed", {
           reason: error instanceof Error ? error.message : String(error),
         }),
       );
@@ -1164,17 +1135,14 @@ export function InstanceGraphSection({ networkId }: Props) {
                           {item.manual ? (
                             <>
                               <AppButton
-                                aria-label={t("knowledgeNetwork.instanceRelationEditProps")}
+                                aria-label={t("knowledgeNetwork.instanceRelationEdit")}
                                 icon={<EditOutlined />}
                                 size="small"
                                 type="text"
                                 onClick={() =>
-                                  setEdgePropsEditor({
-                                    id: item.id.startsWith("manual:")
-                                      ? item.id.slice("manual:".length)
-                                      : item.id,
-                                    draft: formatRelationProperties(item.properties),
-                                  })
+                                  setRelationEditorEdge(
+                                    merged?.edges.find((edge) => edge.id === item.id) ?? null,
+                                  )
                                 }
                               />
                               <AppButton
@@ -1227,38 +1195,23 @@ export function InstanceGraphSection({ networkId }: Props) {
                   nodes={merged.nodes}
                   onClose={() => setSelectedEdgeId(null)}
                   onDelete={(edgeId) => void handleDeleteManualEdge(edgeId)}
-                  onEdit={(edgeId) =>
-                    setEdgePropsEditor({
-                      draft: formatRelationProperties(selectedEdge.properties),
-                      id: edgeId.startsWith("manual:") ? edgeId.slice("manual:".length) : edgeId,
-                    })
-                  }
+                  onEdit={() => setRelationEditorEdge(selectedEdge)}
                 />
               ) : null}
             </section>
           </div>
         </>
       )}
-      <Modal
-        cancelText={t("common.cancel")}
-        okText={t("knowledgeNetwork.instanceRelationPropsSave")}
-        onCancel={() => setEdgePropsEditor(null)}
-        onOk={() => void handleSaveEdgeProps()}
-        open={Boolean(edgePropsEditor)}
-        title={t("knowledgeNetwork.instanceRelationPropsTitle")}
-      >
-        <p className={styles.hint}>{t("knowledgeNetwork.instanceRelationPropsHint")}</p>
-        <Input.TextArea
-          autoSize={{ maxRows: 8, minRows: 4 }}
-          onChange={(event) =>
-            setEdgePropsEditor((current) =>
-              current ? { ...current, draft: event.target.value } : current,
-            )
-          }
-          placeholder='{"vessel_count": 2, "note": "..."}'
-          value={edgePropsEditor?.draft ?? ""}
+      {relationEditorEdge ? (
+        <InstanceRelationEditorModal
+          edge={relationEditorEdge}
+          networkId={networkId}
+          nodes={merged?.nodes ?? []}
+          relations={data?.relations ?? []}
+          onClose={() => setRelationEditorEdge(null)}
+          onSaved={() => void load()}
         />
-      </Modal>
+      ) : null}
       <InstanceEditorModal
         networkId={networkId}
         onClose={() => {
