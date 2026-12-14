@@ -1,0 +1,275 @@
+/**
+ * Copyright (c) 2026 OpenBKN
+ * SPDX-License-Identifier: LicenseRef-OpenBKN
+ * Licensed under the OpenBKN License, a modified Apache 2.0 with Additional
+ * Conditions. See LICENSE for the full text.
+ */
+
+.graphShell {
+  position: relative;
+  width: 100%;
+}
+
+.graphToolbar {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px;
+  border: 1px solid var(--openbkn-color-border-secondary, #e7eaf0);
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--openbkn-color-bg-container, #fff) 92%, transparent);
+  box-shadow: 0 6px 20px rgba(15, 30, 54, 0.08);
+  backdrop-filter: blur(8px);
+}
+
+.graphToolbar button {
+  min-width: 30px;
+  height: 30px;
+  padding: 0 9px;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--openbkn-color-text, #1f2937);
+  cursor: pointer;
+  font: inherit;
+  font-size: 18px;
+  line-height: 1;
+}
+
+.graphToolbar button:hover {
+  background: var(--openbkn-color-fill-tertiary, #f1f5f9);
+}
+
+.graphToolbar .resetButton {
+  margin-left: 4px;
+  font-size: 12px;
+}
+
+.graphToolbar .labelToggle {
+  min-width: auto;
+  padding: 0 10px;
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+.graphToolbar .labelToggle[aria-pressed="true"] {
+  background: var(--openbkn-color-primary-bg, #e6f4ff);
+  color: var(--openbkn-color-primary, #0958d9);
+}
+
+.graph {
+  display: block;
+  width: 100%;
+  min-height: 540px;
+  border: 1px solid var(--openbkn-color-border-secondary, #f0f0f0);
+  border-radius: 12px;
+  background:
+    radial-gradient(circle at 50% 45%, rgba(37, 99, 235, 0.08), transparent 56%),
+    linear-gradient(
+      color-mix(in srgb, var(--openbkn-color-border-secondary, #e8edf5) 30%, transparent) 1px,
+      transparent 1px
+    ),
+    linear-gradient(
+      90deg,
+      color-mix(in srgb, var(--openbkn-color-border-secondary, #e8edf5) 30%, transparent) 1px,
+      transparent 1px
+    ),
+    var(--openbkn-color-bg-container, #fff);
+  background-size:
+    auto,
+    24px 24px,
+    24px 24px,
+    auto;
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+}
+
+.graph:active {
+  cursor: grabbing;
+}
+
+.edgeLine {
+  fill: none;
+  stroke: #aab4c4;
+  stroke-width: 1.8;
+  cursor: pointer;
+  outline: none;
+  transition:
+    opacity 160ms ease,
+    stroke 160ms ease,
+    stroke-width 160ms ease;
+}
+
+.edgeLine:hover,
+.edgeSelected {
+  stroke: #2563eb;
+  stroke-width: 3;
+}
+
+.edgeLine[data-kind="event"] {
+  stroke: #45b26b;
+  stroke-dasharray: 7 5;
+}
+
+.edgeLine[data-kind="inferred"] {
+  stroke: #d69e28;
+  stroke-dasharray: 3 4;
+}
+
+.edgeLine[data-validity="expired"] {
+  stroke: #8c8c8c;
+  stroke-dasharray: 7 6;
+  stroke-opacity: 0.6;
+}
+
+.edgeLine[data-validity="unknown"] {
+  stroke: #d48806;
+  stroke-dasharray: 2 5;
+}
+
+.edgeLine[data-validity="withdrawn"] {
+  stroke: #cf1322;
+  stroke-dasharray: 5 5;
+  stroke-opacity: 0.48;
+}
+
+.edgeLine[data-validity="superseded"] {
+  stroke: #722ed1;
+  stroke-dasharray: 5 4;
+  stroke-opacity: 0.6;
+}
+
+.edgeLine[data-validity="active"],
+.edgeLine[data-validity="open"] {
+  stroke: #389e0d;
+}
+
+.edgeLine[data-validity="upcoming"] {
+  stroke: #1677ff;
+  stroke-dasharray: 3 5;
+}
+
+.edgeFocused {
+  opacity: 1;
+  stroke: #2563eb;
+  stroke-width: 3;
+}
+
+.edgeDimmed {
+  opacity: 0.12;
+}
+
+.edgeLabel {
+  fill: var(--openbkn-color-text-secondary, #737373);
+  font-size: 11px;
+  text-anchor: middle;
+  pointer-events: none;
+  paint-order: stroke;
+  stroke: var(--openbkn-color-bg-container, #fff);
+  stroke-linejoin: round;
+  stroke-width: 3px;
+}
+
+.node {
+  cursor: grab;
+  outline: none;
+  transition: opacity 160ms ease;
+}
+
+.node:active {
+  cursor: grabbing;
+}
+
+.nodeCircle {
+  stroke: #fff;
+  stroke-width: 2.5;
+  filter: drop-shadow(0 4px 5px rgba(15, 30, 54, 0.18));
+  transition:
+    stroke 140ms ease,
+    stroke-width 140ms ease,
+    filter 140ms ease;
+}
+
+.node:hover .nodeCircle,
+.node:focus .nodeCircle,
+.nodeSelected .nodeCircle {
+  stroke: #0958d9;
+  stroke-width: 4;
+  filter: drop-shadow(0 6px 9px rgba(37, 99, 235, 0.25));
+}
+
+.nodeRelated {
+  opacity: 1;
+}
+
+.nodeDimmed {
+  opacity: 0.18;
+}
+
+.nodeIsolated {
+  opacity: 0.72;
+}
+
+.rootHalo {
+  fill: rgba(37, 99, 235, 0.08);
+  stroke: rgba(37, 99, 235, 0.18);
+  stroke-width: 1;
+}
+
+.nodeLabel {
+  fill: var(--openbkn-color-text, #262626);
+  font-size: 12px;
+  font-weight: 550;
+  paint-order: stroke;
+  stroke: color-mix(in srgb, var(--openbkn-color-bg-container, #fff) 88%, transparent);
+  stroke-linejoin: round;
+  stroke-width: 4px;
+  cursor: pointer;
+  pointer-events: auto;
+}
+
+.denseGraph .nodeLabel {
+  font-size: 11px;
+}
+
+.nodeLabelBackground {
+  fill: color-mix(in srgb, var(--openbkn-color-bg-container, #fff) 94%, transparent);
+  fill-opacity: 0.82;
+  stroke: color-mix(in srgb, var(--openbkn-color-border-secondary, #e7eaf0) 78%, transparent);
+  stroke-opacity: 0.55;
+  stroke-width: 1;
+  cursor: pointer;
+  pointer-events: auto;
+}
+
+.emptyGraphLabel {
+  fill: var(--openbkn-color-text-secondary, #7b8794);
+  font-size: 13px;
+  font-weight: 550;
+  pointer-events: none;
+}
+
+.graphHint {
+  position: absolute;
+  right: 14px;
+  bottom: 12px;
+  color: var(--openbkn-color-text-secondary, #7b8794);
+  font-size: 11px;
+  pointer-events: none;
+}
+
+@media (max-width: 760px) {
+  .graph {
+    min-height: 420px;
+  }
+
+  .graphToolbar {
+    top: 8px;
+    right: 8px;
+  }
+}

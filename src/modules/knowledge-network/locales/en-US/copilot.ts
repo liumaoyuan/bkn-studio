@@ -135,6 +135,7 @@ export const copilotPart = {
   copilotSettingsFailed: "Save failed, check the service log.",
   copilotSettingsTestFailed: "Connection failed: {{error}}",
   copilotImport: "Import to platform",
+  copilotBuildFailed: "This build failed. Fix the model and retry.",
   copilotImporting: "Importing…",
   copilotImportOk: 'Imported "{{name}}". Open it from the list.',
   copilotOpenNetwork: "Open network",

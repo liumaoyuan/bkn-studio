@@ -54,9 +54,7 @@ describe("data-ingestion service", () => {
       },
     });
 
-    await dataIngestionService.testDataSpaceConnection(
-      "mysql+pymysql://user:secret@db:3306/space",
-    );
+    await dataIngestionService.testDataSpaceConnection("mysql+pymysql://user:secret@db:3306/space");
     await dataIngestionService.deleteDataSpace("space/1");
 
     expect(http.post).toHaveBeenCalledWith("/data-ingestion/spaces/test-connection", {

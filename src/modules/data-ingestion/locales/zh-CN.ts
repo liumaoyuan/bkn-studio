@@ -125,8 +125,7 @@ export const dataIngestionZhCN = {
       setDefaultSuccess: "已将「{{name}}」设为默认工作区域",
       delete: "删除数据空间",
       deleteTitle: "删除数据空间「{{name}}」？",
-      deleteDescription:
-        "只解除平台中的数据空间登记，不会删除目标数据库或数据库中的业务数据。",
+      deleteDescription: "只解除平台中的数据空间登记，不会删除目标数据库或数据库中的业务数据。",
       deleteConfirm: "确认删除",
       deleted: "数据空间已删除，目标数据库未删除",
       create: "新建数据空间",

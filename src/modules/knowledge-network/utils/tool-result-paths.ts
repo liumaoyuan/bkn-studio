@@ -26,7 +26,9 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 
 function statusCodeOf(response: Record<string, unknown>): string {
   const raw = response.status_code ?? response.statusCode ?? "";
-  return String(raw);
+  if (typeof raw === "string") return raw;
+  if (typeof raw === "number") return String(raw);
+  return "";
 }
 
 /** The backend normalizes responses to an array of status_code entries; accept the raw map too. */

@@ -60,13 +60,73 @@ export function buildDataImportMapping(
   propertyNames: Record<string, Record<string, string>>,
   identityMode: "system" | "business" = "business",
 ): DataImportMapping {
-  const sourceFields = availableSourceFields(source);
+  const rawSourceFields = availableSourceFields(source);
+  const splitNames =
+    rawSourceFields.length > 3 && rawSourceFields.every((field) => field.name.length <= 1)
+      ? rawSourceFields
+          .map((field) => field.name)
+          .join("")
+          .split(",")
+          .map((name) => name.trim())
+      : null;
+  const sourceFields = splitNames
+    ? rawSourceFields.map((field, index) => ({
+        ...field,
+        name: splitNames[index] || `col_${index + 1}`,
+      }))
+    : rawSourceFields;
+  const normalize = (value: string) =>
+    value
+      .trim()
+      .toLowerCase()
+      .replace(/[\s_\-()（）]/g, "");
+  const guessPropertyName = (
+    sourceField: DataImportSourceField,
+    objectType: DataImportPreview["objectTypes"][number],
+  ): string => {
+    const target = normalize(sourceField.name).replace(/[-_—]?\d+$/, "");
+    let partialMatch = "";
+    let partialMatchLength = 0;
+    for (const property of objectType.properties) {
+      const candidates = [
+        property.name,
+        (property as { displayName?: string }).displayName,
+        (property as { title?: string }).title,
+        (property as { label?: string }).label,
+      ];
+      if (
+        candidates.some(
+          (candidate) =>
+            typeof candidate === "string" &&
+            candidate.trim() !== "" &&
+            normalize(candidate) === target,
+        )
+      ) {
+        return property.name;
+      }
+      for (const candidate of candidates) {
+        if (typeof candidate !== "string") continue;
+        const normalized = normalize(candidate);
+        if (
+          target.length >= 2 &&
+          normalized.length >= 2 &&
+          (target.includes(normalized) || normalized.includes(target)) &&
+          normalized.length > partialMatchLength
+        ) {
+          partialMatch = property.name;
+          partialMatchLength = normalized.length;
+        }
+      }
+    }
+    return partialMatch;
+  };
   const objects: DataImportObjectMapping[] = source.objectTypes
     .filter((objectType) => !excluded[objectType.id])
     .map((objectType) => {
       const existing = source.mapping.objects.find((item) => item.objectTypeId === objectType.id);
       const fields = sourceFields.flatMap((sourceField) => {
-        const propertyName = propertyNames[objectType.id]?.[sourceField.name]?.trim() ?? "";
+        const explicit = propertyNames[objectType.id]?.[sourceField.name]?.trim() ?? "";
+        const propertyName = explicit || guessPropertyName(sourceField, objectType);
         if (!propertyName) return [];
         const property = objectType.properties.find((item) => item.name === propertyName);
         return [

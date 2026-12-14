@@ -459,11 +459,15 @@ export function IngestionAgentPanel({
         // Keep the current snapshot and retry while the session is active.
       } finally {
         if (!cancelled) {
-          timer = window.setTimeout(poll, 2000);
+          timer = window.setTimeout(() => {
+            void poll();
+          }, 2000);
         }
       }
     };
-    timer = window.setTimeout(poll, 2000);
+    timer = window.setTimeout(() => {
+      void poll();
+    }, 2000);
     return () => {
       cancelled = true;
       window.clearTimeout(timer);

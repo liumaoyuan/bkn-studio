@@ -515,5 +515,8 @@ export function listMockRuleRunLogs(
   _ruleId: string,
   _query: RuleRunLogQuery,
 ): RuleRunLogListResult {
+  void _networkId;
+  void _ruleId;
+  void _query;
   return { entries: [], totalCount: 0 };
 }

@@ -11,6 +11,7 @@ const SPACES_PATH = "/api/copilot/data/spaces";
 const DATASETS_PATH = "/api/copilot/data/datasets";
 const PREVIEW_PATH = "/api/copilot/data/preview";
 const IMPORT_PATH = "/api/copilot/data/import";
+const MERGE_PATH = "/api/copilot/data/merge";
 
 function withAuthHeaders(): Record<string, string> {
   const headers: Record<string, string> = { "content-type": "application/json" };
@@ -123,6 +124,10 @@ export type DataImportWriteOptions = {
   writeMode?: DataImportWriteMode;
   watermarkField?: string;
   watermarkValue?: string;
+  /** 原始行号（0 起）→ 剔除，不写入。 */
+  excludeIndexes?: number[];
+  /** 原始行号 → 单元格覆盖（列名 → 新值）。 */
+  overrides?: Record<number, Record<string, unknown>>;
 };
 
 export type DataImportLastImport = {
@@ -143,6 +148,7 @@ export type DataImportPreview = {
   documents: Record<string, Array<Record<string, unknown>>>;
   issues: DataImportIssue[];
   watermarkCandidates?: string[];
+  rows?: Array<Record<string, unknown>>;
   lastImport?: DataImportLastImport;
 };
 
@@ -230,6 +236,24 @@ export async function previewDataImport(input: {
     body: JSON.stringify(input),
   });
   return payload;
+}
+
+export type DataImportRow = Record<string, unknown>;
+
+export async function fetchDataImportRows(input: {
+  spaceId: string;
+  datasetId: string;
+  sheetName?: string;
+  limit?: number;
+}): Promise<DataImportRow[]> {
+  const payload = await requestJson<{ ok: boolean; rows: DataImportRow[] }>(
+    "/api/copilot/data/rows",
+    {
+      method: "POST",
+      body: JSON.stringify(input),
+    },
+  );
+  return payload.rows ?? [];
 }
 
 function withAuthOnly(): Record<string, string> {
@@ -339,6 +363,193 @@ export async function runDataImport(input: {
   return payload.report;
 }
 
+export type DataImportSheetLink = {
+  leftDatasetId: string;
+  leftLabel: string;
+  rightDatasetId: string;
+  rightLabel: string;
+  leftColumn?: string;
+  rightColumn?: string;
+  column: string;
+  matchRate: number;
+};
+
+export type DataImportMergeResult = {
+  joinKey: string;
+  sourceCount: number;
+  recordCount: number;
+  links: DataImportSheetLink[];
+  report: DataImportReport;
+};
+
+const SHEET_LINKS_PATH = "/api/copilot/data/sheet-links";
+
+export async function fetchSheetLinks(input: {
+  spaceId: string;
+  datasets: Array<{ datasetId: string; label?: string }>;
+}): Promise<DataImportSheetLink[]> {
+  const payload = await requestJson<{ ok: boolean; links: DataImportSheetLink[] }>(
+    SHEET_LINKS_PATH,
+    {
+      method: "POST",
+      body: JSON.stringify({
+        spaceId: input.spaceId || "default",
+        datasets: input.datasets,
+      }),
+    },
+  );
+  return payload.links ?? [];
+}
+
+export type DataImportDatasetObjectBinding = {
+  objectTypeId: string;
+  fields: Array<{
+    sourceColumn: string;
+    propertyName: string;
+  }>;
+};
+
+export type DataImportDatasetBinding = {
+  datasetId: string;
+  objects: DataImportDatasetObjectBinding[];
+};
+
+export type DataImportSheetLinkRelationCandidate = {
+  relationId: string;
+  relationName: string;
+  sourceObjectTypeId: string;
+  targetObjectTypeId: string;
+  sourceDatasetId: string;
+  targetDatasetId: string;
+  sourceProperty: string;
+  targetProperty: string;
+  column: string;
+  matchRate: number;
+};
+
+function mappedProperty(binding: DataImportDatasetObjectBinding, sourceColumn: string): string {
+  return (
+    binding.fields.find((field) => field.sourceColumn === sourceColumn)?.propertyName ??
+    sourceColumn
+  );
+}
+
+/**
+ * 把工作表之间的公共列探测结果转换成关系类型连接字段。
+ * 只处理端点对象类与关系定义完全匹配的组合；关系方向以关系类型定义为准。
+ */
+export function resolveSheetLinkRelationMappings(input: {
+  selectedDatasetIds?: Iterable<string>;
+  links: DataImportSheetLink[];
+  datasets: DataImportDatasetBinding[];
+  relations: DataImportRelationMapping[];
+}): {
+  candidates: DataImportSheetLinkRelationCandidate[];
+  skipped: number;
+} {
+  const datasetById = new Map(input.datasets.map((item) => [item.datasetId, item]));
+  const selectedDatasetIds = input.selectedDatasetIds ? new Set(input.selectedDatasetIds) : null;
+  const candidates = new Map<string, DataImportSheetLinkRelationCandidate>();
+  let skipped = 0;
+
+  for (const link of input.links) {
+    if (
+      selectedDatasetIds &&
+      (!selectedDatasetIds.has(link.leftDatasetId) || !selectedDatasetIds.has(link.rightDatasetId))
+    ) {
+      continue;
+    }
+    const left = datasetById.get(link.leftDatasetId);
+    const right = datasetById.get(link.rightDatasetId);
+    const leftColumn = link.leftColumn ?? link.column;
+    const rightColumn = link.rightColumn ?? link.column;
+    const displayColumn =
+      leftColumn === rightColumn ? leftColumn : `${leftColumn} → ${rightColumn}`;
+    let matched = false;
+    if (left && right) {
+      for (const leftObject of left.objects) {
+        for (const rightObject of right.objects) {
+          for (const relation of input.relations) {
+            const forward =
+              leftObject.objectTypeId === relation.sourceObjectTypeId &&
+              rightObject.objectTypeId === relation.targetObjectTypeId;
+            const reverse =
+              leftObject.objectTypeId === relation.targetObjectTypeId &&
+              rightObject.objectTypeId === relation.sourceObjectTypeId;
+            if (!forward && !reverse) continue;
+
+            const candidate: DataImportSheetLinkRelationCandidate = reverse
+              ? {
+                  relationId: relation.id,
+                  relationName: relation.name,
+                  sourceObjectTypeId: relation.sourceObjectTypeId,
+                  targetObjectTypeId: relation.targetObjectTypeId,
+                  sourceDatasetId: link.rightDatasetId,
+                  targetDatasetId: link.leftDatasetId,
+                  sourceProperty: mappedProperty(rightObject, rightColumn),
+                  targetProperty: mappedProperty(leftObject, leftColumn),
+                  column: displayColumn,
+                  matchRate: link.matchRate,
+                }
+              : {
+                  relationId: relation.id,
+                  relationName: relation.name,
+                  sourceObjectTypeId: relation.sourceObjectTypeId,
+                  targetObjectTypeId: relation.targetObjectTypeId,
+                  sourceDatasetId: link.leftDatasetId,
+                  targetDatasetId: link.rightDatasetId,
+                  sourceProperty: mappedProperty(leftObject, leftColumn),
+                  targetProperty: mappedProperty(rightObject, rightColumn),
+                  column: displayColumn,
+                  matchRate: link.matchRate,
+                };
+            const key = candidate.relationId;
+            const previous = candidates.get(key);
+            if (!previous || candidate.matchRate > previous.matchRate) {
+              candidates.set(key, candidate);
+            }
+            matched = true;
+          }
+        }
+      }
+    }
+    if (!matched) skipped += 1;
+  }
+
+  return {
+    candidates: Array.from(candidates.values()).sort(
+      (left, right) =>
+        right.matchRate - left.matchRate ||
+        left.relationName.localeCompare(right.relationName, "zh-CN"),
+    ),
+    skipped,
+  };
+}
+
+export async function runMergedDataImport(input: {
+  spaceId: string;
+  networkId: string;
+  sheets: Array<{ datasetId: string; sheetName?: string; label?: string }>;
+  options?: DataImportWriteOptions;
+}): Promise<DataImportMergeResult> {
+  const payload = await requestJson<{ ok: boolean } & DataImportMergeResult>(MERGE_PATH, {
+    method: "POST",
+    body: JSON.stringify({
+      spaceId: input.spaceId,
+      networkId: input.networkId,
+      sheets: input.sheets,
+      ...(input.options ?? {}),
+    }),
+  });
+  return {
+    joinKey: payload.joinKey,
+    sourceCount: payload.sourceCount,
+    recordCount: payload.recordCount,
+    links: payload.links ?? [],
+    report: payload.report,
+  };
+}
+
 const RELATION_MAPPINGS_PATH = "/api/copilot/data/relation-mappings";
 const RELATION_MAPPING_PATH = "/api/copilot/data/relation-mapping";
 
@@ -350,6 +561,8 @@ export type DataImportRelationMapping = {
   targetObjectTypeId: string;
   sourceProperty: string;
   targetProperty: string;
+  validFromProperty?: string;
+  validToProperty?: string;
 };
 
 const GENERIC_JOIN_KEYS = new Set(["id", "ref"]);
@@ -472,6 +685,8 @@ export async function saveDataImportRelationMapping(input: {
   sourceProperty: string;
   targetProperty: string;
   autoCreate?: boolean;
+  validFromProperty?: string;
+  validToProperty?: string;
 }): Promise<{ item: DataImportRelationMapping; createdProperties: DataImportCreatedProperty[] }> {
   const payload = await requestJson<{
     ok: boolean;

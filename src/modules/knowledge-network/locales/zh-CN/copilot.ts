@@ -128,6 +128,7 @@ export const copilotPart = {
   copilotSettingsFailed: "保存失败，请查看服务日志。",
   copilotSettingsTestFailed: "连接失败：{{error}}",
   copilotImport: "导入到平台",
+  copilotBuildFailed: "本次构建失败，请修复模型后重试",
   copilotImporting: "正在导入…",
   copilotImportOk: "已导入「{{name}}」，可在列表中打开。",
   copilotOpenNetwork: "打开网络",
