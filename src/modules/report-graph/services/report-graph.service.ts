@@ -565,6 +565,7 @@ export const reportGraphService = {
     asOfSystemTime?: string;
     includeHistory?: boolean;
     includeSuperseded?: boolean;
+    includeEvents?: boolean;
     timeBasis?: string;
   }) =>
     scopedHttp
@@ -583,6 +584,7 @@ export const reportGraphService = {
           as_of_system_time: params.asOfSystemTime || undefined,
           include_history: params.includeHistory || undefined,
           include_superseded: params.includeSuperseded || undefined,
+          ...(params.includeEvents !== undefined ? { include_events: params.includeEvents } : {}),
           time_basis: params.timeBasis || undefined,
         },
       })

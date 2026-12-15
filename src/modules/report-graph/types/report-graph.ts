@@ -622,6 +622,7 @@ export type GraphEdge = {
   valid_from: string | null;
   valid_to: string | null;
   modality: string;
+  source_stance?: string;
   confidence: number;
   status: string;
   support_count?: number;

@@ -144,10 +144,16 @@ describe("report graph temporal semantics", () => {
     });
   });
 
-  it("uses a bounded default window for an empty point query", () => {
-    const context = createDefaultTemporalContext(new Date("2026-12-09T00:00:00.000Z"));
-    expect(context.startAt).toBe("2026-09-10T00:00:00.000Z");
-    expect(context.endAt).toBe("2026-12-09T00:00:00.000Z");
+  it("defaults to all time and keeps an explicitly selected range for point fallback", () => {
+    const defaultContext = createDefaultTemporalContext();
+    expect(defaultContext.startAt).toBeNull();
+    expect(defaultContext.endAt).toBeNull();
+
+    const context = {
+      ...defaultContext,
+      startAt: "2026-09-10T00:00:00.000Z",
+      endAt: "2026-12-09T00:00:00.000Z",
+    };
     expect(temporalQueryFromContext({ ...context, mode: "point" })).toEqual({
       startAt: context.startAt,
       endAt: context.endAt,
@@ -157,6 +163,56 @@ describe("report graph temporal semantics", () => {
       timeBasis: "occurred",
     });
     expect(requestErrorStatus({ response: { status: 413 } })).toBe(413);
+  });
+
+  it("keeps the selected range when a change-time playhead is active", () => {
+    const context = {
+      ...createDefaultTemporalContext(),
+      startAt: "2025-12-01T00:00:00.000Z",
+      endAt: "2025-12-15T00:00:00.000Z",
+      playheadAt: "2025-12-06T00:00:00.000Z",
+    };
+    expect(graphHistoryQueryFromContext(context)).toMatchObject({
+      startAt: context.startAt,
+      endAt: context.endAt,
+    });
+    expect(graphHistoryQueryFromContext(context)).not.toHaveProperty("at");
+    expect(
+      filterGraphEdges(
+        [
+          edge({
+            id: "active-at-playhead",
+            valid_from: "2025-12-01T00:00:00.000Z",
+            valid_to: "2025-12-20T00:00:00.000Z",
+          }),
+          edge({
+            id: "later-version",
+            valid_from: "2025-12-10T00:00:00.000Z",
+            valid_to: "2025-12-11T00:00:00.000Z",
+          }),
+        ],
+        context,
+      ).map((item) => item.id),
+    ).toEqual(["active-at-playhead"]);
+  });
+
+  it("uses the selected range even if a stale point remains in state", () => {
+    const context = {
+      ...createDefaultTemporalContext(),
+      mode: "range" as const,
+      at: "2026-11-02T12:00:00.000Z",
+      startAt: "2026-11-01T00:00:00.000Z",
+      endAt: "2026-11-05T00:00:00.000Z",
+    };
+    expect(temporalQueryFromContext(context)).toMatchObject({
+      startAt: context.startAt,
+      endAt: context.endAt,
+    });
+    expect(temporalQueryFromContext(context)).not.toHaveProperty("at");
+    expect(graphHistoryQueryFromContext(context)).toMatchObject({
+      startAt: context.startAt,
+      endAt: context.endAt,
+    });
   });
 
   it("loads graph history before applying a point snapshot", () => {
@@ -447,6 +503,54 @@ describe("report graph temporal semantics", () => {
     expect(carried.find((item) => item.id === "location-before")?.valid_to).toBe(
       "2026-11-03T08:00:00.000Z",
     );
+  });
+
+  it("merges repeated unchanged state observations into one edge", () => {
+    const context = {
+      ...createDefaultTemporalContext(),
+      mode: "range" as const,
+      startAt: "2026-11-01T00:00:00.000Z",
+      endAt: "2026-11-05T00:00:00.000Z",
+    };
+    const carried = carryForwardStatefulEdges(
+      [
+        edge({
+          id: "dock-1",
+          label: "驻泊",
+          target: "port-a",
+          assertion_id: "assertion-a",
+          valid_from: "2026-11-01T08:00:00.000Z",
+          valid_to: "2026-11-01T08:01:00.000Z",
+        }),
+        edge({
+          id: "dock-2",
+          label: "驻泊",
+          target: "port-a",
+          assertion_id: "assertion-b",
+          valid_from: "2026-11-02T08:00:00.000Z",
+          valid_to: "2026-11-02T08:01:00.000Z",
+        }),
+        edge({
+          id: "dock-3",
+          label: "驻泊",
+          target: "port-a",
+          assertion_id: "assertion-c",
+          valid_from: "2026-11-03T08:00:00.000Z",
+          valid_to: "2026-11-03T08:01:00.000Z",
+        }),
+      ],
+      context,
+    );
+    expect(carried).toHaveLength(1);
+    expect(carried[0]).toMatchObject({
+      id: "dock-3",
+      assertion_id: "assertion-c",
+      assertion_ids: ["assertion-a", "assertion-b", "assertion-c"],
+      support_count: 3,
+      valid_from: "2026-11-01T08:00:00.000Z",
+      valid_to: null,
+      validity_state: "open",
+    });
   });
 
   it("computes timeline extents from intervals", () => {

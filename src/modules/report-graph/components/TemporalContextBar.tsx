@@ -12,7 +12,6 @@ import { useTranslation } from "react-i18next";
 
 import {
   createDefaultTemporalContext,
-  DEFAULT_TEMPORAL_WINDOW_DAYS,
   type SharedTemporalContext,
   type TemporalBounds,
 } from "@/modules/report-graph/scenes/temporal";
@@ -104,9 +103,9 @@ export function TemporalContextBar({ bounds, onChange, value }: TemporalContextB
         <Space wrap>
           <Typography.Text strong>{t("reportGraph.temporal.title")}</Typography.Text>
           <Tag color="geekblue">
-            {t("reportGraph.temporal.defaultWindow", {
-              days: DEFAULT_TEMPORAL_WINDOW_DAYS,
-            })}
+            {value.startAt || value.endAt
+              ? t("reportGraph.temporal.customRange")
+              : t("reportGraph.temporal.allTime")}
           </Tag>
           <Segmented
             aria-label={t("reportGraph.temporal.cognition")}
@@ -135,16 +134,17 @@ export function TemporalContextBar({ bounds, onChange, value }: TemporalContextB
             value={value.mode}
             onChange={(next) => {
               setPlaying(false);
+              const mode = next as SharedTemporalContext["mode"];
               const pointAt =
-                value.playheadAt ||
                 value.at ||
+                value.playheadAt ||
                 value.endAt ||
                 (bounds?.end ? bounds.end.toISOString() : null) ||
                 value.startAt;
               onChange({
                 ...value,
-                mode: next as SharedTemporalContext["mode"],
-                at: next === "point" ? pointAt : value.at,
+                mode,
+                at: mode === "point" ? pointAt : null,
                 playheadAt: null,
               });
             }}
@@ -193,8 +193,10 @@ export function TemporalContextBar({ bounds, onChange, value }: TemporalContextB
               onChange={(dates) =>
                 onChange({
                   ...value,
+                  mode: "range",
                   startAt: dates?.[0]?.toISOString() ?? null,
                   endAt: dates?.[1]?.toISOString() ?? null,
+                  at: null,
                   playheadAt: null,
                 })
               }

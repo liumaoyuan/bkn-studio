@@ -112,6 +112,10 @@ import {
 } from "@/modules/report-graph/scenes/entity-attributes";
 import { groupEntityMentions } from "@/modules/report-graph/scenes/entity-mentions";
 import { graphChangeMoments } from "@/modules/report-graph/scenes/graph-changes";
+import {
+  buildCanonicalGraphVersion,
+  collapseOverviewGraph,
+} from "@/modules/report-graph/scenes/graph-version";
 import { compactEvidenceGraph } from "@/modules/report-graph/scenes/evidence-graph";
 import {
   REPORT_POLL_INTERVAL_MS,
@@ -1108,6 +1112,7 @@ export function ReportGraphWorkbenchScene() {
     setGraphId("");
     setGraphCollections([]);
     setGraph(null);
+    setTemporalContext(createDefaultTemporalContext());
     setGraphRootId("");
     setGraphOptions([]);
   };
@@ -1124,6 +1129,7 @@ export function ReportGraphWorkbenchScene() {
     setGraphId(value);
     reportGraphService.setActiveGraph(value);
     setGraph(null);
+    setTemporalContext(createDefaultTemporalContext());
     setGraphRootId("");
     setGraphOptions([]);
     setSelectedEntity(null);
@@ -1358,12 +1364,39 @@ export function ReportGraphWorkbenchScene() {
     return item;
   };
 
+  const contextForFocusInSelectedRange = (
+    start: Date | null,
+    end: Date | null,
+    current: SharedTemporalContext,
+  ): SharedTemporalContext | null => {
+    const point = start ?? end;
+    if (!point || current.mode !== "range") {
+      return null;
+    }
+    const rangeStart = current.startAt ? new Date(current.startAt) : null;
+    const rangeEnd = current.endAt ? new Date(current.endAt) : null;
+    const withinStart = !rangeStart || point.valueOf() >= rangeStart.valueOf();
+    const withinEnd = !rangeEnd || point.valueOf() < rangeEnd.valueOf();
+    if (!withinStart || !withinEnd) {
+      return null;
+    }
+    return {
+      ...current,
+      at: null,
+      playheadAt: point.toISOString(),
+    };
+  };
+
   const inspectAssertionOnGraph = (assertion: AssertionView) => {
     showAssertionDetail(assertion);
     selectTimelineTarget("assertion", assertion.id, assertion.revision_id, assertion.revision_no);
-    setTemporalContext((current) =>
-      contextForInterval(assertionInterval(assertion, current.timeBasis), current),
-    );
+    setTemporalContext((current) => {
+      const interval = assertionInterval(assertion, current.timeBasis);
+      return (
+        contextForFocusInSelectedRange(interval.start, interval.end, current) ??
+        contextForInterval(interval, current)
+      );
+    });
     setActiveTab("graph");
   };
 
@@ -1371,7 +1404,13 @@ export function ReportGraphWorkbenchScene() {
     const key = timelineItemIdentity(item);
     setSelectedTimelineKey(key);
     setSelectedTimelineItem(item);
-    setTemporalContext((current) => contextForTimelineItem(item, current));
+    setTemporalContext((current) => {
+      const interval = itemInterval(item, current.timeBasis);
+      return (
+        contextForFocusInSelectedRange(interval.start, interval.end, current) ??
+        contextForTimelineItem(item, current)
+      );
+    });
     if (isHistoricalTimelineItem(item, temporalContext) && item.revision_id) {
       setHistoricalFact({
         targetType: item.kind,
@@ -1454,12 +1493,57 @@ export function ReportGraphWorkbenchScene() {
     if (graphScope === "entity" && !graphRootId) {
       return;
     }
+    setGraphLoading(true);
+    setGraphEmptyReason("");
     setGraphRefreshToken((current) => current + 1);
+    void Promise.allSettled([loadTimeline(), loadSync(true), loadEntities()]).then((results) => {
+      const failed = results.find(
+        (result): result is PromiseRejectedResult => result.status === "rejected",
+      );
+      if (failed) {
+        showError("reportGraph.errors.load", failed.reason);
+      }
+    });
   };
 
+  const {
+    asOfSystemTime: temporalAsOfSystemTime,
+    at: temporalAt,
+    cognition: temporalCognition,
+    endAt: temporalEndAt,
+    includeHistory: temporalIncludeHistory,
+    includeSuperseded: temporalIncludeSuperseded,
+    mode: temporalMode,
+    startAt: temporalStartAt,
+    timeBasis: temporalTimeBasis,
+  } = temporalContext;
+  const pointModePlayhead = temporalMode === "point" ? temporalContext.playheadAt : null;
   const graphHistoryQuery = useMemo(
-    () => graphHistoryQueryFromContext(temporalContext),
-    [temporalContext],
+    () =>
+      graphHistoryQueryFromContext({
+        asOfSystemTime: temporalAsOfSystemTime,
+        at: temporalAt,
+        cognition: temporalCognition,
+        endAt: temporalEndAt,
+        includeHistory: temporalIncludeHistory,
+        includeSuperseded: temporalIncludeSuperseded,
+        mode: temporalMode,
+        playheadAt: pointModePlayhead,
+        startAt: temporalStartAt,
+        timeBasis: temporalTimeBasis,
+      }),
+    [
+      pointModePlayhead,
+      temporalAsOfSystemTime,
+      temporalAt,
+      temporalCognition,
+      temporalEndAt,
+      temporalIncludeHistory,
+      temporalIncludeSuperseded,
+      temporalMode,
+      temporalStartAt,
+      temporalTimeBasis,
+    ],
   );
   const timelineTemporalBounds = useMemo(
     () => timelineBounds(timeline, temporalContext.timeBasis),
@@ -1506,6 +1590,7 @@ export function ReportGraphWorkbenchScene() {
               asOfSystemTime: graphHistoryQuery.asOfSystemTime,
               includeHistory: graphHistoryQuery.includeHistory,
               includeSuperseded: graphHistoryQuery.includeSuperseded,
+              includeEvents: graphMode === "evidence",
               timeBasis: graphHistoryQuery.timeBasis,
             })
           : reportGraphService.getSubgraph(graphRootId, {
@@ -1579,6 +1664,14 @@ export function ReportGraphWorkbenchScene() {
     if (!graph) {
       return null;
     }
+    if (graphMode === "canonical") {
+      const versioned = buildCanonicalGraphVersion(graph.nodes, graph.edges, temporalContext);
+      const visible =
+        graphScope === "overview"
+          ? collapseOverviewGraph(versioned.nodes, versioned.edges)
+          : versioned;
+      return { ...graph, ...visible };
+    }
     const projected =
       graphMode === "evidence" && graphEvidenceDepth === "summary"
         ? { ...graph, ...compactEvidenceGraph(graph.nodes, graph.edges) }
@@ -1590,7 +1683,7 @@ export function ReportGraphWorkbenchScene() {
         temporalContext,
       ),
     };
-  }, [graph, graphEvidenceDepth, graphMode, temporalContext]);
+  }, [graph, graphEvidenceDepth, graphMode, graphScope, temporalContext]);
 
   const selectedReportWarnings = useMemo(
     () =>
@@ -1605,7 +1698,13 @@ export function ReportGraphWorkbenchScene() {
     [selectedReport],
   );
 
-  const graphMoments = useMemo(() => graphChangeMoments(graph?.edges ?? []), [graph?.edges]);
+  const graphMoments = useMemo(
+    () =>
+      graphChangeMoments(graph?.edges ?? [], {
+        timeBasis: temporalContext.timeBasis,
+      }),
+    [graph?.edges, temporalContext.timeBasis],
+  );
 
   const removeReviewSelection = (
     targetType: ReviewTargetType,
@@ -3227,27 +3326,34 @@ export function ReportGraphWorkbenchScene() {
               <Switch checked={graphIncludeUnreviewed} onChange={setGraphIncludeUnreviewed} />
               <span>{t("reportGraph.graph.includeUnreviewed")}</span>
             </Space>
-            <Tag color={temporalContext.cognition === "history" ? "purple" : "blue"}>
-              {temporalContext.mode === "point" || temporalContext.playheadAt
-                ? t("reportGraph.graph.pointContext", {
-                    time:
-                      temporalContext.playheadAt || temporalContext.at
-                        ? formatDateTimeYmdHms(
-                            temporalContext.playheadAt || temporalContext.at || "",
-                          )
-                        : "—",
-                  })
-                : t("reportGraph.graph.rangeContext", {
-                    start: temporalContext.startAt
-                      ? formatDateTimeYmdHms(temporalContext.startAt)
-                      : "…",
-                    end: temporalContext.endAt ? formatDateTimeYmdHms(temporalContext.endAt) : "…",
-                  })}
-            </Tag>
+            {temporalContext.mode === "range" ? (
+              <Tag color="blue">
+                {temporalContext.startAt || temporalContext.endAt
+                  ? t("reportGraph.graph.rangeContext", {
+                      start: temporalContext.startAt
+                        ? formatDateTimeYmdHms(temporalContext.startAt)
+                        : "…",
+                      end: temporalContext.endAt
+                        ? formatDateTimeYmdHms(temporalContext.endAt)
+                        : "…",
+                    })
+                  : t("reportGraph.temporal.allTime")}
+              </Tag>
+            ) : null}
+            {temporalContext.mode === "point" || temporalContext.playheadAt ? (
+              <Tag color={temporalContext.cognition === "history" ? "purple" : "geekblue"}>
+                {t("reportGraph.graph.pointContext", {
+                  time:
+                    temporalContext.playheadAt || temporalContext.at
+                      ? formatDateTimeYmdHms(temporalContext.playheadAt || temporalContext.at || "")
+                      : "—",
+                })}
+              </Tag>
+            ) : null}
             <Button onClick={() => setActiveTab("timeline")}>
               {t("reportGraph.graph.adjustTime")}
             </Button>
-            <Button type="primary" onClick={refreshGraph}>
+            <Button loading={graphLoading} type="primary" onClick={refreshGraph}>
               {t("reportGraph.actions.refresh")}
             </Button>
             <Typography.Text type="secondary">
@@ -3303,9 +3409,25 @@ export function ReportGraphWorkbenchScene() {
           {graphMoments.length ? (
             <Card
               extra={
-                <Typography.Text type="secondary">
-                  {t("reportGraph.graph.changeMomentsHint")}
-                </Typography.Text>
+                <Space size="small">
+                  {temporalContext.mode === "range" && temporalContext.playheadAt ? (
+                    <Button
+                      onClick={() =>
+                        setTemporalContext((current) => ({
+                          ...current,
+                          at: null,
+                          playheadAt: null,
+                        }))
+                      }
+                      size="small"
+                    >
+                      {t("reportGraph.graph.backToRange")}
+                    </Button>
+                  ) : null}
+                  <Typography.Text type="secondary">
+                    {t("reportGraph.graph.changeMomentsHint")}
+                  </Typography.Text>
+                </Space>
               }
               size="small"
               title={t("reportGraph.graph.changeMomentsTitle")}
@@ -3313,27 +3435,42 @@ export function ReportGraphWorkbenchScene() {
               <div className={styles.changeMoments}>
                 {graphMoments.map((moment) => {
                   const selected =
-                    temporalContext.at === moment.at || temporalContext.playheadAt === moment.at;
+                    temporalContext.mode === "point"
+                      ? temporalContext.at === moment.at
+                      : temporalContext.playheadAt === moment.at;
                   return (
                     <Button
                       className={selected ? styles.changeMomentSelected : ""}
                       key={moment.at}
                       onClick={() => {
-                        setTemporalContext((current) => ({
-                          ...current,
-                          mode: "point",
-                          at: moment.at,
-                          playheadAt: null,
-                        }));
+                        setTemporalContext((current) => {
+                          if (current.mode === "point") {
+                            return {
+                              ...current,
+                              at: moment.at,
+                              playheadAt: null,
+                            };
+                          }
+                          return {
+                            ...current,
+                            at: null,
+                            playheadAt: current.playheadAt === moment.at ? null : moment.at,
+                          };
+                        });
                       }}
                       size="small"
                     >
                       <span>{formatDateTimeYmdHms(moment.at)}</span>
                       <span>
-                        {t("reportGraph.graph.changeMomentCounts", {
-                          starts: moment.starts,
-                          ends: moment.ends,
-                        })}
+                        {moment.starts > 0 && moment.ends > 0
+                          ? t("reportGraph.graph.changeMomentChanged", {
+                              starts: moment.starts,
+                              ends: moment.ends,
+                            })
+                          : t("reportGraph.graph.changeMomentCounts", {
+                              starts: moment.starts,
+                              ends: moment.ends,
+                            })}
                       </span>
                     </Button>
                   );

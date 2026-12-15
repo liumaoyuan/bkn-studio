@@ -66,15 +66,13 @@ const CONTINUOUS_RELATION_LABELS = new Set([
   "部署",
 ]);
 
-export function createDefaultTemporalContext(reference = new Date()): SharedTemporalContext {
-  const end = new Date(reference);
-  const start = new Date(end.valueOf() - DEFAULT_TEMPORAL_WINDOW_DAYS * 24 * 60 * 60 * 1000);
+export function createDefaultTemporalContext(): SharedTemporalContext {
   return {
     cognition: "current",
     mode: "range",
     at: null,
-    startAt: start.toISOString(),
-    endAt: end.toISOString(),
+    startAt: null,
+    endAt: null,
     asOfSystemTime: null,
     includeHistory: false,
     includeSuperseded: false,
@@ -132,10 +130,11 @@ export function isHistoricalGraphNode(node: GraphNode, context: SharedTemporalCo
 export function temporalQueryFromContext(context: SharedTemporalContext): TemporalQuery {
   const includeHistory = context.includeHistory || context.cognition === "history";
   const includeSuperseded = context.includeSuperseded || context.cognition === "history";
-  const playhead = context.playheadAt || context.at;
-  if (playhead) {
+  const point =
+    parseDate(context.playheadAt) ?? (context.mode === "point" ? parseDate(context.at) : null);
+  if (point) {
     return {
-      at: playhead,
+      at: point.toISOString(),
       asOfSystemTime:
         context.cognition === "history" ? (context.asOfSystemTime ?? undefined) : undefined,
       includeHistory,
@@ -143,11 +142,14 @@ export function temporalQueryFromContext(context: SharedTemporalContext): Tempor
       timeBasis: context.timeBasis,
     };
   }
-  if (context.mode === "point" && !context.startAt && !context.endAt) {
-    const fallback = createDefaultTemporalContext();
+  if (context.mode === "point") {
+    const fallbackEnd = new Date();
+    const fallbackStart = new Date(
+      fallbackEnd.valueOf() - DEFAULT_TEMPORAL_WINDOW_DAYS * 24 * 60 * 60 * 1000,
+    );
     return {
-      startAt: fallback.startAt ?? undefined,
-      endAt: fallback.endAt ?? undefined,
+      startAt: context.startAt ?? fallbackStart.toISOString(),
+      endAt: context.endAt ?? fallbackEnd.toISOString(),
       asOfSystemTime:
         context.cognition === "history" ? (context.asOfSystemTime ?? undefined) : undefined,
       includeHistory,
@@ -168,8 +170,18 @@ export function temporalQueryFromContext(context: SharedTemporalContext): Tempor
 
 export function graphHistoryQueryFromContext(context: SharedTemporalContext): TemporalQuery {
   const query = temporalQueryFromContext(context);
-  if (context.mode !== "point" && !context.playheadAt) {
-    return query;
+  // A selected range always fetches the full range so the change-time list
+  // remains complete. A temporary playhead is applied client-side to the
+  // returned edges without discarding or narrowing the selected range.
+  if (context.mode === "range") {
+    return {
+      startAt: context.startAt ?? undefined,
+      endAt: context.endAt ?? undefined,
+      asOfSystemTime: query.asOfSystemTime,
+      includeHistory: query.includeHistory,
+      includeSuperseded: query.includeSuperseded,
+      timeBasis: query.timeBasis,
+    };
   }
   const point = parseDate(context.playheadAt) ?? parseDate(context.at);
   const pointLookback =
@@ -433,8 +445,9 @@ export function filterGraphEdges(edges: GraphEdge[], context: SharedTemporalCont
     if (!interval.start && !interval.end) {
       return true;
     }
-    const point = parseDate(context.playheadAt) ?? parseDate(context.at);
-    if (context.mode === "point" && point) {
+    const point =
+      parseDate(context.playheadAt) ?? (context.mode === "point" ? parseDate(context.at) : null);
+    if (point) {
       return pointWithinInterval(point, interval);
     }
     const rangeStart = parseDate(context.startAt);
@@ -446,7 +459,7 @@ export function filterGraphEdges(edges: GraphEdge[], context: SharedTemporalCont
   });
 }
 
-function isContinuousRelation(edge: GraphEdge) {
+export function isContinuousRelation(edge: GraphEdge) {
   return CONTINUOUS_RELATION_LABELS.has((edge.label ?? "").trim());
 }
 
@@ -461,13 +474,21 @@ export function carryForwardStatefulEdges(
   edges: GraphEdge[],
   context: SharedTemporalContext,
 ): GraphEdge[] {
-  const rangeEnd = parseDate(context.endAt);
+  const result: GraphEdge[] = [];
   const statefulGroups = new Map<string, GraphEdge[]>();
   for (const edge of edges) {
     if (!isContinuousRelation(edge)) {
+      result.push(edge);
       continue;
     }
-    const key = `${edge.source}\u0000${(edge.label ?? "").trim()}`;
+    const key = [
+      edge.source,
+      (edge.label ?? "").trim(),
+      edge.kind,
+      edge.modality,
+      edge.source_stance ?? "",
+      edge.status,
+    ].join("\u0000");
     const group = statefulGroups.get(key) ?? [];
     group.push(edge);
     statefulGroups.set(key, group);
@@ -476,35 +497,102 @@ export function carryForwardStatefulEdges(
     group.sort((left, right) => {
       const leftStart = edgeInterval(left, context.timeBasis).start?.valueOf() ?? 0;
       const rightStart = edgeInterval(right, context.timeBasis).start?.valueOf() ?? 0;
-      return leftStart - rightStart;
+      return leftStart - rightStart || left.id.localeCompare(right.id);
     });
-  }
-
-  return edges.map((edge) => {
-    if (!isContinuousRelation(edge)) {
-      return edge;
-    }
-    const interval = edgeInterval(edge, context.timeBasis);
-    if (!interval.start || !isPointLikeStateInterval(interval)) {
-      return edge;
-    }
-    const group = statefulGroups.get(`${edge.source}\u0000${(edge.label ?? "").trim()}`) ?? [];
-    const nextStateChange = group.find((candidate) => {
-      if (candidate.id === edge.id || candidate.target === edge.target) {
-        return false;
+    if (group.length === 1) {
+      const only = group[0];
+      const interval = edgeInterval(only, context.timeBasis);
+      if (!interval.start || !isPointLikeStateInterval(interval)) {
+        result.push(only);
+      } else {
+        result.push({
+          ...only,
+          valid_to: null,
+          validity_state: "open",
+        });
       }
-      const candidateStart = edgeInterval(candidate, context.timeBasis).start;
-      return Boolean(candidateStart && candidateStart > interval.start!);
-    });
-    const effectiveEnd = nextStateChange
-      ? edgeInterval(nextStateChange, context.timeBasis).start
-      : rangeEnd;
-    return {
-      ...edge,
-      valid_to: effectiveEnd?.toISOString() ?? null,
-      validity_state: nextStateChange ? "closed" : "open",
-    };
-  });
+      continue;
+    }
+
+    let current: GraphEdge | null = null;
+    let segmentStart: Date | null = null;
+    for (const edge of group) {
+      const interval = edgeInterval(edge, context.timeBasis);
+      if (current === null) {
+        current = {
+          ...edge,
+          assertion_ids: edge.assertion_ids?.length
+            ? [...new Set(edge.assertion_ids)]
+            : edge.assertion_id
+              ? [edge.assertion_id]
+              : [],
+          support_count: Math.max(1, edge.support_count ?? 1),
+        };
+        segmentStart = interval.start;
+        continue;
+      }
+      if ((current.target ?? "") === (edge.target ?? "")) {
+        const mergedAssertionIds: string[] = [
+          ...new Set([
+            ...(current.assertion_ids ?? []),
+            ...(edge.assertion_ids?.length
+              ? edge.assertion_ids
+              : edge.assertion_id
+                ? [edge.assertion_id]
+                : []),
+          ]),
+        ];
+        const mergedEvidenceIds: string[] = [
+          ...new Set([...(current.evidence_ids ?? []), ...(edge.evidence_ids ?? [])]),
+        ];
+        const currentEnd = parseDate(current.valid_to);
+        const edgeEnd = parseDate(edge.valid_to);
+        const latestEnd =
+          currentEnd && edgeEnd
+            ? currentEnd.valueOf() >= edgeEnd.valueOf()
+              ? currentEnd
+              : edgeEnd
+            : (currentEnd ?? edgeEnd);
+        current = {
+          ...edge,
+          assertion_id: edge.assertion_id || current.assertion_id,
+          valid_from: segmentStart?.toISOString() ?? current.valid_from ?? edge.valid_from,
+          valid_to: latestEnd?.toISOString() ?? null,
+          support_count:
+            Math.max(1, current.support_count ?? 1) + Math.max(1, edge.support_count ?? 1),
+          assertion_ids: mergedAssertionIds,
+          evidence_ids: mergedEvidenceIds,
+          confidence: Math.max(current.confidence, edge.confidence),
+        };
+        continue;
+      }
+
+      result.push({
+        ...current,
+        valid_to: interval.start?.toISOString() ?? current.valid_to,
+        validity_state: "closed",
+      });
+      current = {
+        ...edge,
+        assertion_ids: edge.assertion_ids?.length
+          ? [...new Set(edge.assertion_ids)]
+          : edge.assertion_id
+            ? [edge.assertion_id]
+            : [],
+        support_count: Math.max(1, edge.support_count ?? 1),
+      };
+      segmentStart = interval.start;
+    }
+    if (current) {
+      result.push({
+        ...current,
+        valid_from: segmentStart?.toISOString() ?? current.valid_from,
+        valid_to: null,
+        validity_state: "open",
+      });
+    }
+  }
+  return result;
 }
 
 export function timelineBounds(

@@ -295,7 +295,7 @@ export function ReportGraphGraph({
   const [positions, setPositions] = useState<Record<string, Position>>({});
   const [view, setView] = useState<ViewTransform>({ x: 0, y: 0, zoom: 1 });
   const [hoveredNodeId, setHoveredNodeId] = useState("");
-  const [showAllLabels, setShowAllLabels] = useState(true);
+  const [showAllLabels, setShowAllLabels] = useState(false);
   const [showIsolatedNodes, setShowIsolatedNodes] = useState(false);
   const evidenceExpandedGraph = nodes.some((node) => !["entity", "event"].includes(node.kind));
   const evidenceOverviewLayout = evidenceExpandedGraph && !rootEntityId;
@@ -311,7 +311,7 @@ export function ReportGraphGraph({
     );
     setView({ x: 0, y: 0, zoom: 1 });
     setHoveredNodeId("");
-    setShowAllLabels(true);
+    setShowAllLabels(false);
     setShowIsolatedNodes(false);
     pointerSelectedNodeRef.current = "";
   }, [edges, evidenceExpandedGraph, evidenceOverviewLayout, nodes, rootEntityId]);
@@ -606,8 +606,10 @@ export function ReportGraphGraph({
               const edgeHighlighted =
                 Boolean(hoveredNodeId) &&
                 (edge.source === hoveredNodeId || edge.target === hoveredNodeId);
-              const edgeLabel =
-                (edge.support_count ?? 1) > 1 ? `${edge.label} ×${edge.support_count}` : edge.label;
+              const edgeLabel = edge.label;
+              const supportCount = Math.max(1, edge.support_count ?? 1);
+              const edgeTitleLabel =
+                supportCount > 1 ? `${edge.label} ×${supportCount}` : edge.label;
               const temporalState = temporalContext
                 ? edgeTemporalState(edge, temporalContext)
                 : undefined;
@@ -641,7 +643,7 @@ export function ReportGraphGraph({
                     }}
                   >
                     <title>
-                      {edgeLabel} · {edge.confidence.toFixed(2)} · {edge.modality} ·{" "}
+                      {edgeTitleLabel} · {edge.confidence.toFixed(2)} · {edge.modality} ·{" "}
                       {validityText || "no time"}
                       {temporalState ? ` · ${temporalState}` : ""}
                       {edge.evidence_ids?.length

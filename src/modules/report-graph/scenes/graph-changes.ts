@@ -4,6 +4,11 @@
  */
 
 import type { GraphEdge } from "@/modules/report-graph/types/report-graph";
+import {
+  edgeInterval,
+  isContinuousRelation,
+  type SharedTemporalContext,
+} from "@/modules/report-graph/scenes/temporal";
 
 export type GraphChangeMoment = {
   at: string;
@@ -11,19 +16,84 @@ export type GraphChangeMoment = {
   ends: number;
 };
 
-export function graphChangeMoments(edges: GraphEdge[], limit = 24): GraphChangeMoment[] {
+export function graphChangeMoments(
+  edges: GraphEdge[],
+  context?: Pick<SharedTemporalContext, "timeBasis">,
+  limit = Number.POSITIVE_INFINITY,
+): GraphChangeMoment[] {
   const moments = new Map<string, GraphChangeMoment>();
+  const basis = context?.timeBasis ?? "occurred";
   const add = (value: string | null | undefined, field: "starts" | "ends") => {
     if (!value) {
       return;
     }
-    const moment = moments.get(value) ?? { at: value, starts: 0, ends: 0 };
+    const parsed = new Date(value);
+    if (Number.isNaN(parsed.valueOf())) {
+      return;
+    }
+    const key = parsed.toISOString();
+    const moment = moments.get(key) ?? { at: key, starts: 0, ends: 0 };
     moment[field] += 1;
-    moments.set(value, moment);
+    moments.set(key, moment);
   };
+
+  const continuousGroups = new Map<string, GraphEdge[]>();
+  const transientEdges: GraphEdge[] = [];
   for (const edge of edges) {
-    add(edge.valid_from ?? edge.occurred_at, "starts");
-    add(edge.valid_to, "ends");
+    // Event-context edges duplicate the entity relation that produced them.
+    // They are shown on the dedicated timeline, not counted again here.
+    if (edge.kind === "event" || !edge.target) {
+      continue;
+    }
+    if (!isContinuousRelation(edge)) {
+      transientEdges.push(edge);
+      continue;
+    }
+    const key = [
+      edge.source,
+      (edge.label ?? "").trim(),
+      edge.kind,
+      edge.modality,
+      edge.source_stance ?? "",
+      edge.status,
+    ].join("\u0000");
+    const group = continuousGroups.get(key) ?? [];
+    group.push(edge);
+    continuousGroups.set(key, group);
+  }
+
+  for (const group of continuousGroups.values()) {
+    group.sort((left, right) => {
+      const leftStart = edgeInterval(left, basis).start?.valueOf() ?? 0;
+      const rightStart = edgeInterval(right, basis).start?.valueOf() ?? 0;
+      return leftStart - rightStart || left.id.localeCompare(right.id);
+    });
+    let previousTarget: string | null = null;
+    for (const edge of group) {
+      const interval = edgeInterval(edge, basis);
+      const start = (interval.start ?? interval.end)?.toISOString();
+      const target = edge.target ?? "";
+      if (previousTarget === null) {
+        add(start, "starts");
+      } else if (target !== previousTarget) {
+        add(start, "ends");
+        add(start, "starts");
+      }
+      previousTarget = target;
+    }
+    // A single explicitly-ended state is still an interval. Repeated
+    // observations with the same target are one continuing version and do
+    // not create a new start/end pair on every capture date.
+    if (group.length === 1) {
+      const interval = edgeInterval(group[0], basis);
+      add(interval.end?.toISOString(), "ends");
+    }
+  }
+
+  for (const edge of transientEdges) {
+    const interval = edgeInterval(edge, basis);
+    add((interval.start ?? interval.end)?.toISOString(), "starts");
+    add(interval.end?.toISOString(), "ends");
   }
   return [...moments.values()]
     .sort((left, right) => new Date(left.at).valueOf() - new Date(right.at).valueOf())

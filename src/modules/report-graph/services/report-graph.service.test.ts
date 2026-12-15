@@ -397,6 +397,25 @@ describe("report graph service", () => {
     window.removeEventListener(REPORT_GRAPH_COLLECTIONS_CHANGED_EVENT, listener);
   });
 
+  it("can exclude context event nodes from the canonical overview request", async () => {
+    reportGraphService.setActiveSpace("space-a");
+    reportGraphService.setActiveGraph("graph-a");
+    await reportGraphService.getGraphOverview({
+      mode: "canonical",
+      includeEvents: false,
+    });
+
+    expect(mocks.get).toHaveBeenCalledWith("/data-ingestion/report-graph/graph-overview", {
+      headers: {
+        "x-data-ingestion-space": "space-a",
+        "x-data-ingestion-graph": "graph-a",
+      },
+      params: expect.objectContaining({
+        include_events: false,
+      }) as Record<string, unknown>,
+    });
+  });
+
   it("passes shared temporal context to graph and timeline queries", async () => {
     reportGraphService.setActiveSpace("space-a");
     reportGraphService.setActiveGraph("graph-a");
