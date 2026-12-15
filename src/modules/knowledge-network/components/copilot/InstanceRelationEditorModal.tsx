@@ -45,14 +45,11 @@ export function InstanceRelationEditorModal({
   const [targetId, setTargetId] = useState(edge.target);
   const [validFrom, setValidFrom] = useState(toDateInput(edge.validFrom));
   const [validTo, setValidTo] = useState(toDateInput(edge.validTo));
-  const [propertiesDraft, setPropertiesDraft] = useState(
-    formatRelationProperties(edge.properties),
-  );
+  const [propertiesDraft, setPropertiesDraft] = useState(formatRelationProperties(edge.properties));
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
 
-  const selectedRelation =
-    relations.find((relation) => relation.id === relationTypeId) ?? null;
+  const selectedRelation = relations.find((relation) => relation.id === relationTypeId) ?? null;
   const sourceNodes = useMemo(
     () =>
       selectedRelation

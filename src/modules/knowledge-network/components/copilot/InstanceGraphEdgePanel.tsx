@@ -36,7 +36,11 @@ export function InstanceGraphEdgePanel({
   const sourceLabel = nodeById.get(edge.source)?.label ?? edge.source;
   const targetLabel = nodeById.get(edge.target)?.label ?? edge.target;
   const manual = Boolean(edge.manual || edge.id.startsWith("manual:"));
-  const statusClass = edge.manualEdited ? styles.manualEdited : manual ? styles.manual : styles.mapped;
+  const statusClass = edge.manualEdited
+    ? styles.manualEdited
+    : manual
+      ? styles.manual
+      : styles.mapped;
   const statusText = edge.manualEdited
     ? t("knowledgeNetwork.instanceGraphRelationManualEdited")
     : manual
