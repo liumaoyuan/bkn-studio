@@ -31,8 +31,8 @@ type RelationIntervalPanelProps = {
   onSelectAssertion: (assertion: AssertionView) => void;
 };
 
-function rangeLabel(assertion: AssertionView, timeBasis: SharedTemporalContext["timeBasis"]) {
-  const interval = assertionInterval(assertion, timeBasis);
+function rangeLabel(assertion: AssertionView) {
+  const interval = assertionInterval(assertion);
   if (!interval.start) {
     return "—";
   }
@@ -71,7 +71,7 @@ export function RelationIntervalPanel({
     const starts: Date[] = [];
     const ends: Date[] = [];
     for (const assertion of assertions) {
-      const interval = assertionInterval(assertion, context.timeBasis);
+      const interval = assertionInterval(assertion);
       if (interval.start) {
         starts.push(interval.start);
       }
@@ -89,7 +89,7 @@ export function RelationIntervalPanel({
           ? dayjs(context.endAt).toDate()
           : (ends.sort((left, right) => right.valueOf() - left.valueOf())[0] ?? null),
     };
-  }, [assertions, context.endAt, context.startAt, context.timeBasis]);
+  }, [assertions, context.endAt, context.startAt]);
 
   return (
     <Card
@@ -113,14 +113,13 @@ export function RelationIntervalPanel({
         <div className={styles.groups}>
           {groups.map((group) => {
             const overlapCount = group.assertions.reduce((count, left, leftIndex) => {
-              const leftInterval = assertionInterval(left, context.timeBasis);
+              const leftInterval = assertionInterval(left);
               return (
                 count +
                 group.assertions
                   .slice(leftIndex + 1)
-                  .filter((right) =>
-                    intervalsOverlap(leftInterval, assertionInterval(right, context.timeBasis)),
-                  ).length
+                  .filter((right) => intervalsOverlap(leftInterval, assertionInterval(right)))
+                  .length
               );
             }, 0);
             return (
@@ -142,7 +141,7 @@ export function RelationIntervalPanel({
                 </div>
                 <div className={styles.rows}>
                   {group.assertions.map((assertion) => {
-                    const interval = assertionInterval(assertion, context.timeBasis);
+                    const interval = assertionInterval(assertion);
                     const position = intervalPosition(interval, bounds);
                     const state = assertionTemporalState(assertion, context);
                     return (
@@ -155,7 +154,7 @@ export function RelationIntervalPanel({
                         <span className={styles.relationLabel}>
                           <Typography.Text>{assertion.predicate}</Typography.Text>
                           <Typography.Text type="secondary">
-                            {rangeLabel(assertion, context.timeBasis)}
+                            {rangeLabel(assertion)}
                           </Typography.Text>
                         </span>
                         <span className={styles.track}>

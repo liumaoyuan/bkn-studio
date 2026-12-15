@@ -509,7 +509,6 @@ export function ReportGraphWorkbenchScene() {
         objectEntityId: assertion.object_entity_id ?? undefined,
         includeHistory: true,
         includeSuperseded: true,
-        timeBasis: temporalContext.timeBasis,
       })
       .then((result) => {
         if (requestId !== sourceClaimsRequestIdRef.current) {
@@ -689,7 +688,6 @@ export function ReportGraphWorkbenchScene() {
             asOfSystemTime: query.asOfSystemTime,
             includeHistory: query.includeHistory,
             includeSuperseded: query.includeSuperseded,
-            timeBasis: query.timeBasis,
             page: requestedTimelinePage,
             pageSize: TIMELINE_PAGE_SIZE,
             maxItems: TIMELINE_PAGE_SIZE,
@@ -703,7 +701,6 @@ export function ReportGraphWorkbenchScene() {
             asOfSystemTime: query.asOfSystemTime,
             includeHistory: query.includeHistory,
             includeSuperseded: query.includeSuperseded,
-            timeBasis: query.timeBasis,
           }),
           reportGraphService.listEvents({
             page: 1,
@@ -714,7 +711,6 @@ export function ReportGraphWorkbenchScene() {
             asOfSystemTime: query.asOfSystemTime,
             includeHistory: query.includeHistory,
             includeSuperseded: query.includeSuperseded,
-            timeBasis: query.timeBasis,
           }),
           reportGraphService
             .listEvents({
@@ -1392,7 +1388,7 @@ export function ReportGraphWorkbenchScene() {
     showAssertionDetail(assertion);
     selectTimelineTarget("assertion", assertion.id, assertion.revision_id, assertion.revision_no);
     setTemporalContext((current) => {
-      const interval = assertionInterval(assertion, current.timeBasis);
+      const interval = assertionInterval(assertion);
       return (
         contextForFocusInSelectedRange(interval.start, interval.end, current) ??
         contextForInterval(interval, current)
@@ -1406,7 +1402,7 @@ export function ReportGraphWorkbenchScene() {
     setSelectedTimelineKey(key);
     setSelectedTimelineItem(item);
     setTemporalContext((current) => {
-      const interval = itemInterval(item, current.timeBasis);
+      const interval = itemInterval(item);
       return (
         contextForFocusInSelectedRange(interval.start, interval.end, current) ??
         contextForTimelineItem(item, current)
@@ -1516,7 +1512,6 @@ export function ReportGraphWorkbenchScene() {
     includeSuperseded: temporalIncludeSuperseded,
     mode: temporalMode,
     startAt: temporalStartAt,
-    timeBasis: temporalTimeBasis,
   } = temporalContext;
   const pointModePlayhead = temporalMode === "point" ? temporalContext.playheadAt : null;
   const graphHistoryQuery = useMemo(
@@ -1531,7 +1526,6 @@ export function ReportGraphWorkbenchScene() {
         mode: temporalMode,
         playheadAt: pointModePlayhead,
         startAt: temporalStartAt,
-        timeBasis: temporalTimeBasis,
       }),
     [
       pointModePlayhead,
@@ -1543,13 +1537,9 @@ export function ReportGraphWorkbenchScene() {
       temporalIncludeSuperseded,
       temporalMode,
       temporalStartAt,
-      temporalTimeBasis,
     ],
   );
-  const timelineTemporalBounds = useMemo(
-    () => timelineBounds(timeline, temporalContext.timeBasis),
-    [temporalContext.timeBasis, timeline],
-  );
+  const timelineTemporalBounds = useMemo(() => timelineBounds(timeline), [timeline]);
 
   useEffect(() => {
     setGraphPage(1);
@@ -1592,7 +1582,6 @@ export function ReportGraphWorkbenchScene() {
               includeHistory: graphHistoryQuery.includeHistory,
               includeSuperseded: graphHistoryQuery.includeSuperseded,
               includeEvents: graphMode === "evidence",
-              timeBasis: graphHistoryQuery.timeBasis,
             })
           : reportGraphService.getSubgraph(graphRootId, {
               hops: graphHops,
@@ -1609,7 +1598,6 @@ export function ReportGraphWorkbenchScene() {
               asOfSystemTime: graphHistoryQuery.asOfSystemTime,
               includeHistory: graphHistoryQuery.includeHistory,
               includeSuperseded: graphHistoryQuery.includeSuperseded,
-              timeBasis: graphHistoryQuery.timeBasis,
             });
       void request
         .then((result) => {
@@ -1679,10 +1667,7 @@ export function ReportGraphWorkbenchScene() {
         : graph;
     return {
       ...projected,
-      edges: filterGraphEdges(
-        carryForwardStatefulEdges(projected.edges, temporalContext),
-        temporalContext,
-      ),
+      edges: filterGraphEdges(carryForwardStatefulEdges(projected.edges), temporalContext),
     };
   }, [graph, graphEvidenceDepth, graphMode, graphScope, temporalContext]);
 
@@ -1699,13 +1684,7 @@ export function ReportGraphWorkbenchScene() {
     [selectedReport],
   );
 
-  const graphMoments = useMemo(
-    () =>
-      graphChangeMoments(graph?.edges ?? [], {
-        timeBasis: temporalContext.timeBasis,
-      }),
-    [graph?.edges, temporalContext.timeBasis],
-  );
+  const graphMoments = useMemo(() => graphChangeMoments(graph?.edges ?? []), [graph?.edges]);
 
   const removeReviewSelection = (
     targetType: ReviewTargetType,
@@ -2528,7 +2507,7 @@ export function ReportGraphWorkbenchScene() {
       key: "time",
       width: 220,
       render: (_, record) => {
-        const interval = itemInterval(record, temporalContext.timeBasis);
+        const interval = itemInterval(record);
         return (
           <Space direction="vertical" size={0}>
             <span>{interval.start ? formatDateTimeYmdHms(interval.start) : "—"}</span>
@@ -3504,7 +3483,6 @@ export function ReportGraphWorkbenchScene() {
                 temporalContext.asOfSystemTime ?? "",
                 temporalContext.includeHistory ? "history" : "current",
                 temporalContext.includeSuperseded ? "superseded" : "effective",
-                temporalContext.timeBasis,
                 graphRefreshToken,
               ].join("|")}
               edges={displayedGraph?.edges ?? []}
@@ -3528,9 +3506,7 @@ export function ReportGraphWorkbenchScene() {
                   edge.revision_id,
                   edge.revision_no,
                 );
-                setTemporalContext((current) =>
-                  contextForInterval(edgeInterval(edge, current.timeBasis), current),
-                );
+                setTemporalContext((current) => contextForInterval(edgeInterval(edge), current));
                 const edgeIsHistorical =
                   temporalContext.cognition === "history" ||
                   (edge.revision_no ?? 1) > 1 ||
@@ -3641,10 +3617,7 @@ export function ReportGraphWorkbenchScene() {
                         assertion.revision_no,
                       );
                       setTemporalContext((current) =>
-                        contextForInterval(
-                          assertionInterval(assertion, current.timeBasis),
-                          current,
-                        ),
+                        contextForInterval(assertionInterval(assertion), current),
                       );
                     })
                     .catch((error) => showError("reportGraph.errors.load", error));

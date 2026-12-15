@@ -21,8 +21,8 @@ function parseDate(value: string | null | undefined): Date | null {
   return Number.isNaN(date.valueOf()) ? null : date;
 }
 
-function edgeTime(edge: GraphEdge, basis: SharedTemporalContext["timeBasis"]) {
-  return edgeInterval(edge, basis);
+function edgeTime(edge: GraphEdge) {
+  return edgeInterval(edge);
 }
 
 function resolveSnapshotTime(edges: GraphEdge[], context: SharedTemporalContext): Date | null {
@@ -37,7 +37,7 @@ function resolveSnapshotTime(edges: GraphEdge[], context: SharedTemporalContext)
   }
   let latest: Date | null = null;
   for (const edge of edges) {
-    const interval = edgeTime(edge, context.timeBasis);
+    const interval = edgeTime(edge);
     const candidate = interval.start ?? interval.end;
     if (candidate && (!latest || candidate.valueOf() > latest.valueOf())) {
       latest = candidate;
@@ -50,7 +50,6 @@ function visibleNodesAtSnapshot(
   nodes: GraphNode[],
   edges: GraphEdge[],
   snapshotTime: Date,
-  timeBasis: SharedTemporalContext["timeBasis"],
 ): GraphNode[] {
   const incidentEdges = new Map<string, GraphEdge[]>();
   for (const edge of edges) {
@@ -69,7 +68,7 @@ function visibleNodesAtSnapshot(
       return true;
     }
     return items.some((edge) => {
-      const interval = edgeTime(edge, timeBasis);
+      const interval = edgeTime(edge);
       if (!interval.start) {
         return true;
       }
@@ -92,7 +91,7 @@ export function buildCanonicalGraphVersion(
   edges: GraphEdge[],
   context: SharedTemporalContext,
 ): { nodes: GraphNode[]; edges: GraphEdge[] } {
-  const carried = carryForwardStatefulEdges(edges, context);
+  const carried = carryForwardStatefulEdges(edges);
   const snapshotTime = resolveSnapshotTime(edges, context);
   if (!snapshotTime) {
     return { nodes, edges: carried };
@@ -104,7 +103,7 @@ export function buildCanonicalGraphVersion(
     playheadAt: null,
   };
   return {
-    nodes: visibleNodesAtSnapshot(nodes, carried, snapshotTime, context.timeBasis),
+    nodes: visibleNodesAtSnapshot(nodes, carried, snapshotTime),
     edges: filterGraphEdges(carried, snapshotContext),
   };
 }

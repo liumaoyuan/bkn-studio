@@ -160,7 +160,6 @@ describe("report graph temporal semantics", () => {
       asOfSystemTime: undefined,
       includeHistory: false,
       includeSuperseded: false,
-      timeBasis: "occurred",
     });
     expect(requestErrorStatus({ response: { status: 413 } })).toBe(413);
   });
@@ -231,7 +230,7 @@ describe("report graph temporal semantics", () => {
     });
   });
 
-  it("uses the selected time basis and keeps revisions as distinct identities", () => {
+  it("uses event time intervals and keeps revisions as distinct identities", () => {
     const item = timelineItem({
       start: "2026-11-01T00:00:00.000Z",
       occurred_at: "2026-11-01T00:00:00.000Z",
@@ -239,9 +238,9 @@ describe("report graph temporal semantics", () => {
       revision_id: "revision-2",
       revision_no: 2,
     });
-    expect(itemInterval(item, "observed")).toMatchObject({
-      start: new Date("2026-11-03T12:00:00.000Z"),
-      end: new Date("2026-11-03T12:00:00.000Z"),
+    expect(itemInterval(item)).toMatchObject({
+      start: new Date("2026-11-01T00:00:00.000Z"),
+      end: null,
     });
     expect(timelineItemIdentity(item)).not.toBe(
       timelineItemIdentity({ ...item, revision_id: "revision-1", revision_no: 1 }),
@@ -498,7 +497,7 @@ describe("report graph temporal semantics", () => {
         valid_to: "2026-11-01T08:01:00.000Z",
       }),
     ];
-    const carried = carryForwardStatefulEdges(stateful, context);
+    const carried = carryForwardStatefulEdges(stateful);
     expect(filterGraphEdges(carried, context).map((item) => item.id)).toEqual(["location-before"]);
     expect(carried.find((item) => item.id === "location-before")?.valid_to).toBe(
       "2026-11-03T08:00:00.000Z",
@@ -506,41 +505,32 @@ describe("report graph temporal semantics", () => {
   });
 
   it("merges repeated unchanged state observations into one edge", () => {
-    const context = {
-      ...createDefaultTemporalContext(),
-      mode: "range" as const,
-      startAt: "2026-11-01T00:00:00.000Z",
-      endAt: "2026-11-05T00:00:00.000Z",
-    };
-    const carried = carryForwardStatefulEdges(
-      [
-        edge({
-          id: "dock-1",
-          label: "驻泊",
-          target: "port-a",
-          assertion_id: "assertion-a",
-          valid_from: "2026-11-01T08:00:00.000Z",
-          valid_to: "2026-11-01T08:01:00.000Z",
-        }),
-        edge({
-          id: "dock-2",
-          label: "驻泊",
-          target: "port-a",
-          assertion_id: "assertion-b",
-          valid_from: "2026-11-02T08:00:00.000Z",
-          valid_to: "2026-11-02T08:01:00.000Z",
-        }),
-        edge({
-          id: "dock-3",
-          label: "驻泊",
-          target: "port-a",
-          assertion_id: "assertion-c",
-          valid_from: "2026-11-03T08:00:00.000Z",
-          valid_to: "2026-11-03T08:01:00.000Z",
-        }),
-      ],
-      context,
-    );
+    const carried = carryForwardStatefulEdges([
+      edge({
+        id: "dock-1",
+        label: "驻泊",
+        target: "port-a",
+        assertion_id: "assertion-a",
+        valid_from: "2026-11-01T08:00:00.000Z",
+        valid_to: "2026-11-01T08:01:00.000Z",
+      }),
+      edge({
+        id: "dock-2",
+        label: "驻泊",
+        target: "port-a",
+        assertion_id: "assertion-b",
+        valid_from: "2026-11-02T08:00:00.000Z",
+        valid_to: "2026-11-02T08:01:00.000Z",
+      }),
+      edge({
+        id: "dock-3",
+        label: "驻泊",
+        target: "port-a",
+        assertion_id: "assertion-c",
+        valid_from: "2026-11-03T08:00:00.000Z",
+        valid_to: "2026-11-03T08:01:00.000Z",
+      }),
+    ]);
     expect(carried).toHaveLength(1);
     expect(carried[0]).toMatchObject({
       id: "dock-3",

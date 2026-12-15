@@ -114,7 +114,7 @@ function AxisTimeline({
         <span>{bounds.end ? dayjs(bounds.end).format("MM-DD HH:mm") : "—"}</span>
       </div>
       {items.map((item) => {
-        const interval = itemInterval(item, context.timeBasis);
+        const interval = itemInterval(item);
         const position = intervalPosition(interval, bounds);
         const state = temporalStateForItem(item, context);
         const key = timelineItemIdentity(item);
@@ -190,8 +190,8 @@ function EventRidge({
         eventGroupLabel(item, grouping, t("reportGraph.timeline.stateInterval")) === effectiveGroup,
     )
     .sort((left, right) => {
-      const leftInterval = itemInterval(left, context.timeBasis);
-      const rightInterval = itemInterval(right, context.timeBasis);
+      const leftInterval = itemInterval(left);
+      const rightInterval = itemInterval(right);
       return (
         (leftInterval.start?.valueOf() ?? Number.MAX_SAFE_INTEGER) -
         (rightInterval.start?.valueOf() ?? Number.MAX_SAFE_INTEGER)
@@ -200,7 +200,7 @@ function EventRidge({
   const dateGroups = useMemo(() => {
     const groups = new Map<string, { key: string; label: string; items: TimelineItem[] }>();
     sortedItems.forEach((item) => {
-      const start = itemInterval(item, context.timeBasis).start;
+      const start = itemInterval(item).start;
       const key = start ? dayjs(start).format("YYYY-MM-DD") : "unknown";
       const label = start
         ? dayjs(start).format("YYYY-MM-DD")
@@ -210,7 +210,7 @@ function EventRidge({
       groups.set(key, group);
     });
     return [...groups.values()];
-  }, [context.timeBasis, sortedItems, t]);
+  }, [sortedItems, t]);
   const sideByItem = new Map(
     sortedItems.map((item, index) => [timelineItemIdentity(item), index % 2]),
   );
@@ -269,7 +269,7 @@ function EventRidge({
               </small>
             </div>
             {dateGroup.items.map((item) => {
-              const interval = itemInterval(item, context.timeBasis);
+              const interval = itemInterval(item);
               const state = temporalStateForItem(item, context);
               const key = timelineItemIdentity(item);
               const side = sideByItem.get(key) === 0 ? "left" : "right";
@@ -355,16 +355,13 @@ export function TemporalTimeline({
   const visibleItems = useMemo(
     () =>
       filterTimelineItems(items, context).sort((left, right) => {
-        const leftValue = itemInterval(left, context.timeBasis).start?.valueOf() ?? 0;
-        const rightValue = itemInterval(right, context.timeBasis).start?.valueOf() ?? 0;
+        const leftValue = itemInterval(left).start?.valueOf() ?? 0;
+        const rightValue = itemInterval(right).start?.valueOf() ?? 0;
         return leftValue - rightValue;
       }),
     [context, items],
   );
-  const dataBounds = useMemo(
-    () => timelineBounds(visibleItems, context.timeBasis),
-    [context.timeBasis, visibleItems],
-  );
+  const dataBounds = useMemo(() => timelineBounds(visibleItems), [visibleItems]);
   const bounds = useMemo(() => boundsForItems(context, dataBounds), [context, dataBounds]);
 
   if (visibleItems.length === 0) {

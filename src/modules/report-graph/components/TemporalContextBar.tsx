@@ -148,22 +148,6 @@ export function TemporalContextBar({ bounds, onChange, value }: TemporalContextB
               });
             }}
           />
-          <Segmented
-            aria-label={t("reportGraph.temporal.timeBasis")}
-            options={[
-              { label: t("reportGraph.temporal.basis.occurred"), value: "occurred" },
-              { label: t("reportGraph.temporal.basis.observed"), value: "observed" },
-              { label: t("reportGraph.temporal.basis.reported"), value: "reported" },
-              { label: t("reportGraph.temporal.basis.processed"), value: "processed" },
-            ]}
-            value={value.timeBasis}
-            onChange={(next) =>
-              onChange({
-                ...value,
-                timeBasis: next as SharedTemporalContext["timeBasis"],
-              })
-            }
-          />
           {value.mode === "point" ? (
             <DatePicker
               aria-label={t("reportGraph.temporal.pointTime")}

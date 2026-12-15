@@ -343,7 +343,6 @@ describe("report graph service", () => {
         as_of_system_time: undefined,
         include_history: undefined,
         include_superseded: undefined,
-        time_basis: undefined,
       },
     });
     expect(mocks.get).toHaveBeenCalledWith(
@@ -365,7 +364,6 @@ describe("report graph service", () => {
           as_of_system_time: undefined,
           include_history: undefined,
           include_superseded: undefined,
-          time_basis: undefined,
         },
       },
     );
@@ -424,7 +422,6 @@ describe("report graph service", () => {
       asOfSystemTime: "2026-11-05T12:00:00.000Z",
       includeHistory: true,
       includeSuperseded: true,
-      timeBasis: "observed",
     });
     await reportGraphService.timeline({
       startAt: "2026-11-01T00:00:00.000Z",
@@ -433,7 +430,6 @@ describe("report graph service", () => {
       page: 2,
       pageSize: 100,
       maxItems: 100,
-      timeBasis: "observed",
     });
 
     expect(mocks.get).toHaveBeenCalledWith("/data-ingestion/report-graph/graph-overview", {
@@ -446,7 +442,6 @@ describe("report graph service", () => {
         as_of_system_time: "2026-11-05T12:00:00.000Z",
         include_history: true,
         include_superseded: true,
-        time_basis: "observed",
       }) as Record<string, unknown>,
     });
     expect(mocks.get).toHaveBeenCalledWith("/data-ingestion/report-graph/timeline", {
@@ -458,7 +453,6 @@ describe("report graph service", () => {
         start_at: "2026-11-01T00:00:00.000Z",
         end_at: "2026-11-05T00:00:00.000Z",
         include_history: true,
-        time_basis: "observed",
         page: 2,
         page_size: 100,
         limit: 100,
@@ -598,7 +592,6 @@ describe("report graph service", () => {
         as_of_system_time: undefined,
         include_history: undefined,
         include_superseded: undefined,
-        time_basis: undefined,
       },
     });
   });
@@ -642,7 +635,6 @@ describe("report graph service", () => {
         as_of_system_time: undefined,
         include_history: undefined,
         include_superseded: undefined,
-        time_basis: undefined,
       },
     });
     expect(mocks.get).toHaveBeenCalledWith("/data-ingestion/report-graph/entity-alignments", {

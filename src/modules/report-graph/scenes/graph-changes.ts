@@ -9,7 +9,6 @@ import type { GraphEdge } from "@/modules/report-graph/types/report-graph";
 import {
   edgeInterval,
   isContinuousRelation,
-  type SharedTemporalContext,
   type TemporalInterval,
 } from "@/modules/report-graph/scenes/temporal";
 
@@ -33,11 +32,9 @@ function isPointObservationInterval(edge: GraphEdge, interval: TemporalInterval)
 
 export function graphChangeMoments(
   edges: GraphEdge[],
-  context?: Pick<SharedTemporalContext, "timeBasis">,
   limit = Number.POSITIVE_INFINITY,
 ): GraphChangeMoment[] {
   const moments = new Map<string, GraphChangeMoment>();
-  const basis = context?.timeBasis ?? "occurred";
   const add = (value: string | null | undefined, field: "starts" | "ends") => {
     if (!value) {
       return;
@@ -79,13 +76,13 @@ export function graphChangeMoments(
 
   for (const group of continuousGroups.values()) {
     group.sort((left, right) => {
-      const leftStart = edgeInterval(left, basis).start?.valueOf() ?? 0;
-      const rightStart = edgeInterval(right, basis).start?.valueOf() ?? 0;
+      const leftStart = edgeInterval(left).start?.valueOf() ?? 0;
+      const rightStart = edgeInterval(right).start?.valueOf() ?? 0;
       return leftStart - rightStart || left.id.localeCompare(right.id);
     });
     let previousTarget: string | null = null;
     for (const edge of group) {
-      const interval = edgeInterval(edge, basis);
+      const interval = edgeInterval(edge);
       const start = (interval.start ?? interval.end)?.toISOString();
       const target = edge.target ?? "";
       if (previousTarget === null) {
@@ -101,7 +98,7 @@ export function graphChangeMoments(
     // not create a new start/end pair on every capture date.
     if (group.length === 1) {
       const only = group[0];
-      const interval = edgeInterval(only, basis);
+      const interval = edgeInterval(only);
       if (!isPointObservationInterval(only, interval)) {
         add(interval.end?.toISOString(), "ends");
       }
@@ -109,7 +106,7 @@ export function graphChangeMoments(
   }
 
   for (const edge of transientEdges) {
-    const interval = edgeInterval(edge, basis);
+    const interval = edgeInterval(edge);
     add((interval.start ?? interval.end)?.toISOString(), "starts");
     if (!isPointObservationInterval(edge, interval)) {
       add(interval.end?.toISOString(), "ends");

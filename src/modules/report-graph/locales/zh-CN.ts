@@ -575,13 +575,6 @@ export const reportGraphZhCN = {
       current: "当前认知",
       history: "历史认知",
       selectionMode: "时间选择方式",
-      timeBasis: "时间基准",
-      basis: {
-        occurred: "发生时间",
-        observed: "观察时间",
-        reported: "报文时间",
-        processed: "处理时间",
-      },
       point: "时间点",
       range: "时间区间",
       pointTime: "时间点",

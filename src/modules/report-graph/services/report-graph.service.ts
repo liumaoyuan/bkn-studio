@@ -526,7 +526,6 @@ export const reportGraphService = {
       asOfSystemTime?: string;
       includeHistory?: boolean;
       includeSuperseded?: boolean;
-      timeBasis?: string;
     },
   ) =>
     scopedHttp
@@ -546,7 +545,6 @@ export const reportGraphService = {
           as_of_system_time: params.asOfSystemTime || undefined,
           include_history: params.includeHistory || undefined,
           include_superseded: params.includeSuperseded || undefined,
-          time_basis: params.timeBasis || undefined,
         },
       })
       .then((response) => response.data),
@@ -566,7 +564,6 @@ export const reportGraphService = {
     includeHistory?: boolean;
     includeSuperseded?: boolean;
     includeEvents?: boolean;
-    timeBasis?: string;
   }) =>
     scopedHttp
       .get<SubgraphView>(`${PREFIX}/graph-overview`, {
@@ -585,7 +582,6 @@ export const reportGraphService = {
           include_history: params.includeHistory || undefined,
           include_superseded: params.includeSuperseded || undefined,
           ...(params.includeEvents !== undefined ? { include_events: params.includeEvents } : {}),
-          time_basis: params.timeBasis || undefined,
         },
       })
       .then((response) => response.data),
@@ -604,7 +600,6 @@ export const reportGraphService = {
     asOfSystemTime?: string;
     includeHistory?: boolean;
     includeSuperseded?: boolean;
-    timeBasis?: string;
   }) =>
     scopedHttp
       .get<PageResult<AssertionView>>(`${PREFIX}/assertions`, {
@@ -622,7 +617,6 @@ export const reportGraphService = {
           as_of_system_time: params.asOfSystemTime || undefined,
           include_history: params.includeHistory || undefined,
           include_superseded: params.includeSuperseded || undefined,
-          time_basis: params.timeBasis || undefined,
         },
       })
       .then((response) => response.data),
@@ -643,7 +637,6 @@ export const reportGraphService = {
     asOfSystemTime?: string;
     includeHistory?: boolean;
     includeSuperseded?: boolean;
-    timeBasis?: string;
   }) =>
     scopedHttp
       .get<PageResult<EventView>>(`${PREFIX}/events`, {
@@ -658,7 +651,6 @@ export const reportGraphService = {
           as_of_system_time: params.asOfSystemTime || undefined,
           include_history: params.includeHistory || undefined,
           include_superseded: params.includeSuperseded || undefined,
-          time_basis: params.timeBasis || undefined,
         },
       })
       .then((response) => response.data),
@@ -708,7 +700,6 @@ export const reportGraphService = {
     page?: number;
     pageSize?: number;
     maxItems?: number;
-    timeBasis?: string;
   }) =>
     scopedHttp
       .get<TimelineResult>(
@@ -726,7 +717,6 @@ export const reportGraphService = {
             page: params.page ?? undefined,
             page_size: params.pageSize ?? undefined,
             limit: params.maxItems ?? undefined,
-            time_basis: params.timeBasis || undefined,
           },
         },
       )

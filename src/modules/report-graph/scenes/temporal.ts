@@ -14,7 +14,6 @@ import type {
 
 export type TemporalCognition = "current" | "history";
 export type TemporalSelectionMode = "point" | "range";
-export type TemporalBasis = "occurred" | "observed" | "reported" | "processed";
 export type TemporalValidityState =
   "active" | "open" | "upcoming" | "expired" | "unknown" | "withdrawn" | "superseded";
 
@@ -28,7 +27,6 @@ export type SharedTemporalContext = {
   includeHistory: boolean;
   includeSuperseded: boolean;
   playheadAt: string | null;
-  timeBasis: TemporalBasis;
 };
 
 export type TemporalQuery = {
@@ -38,7 +36,6 @@ export type TemporalQuery = {
   asOfSystemTime?: string;
   includeHistory: boolean;
   includeSuperseded: boolean;
-  timeBasis: TemporalBasis;
 };
 
 export type TemporalInterval = {
@@ -77,7 +74,6 @@ export function createDefaultTemporalContext(): SharedTemporalContext {
     includeHistory: false,
     includeSuperseded: false,
     playheadAt: null,
-    timeBasis: "occurred",
   };
 }
 
@@ -139,7 +135,6 @@ export function temporalQueryFromContext(context: SharedTemporalContext): Tempor
         context.cognition === "history" ? (context.asOfSystemTime ?? undefined) : undefined,
       includeHistory,
       includeSuperseded,
-      timeBasis: context.timeBasis,
     };
   }
   if (context.mode === "point") {
@@ -154,7 +149,6 @@ export function temporalQueryFromContext(context: SharedTemporalContext): Tempor
         context.cognition === "history" ? (context.asOfSystemTime ?? undefined) : undefined,
       includeHistory,
       includeSuperseded,
-      timeBasis: context.timeBasis,
     };
   }
   return {
@@ -164,7 +158,6 @@ export function temporalQueryFromContext(context: SharedTemporalContext): Tempor
       context.cognition === "history" ? (context.asOfSystemTime ?? undefined) : undefined,
     includeHistory,
     includeSuperseded,
-    timeBasis: context.timeBasis,
   };
 }
 
@@ -180,7 +173,6 @@ export function graphHistoryQueryFromContext(context: SharedTemporalContext): Te
       asOfSystemTime: query.asOfSystemTime,
       includeHistory: query.includeHistory,
       includeSuperseded: query.includeSuperseded,
-      timeBasis: query.timeBasis,
     };
   }
   const point = parseDate(context.playheadAt) ?? parseDate(context.at);
@@ -199,7 +191,6 @@ export function graphHistoryQueryFromContext(context: SharedTemporalContext): Te
     asOfSystemTime: query.asOfSystemTime,
     includeHistory: query.includeHistory,
     includeSuperseded: query.includeSuperseded,
-    timeBasis: query.timeBasis,
   };
 }
 
@@ -211,34 +202,8 @@ export function requestErrorStatus(error: unknown): number | null {
   return typeof response?.status === "number" ? response.status : null;
 }
 
-function basisTime(
-  source: {
-    occurred_at?: string | null;
-    observed_at?: string | null;
-    reported_at?: string | null;
-    processed_at?: string | null;
-  },
-  basis: TemporalBasis,
-) {
-  return parseDate(
-    basis === "observed"
-      ? source.observed_at
-      : basis === "reported"
-        ? source.reported_at
-        : basis === "processed"
-          ? source.processed_at
-          : source.occurred_at,
-  );
-}
-
-export function itemInterval(
-  item: TimelineItem,
-  basis: TemporalBasis = "occurred",
-): TemporalInterval {
-  const selectedTime = basisTime(item, basis);
-  if (basis !== "occurred" && selectedTime) {
-    return { start: selectedTime, end: selectedTime };
-  }
+export function itemInterval(item: TimelineItem): TemporalInterval {
+  const selectedTime = parseDate(item.occurred_at);
   const start = selectedTime ?? parseDate(item.start);
   const explicitEnd = parseDate(item.end);
   if (explicitEnd) {
@@ -254,14 +219,8 @@ export function timelineItemIdentity(item: TimelineItem) {
   return [item.kind, item.id, item.revision_id || `r${item.revision_no}`].join(":");
 }
 
-export function assertionInterval(
-  assertion: AssertionView,
-  basis: TemporalBasis = "occurred",
-): TemporalInterval {
-  const selectedTime = basisTime(assertion, basis);
-  if (basis !== "occurred" && selectedTime) {
-    return { start: selectedTime, end: selectedTime };
-  }
+export function assertionInterval(assertion: AssertionView): TemporalInterval {
+  const selectedTime = parseDate(assertion.occurred_at);
   const start = selectedTime ?? parseDate(assertion.valid_from ?? assertion.occurred_at);
   const end = parseDate(assertion.valid_to);
   if (end) {
@@ -273,11 +232,8 @@ export function assertionInterval(
   return { start, end: null };
 }
 
-export function edgeInterval(edge: GraphEdge, basis: TemporalBasis = "occurred"): TemporalInterval {
-  const selectedTime = basisTime(edge, basis);
-  if (basis !== "occurred" && selectedTime) {
-    return { start: selectedTime, end: selectedTime };
-  }
+export function edgeInterval(edge: GraphEdge): TemporalInterval {
+  const selectedTime = parseDate(edge.occurred_at);
   const start = selectedTime ?? parseDate(edge.valid_from ?? edge.occurred_at);
   const end = parseDate(edge.valid_to);
   if (end) {
@@ -338,12 +294,7 @@ export function edgeTemporalState(
   edge: GraphEdge,
   context: SharedTemporalContext,
 ): TemporalValidityState {
-  return temporalStateFor(
-    edgeInterval(edge, context.timeBasis),
-    edge.status,
-    edge.validity_state,
-    context,
-  );
+  return temporalStateFor(edgeInterval(edge), edge.status, edge.validity_state, context);
 }
 
 export function assertionTemporalState(
@@ -351,7 +302,7 @@ export function assertionTemporalState(
   context: SharedTemporalContext,
 ): TemporalValidityState {
   return temporalStateFor(
-    assertionInterval(assertion, context.timeBasis),
+    assertionInterval(assertion),
     assertion.status,
     assertion.validity_state,
     context,
@@ -362,12 +313,7 @@ export function temporalStateForItem(
   item: TimelineItem,
   context: SharedTemporalContext,
 ): TemporalValidityState {
-  return temporalStateFor(
-    itemInterval(item, context.timeBasis),
-    item.status,
-    item.validity_state,
-    context,
-  );
+  return temporalStateFor(itemInterval(item), item.status, item.validity_state, context);
 }
 
 function pointWithinInterval(point: Date, interval: TemporalInterval) {
@@ -398,7 +344,7 @@ export function timelineItemMatchesContext(item: TimelineItem, context: SharedTe
   if (context.cognition === "current" && isHistoricalStatus(item.status)) {
     return false;
   }
-  const interval = itemInterval(item, context.timeBasis);
+  const interval = itemInterval(item);
   const point =
     parseDate(context.playheadAt) ?? (context.mode === "point" ? parseDate(context.at) : null);
   if (point) {
@@ -421,7 +367,7 @@ export function filterAssertions(assertions: AssertionView[], context: SharedTem
     if (context.cognition === "current" && isHistoricalStatus(assertion.status)) {
       return false;
     }
-    const interval = assertionInterval(assertion, context.timeBasis);
+    const interval = assertionInterval(assertion);
     const point =
       parseDate(context.playheadAt) ?? (context.mode === "point" ? parseDate(context.at) : null);
     if (point) {
@@ -441,7 +387,7 @@ export function filterGraphEdges(edges: GraphEdge[], context: SharedTemporalCont
     if (context.cognition === "current" && isHistoricalStatus(edge.status)) {
       return false;
     }
-    const interval = edgeInterval(edge, context.timeBasis);
+    const interval = edgeInterval(edge);
     if (!interval.start && !interval.end) {
       return true;
     }
@@ -470,10 +416,7 @@ function isPointLikeStateInterval(interval: TemporalInterval) {
   return interval.end.valueOf() - interval.start.valueOf() <= 24 * 60 * 60 * 1000;
 }
 
-export function carryForwardStatefulEdges(
-  edges: GraphEdge[],
-  context: SharedTemporalContext,
-): GraphEdge[] {
+export function carryForwardStatefulEdges(edges: GraphEdge[]): GraphEdge[] {
   const result: GraphEdge[] = [];
   const statefulGroups = new Map<string, GraphEdge[]>();
   for (const edge of edges) {
@@ -495,13 +438,13 @@ export function carryForwardStatefulEdges(
   }
   for (const group of statefulGroups.values()) {
     group.sort((left, right) => {
-      const leftStart = edgeInterval(left, context.timeBasis).start?.valueOf() ?? 0;
-      const rightStart = edgeInterval(right, context.timeBasis).start?.valueOf() ?? 0;
+      const leftStart = edgeInterval(left).start?.valueOf() ?? 0;
+      const rightStart = edgeInterval(right).start?.valueOf() ?? 0;
       return leftStart - rightStart || left.id.localeCompare(right.id);
     });
     if (group.length === 1) {
       const only = group[0];
-      const interval = edgeInterval(only, context.timeBasis);
+      const interval = edgeInterval(only);
       if (!interval.start || !isPointLikeStateInterval(interval)) {
         result.push(only);
       } else {
@@ -517,7 +460,7 @@ export function carryForwardStatefulEdges(
     let current: GraphEdge | null = null;
     let segmentStart: Date | null = null;
     for (const edge of group) {
-      const interval = edgeInterval(edge, context.timeBasis);
+      const interval = edgeInterval(edge);
       if (current === null) {
         current = {
           ...edge,
@@ -600,14 +543,11 @@ export function carryForwardStatefulEdges(
   return result;
 }
 
-export function timelineBounds(
-  items: TimelineItem[],
-  basis: TemporalBasis = "occurred",
-): TemporalBounds {
+export function timelineBounds(items: TimelineItem[]): TemporalBounds {
   const starts: Date[] = [];
   const ends: Date[] = [];
   for (const item of items) {
-    const interval = itemInterval(item, basis);
+    const interval = itemInterval(item);
     if (interval.start) {
       starts.push(interval.start);
     }
@@ -665,7 +605,7 @@ export function contextForInterval(
 }
 
 export function contextForTimelineItem(item: TimelineItem, base: SharedTemporalContext) {
-  const interval = itemInterval(item, base.timeBasis);
+  const interval = itemInterval(item);
   if (item.kind === "event") {
     const start = interval.start ?? interval.end;
     const end = interval.end ?? interval.start;

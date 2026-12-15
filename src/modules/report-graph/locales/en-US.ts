@@ -631,13 +631,6 @@ export const reportGraphEnUS = {
       current: "Current knowledge",
       history: "Historical knowledge",
       selectionMode: "Time selection",
-      timeBasis: "Time basis",
-      basis: {
-        occurred: "Occurred",
-        observed: "Observed",
-        reported: "Reported",
-        processed: "Processed",
-      },
       point: "Point",
       range: "Range",
       pointTime: "Time point",
