@@ -24,6 +24,22 @@ export const copilotPart = {
   copilotDraftLabel: "候选结果",
   copilotEmpty: "还没有对话，先输入一段描述或上传一份报告。",
   copilotDraftReadyHint: "草案已生成，可在右侧预览中编辑、缩放或导入平台；继续对话可让我调整草案。",
+  copilotMaritimeTemplateApply: "使用军港态势时间轴模板",
+  copilotMaritimeTemplateApplied:
+    "已载入军港态势时间轴模板：4 个对象类、3 条关系，包含有效期、图片证据和标注画布字段。可继续编辑后导入。",
+  copilotTimelineDatasetButton: "从平台态势数据集导入",
+  copilotTimelineDatasetTitle: "导入军港态势数据集",
+  copilotTimelineDatasetHint:
+    "选择数据入库中发布的军港态势数据集。记录需包含 record_type 或 table_name，并区分 ship、port、location、activity、manifest。",
+  copilotTimelineDatasetSelect: "选择态势数据集",
+  copilotTimelineDatasetEmpty: "当前数据空间没有可用的入库数据集",
+  copilotTimelineDatasetLoadFailed: "加载平台态势数据集失败",
+  copilotTimelineDatasetValidationFailed: "态势数据集校验未通过，请先按下方的错误修正数据",
+  copilotTimelineDatasetRun: "校验并导入",
+  copilotTimelineDatasetSummary:
+    "{{frames}} 帧 · {{ships}} 艘舰艇 · {{ports}} 个军港 · {{locations}} 个港区区域 · {{activities}} 条活动快照",
+  copilotTimelineDatasetWarnings: "{{count}} 条警告：{{detail}}",
+  copilotTimelineDatasetImportOk: "导入完成：{{tables}}",
   copilotError: "请求失败，请确认本地 copilot 服务已启动。",
   copilotStreaming: "正在接收模型输出…",
   copilotGenerate: "生成本体草案",

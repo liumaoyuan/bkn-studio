@@ -18,11 +18,15 @@ describe("InstanceEvidenceCard", () => {
       <InstanceEvidenceCard
         evidence={{
           activity: "出航准备",
+          annotationHeight: 1760,
+          annotationWidth: 1852,
           bbox: { height: 176, width: 185.2, x: 370.4, y: 880 },
           confidence: 0.91,
           frameId: "frame-12",
+          imageHeight: 1760,
           imageFile: "annotated/port.jpg",
           imageUrl: "/studio/_demo_data/annotated/port.jpg",
+          imageWidth: 2572,
           movementState: "靠泊",
           observedAt: "2026-06-12T10:00:00+08:00",
           subLocation: "南部主码头",

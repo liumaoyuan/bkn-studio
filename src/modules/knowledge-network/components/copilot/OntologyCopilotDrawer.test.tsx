@@ -2140,4 +2140,23 @@ describe("OntologyCopilotDrawer", () => {
     expect(screen.getByText(/合并同义对象 3 个|3 synonyms merged/)).toBeInTheDocument();
     expect(screen.queryByText(/对象覆盖|Object coverage/i)).not.toBeInTheDocument();
   });
+
+  it("loads the maritime timeline scenario template without calling the model", async () => {
+    render(
+      <App>
+        <OntologyCopilotDrawer onClose={() => undefined} open />
+      </App>,
+    );
+
+    fireEvent.click(
+      screen.getByRole("button", {
+        name: i18n.t("knowledgeNetwork.copilotMaritimeTemplateApply"),
+      }),
+    );
+
+    expect(
+      await screen.findByText(i18n.t("knowledgeNetwork.copilotMaritimeTemplateApplied")),
+    ).toBeInTheDocument();
+    expect(analyzeCopilot).not.toHaveBeenCalled();
+  });
 });

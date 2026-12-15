@@ -52,10 +52,7 @@ import {
   timelinePlaybackSnapshots,
 } from "@/modules/knowledge-network/services/instance-graph.timeline";
 import { collapseTemporalBridgeSnapshots } from "@/modules/knowledge-network/services/instance-graph.projection";
-import {
-  evidenceImageUrl,
-  extractInstanceEvidence,
-} from "@/modules/knowledge-network/services/instance-evidence";
+import { extractInstanceEvidence } from "@/modules/knowledge-network/services/instance-evidence";
 import { instancePaletteFor } from "@/modules/knowledge-network/components/copilot/ontology-graph.palette";
 
 import styles from "./InstanceGraphSection.module.css";
@@ -472,25 +469,28 @@ export function InstanceGraphSection({ networkId }: Props) {
         const start = edge.validFrom ? new Date(edge.validFrom).getTime() : Number.NaN;
         return Number.isFinite(start) && Math.abs(start - activeFrameTime) <= 1000;
       })
-      .map((edge) => ({
-        activity:
-          typeof edge.properties?.activity === "string" ||
-          typeof edge.properties?.activity === "number"
-            ? String(edge.properties.activity)
-            : edge.name,
-        frameId: typeof edge.properties?.frame_id === "string" ? edge.properties.frame_id : "",
-        id: edge.id,
-        imageUrl:
-          typeof edge.properties?.image_file === "string"
-            ? evidenceImageUrl(edge.properties.image_file)
-            : "",
-        source: nodeById.get(edge.source)?.label ?? edge.source,
-        sourceId: edge.source,
-        target: nodeById.get(edge.target)?.label ?? edge.target,
-      }));
+      .map((edge) => {
+        const evidence = extractInstanceEvidence(edge);
+        return {
+          activity: evidence?.activity ?? edge.name,
+          annotationHeight: evidence?.annotationHeight,
+          annotationWidth: evidence?.annotationWidth,
+          frameId: evidence?.frameId ?? "",
+          id: edge.id,
+          imageHeight: evidence?.imageHeight ?? undefined,
+          imageUrl: evidence?.imageUrl ?? "",
+          imageWidth: evidence?.imageWidth ?? undefined,
+          source: nodeById.get(edge.source)?.label ?? edge.source,
+          sourceId: edge.source,
+          target: nodeById.get(edge.target)?.label ?? edge.target,
+        };
+      });
   }, [activeFrameTime, merged, timeEnabled, timelineEdges]);
   const currentFrameId = frameChangeItems.find((item) => item.frameId)?.frameId ?? "";
-  const currentFrameImageUrl = frameChangeItems.find((item) => item.imageUrl)?.imageUrl ?? "";
+  const currentFrameEvidence =
+    frameChangeItems.find((item) => item.frameId === currentFrameId && item.imageUrl) ??
+    frameChangeItems[0];
+  const currentFrameImageUrl = currentFrameEvidence?.imageUrl ?? "";
   const emphasizedNodeIds = useMemo(
     () => frameChangeItems.map((item) => item.sourceId),
     [frameChangeItems],
@@ -521,6 +521,8 @@ export function InstanceGraphSection({ networkId }: Props) {
       return [
         {
           activity: evidence.activity,
+          annotationHeight: evidence.annotationHeight,
+          annotationWidth: evidence.annotationWidth,
           bbox: evidence.bbox,
           currentFrame: frameId === currentFrameId,
           id: edge.id,
@@ -537,6 +539,20 @@ export function InstanceGraphSection({ networkId }: Props) {
     setTimeMode("point");
     setTimeAt(timeSnapshots[nextIndex]);
     setTimePlaying(false);
+  };
+  const togglePlayback = () => {
+    if (!timePlaying) {
+      if (timeMode === "range") {
+        const span = Math.max(0, (timeTo ?? timeBounds.max) - (timeFrom ?? timeBounds.min));
+        if (timeBounds.max - (timeTo ?? timeBounds.max) < 1) {
+          setTimeFrom(timeBounds.min);
+          setTimeTo(Math.min(timeBounds.max, timeBounds.min + span));
+        }
+      } else if ((timeAt ?? timeMin) >= timeMax) {
+        setTimeAt(timeMin);
+      }
+    }
+    setTimePlaying((current) => !current);
   };
 
   const visibleNodes = useMemo(() => {
@@ -1164,23 +1180,7 @@ export function InstanceGraphSection({ networkId }: Props) {
                     ) : null}
                     <AppButton
                       icon={timePlaying ? <PauseCircleOutlined /> : <PlayCircleOutlined />}
-                      onClick={() => {
-                        if (!timePlaying) {
-                          if (timeMode === "range") {
-                            const span = Math.max(
-                              0,
-                              (timeTo ?? timeBounds.max) - (timeFrom ?? timeBounds.min),
-                            );
-                            if (timeBounds.max - (timeTo ?? timeBounds.max) < 1) {
-                              setTimeFrom(timeBounds.min);
-                              setTimeTo(Math.min(timeBounds.max, timeBounds.min + span));
-                            }
-                          } else if ((timeAt ?? timeMin) >= timeMax) {
-                            setTimeAt(timeMin);
-                          }
-                        }
-                        setTimePlaying((current) => !current);
-                      }}
+                      onClick={togglePlayback}
                       size="small"
                     >
                       {timePlaying
@@ -1251,19 +1251,29 @@ export function InstanceGraphSection({ networkId }: Props) {
               <div className={styles.graphWrap} ref={graphWrapRef}>
                 {viewMode === "situation" && collapsedSnapshotCount > 0 && currentFrameImageUrl ? (
                   <InstanceSituationView
+                    annotationHeight={currentFrameEvidence?.annotationHeight}
+                    annotationWidth={currentFrameEvidence?.annotationWidth}
                     backgroundImageUrl={currentFrameImageUrl}
+                    canGoNext={activeFrameIndex < timeSnapshots.length - 1}
+                    canGoPrevious={activeFrameIndex > 0}
                     frameLabel={t("knowledgeNetwork.instanceGraphFrameOption", {
                       current: activeFrameIndex + 1,
                       time: timelineDateTimeLabel(activeFrameTime),
                       total: timeSnapshots.length,
                     })}
+                    imageHeight={currentFrameEvidence?.imageHeight}
+                    imageWidth={currentFrameEvidence?.imageWidth}
                     markers={situationMarkers}
                     observedShipCount={situationMarkers.length}
+                    onNext={() => goToFrame(activeFrameIndex + 1)}
+                    onPlayPause={togglePlayback}
+                    onPrevious={() => goToFrame(activeFrameIndex - 1)}
                     onSelectNode={(nodeId) => {
                       setSelectedId(nodeId);
                       setSelectedEdgeId(null);
                       setSearchFocus({ nodeId: "", version: 0 });
                     }}
+                    playing={timePlaying}
                     selectedNodeId={selectedId ?? undefined}
                     totalShipCount={totalShipCount}
                   />

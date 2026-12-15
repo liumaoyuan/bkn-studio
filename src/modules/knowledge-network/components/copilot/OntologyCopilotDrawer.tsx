@@ -106,9 +106,20 @@ import {
 } from "@/modules/knowledge-network/services/copilot-base.service";
 import { extractRequestErrorMessage } from "@/framework/request/error-message";
 import {
+  buildMaritimeTimelineTemplate,
+  isMaritimeTimelineTemplate,
+} from "@/modules/knowledge-network/lib/copilot-maritime-template";
+import {
   COPILOT_DATABASE_OPTIONS,
   getCopilotDatabaseMeta,
 } from "@/modules/knowledge-network/lib/copilot-databases";
+import { persistMaritimeTimelineRelationMappings } from "@/modules/knowledge-network/services/copilot-maritime-template.service";
+import type { MaritimeTimelineNormalizationResult } from "@/modules/knowledge-network/services/maritime-timeline-dataset";
+import {
+  importNormalizedMaritimeTimelineDataset,
+  loadPlatformMaritimeTimelineDataset,
+  type MaritimeTimelineImportResult,
+} from "@/modules/knowledge-network/services/maritime-timeline-platform.service";
 import {
   buildSavedConnection,
   readSavedConnections,
@@ -534,6 +545,15 @@ export const OntologyCopilotDrawer = forwardRef<
   const [ingestionSpace, setIngestionSpace] = useState("");
   const [ingestionDatasets, setIngestionDatasets] = useState<CopilotIngestionDataset[]>([]);
   const [ingestionDatasetId, setIngestionDatasetId] = useState("");
+  const [timelineImportOpen, setTimelineImportOpen] = useState(false);
+  const [timelineImportDatasetId, setTimelineImportDatasetId] = useState("");
+  const [timelineImportLoading, setTimelineImportLoading] = useState(false);
+  const [timelineImportBusy, setTimelineImportBusy] = useState(false);
+  const [timelineImportError, setTimelineImportError] = useState<string | null>(null);
+  const [timelineValidation, setTimelineValidation] =
+    useState<MaritimeTimelineNormalizationResult | null>(null);
+  const [timelineImportResult, setTimelineImportResult] =
+    useState<MaritimeTimelineImportResult | null>(null);
   const messagesRef = useRef<HTMLDivElement>(null);
 
   /** 同步撤销/重做可用状态，让按钮在历史变化后刷新。 */
@@ -1556,6 +1576,51 @@ export const OntologyCopilotDrawer = forwardRef<
     }
   }, [applyAnalyzeResult, ingestionBusy, ingestionDatasetId, ingestionDatasets, t]);
 
+  const openTimelineDatasetImport = useCallback(async () => {
+    if (!importedId) return;
+    setTimelineImportOpen(true);
+    setTimelineImportError(null);
+    setTimelineValidation(null);
+    setTimelineImportResult(null);
+    setTimelineImportLoading(true);
+    try {
+      const result = await listCopilotIngestionDatasets();
+      setIngestionSpace(result.spaceName);
+      setIngestionDatasets(result.datasets);
+      setTimelineImportDatasetId((current) => current || result.datasets[0]?.id || "");
+    } catch (error) {
+      setTimelineImportError(
+        error instanceof Error && error.message
+          ? error.message
+          : t("knowledgeNetwork.copilotTimelineDatasetLoadFailed"),
+      );
+    } finally {
+      setTimelineImportLoading(false);
+    }
+  }, [importedId, t]);
+
+  const handleTimelineDatasetImport = useCallback(async () => {
+    if (!importedId || !timelineImportDatasetId || timelineImportBusy) return;
+    setTimelineImportBusy(true);
+    setTimelineImportError(null);
+    setTimelineValidation(null);
+    setTimelineImportResult(null);
+    try {
+      const normalized = await loadPlatformMaritimeTimelineDataset(timelineImportDatasetId);
+      setTimelineValidation(normalized);
+      if (!normalized.ok) {
+        setTimelineImportError(t("knowledgeNetwork.copilotTimelineDatasetValidationFailed"));
+        return;
+      }
+      const imported = await importNormalizedMaritimeTimelineDataset(importedId, normalized);
+      setTimelineImportResult(imported);
+    } catch (error) {
+      setTimelineImportError(error instanceof Error ? error.message : String(error));
+    } finally {
+      setTimelineImportBusy(false);
+    }
+  }, [importedId, t, timelineImportBusy, timelineImportDatasetId]);
+
   const handleGenerate = useCallback(async () => {
     if (analyzing) {
       return;
@@ -1653,12 +1718,61 @@ export const OntologyCopilotDrawer = forwardRef<
     setAnalyzeSummary(null);
     setAnalyzeError(null);
     setStepsPersisted(false);
+    setTimelineImportOpen(false);
+    setTimelineImportDatasetId("");
+    setTimelineImportError(null);
+    setTimelineValidation(null);
+    setTimelineImportResult(null);
     try {
       window.localStorage.removeItem(COPILOT_STEPS_STORAGE_KEY);
     } catch {
       // 忽略
     }
   }, [resetDraft]);
+
+  const applyMaritimeTemplate = useCallback(() => {
+    const template = buildMaritimeTimelineTemplate();
+    setDraft(template);
+    setSelectedObjects(template.objectTypes.map((item) => item.id));
+    setSelectedRelations(template.relations.map((item) => item.id));
+    setMessages([
+      {
+        content: t("knowledgeNetwork.copilotMaritimeTemplateApplied"),
+        role: "assistant",
+      },
+    ]);
+    setFiles([]);
+    setInput("");
+    setDraftError(null);
+    setError(null);
+    setImportError(null);
+    setImportedId(null);
+    setImportedName(null);
+    setTimelineImportOpen(false);
+    setTimelineImportDatasetId("");
+    setTimelineImportError(null);
+    setTimelineValidation(null);
+    setTimelineImportResult(null);
+    setDraftMode("heuristic");
+    setDraftCollapsed(false);
+    setDraftView("list");
+    setBinding(null);
+    setBindingDetails(null);
+    setEvidence(null);
+    setSchemaStats(null);
+    setBaseline(null);
+    setChunkTrace(null);
+    setRunId(null);
+    setOpenQuestions([]);
+    setBaseNetwork(null);
+    setBaseNetworkId(null);
+    setAnalyzeWarnings([]);
+    setFallbackNotice(null);
+    setAnalyzeSteps([]);
+    setAnalyzeSummary(null);
+    setAnalyzeError(null);
+    setStepsPersisted(false);
+  }, [setDraft, t]);
 
   const handleDownload = useCallback(async () => {
     if (!draft) {
@@ -1783,6 +1897,7 @@ export const OntologyCopilotDrawer = forwardRef<
           setImportError(compiled.errors.join("；"));
           return;
         }
+        let appliedNetworkId = "";
         if (mode === "create" && baseNetwork) {
           // 另存为新网络：换 id 和名称，避免和原网络冲突。
           const suffix = Date.now().toString(36).slice(-5);
@@ -1794,6 +1909,7 @@ export const OntologyCopilotDrawer = forwardRef<
             name: copyName,
           };
           await importKnowledgeNetwork(payload, undefined, "detach");
+          appliedNetworkId = copyId;
           setImportedId(copyId);
           setImportedName(copyName);
         } else {
@@ -1803,6 +1919,7 @@ export const OntologyCopilotDrawer = forwardRef<
             importKnowledgeNetwork(payload, baseNetwork ? "overwrite" : undefined, "detach");
           try {
             await sendImport(compiled.payload);
+            appliedNetworkId = draft.networkId;
             setImportedId(draft.networkId);
             setImportedName(draft.networkName);
           } catch (cause) {
@@ -1813,8 +1930,16 @@ export const OntologyCopilotDrawer = forwardRef<
             const suffix = Date.now().toString(36).slice(-5);
             const uniqueId = `${draft.networkId}_${suffix}`;
             await sendImport({ ...compiled.payload, id: uniqueId });
+            appliedNetworkId = uniqueId;
             setImportedId(uniqueId);
             setImportedName(draft.networkName);
+          }
+        }
+        if (isMaritimeTimelineTemplate(filteredDraft) && appliedNetworkId) {
+          try {
+            await persistMaritimeTimelineRelationMappings(appliedNetworkId);
+          } catch (cause) {
+            setImportError(extractRequestErrorMessage(cause) ?? String(cause));
           }
         }
         void onImported?.();
@@ -2297,6 +2422,11 @@ export const OntologyCopilotDrawer = forwardRef<
                       ? t("knowledgeNetwork.copilotDraftReadyHint")
                       : t("knowledgeNetwork.copilotEmpty")}
                   </span>
+                  {!draft ? (
+                    <AppButton onClick={applyMaritimeTemplate} size="small">
+                      {t("knowledgeNetwork.copilotMaritimeTemplateApply")}
+                    </AppButton>
+                  ) : null}
                 </div>
               ) : (
                 <>
@@ -3136,6 +3266,16 @@ export const OntologyCopilotDrawer = forwardRef<
                       {t("knowledgeNetwork.copilotOpenNetwork")}
                     </AppButton>
                   ) : null}
+                  {draft && importedId && isMaritimeTimelineTemplate(draft) ? (
+                    <AppButton
+                      className={styles.importOkAction}
+                      onClick={() => void openTimelineDatasetImport()}
+                      size="small"
+                      type="text"
+                    >
+                      {t("knowledgeNetwork.copilotTimelineDatasetButton")}
+                    </AppButton>
+                  ) : null}
                 </div>
               ) : null}
               {attachNotice ? <div className={styles.attachNotice}>{attachNotice}</div> : null}
@@ -3783,6 +3923,109 @@ export const OntologyCopilotDrawer = forwardRef<
                 type="primary"
               >
                 {t("knowledgeNetwork.copilotIngestionRun")}
+              </AppButton>
+            </div>
+          </div>
+        </Modal>
+
+        <Modal
+          destroyOnHidden
+          footer={null}
+          onCancel={() => setTimelineImportOpen(false)}
+          open={timelineImportOpen}
+          style={{ top: 100 }}
+          title={t("knowledgeNetwork.copilotTimelineDatasetTitle")}
+          width={620}
+        >
+          <div className={styles.introspectBody}>
+            <div className={styles.introspectHint}>
+              {t("knowledgeNetwork.copilotTimelineDatasetHint")}
+            </div>
+            {ingestionSpace ? (
+              <div className={styles.introspectHint}>
+                {t("knowledgeNetwork.copilotIngestionSpace", { name: ingestionSpace })}
+              </div>
+            ) : null}
+            <div className={styles.introspectRow}>
+              <Select
+                loading={timelineImportLoading}
+                onChange={(value: string) => {
+                  setTimelineImportDatasetId(value);
+                  setTimelineValidation(null);
+                  setTimelineImportResult(null);
+                  setTimelineImportError(null);
+                }}
+                options={ingestionDatasets.map((item) => ({
+                  label: `${item.name}（${item.recordCount} 条记录）`,
+                  value: item.id,
+                }))}
+                placeholder={t("knowledgeNetwork.copilotTimelineDatasetSelect")}
+                style={{ width: "100%" }}
+                value={timelineImportDatasetId || undefined}
+              />
+            </div>
+            {!timelineImportLoading && ingestionDatasets.length === 0 ? (
+              <div className={styles.introspectHint}>
+                {t("knowledgeNetwork.copilotTimelineDatasetEmpty")}
+              </div>
+            ) : null}
+            {timelineValidation ? (
+              <div className={styles.indexBox}>
+                <div className={styles.indexTitle}>
+                  {t("knowledgeNetwork.copilotTimelineDatasetSummary", {
+                    activities: timelineValidation.summary.activityCount,
+                    frames: timelineValidation.summary.frameCount,
+                    locations: timelineValidation.summary.locationCount,
+                    ports: timelineValidation.summary.portCount,
+                    ships: timelineValidation.summary.shipCount,
+                  })}
+                </div>
+                {timelineValidation.errors.length > 0 ? (
+                  <div className={styles.introspectError}>
+                    {timelineValidation.errors
+                      .slice(0, 5)
+                      .map((item) => item.message)
+                      .join("；")}
+                  </div>
+                ) : null}
+                {timelineValidation.warnings.length > 0 ? (
+                  <div className={styles.introspectHint}>
+                    {t("knowledgeNetwork.copilotTimelineDatasetWarnings", {
+                      count: timelineValidation.warnings.length,
+                      detail: timelineValidation.warnings
+                        .slice(0, 3)
+                        .map((item) => item.message)
+                        .join("; "),
+                    })}
+                  </div>
+                ) : null}
+              </div>
+            ) : null}
+            {timelineImportResult ? (
+              <div className={styles.importOk}>
+                <span>
+                  {t("knowledgeNetwork.copilotTimelineDatasetImportOk", {
+                    tables: timelineImportResult.tables
+                      .map((item) => `${item.objectTypeName} ${item.written}`)
+                      .join(" · "),
+                  })}
+                </span>
+              </div>
+            ) : null}
+            {timelineImportError ? (
+              <div className={styles.introspectError}>{timelineImportError}</div>
+            ) : null}
+            <div className={styles.introspectActions}>
+              <AppButton onClick={() => setTimelineImportOpen(false)}>
+                {t("knowledgeNetwork.copilotIntrospectCancel")}
+              </AppButton>
+              <AppButton
+                disabled={!timelineImportDatasetId}
+                loading={timelineImportBusy}
+                onClick={() => void handleTimelineDatasetImport()}
+                type="primary"
+              >
+                {t("knowledgeNetwork.copilotTimelineDatasetRun")}
               </AppButton>
             </div>
           </div>

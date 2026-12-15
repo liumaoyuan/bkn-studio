@@ -6,6 +6,19 @@
   min-height: 0;
 }
 
+.expanded {
+  background: #fff;
+  border: 1px solid #cbd5e1;
+  border-radius: 12px;
+  box-shadow: 0 24px 70px rgba(15, 23, 42, 0.35);
+  height: auto;
+  inset: 16px;
+  max-height: none;
+  padding: 14px;
+  position: fixed;
+  z-index: 1200;
+}
+
 .legend {
   align-items: center;
   color: #64748b;
@@ -27,6 +40,45 @@
   gap: 5px;
 }
 
+.playbackControls {
+  align-items: center;
+  display: flex;
+  gap: 6px;
+  margin-left: auto;
+}
+
+.playbackControls button {
+  background: #fff;
+  border: 1px solid #cbd5e1;
+  border-radius: 6px;
+  color: #334155;
+  cursor: pointer;
+  font-size: 12px;
+  font-weight: 600;
+  padding: 4px 10px;
+}
+
+.playbackControls button:hover:not(:disabled) {
+  background: #eff6ff;
+  border-color: #93c5fd;
+}
+
+.playbackControls button:disabled {
+  cursor: not-allowed;
+  opacity: 0.45;
+}
+
+.playbackControls .playbackPrimary {
+  background: #1677ff;
+  border-color: #1677ff;
+  color: #fff;
+}
+
+.playbackControls .playbackPrimary:hover:not(:disabled) {
+  background: #0958d9;
+  border-color: #0958d9;
+}
+
 .currentDot,
 .persistedDot {
   background: transparent;
@@ -45,24 +97,41 @@
 }
 
 .viewport {
-  align-items: center;
   background: #f8fafc;
   border: 1px solid #e2e8f0;
   border-radius: 8px;
-  display: flex;
+  cursor: grab;
   flex: 1;
-  justify-content: center;
   min-height: 0;
   overflow: hidden;
+  position: relative;
+  touch-action: none;
+  user-select: none;
+}
+
+.dragging {
+  cursor: grabbing;
+}
+
+.stageLayer {
+  align-items: center;
+  display: flex;
+  inset: 0;
+  justify-content: center;
+  position: absolute;
+  transform-origin: center center;
+  will-change: transform;
 }
 
 .stage {
   aspect-ratio: 1852 / 1760;
   background: #0f172a;
+  flex: 0 0 auto;
   height: 100%;
-  max-width: 100%;
+  max-width: none;
   overflow: hidden;
   position: relative;
+  width: auto;
 }
 
 .image {
@@ -155,4 +224,57 @@
 .marker:hover .markerActivity,
 .selectedMarker .markerActivity {
   display: block;
+}
+
+.zoomControls {
+  align-items: center;
+  background: rgba(255, 255, 255, 0.96);
+  border: 1px solid #cbd5e1;
+  border-radius: 8px;
+  box-shadow: 0 4px 14px rgba(15, 23, 42, 0.16);
+  display: flex;
+  gap: 3px;
+  padding: 4px;
+  position: absolute;
+  right: 10px;
+  top: 10px;
+  z-index: 6;
+}
+
+.zoomControls button {
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+  border-radius: 5px;
+  color: #0f172a;
+  cursor: pointer;
+  font-size: 11px;
+  min-width: 24px;
+  padding: 3px 7px;
+}
+
+.zoomControls button:hover,
+.zoomControls button:focus-visible {
+  background: #eff6ff;
+  border-color: #93c5fd;
+  outline: none;
+}
+
+.zoomControls span {
+  color: #475569;
+  font-size: 11px;
+  min-width: 38px;
+  text-align: center;
+}
+
+.dragHint {
+  background: rgba(15, 23, 42, 0.72);
+  border-radius: 999px;
+  bottom: 8px;
+  color: #fff;
+  font-size: 10px;
+  left: 10px;
+  padding: 2px 8px;
+  pointer-events: none;
+  position: absolute;
+  z-index: 5;
 }

@@ -34,6 +34,12 @@ export function InstanceEvidenceCard({
 }: InstanceEvidenceCardProps) {
   const { t } = useTranslation();
   const [imageFailed, setImageFailed] = useState(false);
+  const annotationCanvas = {
+    height: evidence.annotationHeight,
+    width: evidence.annotationWidth,
+  };
+  const imageWidth = evidence.imageWidth ?? evidence.annotationWidth;
+  const imageHeight = evidence.imageHeight ?? evidence.annotationHeight;
 
   useEffect(() => {
     setImageFailed(false);
@@ -69,7 +75,10 @@ export function InstanceEvidenceCard({
         </div>
       </dl>
 
-      <div className={styles.viewport}>
+      <div
+        className={styles.viewport}
+        style={{ aspectRatio: `${evidence.annotationWidth} / ${evidence.annotationHeight}` }}
+      >
         {imageFailed ? (
           <div className={styles.noImage}>
             {t("knowledgeNetwork.instanceGraphEvidenceImageFailed")}
@@ -80,13 +89,17 @@ export function InstanceEvidenceCard({
             className={styles.image}
             onError={() => setImageFailed(true)}
             src={evidence.imageUrl}
+            style={{
+              height: `${(imageHeight / evidence.annotationHeight) * 100}%`,
+              width: `${(imageWidth / evidence.annotationWidth) * 100}%`,
+            }}
           />
         )}
         {evidence.bbox && !imageFailed ? (
           <div
             className={styles.bbox}
             data-testid="instance-evidence-bbox"
-            style={evidenceBoxPercent(evidence.bbox)}
+            style={evidenceBoxPercent(evidence.bbox, annotationCanvas)}
           >
             <span>{nodeLabel}</span>
           </div>

@@ -19,11 +19,15 @@ export type EvidenceBbox = {
 
 export type InstanceEvidence = {
   activity: string;
+  annotationHeight: number;
+  annotationWidth: number;
   bbox: EvidenceBbox | null;
   confidence: number | null;
   frameId: string;
+  imageHeight: number | null;
   imageFile: string;
   imageUrl: string;
+  imageWidth: number | null;
   movementState: string;
   observedAt: string;
   subLocation: string;
@@ -43,6 +47,11 @@ function numberOf(value: unknown): number | null {
     return Number.isFinite(parsed) ? parsed : null;
   }
   return null;
+}
+
+function positiveIntegerOf(value: unknown): number | null {
+  const parsed = numberOf(value);
+  return parsed !== null && Number.isInteger(parsed) && parsed > 0 ? parsed : null;
 }
 
 function parseBbox(value: unknown): EvidenceBbox | null {
@@ -74,41 +83,62 @@ export function extractInstanceEvidence(edge: InstanceGraphEdge): InstanceEviden
   if (!imageFile) return null;
   return {
     activity: textOf(properties.activity) || edge.name,
+    annotationHeight: positiveIntegerOf(properties.annotation_height) ?? ANNOTATION_CANVAS_HEIGHT,
+    annotationWidth: positiveIntegerOf(properties.annotation_width) ?? ANNOTATION_CANVAS_WIDTH,
     bbox: parseBbox(properties.evidence_bbox_json),
     confidence: numberOf(properties.confidence),
     frameId: textOf(properties.frame_id),
+    imageHeight: positiveIntegerOf(properties.image_height),
     imageFile,
     imageUrl: evidenceImageUrl(imageFile),
+    imageWidth: positiveIntegerOf(properties.image_width),
     movementState: textOf(properties.movement_state),
     observedAt: textOf(properties.observed_at) || edge.validFrom || "",
     subLocation: textOf(properties.sub_location),
   };
 }
 
-export function evidenceCenterPercent(bbox: EvidenceBbox): {
+export type AnnotationCanvasSize = {
+  height: number;
+  width: number;
+};
+
+export function evidenceCenterPercent(
+  bbox: EvidenceBbox,
+  canvas: AnnotationCanvasSize = {
+    height: ANNOTATION_CANVAS_HEIGHT,
+    width: ANNOTATION_CANVAS_WIDTH,
+  },
+): {
   left: string;
   top: string;
 } {
   const percent = (value: number, total: number) =>
     `${Number(((value / total) * 100).toFixed(4))}%`;
   return {
-    left: percent(bbox.x + bbox.width / 2, ANNOTATION_CANVAS_WIDTH),
-    top: percent(bbox.y + bbox.height / 2, ANNOTATION_CANVAS_HEIGHT),
+    left: percent(bbox.x + bbox.width / 2, canvas.width),
+    top: percent(bbox.y + bbox.height / 2, canvas.height),
   };
 }
 
-export function evidenceBoxPercent(bbox: EvidenceBbox): {
+export function evidenceBoxPercent(
+  bbox: EvidenceBbox,
+  canvas: AnnotationCanvasSize = {
+    height: ANNOTATION_CANVAS_HEIGHT,
+    width: ANNOTATION_CANVAS_WIDTH,
+  },
+): {
   height: string;
   left: string;
   top: string;
   width: string;
 } {
-  const center = evidenceCenterPercent(bbox);
+  const center = evidenceCenterPercent(bbox, canvas);
   const percent = (value: number, total: number) =>
     `${Number(((value / total) * 100).toFixed(4))}%`;
   return {
     ...center,
-    height: percent(bbox.height, ANNOTATION_CANVAS_HEIGHT),
-    width: percent(bbox.width, ANNOTATION_CANVAS_WIDTH),
+    height: percent(bbox.height, canvas.height),
+    width: percent(bbox.width, canvas.width),
   };
 }
