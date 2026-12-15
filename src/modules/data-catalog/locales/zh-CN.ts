@@ -114,7 +114,7 @@ export const dataCatalogZhCN = {
         openResult: "查看图谱结果",
         cancelled: "已提交取消请求，任务会在安全批次边界停止",
         requeued: "任务已重新执行（全量重跑）",
-        queue: "报文抽取并发 {{workers}}，单批最多 {{files}} 份报文",
+        queue: "报文抽取全局并发 {{workers}}（同图谱任务顺序落图），单批最多 {{files}} 份报文",
         detailTitle: "报文抽取任务详情",
         restartHint:
           "重新执行会从报文接收阶段完整重跑，不提供检查点续跑。运行中的取消会在当前安全批次完成后生效。",

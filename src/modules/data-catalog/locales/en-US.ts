@@ -122,7 +122,8 @@ export const dataCatalogEnUS = {
         openResult: "Open graph results",
         cancelled: "Cancellation requested; the task will stop at the next safe batch boundary",
         requeued: "The task was restarted from the beginning",
-        queue: "{{workers}} report extraction workers; up to {{files}} reports per batch",
+        queue:
+          "{{workers}} global report extraction workers (same-graph tasks commit in order); up to {{files}} reports per batch",
         detailTitle: "Report extraction task detail",
         restartHint:
           "Restarting performs a full run from report ingestion, not checkpoint resume. A running cancellation takes effect after the current safe batch.",
