@@ -165,6 +165,7 @@ type GraphScope = "overview" | "entity";
 
 const GRAPH_OVERVIEW_PAGE_SIZE = 100;
 const GRAPH_MAX_NODES = 250;
+const GRAPH_OVERVIEW_PAGE_SIZE_OPTIONS = [50, 100, 200, GRAPH_MAX_NODES];
 const TIMELINE_PAGE_SIZE = 100;
 const TIMELINE_ASSERTION_PAGE_SIZE = 50;
 const SOURCE_TEXT_CHUNK_LIMIT = 50;
@@ -3467,10 +3468,13 @@ export function ReportGraphWorkbenchScene() {
                               starts: moment.starts,
                               ends: moment.ends,
                             })
-                          : t("reportGraph.graph.changeMomentCounts", {
-                              starts: moment.starts,
-                              ends: moment.ends,
-                            })}
+                          : moment.starts > 0
+                            ? t("reportGraph.graph.changeMomentStarted", {
+                                starts: moment.starts,
+                              })
+                            : t("reportGraph.graph.changeMomentEnded", {
+                                ends: moment.ends,
+                              })}
                       </span>
                     </Button>
                   );
@@ -3511,6 +3515,7 @@ export function ReportGraphWorkbenchScene() {
               )}
               nodes={displayedGraph?.nodes ?? []}
               rootEntityId={graphScope === "entity" ? graphRootId : ""}
+              showAllNodes={graphScope === "overview" && graphMode === "canonical"}
               temporalContext={temporalContext}
               temporalHint={t("reportGraph.graph.temporalEdgeHint")}
               onEdgeSelect={(edge) => {
@@ -3652,7 +3657,9 @@ export function ReportGraphWorkbenchScene() {
               <Pagination
                 current={graph.page ?? graphPage}
                 pageSize={graph.page_size ?? graphPageSize}
-                pageSizeOptions={graphScope === "overview" ? [50, 100, 200, 500] : [50, 100]}
+                pageSizeOptions={
+                  graphScope === "overview" ? GRAPH_OVERVIEW_PAGE_SIZE_OPTIONS : [50, 100]
+                }
                 showSizeChanger
                 total={graph.total_nodes ?? 0}
                 onChange={setGraphPage}

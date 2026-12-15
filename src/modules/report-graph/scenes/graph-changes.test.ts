@@ -1,6 +1,8 @@
 /**
  * Copyright (c) 2026 OpenBKN
  * SPDX-License-Identifier: LicenseRef-OpenBKN
+ * Licensed under the OpenBKN License, a modified Apache 2.0 with Additional
+ * Conditions. See LICENSE for the full text.
  */
 
 import { describe, expect, it } from "vitest";
@@ -142,6 +144,59 @@ describe("graph change moments", () => {
     expect(changed).toEqual([
       { at: "2026-11-01T08:00:00.000Z", starts: 1, ends: 0 },
       { at: "2026-11-03T08:00:00.000Z", starts: 1, ends: 1 },
+    ]);
+  });
+
+  it("does not turn a minute-precision observation into a separate end moment", () => {
+    expect(
+      graphChangeMoments([
+        {
+          id: "dock-observed",
+          source: "ship-1",
+          target: "port-1",
+          label: "驻泊",
+          predicate_id: "predicate-1",
+          assertion_id: "assertion-1",
+          event_id: "event-1",
+          kind: "direct",
+          occurred_at: "2025-12-02T03:06:00.000+08:00",
+          valid_from: "2025-12-02T03:06:00.000+08:00",
+          valid_to: "2025-12-02T03:07:00.000+08:00",
+          modality: "actual",
+          confidence: 0.9,
+          status: "published",
+          validity_state: "closed",
+          time_precision: "exact",
+        },
+      ]),
+    ).toEqual([{ at: "2025-12-01T19:06:00.000Z", starts: 1, ends: 0 }]);
+  });
+
+  it("keeps the end moment of an explicit time range", () => {
+    expect(
+      graphChangeMoments([
+        {
+          id: "dock-range",
+          source: "ship-1",
+          target: "port-1",
+          label: "驻泊",
+          predicate_id: "predicate-1",
+          assertion_id: "assertion-1",
+          event_id: "event-1",
+          kind: "direct",
+          occurred_at: "2025-12-02T03:06:00.000+08:00",
+          valid_from: "2025-12-02T03:06:00.000+08:00",
+          valid_to: "2025-12-02T05:06:00.000+08:00",
+          modality: "actual",
+          confidence: 0.9,
+          status: "published",
+          validity_state: "closed",
+          time_precision: "range",
+        },
+      ]),
+    ).toEqual([
+      { at: "2025-12-01T19:06:00.000Z", starts: 1, ends: 0 },
+      { at: "2025-12-01T21:06:00.000Z", starts: 0, ends: 1 },
     ]);
   });
 });

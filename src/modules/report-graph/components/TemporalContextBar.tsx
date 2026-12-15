@@ -42,9 +42,8 @@ function progressForTime(
   if (!start || !end || end.valueOf() <= start.valueOf()) {
     return null;
   }
-  return new Date(
-    start.valueOf() + (end.valueOf() - start.valueOf()) * (progress / 100),
-  ).toISOString();
+  const target = new Date(start.valueOf() + (end.valueOf() - start.valueOf()) * (progress / 100));
+  return new Date(Math.min(target.valueOf(), end.valueOf() - 1)).toISOString();
 }
 
 export function TemporalContextBar({ bounds, onChange, value }: TemporalContextBarProps) {

@@ -1,6 +1,8 @@
 /**
  * Copyright (c) 2026 OpenBKN
  * SPDX-License-Identifier: LicenseRef-OpenBKN
+ * Licensed under the OpenBKN License, a modified Apache 2.0 with Additional
+ * Conditions. See LICENSE for the full text.
  */
 
 import type { GraphEdge } from "@/modules/report-graph/types/report-graph";
@@ -8,6 +10,7 @@ import {
   edgeInterval,
   isContinuousRelation,
   type SharedTemporalContext,
+  type TemporalInterval,
 } from "@/modules/report-graph/scenes/temporal";
 
 export type GraphChangeMoment = {
@@ -15,6 +18,18 @@ export type GraphChangeMoment = {
   starts: number;
   ends: number;
 };
+
+const MINUTE_PRECISION_BUCKET_MS = 60_000;
+
+function isPointObservationInterval(edge: GraphEdge, interval: TemporalInterval) {
+  if (edge.time_precision !== "exact" || !interval.start || !interval.end) {
+    return false;
+  }
+  // Minute/second timestamps are stored as a short closed bucket so snapshot
+  // queries can match them. That bucket is one observation, not a lifecycle
+  // start and end in the change-moment strip.
+  return interval.end.valueOf() - interval.start.valueOf() <= MINUTE_PRECISION_BUCKET_MS;
+}
 
 export function graphChangeMoments(
   edges: GraphEdge[],
@@ -85,15 +100,20 @@ export function graphChangeMoments(
     // observations with the same target are one continuing version and do
     // not create a new start/end pair on every capture date.
     if (group.length === 1) {
-      const interval = edgeInterval(group[0], basis);
-      add(interval.end?.toISOString(), "ends");
+      const only = group[0];
+      const interval = edgeInterval(only, basis);
+      if (!isPointObservationInterval(only, interval)) {
+        add(interval.end?.toISOString(), "ends");
+      }
     }
   }
 
   for (const edge of transientEdges) {
     const interval = edgeInterval(edge, basis);
     add((interval.start ?? interval.end)?.toISOString(), "starts");
-    add(interval.end?.toISOString(), "ends");
+    if (!isPointObservationInterval(edge, interval)) {
+      add(interval.end?.toISOString(), "ends");
+    }
   }
   return [...moments.values()]
     .sort((left, right) => new Date(left.at).valueOf() - new Date(right.at).valueOf())

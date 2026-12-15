@@ -521,6 +521,7 @@ export function carryForwardStatefulEdges(
       if (current === null) {
         current = {
           ...edge,
+          occurred_at: interval.start?.toISOString() ?? edge.occurred_at,
           assertion_ids: edge.assertion_ids?.length
             ? [...new Set(edge.assertion_ids)]
             : edge.assertion_id
@@ -556,6 +557,7 @@ export function carryForwardStatefulEdges(
         current = {
           ...edge,
           assertion_id: edge.assertion_id || current.assertion_id,
+          occurred_at: segmentStart?.toISOString() ?? current.occurred_at ?? edge.occurred_at,
           valid_from: segmentStart?.toISOString() ?? current.valid_from ?? edge.valid_from,
           valid_to: latestEnd?.toISOString() ?? null,
           support_count:
@@ -569,11 +571,13 @@ export function carryForwardStatefulEdges(
 
       result.push({
         ...current,
+        occurred_at: segmentStart?.toISOString() ?? current.occurred_at,
         valid_to: interval.start?.toISOString() ?? current.valid_to,
         validity_state: "closed",
       });
       current = {
         ...edge,
+        occurred_at: interval.start?.toISOString() ?? edge.occurred_at,
         assertion_ids: edge.assertion_ids?.length
           ? [...new Set(edge.assertion_ids)]
           : edge.assertion_id
@@ -586,6 +590,7 @@ export function carryForwardStatefulEdges(
     if (current) {
       result.push({
         ...current,
+        occurred_at: segmentStart?.toISOString() ?? current.occurred_at,
         valid_from: segmentStart?.toISOString() ?? current.valid_from,
         valid_to: null,
         validity_state: "open",

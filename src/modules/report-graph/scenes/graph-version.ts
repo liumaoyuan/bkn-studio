@@ -1,6 +1,8 @@
 /**
  * Copyright (c) 2026 OpenBKN
  * SPDX-License-Identifier: LicenseRef-OpenBKN
+ * Licensed under the OpenBKN License, a modified Apache 2.0 with Additional
+ * Conditions. See LICENSE for the full text.
  */
 
 import {
@@ -31,7 +33,7 @@ function resolveSnapshotTime(edges: GraphEdge[], context: SharedTemporalContext)
   }
   const rangeEnd = parseDate(context.endAt);
   if (rangeEnd) {
-    return rangeEnd;
+    return rangeEnd.valueOf() > 0 ? new Date(rangeEnd.valueOf() - 1) : rangeEnd;
   }
   let latest: Date | null = null;
   for (const edge of edges) {
@@ -42,6 +44,38 @@ function resolveSnapshotTime(edges: GraphEdge[], context: SharedTemporalContext)
     }
   }
   return latest;
+}
+
+function visibleNodesAtSnapshot(
+  nodes: GraphNode[],
+  edges: GraphEdge[],
+  snapshotTime: Date,
+  timeBasis: SharedTemporalContext["timeBasis"],
+): GraphNode[] {
+  const incidentEdges = new Map<string, GraphEdge[]>();
+  for (const edge of edges) {
+    for (const nodeId of [edge.source, edge.target]) {
+      if (!nodeId) {
+        continue;
+      }
+      const items = incidentEdges.get(nodeId) ?? [];
+      items.push(edge);
+      incidentEdges.set(nodeId, items);
+    }
+  }
+  return nodes.filter((node) => {
+    const items = incidentEdges.get(node.id) ?? [];
+    if (items.length === 0) {
+      return true;
+    }
+    return items.some((edge) => {
+      const interval = edgeTime(edge, timeBasis);
+      if (!interval.start) {
+        return true;
+      }
+      return interval.start <= snapshotTime;
+    });
+  });
 }
 
 /**
@@ -70,7 +104,7 @@ export function buildCanonicalGraphVersion(
     playheadAt: null,
   };
   return {
-    nodes,
+    nodes: visibleNodesAtSnapshot(nodes, carried, snapshotTime, context.timeBasis),
     edges: filterGraphEdges(carried, snapshotContext),
   };
 }
@@ -131,6 +165,7 @@ function mergeSnapshotEdges(edges: GraphEdge[]): GraphEdge[] {
       assertion_ids: assertionIds,
       evidence_ids: evidenceIds,
       support_count: group.reduce((total, edge) => total + Math.max(1, edge.support_count ?? 1), 0),
+      occurred_at: earliestStart?.toISOString() ?? representative.occurred_at,
       valid_from: earliestStart?.toISOString() ?? representative.valid_from,
       valid_to: openEnded ? null : (latestEnd?.toISOString() ?? representative.valid_to),
       validity_state: openEnded ? "open" : representative.validity_state,
@@ -144,7 +179,8 @@ function mergeSnapshotEdges(edges: GraphEdge[]): GraphEdge[] {
  * - event-context edges whose event already has an entity relation are hidden
  *   (they remain available in the dedicated timeline)
  * - repeated observations of one unchanged relation become one edge
- * - entities without a visible relation are removed from the overview
+ * - the remaining nodes stay visible, including nodes whose relations are not
+ *   active at the selected snapshot
  */
 export function collapseOverviewGraph(
   nodes: GraphNode[],
@@ -172,15 +208,8 @@ export function collapseOverviewGraph(
     return !edge.event_id || !semanticEventIds.has(edge.event_id);
   });
   const mergedEdges = mergeSnapshotEdges(visibleEdges);
-  const connectedNodeIds = new Set<string>();
-  for (const edge of mergedEdges) {
-    connectedNodeIds.add(edge.source);
-    if (edge.target) {
-      connectedNodeIds.add(edge.target);
-    }
-  }
   return {
-    nodes: nodes.filter((node) => connectedNodeIds.has(node.id)),
+    nodes: nodes.filter((node) => !(node.kind === "event" && semanticEventIds.has(node.id))),
     edges: mergedEdges,
   };
 }

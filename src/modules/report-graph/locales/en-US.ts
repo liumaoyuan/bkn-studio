@@ -779,6 +779,8 @@ export const reportGraphEnUS = {
       backToRange: "Back to range end",
       changeMomentCounts: "Started {{starts}} · Ended {{ends}}",
       changeMomentChanged: "State change: started {{starts}} · ended {{ends}}",
+      changeMomentStarted: "Started {{starts}}",
+      changeMomentEnded: "Ended {{ends}}",
       temporalEdgeHint:
         "Solid lines are active relations; dashed lines are historical or unknown intervals. Color reflects state.",
       openInTimeline: "Open in timeline",

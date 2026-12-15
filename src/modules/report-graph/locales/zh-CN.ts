@@ -718,6 +718,8 @@ export const reportGraphZhCN = {
       backToRange: "返回范围末版本",
       changeMomentCounts: "新增 {{starts}} · 结束 {{ends}}",
       changeMomentChanged: "状态变化：新增 {{starts}} · 结束 {{ends}}",
+      changeMomentStarted: "新增 {{starts}}",
+      changeMomentEnded: "结束 {{ends}}",
       temporalEdgeHint: "实线为有效关系，虚线为历史或未知区间，颜色表示关系状态",
       openInTimeline: "在时间轴查看",
       truncatedTitle: "关系图已按服务端上限分页/截断",

@@ -75,6 +75,7 @@ type ReportGraphGraphProps = {
   onEdgeSelect?: (edge: GraphEdge) => void;
   onNodeSelect?: (node: GraphNode) => void;
   rootEntityId: string;
+  showAllNodes?: boolean;
   temporalContext?: SharedTemporalContext;
   temporalHint?: string;
 };
@@ -286,6 +287,7 @@ export function ReportGraphGraph({
   onEdgeSelect,
   onNodeSelect,
   rootEntityId,
+  showAllNodes = false,
   temporalContext,
   temporalHint,
 }: ReportGraphGraphProps) {
@@ -296,7 +298,7 @@ export function ReportGraphGraph({
   const [view, setView] = useState<ViewTransform>({ x: 0, y: 0, zoom: 1 });
   const [hoveredNodeId, setHoveredNodeId] = useState("");
   const [showAllLabels, setShowAllLabels] = useState(false);
-  const [showIsolatedNodes, setShowIsolatedNodes] = useState(false);
+  const [showIsolatedNodes, setShowIsolatedNodes] = useState(showAllNodes);
   const evidenceExpandedGraph = nodes.some((node) => !["entity", "event"].includes(node.kind));
   const evidenceOverviewLayout = evidenceExpandedGraph && !rootEntityId;
   const currentNodeIds = new Set(nodes.map((node) => node.id));
@@ -312,9 +314,9 @@ export function ReportGraphGraph({
     setView({ x: 0, y: 0, zoom: 1 });
     setHoveredNodeId("");
     setShowAllLabels(false);
-    setShowIsolatedNodes(false);
+    setShowIsolatedNodes(showAllNodes);
     pointerSelectedNodeRef.current = "";
-  }, [edges, evidenceExpandedGraph, evidenceOverviewLayout, nodes, rootEntityId]);
+  }, [edges, evidenceExpandedGraph, evidenceOverviewLayout, nodes, rootEntityId, showAllNodes]);
 
   if (nodes.length === 0) {
     return <EmptyStatePanel title={emptyText} />;

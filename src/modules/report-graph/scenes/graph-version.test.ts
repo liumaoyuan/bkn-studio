@@ -1,6 +1,8 @@
 /**
  * Copyright (c) 2026 OpenBKN
  * SPDX-License-Identifier: LicenseRef-OpenBKN
+ * Licensed under the OpenBKN License, a modified Apache 2.0 with Additional
+ * Conditions. See LICENSE for the full text.
  */
 
 import { describe, expect, it } from "vitest";
@@ -90,7 +92,7 @@ describe("canonical graph versions", () => {
     );
     expect(result.nodes.map((item) => item.id)).not.toContain("event-1");
     expect(result.nodes.map((item) => item.id)).not.toContain("event-2");
-    expect(result.nodes.map((item) => item.id)).not.toContain("isolated");
+    expect(result.nodes.map((item) => item.id)).toContain("isolated");
     const dock = result.edges.find((item) => item.id !== "context-only");
     expect(dock).toMatchObject({
       source: "ship-1",
@@ -160,5 +162,158 @@ describe("canonical graph versions", () => {
       createDefaultTemporalContext(),
     );
     expect(version.edges).toHaveLength(1);
+  });
+
+  it("keeps intervals ending at the exclusive range end", () => {
+    const nodes = [node("ship-1", "entity", "A-3101"), node("port-1", "entity", "左营港")];
+    const version = buildCanonicalGraphVersion(
+      nodes,
+      [
+        edge({
+          id: "range-end-edge",
+          valid_from: "2025-12-01T00:00:00.000Z",
+          valid_to: "2025-12-15T00:00:00.000Z",
+          time_precision: "range",
+        }),
+      ],
+      {
+        ...createDefaultTemporalContext(),
+        startAt: "2025-12-01T00:00:00.000Z",
+        endAt: "2025-12-15T00:00:00.000Z",
+      },
+    );
+    expect(version.edges.map((item) => item.id)).toEqual(["range-end-edge"]);
+  });
+
+  it("keeps nodes that appeared before the selected time even after their relation ended", () => {
+    const nodes = [node("ship-1", "entity", "A-3101"), node("port-1", "entity", "左营港")];
+    const version = buildCanonicalGraphVersion(
+      nodes,
+      [
+        edge({
+          id: "ended-edge",
+          label: "侦察",
+          valid_from: "2025-12-01T00:00:00.000Z",
+          valid_to: "2025-12-02T00:00:00.000Z",
+          time_precision: "range",
+        }),
+      ],
+      {
+        ...createDefaultTemporalContext(),
+        startAt: "2025-12-01T00:00:00.000Z",
+        endAt: "2025-12-05T00:00:00.000Z",
+        playheadAt: "2025-12-03T00:00:00.000Z",
+      },
+    );
+    expect(version.edges).toHaveLength(0);
+    expect(version.nodes.map((item) => item.id)).toEqual(["ship-1", "port-1"]);
+  });
+
+  it("keeps a merged stateful relation visible from its first observation", () => {
+    const nodes = [node("ship-1", "entity", "A-3101"), node("port-1", "entity", "左营港")];
+    const version = buildCanonicalGraphVersion(
+      nodes,
+      [
+        edge({
+          id: "dock-1",
+          occurred_at: "2025-12-01T03:04:00.000Z",
+          valid_from: "2025-12-01T03:04:00.000Z",
+          valid_to: "2025-12-01T03:05:00.000Z",
+          time_precision: "exact",
+        }),
+        edge({
+          id: "dock-2",
+          occurred_at: "2025-12-10T03:04:00.000Z",
+          valid_from: "2025-12-10T03:04:00.000Z",
+          valid_to: "2025-12-10T03:05:00.000Z",
+          time_precision: "exact",
+        }),
+      ],
+      {
+        ...createDefaultTemporalContext(),
+        startAt: "2025-12-01T00:00:00.000Z",
+        endAt: "2025-12-15T00:00:00.000Z",
+        playheadAt: "2025-12-01T03:04:00.000Z",
+      },
+    );
+
+    expect(version.edges).toHaveLength(1);
+    expect(version.edges[0]).toMatchObject({
+      occurred_at: "2025-12-01T03:04:00.000Z",
+      valid_from: "2025-12-01T03:04:00.000Z",
+    });
+    const visible = collapseOverviewGraph(version.nodes, version.edges);
+    expect(visible.nodes.map((item) => item.id)).toEqual(["ship-1", "port-1"]);
+  });
+
+  it("shows every node that has appeared by the selected playhead", () => {
+    const nodes = [
+      node("ship-1", "entity", "A-3101"),
+      node("ship-2", "entity", "S-3201"),
+      node("ship-3", "entity", "L-2001"),
+      node("port-1", "entity", "左营港"),
+    ];
+    const edges = [
+      edge({
+        id: "dock-1a",
+        source: "ship-1",
+        occurred_at: "2025-12-01T03:04:00.000Z",
+        valid_from: "2025-12-01T03:04:00.000Z",
+        valid_to: "2025-12-01T03:05:00.000Z",
+        time_precision: "exact",
+      }),
+      edge({
+        id: "dock-1b",
+        source: "ship-1",
+        occurred_at: "2025-12-10T03:04:00.000Z",
+        valid_from: "2025-12-10T03:04:00.000Z",
+        valid_to: "2025-12-10T03:05:00.000Z",
+        time_precision: "exact",
+      }),
+      edge({
+        id: "dock-2a",
+        source: "ship-2",
+        occurred_at: "2025-12-01T03:04:00.000Z",
+        valid_from: "2025-12-01T03:04:00.000Z",
+        valid_to: "2025-12-01T03:05:00.000Z",
+        time_precision: "exact",
+      }),
+      edge({
+        id: "dock-2b",
+        source: "ship-2",
+        occurred_at: "2025-12-11T03:04:00.000Z",
+        valid_from: "2025-12-11T03:04:00.000Z",
+        valid_to: "2025-12-11T03:05:00.000Z",
+        time_precision: "exact",
+      }),
+      edge({
+        id: "dock-3",
+        source: "ship-3",
+        occurred_at: "2025-12-10T03:04:00.000Z",
+        valid_from: "2025-12-10T03:04:00.000Z",
+        valid_to: "2025-12-10T03:05:00.000Z",
+        time_precision: "exact",
+      }),
+    ];
+    const baseContext = {
+      ...createDefaultTemporalContext(),
+      startAt: "2025-12-01T00:00:00.000Z",
+      endAt: "2025-12-15T00:00:00.000Z",
+    };
+    const early = buildCanonicalGraphVersion(nodes, edges, {
+      ...baseContext,
+      playheadAt: "2025-12-01T03:04:00.000Z",
+    });
+    expect(collapseOverviewGraph(early.nodes, early.edges).nodes.map((item) => item.id)).toEqual([
+      "ship-1",
+      "ship-2",
+      "port-1",
+    ]);
+
+    const latest = buildCanonicalGraphVersion(nodes, edges, {
+      ...baseContext,
+      playheadAt: "2025-12-11T03:04:00.000Z",
+    });
+    expect(collapseOverviewGraph(latest.nodes, latest.edges).nodes).toHaveLength(4);
   });
 });

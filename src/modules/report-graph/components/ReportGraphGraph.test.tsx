@@ -180,6 +180,40 @@ describe("ReportGraphGraph", () => {
     expect(container.querySelectorAll('[data-root="true"]')).toHaveLength(0);
   });
 
+  it("shows every node by default when requested in overview mode", () => {
+    render(
+      <ReportGraphGraph
+        edges={[]}
+        emptyText="empty"
+        nodes={[
+          {
+            id: "entity-1",
+            kind: "entity",
+            label: "第一个实体",
+            entity_type: "Organization",
+            status: "active",
+            confidence: 0.95,
+          },
+          {
+            id: "entity-2",
+            kind: "entity",
+            label: "第二个实体",
+            entity_type: "Equipment",
+            status: "active",
+            confidence: 0.9,
+          },
+        ]}
+        rootEntityId=""
+        showAllNodes
+      />,
+    );
+
+    expect(screen.getByText("第一个实体")).toBeInTheDocument();
+    expect(screen.getByText("第二个实体")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "隐藏孤立节点" }));
+    expect(screen.queryByText("第一个实体")).not.toBeInTheDocument();
+  });
+
   it("shows compact labels in dense graphs by default and can expand them", () => {
     const nodes = Array.from({ length: 21 }, (_, index) => ({
       id: `entity-${index}`,
