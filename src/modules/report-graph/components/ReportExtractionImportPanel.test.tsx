@@ -106,7 +106,7 @@ describe("ReportExtractionImportPanel", () => {
       effective: {
         source: "default",
         rule_profile_id: "",
-        version: "report-graph-default-rules-v4",
+        version: "report-graph-default-rules-v5",
         checksum: "default-checksum",
         name: "平台默认抽取方案",
         content: "# 默认规则",
@@ -115,7 +115,7 @@ describe("ReportExtractionImportPanel", () => {
       default: {
         source: "default",
         rule_profile_id: "",
-        version: "report-graph-default-rules-v4",
+        version: "report-graph-default-rules-v5",
         checksum: "default-checksum",
         name: "平台默认抽取方案",
         content: "# 默认规则",
@@ -228,7 +228,7 @@ describe("ReportExtractionImportPanel", () => {
 
     const comboboxes = screen.getAllByRole("combobox");
     fireEvent.mouseDown(comboboxes[comboboxes.length - 1]);
-    fireEvent.click(await screen.findByText("舰艇结构化规则 · extend"));
+    fireEvent.click(await screen.findByText(/舰艇结构化规则/));
 
     const inputs = container.querySelectorAll<HTMLInputElement>('input[type="file"]');
     const reportInput = inputs[inputs.length - 1];

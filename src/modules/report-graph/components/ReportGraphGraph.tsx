@@ -12,7 +12,11 @@ import {
   edgeTemporalState,
   type SharedTemporalContext,
 } from "@/modules/report-graph/scenes/temporal";
-import type { GraphEdge, GraphNode } from "@/modules/report-graph/types/report-graph";
+import type {
+  GraphEdge,
+  GraphNode,
+  ReportDerivedState,
+} from "@/modules/report-graph/types/report-graph";
 
 import styles from "./ReportGraphGraph.module.css";
 
@@ -69,8 +73,10 @@ type DragState =
     };
 
 type ReportGraphGraphProps = {
+  derivedStates?: ReportDerivedState[];
   emptyText: string;
   edges: GraphEdge[];
+  layoutKey?: string;
   nodes: GraphNode[];
   onEdgeSelect?: (edge: GraphEdge) => void;
   onNodeSelect?: (node: GraphNode) => void;
@@ -281,8 +287,10 @@ function evidenceLaneLayout(nodes: GraphNode[]): Record<string, Position> {
 }
 
 export function ReportGraphGraph({
+  derivedStates = [],
   edges,
   emptyText,
+  layoutKey = "",
   nodes,
   onEdgeSelect,
   onNodeSelect,
@@ -299,6 +307,7 @@ export function ReportGraphGraph({
   const [hoveredNodeId, setHoveredNodeId] = useState("");
   const [showAllLabels, setShowAllLabels] = useState(false);
   const [showIsolatedNodes, setShowIsolatedNodes] = useState(showAllNodes);
+  const lastLayoutKeyRef = useRef("");
   const evidenceExpandedGraph = nodes.some((node) => !["entity", "event"].includes(node.kind));
   const evidenceOverviewLayout = evidenceExpandedGraph && !rootEntityId;
   const currentNodeIds = new Set(nodes.map((node) => node.id));
@@ -306,17 +315,54 @@ export function ReportGraphGraph({
   const nodeLayerKey = nodes.map((node) => node.id).join("|");
 
   useEffect(() => {
-    setPositions(
-      evidenceOverviewLayout
+    const identity =
+      layoutKey ||
+      [
+        rootEntityId,
+        evidenceOverviewLayout ? "evidence" : "organic",
+        showAllNodes ? "all" : "visible",
+      ].join("|");
+    const structuralChange = lastLayoutKeyRef.current !== identity;
+    setPositions((current) => {
+      if (structuralChange || Object.keys(current).length === 0) {
+        return evidenceOverviewLayout
+          ? evidenceLaneLayout(nodes)
+          : organicLayout(nodes, edges, rootEntityId);
+      }
+      // Playback and auto-refresh preserve existing positions. Only genuinely
+      // new nodes need a deterministic incremental position.
+      const fallbackLayout = evidenceOverviewLayout
         ? evidenceLaneLayout(nodes)
-        : organicLayout(nodes, edges, rootEntityId),
-    );
-    setView({ x: 0, y: 0, zoom: 1 });
-    setHoveredNodeId("");
-    setShowAllLabels(false);
-    setShowIsolatedNodes(showAllNodes);
-    pointerSelectedNodeRef.current = "";
-  }, [edges, evidenceExpandedGraph, evidenceOverviewLayout, nodes, rootEntityId, showAllNodes]);
+        : layoutNodes(nodes, edges, rootEntityId);
+      const merged: Record<string, Position> = {};
+      for (const node of nodes) {
+        merged[node.id] = current[node.id] ??
+          fallbackLayout[node.id] ?? {
+            x: VIEW_WIDTH / 2,
+            y: VIEW_HEIGHT / 2,
+          };
+      }
+      return merged;
+    });
+    if (structuralChange) {
+      setView({ x: 0, y: 0, zoom: 1 });
+      setHoveredNodeId("");
+      setShowAllLabels(false);
+      setShowIsolatedNodes(showAllNodes);
+      pointerSelectedNodeRef.current = "";
+      lastLayoutKeyRef.current = identity;
+    }
+  }, [
+    edges,
+    edgeLayerKey,
+    evidenceExpandedGraph,
+    evidenceOverviewLayout,
+    layoutKey,
+    nodes,
+    nodeLayerKey,
+    rootEntityId,
+    showAllNodes,
+  ]);
 
   if (nodes.length === 0) {
     return <EmptyStatePanel title={emptyText} />;
@@ -375,6 +421,17 @@ export function ReportGraphGraph({
     );
   });
   const viewportNodeIds = new Set(viewportNodes.map((node) => node.id));
+  const visibleDerivedStates = derivedStates.filter((state) =>
+    currentNodeIds.has(state.subject_entity_id),
+  );
+  const derivedBySubject = new Map<string, ReportDerivedState[]>();
+  for (const state of visibleDerivedStates) {
+    const items = derivedBySubject.get(state.subject_entity_id) ?? [];
+    if (items.length < 2) {
+      items.push(state);
+      derivedBySubject.set(state.subject_entity_id, items);
+    }
+  }
 
   const clientToGraph = (clientX: number, clientY: number): Position => {
     const rect = svgRef.current?.getBoundingClientRect();
@@ -401,6 +458,31 @@ export function ReportGraphGraph({
         x: centerX - graphX * nextZoom,
         y: centerY - graphY * nextZoom,
       };
+    });
+  };
+
+  const fitView = () => {
+    const points = displayNodes
+      .map((node) => positions[node.id])
+      .filter((position): position is Position => Boolean(position));
+    if (!points.length) {
+      setView({ x: 0, y: 0, zoom: 1 });
+      return;
+    }
+    const minX = Math.min(...points.map((point) => point.x));
+    const maxX = Math.max(...points.map((point) => point.x));
+    const minY = Math.min(...points.map((point) => point.y));
+    const maxY = Math.max(...points.map((point) => point.y));
+    const padding = 86;
+    const width = Math.max(1, maxX - minX + padding * 2);
+    const height = Math.max(1, maxY - minY + padding * 2);
+    const zoom = Math.max(0.5, Math.min(2.5, VIEW_WIDTH / width, VIEW_HEIGHT / height));
+    const centerX = (minX + maxX) / 2;
+    const centerY = (minY + maxY) / 2;
+    setView({
+      zoom,
+      x: VIEW_WIDTH / 2 - centerX * zoom,
+      y: VIEW_HEIGHT / 2 - centerY * zoom,
     });
   };
 
@@ -499,6 +581,14 @@ export function ReportGraphGraph({
         <button aria-label="缩小图谱" type="button" onClick={() => zoomBy(1 / 1.2)}>
           −
         </button>
+        <button
+          aria-label="适应全部图谱节点"
+          className={styles.labelToggle}
+          type="button"
+          onClick={fitView}
+        >
+          适应全图
+        </button>
         {denseGraph ? (
           <button
             aria-pressed={showAllLabels}
@@ -533,6 +623,7 @@ export function ReportGraphGraph({
       <svg
         ref={svgRef}
         aria-label="Report graph neighborhood"
+        preserveAspectRatio="xMidYMid meet"
         className={`${styles.graph} ${evidenceOverviewLayout ? styles.evidenceGraph : ""} ${
           denseGraph ? styles.denseGraph : ""
         }`}
@@ -698,6 +789,11 @@ export function ReportGraphGraph({
                 isRoot ||
                 hoveredNodeId === node.id ||
                 defaultLabelIds.has(node.id);
+              const nodeDerivedStates =
+                denseGraph && !showAllLabels && !isRoot && hoveredNodeId !== node.id
+                  ? []
+                  : (derivedBySubject.get(node.id)?.slice(0, 2) ?? []);
+              const derivedStartY = labelAbove ? labelOffset + labelHeight + 4 : -(labelOffset + 8);
               return (
                 <g
                   className={`${styles.node} ${degree === 0 ? styles.nodeIsolated : ""} ${
@@ -754,6 +850,36 @@ export function ReportGraphGraph({
                       </text>
                     </>
                   ) : null}
+                  {nodeDerivedStates.map((state, derivedIndex) => {
+                    const label = truncateLabel(`推导 · ${state.state_type || state.title}`, 18);
+                    const width = Math.max(86, Math.min(220, label.length * 11 + 22));
+                    const y = derivedStartY + (labelAbove ? 1 : -1) * derivedIndex * 21;
+                    return (
+                      <g
+                        className={styles.derivedBadge}
+                        key={`${node.id}-derived-${state.id}`}
+                        transform={`translate(${-width / 2}, ${y})`}
+                      >
+                        <rect
+                          className={styles.derivedBadgeRect}
+                          height={18}
+                          rx={9}
+                          width={width}
+                        />
+                        <text
+                          className={styles.derivedBadgeText}
+                          textAnchor="middle"
+                          x={width / 2}
+                          y={12}
+                        >
+                          {label}
+                        </text>
+                        <title>
+                          {state.title} · {state.explanation} · 规则 {state.rule_version}
+                        </title>
+                      </g>
+                    );
+                  })}
                   <title>
                     {node.label} · {node.entity_type} · {node.status}
                   </title>
@@ -782,6 +908,9 @@ export function ReportGraphGraph({
             ? " · 悬停名称可展开完整内容"
             : ""}
         {temporalHint ? ` · ${temporalHint}` : ""}
+        {visibleDerivedStates.length
+          ? ` · 推导状态 ${visibleDerivedStates.length} 个（紫色虚线，非抽取关系）`
+          : ""}
         {isolatedCount
           ? showIsolatedNodes
             ? ` · 孤立节点 ${isolatedCount} 个`

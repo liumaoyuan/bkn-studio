@@ -17,6 +17,11 @@
     var(--openbkn-color-bg-container, #fff);
 }
 
+.temporalBarCompact {
+  gap: 6px;
+  padding: 10px 12px;
+}
+
 .temporalHeader {
   display: flex;
   flex-wrap: wrap;
@@ -27,7 +32,7 @@
 
 .temporalPlayback {
   display: grid;
-  grid-template-columns: auto minmax(180px, 1fr) auto auto;
+  grid-template-columns: auto minmax(180px, 1fr) auto auto auto;
   align-items: center;
   gap: 12px;
 }

@@ -13,7 +13,7 @@ import {
   UploadOutlined,
 } from "@ant-design/icons";
 import { Alert, Button, Card, Form, Select, Space, Spin, Tag, Typography, Upload } from "antd";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { useAppServices } from "@/framework/context/use-app-services";
@@ -29,10 +29,54 @@ import type { ReportExtractionBatchResult } from "@/modules/report-graph/types/r
 import type {
   ReportGraphCollection,
   ReportGraphRuleCatalog,
+  ReportGraphRuleProfile,
+  ReportRulePreview,
   ReportSummary,
 } from "@/modules/report-graph/types/report-graph";
 
 const MAX_BATCH_FILES = 20;
+const IMAGE_SUFFIXES = new Set([".jpg", ".jpeg", ".png", ".webp", ".bmp", ".tif", ".tiff"]);
+const SHOOTING_SUFFIXES = new Set([".csv", ".xlsx", ".xlsm"]);
+
+type AdapterKey = "shooting_bulletin" | "annotated_image" | "general" | "zip";
+
+function fileAdapterKind(file: File): AdapterKey {
+  const name = file.name.toLowerCase();
+  const suffix = name.slice(name.lastIndexOf("."));
+  if (suffix === ".zip") {
+    return "zip";
+  }
+  if (SHOOTING_SUFFIXES.has(suffix)) {
+    return "shooting_bulletin";
+  }
+  if (IMAGE_SUFFIXES.has(suffix)) {
+    return "annotated_image";
+  }
+  return "general";
+}
+
+function profileAdapter(profile: ReportGraphRuleProfile): string {
+  const value = profile.metadata?.adapter;
+  return typeof value === "string" ? value : "";
+}
+
+function profileCompatibleWithFiles(profile: ReportGraphRuleProfile, files: File[]): boolean {
+  if (!files.length) {
+    return true;
+  }
+  const kinds = files.map(fileAdapterKind);
+  const adapter = profileAdapter(profile);
+  if (!adapter) {
+    return kinds.every((kind) => kind === "general");
+  }
+  if (adapter === "shooting_bulletin") {
+    return kinds.every((kind) => kind === "shooting_bulletin" || kind === "zip");
+  }
+  if (adapter === "annotated_image") {
+    return kinds.every((kind) => kind === "annotated_image" || kind === "zip");
+  }
+  return false;
+}
 
 export function ReportExtractionImportPanel({
   spaceId,
@@ -69,6 +113,9 @@ export function ReportExtractionImportPanel({
   const [loadingRules, setLoadingRules] = useState(false);
   const [uploadingRule, setUploadingRule] = useState(false);
   const [downloadingRule, setDownloadingRule] = useState<"" | "yaml" | "json">("");
+  const [downloadingAdapterRule, setDownloadingAdapterRule] = useState(false);
+  const [previewingRule, setPreviewingRule] = useState(false);
+  const [rulePreview, setRulePreview] = useState<ReportRulePreview | null>(null);
   const [files, setFiles] = useState<File[]>([]);
   const [documentOperation, setDocumentOperation] = useState<"new" | "update">("new");
   const [targetReportId, setTargetReportId] = useState("");
@@ -285,10 +332,87 @@ export function ReportExtractionImportPanel({
     }
   }
 
-  const structuredRules =
-    ruleCatalog?.user_profiles.filter((profile) => profile.no_agent_compatible) ?? [];
+  const allStructuredRules = useMemo(
+    () => ruleCatalog?.user_profiles.filter((profile) => profile.no_agent_compatible) ?? [],
+    [ruleCatalog],
+  );
+  const structuredRules = useMemo(() => allStructuredRules, [allStructuredRules]);
   const selectedRule = structuredRules.find((profile) => profile.id === ruleProfileId);
   const defaultRule = ruleCatalog?.default;
+  const selectedRuleAdapter = selectedRule ? profileAdapter(selectedRule) : "";
+
+  useEffect(() => {
+    setRulePreview(null);
+    if (
+      ruleProfileId &&
+      !structuredRules.some(
+        (profile) => profile.id === ruleProfileId && profileCompatibleWithFiles(profile, files),
+      )
+    ) {
+      setRuleProfileId("");
+    }
+  }, [files, ruleProfileId, structuredRules]);
+
+  const ruleAdapterLabel = (profile: ReportGraphRuleProfile) => {
+    const adapter = profileAdapter(profile);
+    if (adapter === "shooting_bulletin") {
+      return t("dataIngestion.reportExtractionModes.noAgent.adapterShootingBulletin");
+    }
+    if (adapter === "annotated_image") {
+      return t("dataIngestion.reportExtractionModes.noAgent.adapterAnnotatedImage");
+    }
+    return t("dataIngestion.reportExtractionModes.noAgent.adapterGeneral");
+  };
+
+  const triggerDownload = (filename: string, content: string, mediaType: string) => {
+    const blob = new Blob([content], { type: mediaType });
+    const url = URL.createObjectURL(blob);
+    const anchor = document.createElement("a");
+    anchor.href = url;
+    anchor.download = filename;
+    document.body.append(anchor);
+    anchor.click();
+    anchor.remove();
+    URL.revokeObjectURL(url);
+  };
+
+  async function downloadAdapterRuleTemplate() {
+    setDownloadingAdapterRule(true);
+    setError("");
+    try {
+      const kinds = files.map(fileAdapterKind);
+      const adapter =
+        selectedRuleAdapter === "shooting_bulletin" || selectedRuleAdapter === "annotated_image"
+          ? selectedRuleAdapter
+          : kinds.length > 0 && kinds.every((kind) => kind === "annotated_image" || kind === "zip")
+            ? "annotated_image"
+            : "shooting_bulletin";
+      const template = await reportGraphService.getAdapterRuleTemplate(adapter, "yaml");
+      triggerDownload(template.filename, template.content, "application/yaml");
+    } catch (cause) {
+      setError(extractRequestErrorMessage(cause));
+    } finally {
+      setDownloadingAdapterRule(false);
+    }
+  }
+
+  async function previewSelectedRule() {
+    if (!ruleProfileId || !selectedRuleAdapter || files.length !== 1) {
+      message.warning(t("dataIngestion.reportExtractionModes.noAgent.previewNoAdapter"));
+      return;
+    }
+    setPreviewingRule(true);
+    setError("");
+    try {
+      const preview = await reportGraphService.previewRule(files[0], ruleProfileId);
+      setRulePreview(preview);
+    } catch (cause) {
+      setError(extractRequestErrorMessage(cause));
+      setRulePreview(null);
+    } finally {
+      setPreviewingRule(false);
+    }
+  }
 
   return (
     <Space direction="vertical" size={16} style={{ width: "100%" }}>
@@ -411,10 +535,16 @@ export function ReportExtractionImportPanel({
                       label: t("dataIngestion.reportExtractionModes.noAgent.defaultRuleOption"),
                       value: "",
                     },
-                    ...structuredRules.map((profile) => ({
-                      label: `${profile.name} · ${profile.application_mode || "extend"}`,
-                      value: profile.id,
-                    })),
+                    ...structuredRules.map((profile) => {
+                      const compatible = profileCompatibleWithFiles(profile, files);
+                      return {
+                        disabled: !compatible,
+                        label: `${profile.name} · ${ruleAdapterLabel(profile)} · ${
+                          profile.application_mode || "extend"
+                        }${compatible ? "" : ` · ${t("dataIngestion.reportExtractionModes.noAgent.incompatibleRule")}`}`,
+                        value: profile.id,
+                      };
+                    }),
                   ]}
                   placeholder={t("dataIngestion.reportExtractionModes.noAgent.defaultRuleOption")}
                   style={{ width: "100%" }}
@@ -447,6 +577,21 @@ export function ReportExtractionImportPanel({
                     onClick={() => void downloadRuleTemplate("json")}
                   >
                     {t("dataIngestion.reportExtractionModes.noAgent.downloadJsonRule")}
+                  </Button>
+                  <Button
+                    loading={downloadingAdapterRule}
+                    onClick={() => void downloadAdapterRuleTemplate()}
+                  >
+                    {t("dataIngestion.reportExtractionModes.noAgent.downloadAdapterRule")}
+                  </Button>
+                  <Button
+                    disabled={!selectedRuleAdapter || files.length !== 1}
+                    loading={previewingRule}
+                    onClick={() => void previewSelectedRule()}
+                  >
+                    {previewingRule
+                      ? t("dataIngestion.reportExtractionModes.noAgent.previewingRule")
+                      : t("dataIngestion.reportExtractionModes.noAgent.previewRule")}
                   </Button>
                 </Space>
                 <Typography.Text type="secondary">
@@ -577,6 +722,43 @@ export function ReportExtractionImportPanel({
                 </Typography.Text>
               </Space>
             </Card>
+            {rulePreview ? (
+              <Card
+                size="small"
+                style={{ marginTop: 12 }}
+                title={t("dataIngestion.reportExtractionModes.noAgent.previewResult")}
+              >
+                <Space direction="vertical" size={6} style={{ width: "100%" }}>
+                  <Space wrap>
+                    <Tag color="blue">
+                      {rulePreview.rule.adapter} · {rulePreview.rule.application_mode}
+                    </Tag>
+                    <Tag>事件 {rulePreview.counts.events}</Tag>
+                    <Tag>实体提及 {rulePreview.counts.mentions}</Tag>
+                    <Tag>关系 {rulePreview.counts.relations}</Tag>
+                    <Typography.Text code>{rulePreview.rule.checksum.slice(0, 12)}</Typography.Text>
+                  </Space>
+                  {rulePreview.warnings.slice(0, 5).map((warning, index) => (
+                    <Typography.Text key={`${warning.code || "warning"}-${index}`} type="warning">
+                      {warning.code || "warning"}：{warning.message || ""}
+                    </Typography.Text>
+                  ))}
+                  {rulePreview.samples.slice(0, 3).map((sample) => (
+                    <div key={sample.record_id}>
+                      <Typography.Text strong>{sample.title}</Typography.Text>
+                      {sample.location_key ? (
+                        <Tag style={{ marginLeft: 8 }} color="cyan">
+                          {sample.location_key}
+                        </Tag>
+                      ) : null}
+                      <Typography.Text type="secondary" style={{ marginLeft: 8 }}>
+                        {sample.mentions.map((item) => item.surface).join("、")}
+                      </Typography.Text>
+                    </div>
+                  ))}
+                </Space>
+              </Card>
+            ) : null}
             {error ? (
               <Alert
                 message={t("dataIngestion.reportExtractionModes.noAgent.failed")}

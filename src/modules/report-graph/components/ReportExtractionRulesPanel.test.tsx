@@ -12,12 +12,16 @@ import type { ReportGraphRuleCatalog } from "@/modules/report-graph/types/report
 
 const mocks = vi.hoisted(() => ({
   getRules: vi.fn(),
+  compileAdapterRuleDraft: vi.fn(),
+  uploadRule: vi.fn(),
   messageError: vi.fn(),
+  messageSuccess: vi.fn(),
 }));
 
 vi.mock("@/framework/context/use-app-services", () => {
   const message = {
     error: mocks.messageError,
+    success: mocks.messageSuccess,
   };
   return {
     useAppServices: () => ({ message }),
@@ -27,6 +31,8 @@ vi.mock("@/framework/context/use-app-services", () => {
 vi.mock("@/modules/report-graph/services/report-graph.service", () => ({
   reportGraphService: {
     getRules: mocks.getRules,
+    compileAdapterRuleDraft: mocks.compileAdapterRuleDraft,
+    uploadRule: mocks.uploadRule,
   },
 }));
 
@@ -95,5 +101,59 @@ describe("ReportExtractionRulesPanel", () => {
 
     fireEvent.click(screen.getByText("reportGraph.rules.effectiveRules"));
     expect(await screen.findByText("content-space-b rules")).toBeInTheDocument();
+  });
+
+  it("compiles a natural-language rule into an adapter draft only after confirmation", async () => {
+    mocks.getRules.mockResolvedValue({
+      ...catalog("default rules"),
+      user_profiles: [
+        {
+          id: "rule-nl",
+          name: "射击公告自然语言规则",
+          file_name: "rules.md",
+          media_type: "text/markdown",
+          checksum: "rule-checksum",
+          version: "user-rule-rule-nl-v1",
+          active: false,
+          priority: 0,
+          created_by: "analyst",
+          created_at: "2026-12-10T00:00:00Z",
+          updated_at: "2026-12-10T00:00:00Z",
+          content: "公告编号：MyNo",
+          rule_format: "natural_language",
+        },
+      ],
+    });
+    mocks.compileAdapterRuleDraft.mockResolvedValue({
+      adapter: "shooting_bulletin",
+      application_mode: "extend",
+      document: { kind: "adapter_rule" },
+      content: "schema_version: '1'\nkind: adapter_rule\n",
+      checksum: "draft-checksum",
+      warnings: ["请人工确认"],
+      requires_confirmation: true,
+      recognized_items: 1,
+      source_rule: {
+        profile_id: "rule-nl",
+        version: "user-rule-rule-nl-v1",
+        checksum: "rule-checksum",
+        name: "射击公告自然语言规则",
+      },
+    });
+    mocks.uploadRule.mockResolvedValue({
+      id: "uploaded-adapter",
+    });
+
+    render(<ReportExtractionRulesPanel spaceId="space-a" />);
+    fireEvent.click(await screen.findByText("reportGraph.rules.userProfiles"));
+    fireEvent.click(await screen.findByText("reportGraph.rules.compileAdapterDraft"));
+    expect(await screen.findByText("reportGraph.rules.adapterDraftTitle")).toBeInTheDocument();
+    expect(screen.getByText("请人工确认")).toBeInTheDocument();
+    expect(mocks.uploadRule).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByText("reportGraph.rules.confirmAdapterDraft"));
+    await waitFor(() => expect(mocks.uploadRule).toHaveBeenCalledTimes(1));
+    const uploaded = mocks.uploadRule.mock.calls[0][0] as File;
+    expect(uploaded.name).toContain("adapter-rule.yaml");
   });
 });

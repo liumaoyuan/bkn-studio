@@ -98,7 +98,9 @@ export function ReportGraphAgentPage() {
   const handleRuleCatalogLoaded = useCallback(
     (catalog: Awaited<ReturnType<typeof reportGraphService.getRules>>) => {
       const agentProfiles = catalog.user_profiles.filter(
-        (profile) => profile.rule_format !== "structured-v1",
+        (profile) =>
+          profile.rule_format === "adapter-v1" &&
+          profile.metadata?.confirmed_adapter_draft === true,
       );
       setAgentRuleProfiles(agentProfiles);
       setAgentDefaultRule(catalog.default);

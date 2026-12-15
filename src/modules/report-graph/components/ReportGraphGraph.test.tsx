@@ -12,6 +12,149 @@ import { ReportGraphGraph } from "@/modules/report-graph/components/ReportGraphG
 import { DEFAULT_TEMPORAL_CONTEXT } from "@/modules/report-graph/scenes/temporal";
 
 describe("ReportGraphGraph", () => {
+  it("keeps existing node positions stable across incremental frame updates", () => {
+    const baseNodes = [
+      {
+        id: "entity-1",
+        kind: "entity" as const,
+        label: "节点一",
+        entity_type: "Equipment",
+        status: "active",
+        confidence: 0.95,
+      },
+      {
+        id: "entity-2",
+        kind: "entity" as const,
+        label: "节点二",
+        entity_type: "Equipment",
+        status: "active",
+        confidence: 0.9,
+      },
+    ];
+    const baseEdges = [
+      {
+        id: "edge-1",
+        source: "entity-1",
+        target: "entity-2",
+        label: "关联",
+        predicate_id: "predicate-1",
+        assertion_id: "assertion-1",
+        event_id: null,
+        kind: "direct" as const,
+        occurred_at: null,
+        valid_from: null,
+        valid_to: null,
+        modality: "actual",
+        confidence: 0.9,
+        status: "published",
+      },
+    ];
+    const { rerender } = render(
+      <ReportGraphGraph
+        edges={baseEdges}
+        emptyText="empty"
+        layoutKey="stable-layout"
+        nodes={baseNodes}
+        rootEntityId=""
+        showAllNodes
+      />,
+    );
+    const firstBefore = screen
+      .getByText("节点一")
+      .closest('g[role="button"]')
+      ?.getAttribute("transform");
+    const secondBefore = screen
+      .getByText("节点二")
+      .closest('g[role="button"]')
+      ?.getAttribute("transform");
+
+    rerender(
+      <ReportGraphGraph
+        edges={[
+          ...baseEdges,
+          {
+            ...baseEdges[0],
+            id: "edge-2",
+            source: "entity-2",
+            target: "entity-3",
+            assertion_id: "assertion-2",
+          },
+        ]}
+        emptyText="empty"
+        layoutKey="stable-layout"
+        nodes={[
+          ...baseNodes,
+          {
+            id: "entity-3",
+            kind: "entity" as const,
+            label: "节点三",
+            entity_type: "Equipment",
+            status: "active",
+            confidence: 0.85,
+          },
+        ]}
+        rootEntityId=""
+        showAllNodes
+      />,
+    );
+
+    expect(screen.getByText("节点一").closest('g[role="button"]')?.getAttribute("transform")).toBe(
+      firstBefore,
+    );
+    expect(screen.getByText("节点二").closest('g[role="button"]')?.getAttribute("transform")).toBe(
+      secondBefore,
+    );
+    expect(screen.getByText("节点三")).toBeInTheDocument();
+  });
+
+  it("renders derived states separately and offers fit-all view", () => {
+    render(
+      <ReportGraphGraph
+        derivedStates={[
+          {
+            id: "derived-1",
+            space_id: "space-1",
+            graph_id: "graph-1",
+            subject_entity_id: "entity-1",
+            subject_name: "辽宁舰",
+            state_type: "准备出港",
+            title: "辽宁舰准备出港",
+            status: "inferred",
+            review_status: "pending",
+            confidence: 0.82,
+            valid_from: "2026-12-15T00:00:00Z",
+            valid_to: "2026-12-15T12:00:00Z",
+            expires_at: "2026-12-15T12:00:00Z",
+            rule_profile_id: "rule-1",
+            rule_version: "v1",
+            rule_checksum: "checksum",
+            input_fact_ids: ["assertion-1"],
+            evidence_ids: ["evidence-1"],
+            explanation: "满足驻泊和补给条件",
+            calculated_at: "2026-12-15T00:00:00Z",
+          },
+        ]}
+        edges={[]}
+        emptyText="empty"
+        nodes={[
+          {
+            id: "entity-1",
+            kind: "entity",
+            label: "辽宁舰",
+            entity_type: "Equipment",
+            status: "active",
+            confidence: 0.95,
+          },
+        ]}
+        rootEntityId="entity-1"
+      />,
+    );
+
+    expect(screen.getByText("推导 · 准备出港")).toBeInTheDocument();
+    expect(screen.getByText(/推导状态 1 个（紫色虚线，非抽取关系）/)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "适应全部图谱节点" })).toBeInTheDocument();
+  });
+
   it("renders a bounded neighborhood and reports node selection", () => {
     const onNodeSelect = vi.fn();
     render(

@@ -73,6 +73,94 @@ export type ReportGraphRuleCatalog = {
   user_profiles: ReportGraphRuleProfile[];
 };
 
+export type ReportGraphStatus = {
+  space_id: string;
+  graph_id: string;
+  active_runs: number;
+  queued_runs: number;
+  pending_outbox: number;
+  syncing: boolean;
+  graph_version: string;
+  latest_completed_at: string;
+  latest_failed_at: string;
+  updated_at: string;
+};
+
+export type ReportDerivedState = {
+  id: string;
+  space_id: string;
+  graph_id: string;
+  subject_entity_id: string;
+  subject_name: string;
+  state_type: string;
+  title: string;
+  status: string;
+  review_status: string;
+  confidence: number;
+  valid_from: string;
+  valid_to: string;
+  expires_at: string;
+  rule_profile_id: string;
+  rule_version: string;
+  rule_checksum: string;
+  input_fact_ids: string[];
+  input_fact_versions?: Record<string, number>;
+  evidence_ids: string[];
+  explanation: string;
+  calculated_at: string;
+};
+
+export type ReportRulePreview = {
+  filename: string;
+  rule: {
+    profile_id: string;
+    version: string;
+    checksum: string;
+    adapter: string;
+    application_mode: string;
+  };
+  metadata: Record<string, unknown>;
+  warnings: ReportGraphWarning[];
+  counts: {
+    records: number;
+    mentions: number;
+    relations: number;
+    events: number;
+  };
+  samples: Array<{
+    record_id: string;
+    title: string;
+    location_key: string | null;
+    mentions: Array<{
+      surface: string;
+      entity_type: string;
+      attributes: Record<string, unknown>;
+    }>;
+    relations: Array<{
+      predicate: string;
+      subject_key: string;
+      object_key: string;
+    }>;
+  }>;
+};
+
+export type ReportAdapterRuleDraft = {
+  adapter: "shooting_bulletin" | "annotated_image";
+  application_mode: string;
+  document: Record<string, unknown>;
+  content: string;
+  checksum: string;
+  warnings: string[];
+  requires_confirmation: boolean;
+  recognized_items: number;
+  source_rule: {
+    profile_id: string;
+    version: string;
+    checksum: string;
+    name: string;
+  };
+};
+
 export type ReportGraphWarning = {
   code?: string;
   message?: string;
@@ -642,6 +730,7 @@ export type SubgraphView = {
   root_entity_id: string;
   nodes: GraphNode[];
   edges: GraphEdge[];
+  derived_states?: ReportDerivedState[];
   truncated: boolean;
   page?: number;
   page_size?: number;

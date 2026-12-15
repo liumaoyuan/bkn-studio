@@ -26,10 +26,14 @@ import type {
   ReportGraphCapabilities,
   ReportGraphCollection,
   ReportGraphRuleCatalog,
+  ReportGraphStatus,
+  ReportRulePreview,
+  ReportDerivedState,
   ReportGraphRuleProfile,
   ReportGraphSpace,
   ReportSourceText,
   ReportSummary,
+  ReportAdapterRuleDraft,
   SubgraphView,
   SyncOverview,
   TimelineResult,
@@ -210,10 +214,23 @@ export const reportGraphService = {
   getRules: () =>
     scopedHttp.get<ReportGraphRuleCatalog>(`${PREFIX}/rules`).then((response) => response.data),
 
-  uploadRule: (file: File, name = "") => {
+  uploadRule: (
+    file: File,
+    name = "",
+    options: {
+      confirmedAdapterDraft?: boolean;
+      sourceRuleProfileId?: string;
+    } = {},
+  ) => {
     const body = new FormData();
     body.append("file", file);
     body.append("name", name);
+    if (options.confirmedAdapterDraft) {
+      body.append("confirmed_adapter_draft", "true");
+    }
+    if (options.sourceRuleProfileId) {
+      body.append("source_rule_profile_id", options.sourceRuleProfileId);
+    }
     return scopedHttp
       .post<ReportGraphRuleProfile>(`${PREFIX}/rules`, body)
       .then((response) => response.data);
@@ -225,6 +242,38 @@ export const reportGraphService = {
         params: { rule_format: ruleFormat },
       })
       .then((response) => response.data),
+
+  getAdapterRuleTemplate: (
+    adapter: "shooting_bulletin" | "annotated_image",
+    ruleFormat: "yaml" | "json" = "yaml",
+  ) =>
+    scopedHttp
+      .get<{ filename: string; content: string }>(`${PREFIX}/adapter-rules/template`, {
+        params: { adapter, rule_format: ruleFormat },
+      })
+      .then((response) => response.data),
+
+  compileAdapterRuleDraft: (
+    ruleProfileId: string,
+    adapter: "shooting_bulletin" | "annotated_image",
+    name = "",
+  ) =>
+    scopedHttp
+      .post<ReportAdapterRuleDraft>(`${PREFIX}/rules/compile-adapter-draft`, {
+        rule_profile_id: ruleProfileId,
+        adapter,
+        name,
+      })
+      .then((response) => response.data),
+
+  previewRule: (file: File, ruleProfileId: string) => {
+    const body = new FormData();
+    body.append("file", file);
+    body.append("rule_profile_id", ruleProfileId);
+    return scopedHttp
+      .post<ReportRulePreview>(`${PREFIX}/rules/preview`, body)
+      .then((response) => response.data);
+  },
 
   deleteRule: (profileId: string) =>
     scopedHttp
@@ -978,6 +1027,24 @@ export const reportGraphService = {
       .then((response) => response.data),
 
   getSync: () => scopedHttp.get<SyncOverview>(`${PREFIX}/sync`).then((response) => response.data),
+
+  getGraphStatus: () =>
+    scopedHttp.get<ReportGraphStatus>(`${PREFIX}/graph-status`).then((response) => response.data),
+
+  listDerivedStates: (params: { status?: string; subjectEntityId?: string } = {}) =>
+    scopedHttp
+      .get<{ items: ReportDerivedState[]; total: number }>(`${PREFIX}/derived-states`, {
+        params: {
+          status: params.status || undefined,
+          subject_entity_id: params.subjectEntityId || undefined,
+        },
+      })
+      .then((response) => response.data),
+
+  recomputeDerivedStates: () =>
+    scopedHttp
+      .post<{ items: ReportDerivedState[] }>(`${PREFIX}/derived-states/recompute`, {})
+      .then((response) => response.data),
 
   processSync: () =>
     scopedHttp

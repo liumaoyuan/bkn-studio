@@ -8,6 +8,8 @@
 .graphShell {
   position: relative;
   width: 100%;
+  height: clamp(360px, calc(100vh - 370px), 680px);
+  min-height: 360px;
 }
 
 .graphToolbar {
@@ -64,7 +66,8 @@
 .graph {
   display: block;
   width: 100%;
-  min-height: 540px;
+  height: 100%;
+  min-height: 0;
   border: 1px solid var(--openbkn-color-border-secondary, #f0f0f0);
   border-radius: 12px;
   background:
@@ -272,6 +275,27 @@
   pointer-events: auto;
 }
 
+.derivedBadge {
+  pointer-events: none;
+}
+
+.derivedBadgeRect {
+  fill: color-mix(in srgb, #722ed1 10%, var(--openbkn-color-bg-container, #fff));
+  stroke: #722ed1;
+  stroke-dasharray: 4 3;
+  stroke-width: 1.2;
+}
+
+.derivedBadgeText {
+  fill: #531dab;
+  font-size: 10px;
+  font-weight: 600;
+  paint-order: stroke;
+  stroke: var(--openbkn-color-bg-container, #fff);
+  stroke-linejoin: round;
+  stroke-width: 2px;
+}
+
 .emptyGraphLabel {
   fill: var(--openbkn-color-text-secondary, #7b8794);
   font-size: 13px;
@@ -289,7 +313,18 @@
 }
 
 @media (max-width: 760px) {
+  .graphShell {
+    height: 360px;
+  }
   .graph {
-    min-height: 420px;
+    min-height: 360px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .edgeLine,
+  .node,
+  .nodeCircle {
+    transition: none;
   }
 }

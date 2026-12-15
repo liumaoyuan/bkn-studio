@@ -161,6 +161,40 @@
   overflow-wrap: anywhere;
 }
 
+.graphCanvasWrap {
+  position: relative;
+  width: 100%;
+}
+
+.graphRefreshing {
+  position: absolute;
+  top: 54px;
+  left: 50%;
+  z-index: 3;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 12px;
+  border: 1px solid var(--ant-color-border-secondary);
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--ant-color-bg-container) 92%, transparent);
+  box-shadow: 0 6px 18px rgba(15, 30, 54, 0.1);
+  transform: translateX(-50%);
+  font-size: 12px;
+  backdrop-filter: blur(8px);
+}
+
+.graphInitialLoading {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  min-height: 360px;
+  border: 1px solid var(--ant-color-border-secondary);
+  border-radius: 12px;
+  background: var(--ant-color-fill-quaternary);
+}
+
 @media (max-width: 900px) {
   .intro {
     flex-direction: column;

@@ -81,7 +81,7 @@ vi.mock("@/modules/report-graph/components/ReportExtractionRulesPanel", async ()
           default: {
             source: "default",
             rule_profile_id: "",
-            version: "report-graph-default-rules-v4",
+            version: "report-graph-default-rules-v5",
             checksum: "abcdef1234567890",
             name: "平台默认抽取方案",
             content: "默认规则：保留原文证据并区分发生时间和观察时间。",
@@ -91,7 +91,8 @@ vi.mock("@/modules/report-graph/components/ReportExtractionRulesPanel", async ()
               id: "rule-1",
               name: "舰船规则",
               file_name: "ships.md",
-              rule_format: "natural_language",
+              rule_format: "adapter-v1",
+              metadata: { confirmed_adapter_draft: true },
             },
             {
               id: "structured-rule-1",
