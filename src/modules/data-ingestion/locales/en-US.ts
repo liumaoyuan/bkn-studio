@@ -171,8 +171,9 @@ export const dataIngestionEnUS = {
         postgresql: "PostgreSQL",
       },
       host: "Database server",
-      hostPlaceholder: "For example db.company.local or 192.168.1.20",
-      hostHint: "Enter the database server address; a pasted address with a port is accepted.",
+      hostPlaceholder: "For example db.company.local, 192.168.1.20, or mariadb",
+      hostHint:
+        "Enter the database server address; a pasted address with a port is accepted. For databases inside Docker, use the container service name such as mariadb instead of the host address.",
       hostRequired: "Enter the database server address",
       hostInvalid: "Enter only the server address without a protocol, path, or username",
       port: "Port",

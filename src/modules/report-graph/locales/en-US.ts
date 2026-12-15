@@ -313,6 +313,164 @@ export const reportGraphEnUS = {
         impact: "The final part may not have been extracted.",
         action: "Split the long report and submit the parts again.",
       },
+      nonPositiveDuration: {
+        title: "Invalid time range; the abnormal end time was ignored",
+        reason:
+          "The source end time is earlier than or equal to the start time, so it cannot form a valid time interval.",
+        impact:
+          "The time range cannot be preserved in full. The confirmed start time is kept and the abnormal end time is ignored.",
+        action:
+          "Open the source and extraction details, verify the original start and end times, and correct them if needed.",
+      },
+      endBeforeStart: {
+        title: "End time is earlier than start time",
+        reason:
+          "The source end time is earlier than the start time, so it cannot form a valid time interval.",
+        impact:
+          "The start time is kept and the abnormal end time is rejected; the interval may be incomplete.",
+        action:
+          "Open the source and extraction details, verify the start and end times, and correct the record before using it.",
+      },
+      invalidDate: {
+        title: "Date or time text could not be recognized",
+        reason:
+          "The date or time text in the source could not be parsed into a reliable timestamp.",
+        impact:
+          "The record cannot be time-expanded normally; filtering, sorting, and statistics may be affected.",
+        action:
+          "Check the original record and date format, then complete or correct it and rerun extraction if needed.",
+      },
+      missingStartTime: {
+        title: "Start time is missing or invalid",
+        reason: "The source has no usable start time, or its format could not be recognized.",
+        impact:
+          "The start time is temporarily stored as 00:00 on that date; the exact time may be inaccurate.",
+        action:
+          "Verify the source start time and supply the exact value before rerunning when precision matters.",
+      },
+      missingEndTime: {
+        title: "End time is missing or invalid",
+        reason: "The source has no usable end time, or its format could not be recognized.",
+        impact:
+          "The end time is temporarily stored as 23:59:59 on that date; the exact time may be inaccurate.",
+        action:
+          "Verify the source end time and supply the exact value before rerunning when precision matters.",
+      },
+      fileEncodingError: {
+        title: "Table file encoding could not be identified reliably",
+        reason:
+          "The source file could not be decoded completely with common character encodings, so replacement characters were used.",
+        impact:
+          "Some Chinese fields or names may contain garbled text, and related entities or relations may be inaccurate.",
+        action:
+          "Save the source as UTF-8 CSV/Excel and submit it again, then spot-check the extraction result.",
+      },
+      unknownHeader: {
+        title: "Table header could not be recognized",
+        reason: "The file or sheet has no recognizable date, start-time, or end-time fields.",
+        impact:
+          "The file or sheet was skipped and no corresponding bulletin or event was generated.",
+        action:
+          "Check and normalize the header fields, refer to the shooting-bulletin template, and resubmit.",
+      },
+      tabularRowLimit: {
+        title: "Table row count exceeds the per-run limit",
+        reason: "The file contains more rows than the current deterministic parsing limit.",
+        impact: "Rows beyond the limit were not included in this extraction.",
+        action: "Split the file into smaller batches or retain only the records to process.",
+      },
+      unknownAreaFormat: {
+        title: "Area coordinate format could not be recognized",
+        reason: "The area coordinates or range in the source do not match a supported format.",
+        impact:
+          "The area range was not stored as structured data, and related spatial relations may be missing.",
+        action:
+          "Check the source coordinates and convert them to standard longitudes/latitudes or area format before rerunning.",
+      },
+      deterministicEventLimit: {
+        title: "Event count exceeds the per-run limit",
+        reason: "The deterministic extraction produced more events than the current per-run limit.",
+        impact: "Events beyond the limit were not included in this extraction.",
+        action: "Split the source into smaller batches and submit them separately.",
+      },
+      duplicateEvent: {
+        title: "Duplicate events were skipped automatically",
+        reason: "The same business event appeared more than once in the same batch.",
+        impact: "The duplicate was removed to prevent repeated timeline and graph counts.",
+        action:
+          "No action is required. If the records represent different events, add distinguishing fields and submit again.",
+      },
+      sheetHidden: {
+        title: "Hidden worksheet was skipped",
+        reason: "The Excel workbook contains a hidden worksheet.",
+        impact: "The hidden worksheet was not included in this extraction.",
+        action:
+          "Unhide the worksheet in Excel and submit the file again if it should be processed.",
+      },
+      sheetHeaderMissing: {
+        title: "Worksheet header could not be recognized",
+        reason: "No recognizable shooting-bulletin header was found in this worksheet.",
+        impact: "The worksheet was skipped and no corresponding bulletin or event was generated.",
+        action: "Check the worksheet field names and header row, then submit again.",
+      },
+      sheetRowLimit: {
+        title: "Worksheet row count exceeds the per-run limit",
+        reason: "The worksheet contains more data rows than the current parsing limit.",
+        impact: "Rows beyond the limit were not included in this extraction.",
+        action: "Split the worksheet into smaller batches and submit them separately.",
+      },
+      zipMembersIgnored: {
+        title: "Summary or system files inside the ZIP were skipped",
+        reason:
+          "The archive contains manifest, merged-summary, or system placeholder files rather than individual source reports.",
+        impact: "These files were not extracted again, avoiding duplicate counts.",
+        action:
+          "No action is required. Extract and upload a file separately if it should be processed on its own.",
+      },
+      docxNoteRegionWarning: {
+        title: "DOCX footnotes or endnotes were not fully read",
+        reason: "The document body was read successfully, but footnote or endnote parsing failed.",
+        impact:
+          "Body extraction is unaffected, but supplemental footnote or endnote information may be missing.",
+        action: "Open the source document and manually verify its footnotes or endnotes.",
+      },
+      pdfOcrReviewRequired: {
+        title: "PDF used OCR and requires human review",
+        reason: "Some PDF pages had no text layer, so the system recognized their text with OCR.",
+        impact: "OCR may misread characters or numbers, affecting entities, times, and relations.",
+        action:
+          "Review facts from OCR pages in Review, or provide a source file with a text layer.",
+      },
+      pdfOcrIncomplete: {
+        title: "PDF OCR did not process every page",
+        reason: "Some low-text pages were not OCR-processed during this run.",
+        impact: "The result is partial, and facts on missing pages may not appear in the graph.",
+        action:
+          "Split the PDF or reduce the page batch size, rerun extraction, and verify the missing pages.",
+      },
+      imageObservedAtMissing: {
+        title: "The image has no explicit observation time",
+        reason: "Image text, metadata, and filename do not provide a recognizable date and time.",
+        impact:
+          "The observation time remains empty instead of using the current time, so the record may be absent from the timeline.",
+        action:
+          "Add an explicit date and time or use a standardized filename, then rerun extraction.",
+      },
+      rapidOcrUnavailable: {
+        title: "RapidOCR unavailable; fallback OCR was used",
+        reason:
+          "RapidOCR failed to initialize or recognize text, so the system kept Tesseract output.",
+        impact:
+          "OCR quality or speed may be lower, and hull-number or annotation matching may be less accurate.",
+        action: "Check the image extraction result and the RapidOCR runtime, then rerun if needed.",
+      },
+      tesseractUnavailable: {
+        title: "Tesseract unavailable; RapidOCR was used",
+        reason: "Tesseract or its language data is not installed in the current environment.",
+        impact: "RapidOCR completed the base OCR step, so this run is usually unaffected.",
+        action:
+          "No action is required. Install Tesseract language data if dual-engine verification is needed.",
+      },
       imageTargetsUnresolved: {
         title: "Image targets have no reliable hull number",
         reason:

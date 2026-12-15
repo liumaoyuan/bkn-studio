@@ -6,9 +6,12 @@
 import { fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 
-import "@/app/locales/i18n";
+import i18n from "@/app/locales/i18n";
 import { ReportWarningDetails } from "@/modules/report-graph/components/ReportWarningDetails";
-import { mergeReportWarnings } from "@/modules/report-graph/components/warning-details";
+import {
+  WARNING_META,
+  mergeReportWarnings,
+} from "@/modules/report-graph/components/warning-details";
 
 describe("ReportWarningDetails", () => {
   it("merges parse and extraction warnings without duplicating the same notice", () => {
@@ -79,6 +82,40 @@ describe("ReportWarningDetails", () => {
     expect(screen.getByText(/不代表本次报文抽取失败/)).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "前往质量评测" }));
     expect(onOpenEvaluation).toHaveBeenCalledTimes(1);
+  });
+
+  it("explains an invalid non-positive duration without using the unknown fallback", () => {
+    const onOpenReport = vi.fn();
+    render(
+      <ReportWarningDetails
+        onOpenReport={onOpenReport}
+        warnings={[
+          {
+            code: "non_positive_duration",
+            message: "2026-12-21T10:00:00+08:00 至 2026-12-21T09:00:00+08:00",
+          },
+        ]}
+      />,
+    );
+
+    expect(screen.getByText("时间区间无效，已拒绝异常结束时间")).toBeInTheDocument();
+    expect(screen.getByText(/结束时间早于或等于开始时间/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "查看报文结果" }));
+    expect(onOpenReport).toHaveBeenCalledTimes(1);
+  });
+
+  it("provides complete localized copy for every known warning code", () => {
+    for (const meta of Object.values(WARNING_META)) {
+      for (const language of ["zh-CN", "en-US"]) {
+        for (const field of ["title", "reason", "impact", "action"]) {
+          expect(
+            i18n.exists(`reportGraph.warnings.${meta.key}.${field}`, {
+              lng: language,
+            }),
+          ).toBe(true);
+        }
+      }
+    }
   });
 
   it("explains unresolved image targets instead of using the unknown fallback", () => {

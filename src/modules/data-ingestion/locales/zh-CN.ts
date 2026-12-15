@@ -157,8 +157,9 @@ export const dataIngestionZhCN = {
         postgresql: "PostgreSQL",
       },
       host: "数据库服务器",
-      hostPlaceholder: "例如 db.company.local 或 192.168.1.20",
-      hostHint: "填写数据库服务器地址；也可以直接粘贴带端口的地址。",
+      hostPlaceholder: "例如 db.company.local、192.168.1.20 或 mariadb",
+      hostHint:
+        "填写数据库服务器地址；也可以直接粘贴带端口的地址。Docker 内部数据库请使用容器服务名（如 mariadb），不要误填宿主机地址。",
       hostRequired: "请填写数据库服务器地址",
       hostInvalid: "这里只填写服务器地址，不要包含协议、路径或账号",
       port: "端口",

@@ -2089,12 +2089,19 @@ export function DataIngestionWorkbenchScene({
         storage_mode: "dedicated",
         upsert_keys: "",
       });
+      setDatasets((current) =>
+        current.some((item) => item.id === dataset.id)
+          ? current.map((item) => (item.id === dataset.id ? dataset : item))
+          : [...current, dataset],
+      );
       setSelectedDatasetId(dataset.id);
       setSelectedCatalogDatasetId(dataset.id);
       message.success(
         t(wasEditing ? "dataIngestion.catalog.updated" : "dataIngestion.catalog.created"),
       );
       await loadCore(true);
+      setSelectedDatasetId(dataset.id);
+      setSelectedCatalogDatasetId(dataset.id);
     } catch (error) {
       message.error(
         t("dataIngestion.errors.save", {
