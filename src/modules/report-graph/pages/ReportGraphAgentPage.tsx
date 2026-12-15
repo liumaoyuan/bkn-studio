@@ -185,7 +185,7 @@ export function ReportGraphAgentPage() {
         currentMode="agent"
         onSelect={(mode) => {
           if (mode === "no_agent") {
-            window.location.assign(buildNoAgentImportPath());
+            window.location.assign(buildNoAgentImportPath(spaceId, graphId));
           }
         }}
         selectable

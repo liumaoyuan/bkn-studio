@@ -51,6 +51,10 @@ export function ReportExtractionImportPanel({
   const { message } = useAppServices();
   const requestedMode =
     typeof window === "undefined" ? null : new URLSearchParams(window.location.search).get("mode");
+  const requestedGraphId =
+    typeof window === "undefined"
+      ? ""
+      : new URLSearchParams(window.location.search).get("graphId")?.trim() || "";
   const initialMode: ReportExtractionExecutionMode =
     requestedMode === "agent" || requestedMode === "no_agent"
       ? requestedMode
@@ -102,6 +106,7 @@ export function ReportExtractionImportPanel({
       setGraphId(
         (current) =>
           (active.some((item) => item.id === current) ? current : "") ||
+          (active.some((item) => item.id === requestedGraphId) ? requestedGraphId : "") ||
           active.find((item) => item.is_default)?.id ||
           active[0]?.id ||
           "",
@@ -115,7 +120,7 @@ export function ReportExtractionImportPanel({
         setLoadingGraphs(false);
       }
     }
-  }, [spaceId]);
+  }, [requestedGraphId, spaceId]);
 
   useEffect(() => {
     void loadGraphs();
