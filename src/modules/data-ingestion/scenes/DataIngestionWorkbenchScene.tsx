@@ -91,6 +91,7 @@ import {
 import {
   isNotFoundError,
   reconcileDatasetSelections,
+  resolveDataSpaceSelection,
   resolveDatasetSelection,
 } from "@/modules/data-ingestion/lib/dataset-selection";
 import { mediaRuntimeStatus, mediaStatusColor } from "@/modules/data-ingestion/lib/media-status";
@@ -1303,11 +1304,12 @@ export function DataIngestionWorkbenchScene({
     try {
       const nextSpaces = await dataIngestionService.listDataSpaces();
       const storedSpaceId = window.localStorage.getItem("data-ingestion.active-space");
-      const selected =
-        nextSpaces.find((space) => space.id === requestedSpaceId) ??
-        nextSpaces.find((space) => space.is_default) ??
-        nextSpaces.find((space) => space.id === storedSpaceId) ??
-        nextSpaces[0];
+      const selectedId = resolveDataSpaceSelection(
+        nextSpaces,
+        requestedSpaceId,
+        storedSpaceId ?? "",
+      );
+      const selected = nextSpaces.find((space) => space.id === selectedId);
       if (selected) {
         setDataIngestionSpace(selected.id);
         setActiveSpaceId(selected.id);

@@ -10,6 +10,7 @@ import { describe, expect, it } from "vitest";
 import {
   isNotFoundError,
   reconcileDatasetSelections,
+  resolveDataSpaceSelection,
   resolveDatasetSelection,
 } from "./dataset-selection";
 
@@ -55,5 +56,24 @@ describe("dataset selection reconciliation", () => {
     expect(isNotFoundError({ response: { status: 404 } })).toBe(true);
     expect(isNotFoundError({ response: { status: 500 } })).toBe(false);
     expect(isNotFoundError(new Error("network"))).toBe(false);
+  });
+});
+
+describe("data space selection", () => {
+  const spaces = [
+    { id: "default-space", is_default: true },
+    { id: "recent-space", is_default: false },
+  ];
+
+  it("prefers an explicit space from the URL", () => {
+    expect(resolveDataSpaceSelection(spaces, "recent-space", "default-space")).toBe("recent-space");
+  });
+
+  it("keeps the user's last selected space when no URL override is present", () => {
+    expect(resolveDataSpaceSelection(spaces, "", "recent-space")).toBe("recent-space");
+  });
+
+  it("falls back to the default space when there is no stored selection", () => {
+    expect(resolveDataSpaceSelection(spaces, "", "")).toBe("default-space");
   });
 });

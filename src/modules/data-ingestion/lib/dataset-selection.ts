@@ -15,6 +15,20 @@ export function resolveDatasetSelection(
   return datasets[0]?.id ?? "";
 }
 
+export function resolveDataSpaceSelection(
+  spaces: ReadonlyArray<{ id: string; is_default?: boolean }>,
+  requestedSpaceId: string,
+  storedSpaceId: string,
+): string {
+  return (
+    spaces.find((space) => requestedSpaceId && space.id === requestedSpaceId)?.id ??
+    spaces.find((space) => storedSpaceId && space.id === storedSpaceId)?.id ??
+    spaces.find((space) => space.is_default)?.id ??
+    spaces[0]?.id ??
+    ""
+  );
+}
+
 export function reconcileDatasetSelections(
   current: { catalogDatasetId: string; uploadDatasetId: string },
   datasets: ReadonlyArray<{ id: string }>,
