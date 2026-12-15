@@ -10,7 +10,7 @@ import type { PointerEvent as ReactPointerEvent } from "react";
 import { useTranslation } from "react-i18next";
 
 import { EmptyStatePanel } from "@/framework/ui/common/EmptyStatePanel";
-import { paletteFor } from "@/modules/knowledge-network/components/copilot/ontology-graph.palette";
+import { instancePaletteFor } from "@/modules/knowledge-network/components/copilot/ontology-graph.palette";
 import type {
   InstanceGraphEdge,
   InstanceGraphNode,
@@ -21,19 +21,12 @@ import {
   type InstanceCanvasEdge,
   type InstanceCanvasNode,
 } from "./instance-graph-canvas.model";
-import { fitPositionsToCanvas, placeNodeLabels } from "./instance-graph-canvas.layout";
+import {
+  fitPositionsToCanvas,
+  placeNodeLabels,
+  selectVisibleEdgeLabelIds,
+} from "./instance-graph-canvas.layout";
 import styles from "./InstanceGraphCanvas.module.css";
-
-const TYPE_COLORS: Record<string, string> = {
-  军港: "#13c2c2",
-  军官: "#fa8c16",
-  司令部: "#722ed1",
-  基地: "#13c2c2",
-  组织: "#722ed1",
-  舰艇: "#1677ff",
-  设备: "#eb2f96",
-  事件: "#52c41a",
-};
 
 type Position = { x: number; y: number };
 type ViewTransform = { x: number; y: number; zoom: number };
@@ -58,11 +51,17 @@ type DragState =
     };
 
 type InstanceGraphCanvasProps = {
+  defaultShowIsolatedNodes?: boolean;
+  emphasizedNodeIds?: readonly string[];
   edges: readonly InstanceGraphEdge[];
   emptyText: string;
+  focusNodeId?: string;
+  focusVersion?: number;
   height?: number;
   initialOffsets?: Record<string, Position>;
   initialView?: { zoom: number; pan: Position };
+  layoutEdges?: readonly InstanceGraphEdge[];
+  layoutNodes?: readonly InstanceGraphNode[];
   nodes: readonly InstanceGraphNode[];
   onEdgeSelect?: (edge: InstanceGraphEdge | null) => void;
   onNodeSelect?: (node: InstanceGraphNode | null) => void;
@@ -72,6 +71,7 @@ type InstanceGraphCanvasProps = {
   rootEntityId?: string;
   selectedEdgeId?: string;
   selectedNodeId?: string;
+  validityAt?: number;
   width?: number;
 };
 
@@ -239,14 +239,13 @@ function organicLayout(
 }
 
 function colorForNode(node: InstanceCanvasNode) {
-  return TYPE_COLORS[node.entity_type] ?? paletteFor(node.entity_type).dot;
+  return instancePaletteFor(node.entity_type).dot;
 }
 
-function edgeValidity(edge: InstanceCanvasEdge) {
+function edgeValidity(edge: InstanceCanvasEdge, now = Date.now()) {
   if (!edge.valid_from && !edge.valid_to) {
     return undefined;
   }
-  const now = Date.now();
   const from = edge.valid_from ? new Date(edge.valid_from).getTime() : Number.NEGATIVE_INFINITY;
   const to = edge.valid_to ? new Date(edge.valid_to).getTime() : Number.POSITIVE_INFINITY;
   if (Number.isFinite(to) && to < now) {
@@ -259,11 +258,17 @@ function edgeValidity(edge: InstanceCanvasEdge) {
 }
 
 export function InstanceGraphCanvas({
+  defaultShowIsolatedNodes = false,
+  emphasizedNodeIds,
   edges,
   emptyText,
+  focusNodeId = "",
+  focusVersion,
   height = 540,
   initialOffsets = {},
   initialView,
+  layoutEdges,
+  layoutNodes,
   nodes,
   onEdgeSelect,
   onNodeSelect,
@@ -273,16 +278,25 @@ export function InstanceGraphCanvas({
   rootEntityId = "",
   selectedEdgeId = "",
   selectedNodeId = "",
+  validityAt,
   width = 900,
 }: InstanceGraphCanvasProps) {
   const { t } = useTranslation();
   const graphData = useMemo(() => buildInstanceCanvasGraph(nodes, edges), [edges, nodes]);
+  const emphasizedNodeIdSet = useMemo(() => new Set(emphasizedNodeIds ?? []), [emphasizedNodeIds]);
+  const resolvedLayoutEdges = layoutEdges ?? edges;
+  const resolvedLayoutNodes = layoutNodes ?? nodes;
+  const layoutGraphData = useMemo(
+    () => buildInstanceCanvasGraph(resolvedLayoutNodes, resolvedLayoutEdges),
+    [resolvedLayoutEdges, resolvedLayoutNodes],
+  );
   const svgRef = useRef<SVGSVGElement | null>(null);
   const dragRef = useRef<DragState | null>(null);
   const pointerSelectedNodeRef = useRef("");
   const initialOffsetsRef = useRef(initialOffsets);
   const initialViewRef = useRef(initialView);
   const resetSeenRef = useRef(resetToken);
+  const focusKeyRef = useRef("");
   const [positions, setPositions] = useState<Record<string, Position>>({});
   const [view, setView] = useState<ViewTransform>({
     x: initialView?.pan.x ?? 0,
@@ -291,7 +305,7 @@ export function InstanceGraphCanvas({
   });
   const [hoveredNodeId, setHoveredNodeId] = useState("");
   const [showAllLabels, setShowAllLabels] = useState(false);
-  const [showIsolatedNodes, setShowIsolatedNodes] = useState(false);
+  const [showIsolatedNodes, setShowIsolatedNodes] = useState(defaultShowIsolatedNodes);
 
   useEffect(() => {
     initialOffsetsRef.current = initialOffsets;
@@ -304,11 +318,12 @@ export function InstanceGraphCanvas({
   useEffect(() => {
     const next = fitPositionsToCanvas(
       {
-        ...organicLayout(graphData.nodes, graphData.edges, rootEntityId, width, height),
+        ...organicLayout(layoutGraphData.nodes, layoutGraphData.edges, rootEntityId, width, height),
         ...initialOffsetsRef.current,
       },
       width,
       height,
+      { paddingY: 96 },
     );
     setPositions(next);
     setView({
@@ -317,9 +332,16 @@ export function InstanceGraphCanvas({
       zoom: initialViewRef.current?.zoom ?? 1,
     });
     setHoveredNodeId("");
-    setShowIsolatedNodes(false);
+    setShowIsolatedNodes(defaultShowIsolatedNodes);
     pointerSelectedNodeRef.current = "";
-  }, [graphData.edges, graphData.nodes, height, rootEntityId, width]);
+  }, [
+    defaultShowIsolatedNodes,
+    height,
+    layoutGraphData.edges,
+    layoutGraphData.nodes,
+    rootEntityId,
+    width,
+  ]);
 
   useEffect(() => {
     onPositionsChange?.(positions);
@@ -336,13 +358,34 @@ export function InstanceGraphCanvas({
     resetSeenRef.current = resetToken;
     setPositions(
       fitPositionsToCanvas(
-        organicLayout(graphData.nodes, graphData.edges, rootEntityId, width, height),
+        organicLayout(layoutGraphData.nodes, layoutGraphData.edges, rootEntityId, width, height),
         width,
         height,
+        { paddingY: 96 },
       ),
     );
     setView({ x: 0, y: 0, zoom: 1 });
-  }, [graphData.edges, graphData.nodes, height, resetToken, rootEntityId, width]);
+  }, [height, layoutGraphData.edges, layoutGraphData.nodes, resetToken, rootEntityId, width]);
+
+  const focusKey =
+    focusNodeId && focusVersion !== undefined
+      ? `${focusVersion}:${focusNodeId}:${width}:${height}:${graphData.nodes.length}`
+      : "";
+  useEffect(() => {
+    if (!focusKey || focusKeyRef.current === focusKey) {
+      return;
+    }
+    const position = positions[focusNodeId];
+    if (!position) {
+      return;
+    }
+    focusKeyRef.current = focusKey;
+    setView((current) => ({
+      x: width / 2 - position.x * current.zoom,
+      y: height / 2 - position.y * current.zoom,
+      zoom: current.zoom,
+    }));
+  }, [focusKey, focusNodeId, height, positions, width]);
 
   if (graphData.nodes.length === 0) {
     return <EmptyStatePanel title={emptyText} />;
@@ -358,7 +401,10 @@ export function InstanceGraphCanvas({
   const displayNodes = showIsolatedNodes
     ? graphData.nodes
     : graphData.nodes.filter(
-        (node) => node.id === rootEntityId || (nodeDegrees.get(node.id) ?? 0) > 0,
+        (node) =>
+          node.id === rootEntityId ||
+          node.id === selectedNodeId ||
+          (nodeDegrees.get(node.id) ?? 0) > 0,
       );
   const defaultLabelIds = new Set(
     [...displayNodes]
@@ -394,7 +440,26 @@ export function InstanceGraphCanvas({
     highlightedNodeIds.add(selectedCanvasEdge.source);
     highlightedNodeIds.add(selectedCanvasEdge.target);
   }
-  const hasNodeFocus = highlightedNodeIds.size > 0;
+  // Keep selection as an additive highlight. Only a hover preview dims unrelated
+  // nodes/edges so the full instance graph remains directly readable.
+  const hasNodeFocus = Boolean(hoveredNodeId);
+  const visibleEdgeLabelIds = selectVisibleEdgeLabelIds(
+    graphData.edges.map((edge) => {
+      const selected = selectedEdgeId === edge.id;
+      const highlighted =
+        Boolean(highlightedNodeId) &&
+        (edge.source === highlightedNodeId || edge.target === highlightedNodeId);
+      return {
+        highlighted,
+        id: edge.id,
+        label: edge.label,
+        selected,
+        source: edge.source,
+        target: edge.target,
+        visible: !denseGraph || showAllLabels || selected || highlighted,
+      };
+    }),
+  );
   const viewportPadding = 80 / view.zoom;
   const viewportLeft = -view.x / view.zoom - viewportPadding;
   const viewportTop = -view.y / view.zoom - viewportPadding;
@@ -637,9 +702,16 @@ export function InstanceGraphCanvas({
           onClick={() => {
             setPositions(
               fitPositionsToCanvas(
-                organicLayout(graphData.nodes, graphData.edges, rootEntityId, width, height),
+                organicLayout(
+                  layoutGraphData.nodes,
+                  layoutGraphData.edges,
+                  rootEntityId,
+                  width,
+                  height,
+                ),
                 width,
                 height,
+                { paddingY: 96 },
               ),
             );
             setView({ x: 0, y: 0, zoom: 1 });
@@ -652,6 +724,7 @@ export function InstanceGraphCanvas({
         ref={svgRef}
         aria-label={t("knowledgeNetwork.instanceGraphCanvasLabel")}
         className={`${styles.graph} ${denseGraph ? styles.denseGraph : ""}`}
+        data-focus-node={focusNodeId || undefined}
         onPointerCancel={endPointer}
         onPointerDown={beginCanvasDrag}
         onPointerMove={movePointer}
@@ -728,7 +801,7 @@ export function InstanceGraphCanvas({
                           : ""
                     }`}
                     data-kind={edge.kind}
-                    data-validity={edgeValidity(edge)}
+                    data-validity={edgeValidity(edge, validityAt)}
                     d={`M ${source.x} ${source.y} Q ${control.x} ${control.y} ${target.x} ${target.y}`}
                     role="button"
                     tabIndex={0}
@@ -739,11 +812,11 @@ export function InstanceGraphCanvas({
                       {edge.valid_to ? `–${edge.valid_to}` : ""}
                     </title>
                   </path>
-                  {denseGraph && !showAllLabels && !edgeHighlighted && !edgeSelected ? null : (
+                  {visibleEdgeLabelIds.has(edge.id) ? (
                     <text className={styles.edgeLabel} x={labelPoint.x} y={labelPoint.y - 6}>
                       {edge.label}
                     </text>
-                  )}
+                  ) : null}
                 </g>
               );
             })}
@@ -769,6 +842,8 @@ export function InstanceGraphCanvas({
                 <g
                   aria-label={`${t("knowledgeNetwork.instanceGraphNodeLabelPrefix")}${node.label}`}
                   className={`${styles.node} ${degree === 0 ? styles.nodeIsolated : ""} ${
+                    emphasizedNodeIdSet.has(node.id) ? styles.nodeChanged : ""
+                  } ${
                     hasNodeFocus ? (related ? styles.nodeRelated : styles.nodeDimmed) : ""
                   } ${isSelected ? styles.nodeSelected : ""}`}
                   data-root={isRoot || undefined}

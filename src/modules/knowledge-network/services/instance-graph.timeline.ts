@@ -51,7 +51,9 @@ export function filterEdgesByTimeline(
   return edges.filter((edge) => {
     const start = validTime(edge.validFrom) ?? Number.NEGATIVE_INFINITY;
     const end = validTime(edge.validTo) ?? Number.POSITIVE_INFINITY;
-    return start <= to && end >= from;
+    // Validity is half-open [validFrom, validTo): a relation that ends at the
+    // exact moment a new observation starts must not overlap the new state.
+    return start <= to && end > from;
   });
 }
 
@@ -67,6 +69,28 @@ export function timelineSnapshots(
     if (end !== null) values.add(end);
   }
   return [...values].sort((left, right) => left - right);
+}
+
+export function timelinePlaybackSnapshots(
+  edges: readonly InstanceGraphEdge[],
+  bounds: { min: number; max: number },
+): number[] {
+  const values = new Set<number>([bounds.min]);
+  for (const edge of edges) {
+    const start = validTime(edge.validFrom);
+    if (start !== null) values.add(start);
+  }
+  if (values.size === 0) values.add(bounds.max);
+  return [...values].sort((left, right) => left - right);
+}
+
+export function nextTimelineSnapshot(
+  value: number,
+  snapshots: readonly number[],
+  max: number,
+): number {
+  const next = snapshots.find((snapshot) => snapshot > value);
+  return next === undefined ? Math.min(value, max) : Math.min(max, next);
 }
 
 export function advanceTimeline(value: number, min: number, max: number): number {

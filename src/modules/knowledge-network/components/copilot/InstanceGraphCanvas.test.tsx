@@ -5,7 +5,7 @@
  * Conditions. See LICENSE for the full text.
  */
 
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 
 import "@/app/locales/i18n";
@@ -60,6 +60,71 @@ describe("InstanceGraphCanvas", () => {
     expect(screen.getByLabelText("节点：左营军港")).not.toHaveAttribute("data-selected");
   });
 
+  it("keeps unrelated relationships visible while an instance is selected", () => {
+    const { container } = render(
+      <InstanceGraphCanvas
+        edges={[
+          ...edges,
+          {
+            id: "dock-S02",
+            name: "补给",
+            relationTypeId: "rel_ship_supplies_base",
+            source: "ship-S02",
+            target: "base-zuoying",
+          },
+        ]}
+        emptyText="暂无实例"
+        nodes={[
+          ...nodes,
+          {
+            id: "ship-S02",
+            label: "补给舰",
+            objectTypeId: "ship",
+            objectTypeName: "舰艇",
+            row: {},
+          },
+        ]}
+        selectedNodeId="ship-S01"
+      />,
+    );
+
+    const paths = Array.from(container.querySelectorAll("path[data-kind]"));
+    expect(paths).toHaveLength(2);
+    expect(paths.every((path) => !(path.getAttribute("class") ?? "").includes("edgeDimmed"))).toBe(
+      true,
+    );
+  });
+
+  it("evaluates temporal edge styling against the selected playback time", () => {
+    const temporalEdges: InstanceGraphEdge[] = [
+      {
+        ...edges[0],
+        id: "temporal-edge",
+        validFrom: "2026-06-01T02:00:00.000Z",
+        validTo: "2026-06-02T02:00:00.000Z",
+      },
+    ];
+    const { container, rerender } = render(
+      <InstanceGraphCanvas
+        edges={temporalEdges}
+        emptyText="暂无实例"
+        nodes={nodes}
+        validityAt={new Date("2026-06-01T12:00:00.000Z").getTime()}
+      />,
+    );
+
+    expect(container.querySelector("path[data-kind]")).toHaveAttribute("data-validity", "active");
+    rerender(
+      <InstanceGraphCanvas
+        edges={temporalEdges}
+        emptyText="暂无实例"
+        nodes={nodes}
+        validityAt={new Date("2026-06-03T12:00:00.000Z").getTime()}
+      />,
+    );
+    expect(container.querySelector("path[data-kind]")).toHaveAttribute("data-validity", "expired");
+  });
+
   it("reports the original instance node and edge when they are selected", () => {
     const onEdgeSelect = vi.fn();
     const onNodeSelect = vi.fn();
@@ -101,6 +166,48 @@ describe("InstanceGraphCanvas", () => {
     expect(screen.queryByText("孤立舰")).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: /显示孤立节点/ }));
     expect(screen.getByText("孤立舰")).toBeInTheDocument();
+  });
+
+  it("keeps an externally selected isolated instance visible", () => {
+    render(
+      <InstanceGraphCanvas
+        edges={edges}
+        emptyText="暂无实例"
+        nodes={[
+          ...nodes,
+          {
+            id: "ship-S99",
+            label: "孤立舰",
+            objectTypeId: "ship",
+            objectTypeName: "舰艇",
+            row: {},
+          },
+        ]}
+        selectedNodeId="ship-S99"
+      />,
+    );
+
+    expect(screen.getByText("孤立舰")).toBeInTheDocument();
+  });
+
+  it("centers the requested node when a search focus request changes", async () => {
+    const { container } = render(
+      <InstanceGraphCanvas
+        edges={edges}
+        emptyText="暂无实例"
+        focusNodeId="base-zuoying"
+        focusVersion={1}
+        nodes={nodes}
+      />,
+    );
+
+    const graph = screen.getByRole("img", { name: "实例关系图" });
+    expect(graph).toHaveAttribute("data-focus-node", "base-zuoying");
+    await waitFor(() => {
+      const transformGroup = container.querySelector("svg > g");
+      expect(transformGroup).not.toBeNull();
+      expect(transformGroup?.getAttribute("transform")).not.toBe("translate(0 0) scale(1)");
+    });
   });
 
   it("hides dense relation labels until a connected node is focused", () => {
