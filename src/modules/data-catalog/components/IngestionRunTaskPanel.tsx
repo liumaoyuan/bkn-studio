@@ -54,6 +54,11 @@ type ScanTaskRow = DataIngestionScanRun & {
 const ACTIVE_RUN_STATUSES = new Set(["queued", "running"]);
 const TASK_PAGE_SIZE = 200;
 const SPACE_LOAD_CONCURRENCY = 2;
+const CLIENT_TABLE_PAGINATION = {
+  pageSize: 10,
+  showSizeChanger: false,
+  hideOnSinglePage: true,
+};
 
 async function mapWithConcurrency<T, R>(
   items: T[],
@@ -736,7 +741,7 @@ export function IngestionRunTaskPanel() {
                 },
               ]}
               dataSource={detail.stages}
-              pagination={false}
+              pagination={CLIENT_TABLE_PAGINATION}
               rowKey="id"
               size="small"
             />
@@ -825,7 +830,7 @@ export function IngestionRunTaskPanel() {
                 },
               ]}
               dataSource={scanDetail.events ?? []}
-              pagination={false}
+              pagination={CLIENT_TABLE_PAGINATION}
               rowKey="id"
               scroll={{ x: 900 }}
               size="small"

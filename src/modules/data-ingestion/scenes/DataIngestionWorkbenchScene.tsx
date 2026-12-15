@@ -136,6 +136,11 @@ import styles from "./DataIngestionWorkbenchScene.module.css";
 
 const { Paragraph, Text, Title } = Typography;
 const DEFAULT_PAGE_SIZE = 20;
+const CLIENT_TABLE_PAGINATION = {
+  pageSize: 10,
+  showSizeChanger: false,
+  hideOnSinglePage: true,
+};
 const DATABASE_NAME_PATTERN = /^[^\s/?#]+$/;
 const UPLOAD_INSPECTION_CONCURRENCY = 3;
 const REPORT_GRAPH_PIPELINE_CODE = "report_graph_standard";
@@ -863,6 +868,7 @@ export function DataIngestionWorkbenchScene({
 
   const [selectedCatalogDatasetId, setSelectedCatalogDatasetId] = useState("");
   const [datasetSearch, setDatasetSearch] = useState("");
+  const [catalogDatasetPage, setCatalogDatasetPage] = useState(1);
   const [recordSearch, setRecordSearch] = useState("");
   const [records, setRecords] = useState<DataIngestionDatasetRecord[]>([]);
   const [recordsTotal, setRecordsTotal] = useState(0);
@@ -1012,6 +1018,10 @@ export function DataIngestionWorkbenchScene({
 
   useEffect(() => {
     setDataAssetsPage(1);
+  }, [datasetSearch]);
+
+  useEffect(() => {
+    setCatalogDatasetPage(1);
   }, [datasetSearch]);
 
   useEffect(() => {
@@ -1245,7 +1255,7 @@ export function DataIngestionWorkbenchScene({
   );
 
   const loadRecords = useCallback(
-    async (datasetId = selectedCatalogDatasetId, page = recordsPage) => {
+    async (datasetId = selectedCatalogDatasetId, page = 1) => {
       if (!activeSpaceId || !datasetId) {
         setRecords([]);
         setRecordsTotal(0);
@@ -1273,9 +1283,7 @@ export function DataIngestionWorkbenchScene({
           setRecordsTotal(0);
           setRecordsPage(1);
           setRecordSearch("");
-          setSelectedCatalogDatasetId((current) =>
-            datasets.some((dataset) => dataset.id === current) ? current : "",
-          );
+          setSelectedCatalogDatasetId((current) => (current === datasetId ? "" : current));
         }
         message.error(
           t("dataIngestion.errors.load", {
@@ -1288,7 +1296,7 @@ export function DataIngestionWorkbenchScene({
         }
       }
     },
-    [activeSpaceId, datasets, message, recordSearch, recordsPage, selectedCatalogDatasetId, t],
+    [activeSpaceId, message, recordSearch, selectedCatalogDatasetId, t],
   );
 
   const loadDataSpaces = useCallback(async () => {
@@ -1407,6 +1415,7 @@ export function DataIngestionWorkbenchScene({
 
   useEffect(() => {
     if (spacesReady && activeSpaceId && activeView === "catalog") {
+      setRecordsPage(1);
       void loadRecords(selectedCatalogDatasetId, 1);
     }
   }, [activeSpaceId, activeView, loadRecords, selectedCatalogDatasetId, spacesReady]);
@@ -3739,7 +3748,7 @@ export function DataIngestionWorkbenchScene({
             columns={runColumns}
             dataSource={overview?.recent_runs ?? []}
             locale={{ emptyText: t("dataIngestion.overview.empty") }}
-            pagination={false}
+            pagination={CLIENT_TABLE_PAGINATION}
             rowKey="id"
             scroll={{ x: 1100 }}
           />
@@ -3897,7 +3906,7 @@ export function DataIngestionWorkbenchScene({
                   ]}
                   dataSource={uploadItems}
                   locale={{ emptyText: t("dataIngestion.import.noFiles") }}
-                  pagination={false}
+                  pagination={CLIENT_TABLE_PAGINATION}
                   rowKey="id"
                   size="small"
                   style={{ marginTop: 16 }}
@@ -4478,7 +4487,7 @@ export function DataIngestionWorkbenchScene({
                       render: (value: unknown) => displayValue(value),
                     }))}
                     dataSource={activeSheet?.rows ?? []}
-                    pagination={false}
+                    pagination={CLIENT_TABLE_PAGINATION}
                     rowKey={(row) => JSON.stringify(row).slice(0, 64)}
                     scroll={{ x: "max-content", y: 360 }}
                     size="small"
@@ -4538,7 +4547,7 @@ export function DataIngestionWorkbenchScene({
                                 }),
                             }))}
                             dataSource={documentTableRows(table)}
-                            pagination={false}
+                            pagination={CLIENT_TABLE_PAGINATION}
                             rowKey="key"
                             scroll={{ x: "max-content" }}
                             size="small"
@@ -4654,7 +4663,7 @@ export function DataIngestionWorkbenchScene({
                 },
               ]}
               dataSource={uploadItems}
-              pagination={false}
+              pagination={CLIENT_TABLE_PAGINATION}
               rowKey="id"
               scroll={{ x: 900 }}
               size="small"
@@ -5033,6 +5042,12 @@ export function DataIngestionWorkbenchScene({
               columns={datasetColumns}
               dataSource={visibleDatasets}
               locale={{ emptyText: t("dataIngestion.catalog.emptyDatasets") }}
+              pagination={{
+                ...CLIENT_TABLE_PAGINATION,
+                current: catalogDatasetPage,
+                total: visibleDatasets.length,
+                onChange: setCatalogDatasetPage,
+              }}
               rowKey="id"
               scroll={{ x: 1450 }}
             />
@@ -5055,7 +5070,7 @@ export function DataIngestionWorkbenchScene({
                   prefix={<SearchOutlined />}
                   value={recordSearch}
                 />
-                <Button onClick={() => void loadRecords(selectedCatalogDatasetId, 1)}>
+                <Button onClick={() => void loadRecords(selectedCatalogDatasetId, recordsPage)}>
                   {t("dataIngestion.actions.refresh")}
                 </Button>
               </Space.Compact>
@@ -5543,7 +5558,7 @@ export function DataIngestionWorkbenchScene({
               ]}
               dataSource={scanRunDetail.events ?? []}
               locale={{ emptyText: t("dataIngestion.scanRuns.emptyEvents") }}
-              pagination={false}
+              pagination={CLIENT_TABLE_PAGINATION}
               rowKey="id"
               scroll={{ x: 900 }}
               size="small"
@@ -5637,7 +5652,7 @@ export function DataIngestionWorkbenchScene({
               <Table
                 columns={contractFieldColumns}
                 dataSource={datasetContract.schema.fields}
-                pagination={false}
+                pagination={CLIENT_TABLE_PAGINATION}
                 rowKey="name"
                 scroll={{ x: 900 }}
                 size="small"
@@ -5743,7 +5758,7 @@ export function DataIngestionWorkbenchScene({
                     },
                   ]}
                   dataSource={datasetContract.quality.issues}
-                  pagination={false}
+                  pagination={CLIENT_TABLE_PAGINATION}
                   rowKey={(item) => `${item.code}:${item.field ?? ""}:${item.message}`}
                   size="small"
                 />

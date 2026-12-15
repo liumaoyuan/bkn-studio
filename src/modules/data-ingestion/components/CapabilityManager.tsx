@@ -50,6 +50,12 @@ interface SkillFormValues {
   name: string;
 }
 
+const CLIENT_TABLE_PAGINATION = {
+  pageSize: 10,
+  showSizeChanger: false,
+  hideOnSinglePage: true,
+};
+
 function stringConfig(value: unknown, fallback = "") {
   return typeof value === "string" ? value : fallback;
 }
@@ -213,7 +219,7 @@ export function CustomMcpToolManager({
         ]}
         dataSource={customTools}
         locale={{ emptyText: t("dataIngestion.agent.noCustomTools") }}
-        pagination={false}
+        pagination={CLIENT_TABLE_PAGINATION}
         rowKey="name"
         size="small"
       />
@@ -403,7 +409,7 @@ export function CustomSkillManager({
         ]}
         dataSource={skills}
         locale={{ emptyText: t("dataIngestion.agent.noCustomSkills") }}
-        pagination={false}
+        pagination={CLIENT_TABLE_PAGINATION}
         rowKey="id"
         size="small"
       />

@@ -520,7 +520,7 @@ export const dataIngestionEnUS = {
         ruleProfile: "Rule plan",
         ruleProfileValue: "report-graph-default-rules-v4",
         engineVersion: "Rule engine",
-        engineVersionValue: "rules-report-extractor-v3",
+        engineVersionValue: "rules-report-extractor-v7",
         supportedEntities: "Supported entities",
         supportedEntitiesValue:
           "Country, organization, equipment, facility, location, event, person",

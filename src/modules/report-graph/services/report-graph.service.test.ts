@@ -97,7 +97,7 @@ describe("report graph service", () => {
     expect(body.get("issued_at")).toBe("2026-12-04T01:00:00.000Z");
     expect(body.get("extraction_mode")).toBe("auto");
     expect(body.get("rule_profile_id")).toBe("rule-explicit");
-    expect(body.get("model_version")).toBe("rules-report-extractor-v3");
+    expect(body.get("model_version")).toBe("rules-report-extractor-v7");
     expect(config.headers["x-data-ingestion-space"]).toBe("space-a");
   });
 

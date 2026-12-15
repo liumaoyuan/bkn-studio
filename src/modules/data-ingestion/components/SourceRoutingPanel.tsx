@@ -34,6 +34,11 @@ import type {
 } from "@/modules/data-ingestion/types/data-ingestion";
 
 const { Paragraph, Text } = Typography;
+const CLIENT_TABLE_PAGINATION = {
+  pageSize: 10,
+  showSizeChanger: false,
+  hideOnSinglePage: true,
+};
 
 type SourceRoutingPanelProps = {
   canManage: boolean;
@@ -313,7 +318,7 @@ export function SourceRoutingPanel({ canManage, datasets, sources }: SourceRouti
               },
             ]}
             dataSource={routes}
-            pagination={false}
+            pagination={CLIENT_TABLE_PAGINATION}
             rowKey="id"
             size="small"
           />
@@ -430,7 +435,7 @@ export function SourceRoutingPanel({ canManage, datasets, sources }: SourceRouti
                 },
               ]}
               dataSource={plan.routes}
-              pagination={false}
+              pagination={CLIENT_TABLE_PAGINATION}
               rowKey="signature"
               size="small"
             />

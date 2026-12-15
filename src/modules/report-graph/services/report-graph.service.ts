@@ -426,7 +426,7 @@ export const reportGraphService = {
     body.append("classification", payload.classification ?? "internal");
     body.append("security_scope", payload.securityScope ?? "default");
     body.append("extraction_mode", payload.extractionMode ?? "auto");
-    body.append("model_version", payload.modelVersion ?? "rules-report-extractor-v3");
+    body.append("model_version", payload.modelVersion ?? "rules-report-extractor-v7");
     body.append("model_id", payload.modelId ?? "");
     body.append("model_name", payload.modelName ?? "");
     body.append("rule_profile_id", payload.ruleProfileId ?? "");

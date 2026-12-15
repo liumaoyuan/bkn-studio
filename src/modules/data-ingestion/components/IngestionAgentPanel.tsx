@@ -68,7 +68,6 @@ import type {
   DataIngestionBatchPlan,
   DataIngestionDataset,
 } from "@/modules/data-ingestion/types/data-ingestion";
-
 import { CustomMcpToolManager, CustomSkillManager } from "./CapabilityManager";
 import styles from "./IngestionAgentPanel.module.css";
 import {
@@ -76,6 +75,12 @@ import {
   readSelectedSessionId,
   targetableAgentDatasets,
 } from "./agentSelection";
+
+const CLIENT_TABLE_PAGINATION = {
+  pageSize: 10,
+  showSizeChanger: false,
+  hideOnSinglePage: true,
+};
 
 const { Paragraph, Text, Title } = Typography;
 
@@ -1947,7 +1952,8 @@ export function IngestionAgentPanel({
                           },
                         ]}
                         dataSource={selectedBatchPlan.groups}
-                        pagination={false}
+                        key={`batch-groups-${selectedBatchPlan.id}`}
+                        pagination={CLIENT_TABLE_PAGINATION}
                         rowKey="id"
                         scroll={{ x: 760 }}
                         size="small"
@@ -2047,7 +2053,8 @@ export function IngestionAgentPanel({
                           },
                         ]}
                         dataSource={selectedBatchPlan.items}
-                        pagination={false}
+                        key={`batch-items-${selectedBatchPlan.id}`}
+                        pagination={CLIENT_TABLE_PAGINATION}
                         rowKey="id"
                         scroll={{ x: 860 }}
                         size="small"

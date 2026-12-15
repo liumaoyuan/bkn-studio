@@ -502,7 +502,7 @@ export const dataIngestionZhCN = {
         ruleProfile: "规则方案",
         ruleProfileValue: "report-graph-default-rules-v4",
         engineVersion: "规则引擎",
-        engineVersionValue: "rules-report-extractor-v3",
+        engineVersionValue: "rules-report-extractor-v7",
         supportedEntities: "支持实体",
         supportedEntitiesValue: "国家、组织、装备、设施、地点、事件、人物",
         supportedRelations: "支持关系",

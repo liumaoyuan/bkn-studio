@@ -72,7 +72,7 @@ function task() {
     counts: { entities: 3, relations: 2 },
     model_name: "",
     rule_source: "default",
-    rule_version: "rules-report-extractor-v3",
+    rule_version: "rules-report-extractor-v7",
     created_at: "2026-11-24T00:00:00Z",
     started_at: "2026-11-24T00:00:01Z",
     finished_at: "2026-11-24T00:00:02Z",

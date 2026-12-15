@@ -185,7 +185,7 @@ describe("ReportExtractionImportPanel", () => {
     fireEvent.click(within(modeEntry).getByText("无 Agent 基础抽取"));
     expect(await screen.findByText("当前规则详情")).toBeInTheDocument();
     expect(screen.getByText("平台默认抽取方案")).toBeInTheDocument();
-    expect(screen.getByText("rules-report-extractor-v3")).toBeInTheDocument();
+    expect(screen.getByText("rules-report-extractor-v7")).toBeInTheDocument();
     expect(screen.getByText(/图片同时用 OpenCV/)).toBeInTheDocument();
     const fileInputs = container.querySelectorAll<HTMLInputElement>('input[type="file"]');
     const input = fileInputs[fileInputs.length - 1];

@@ -63,6 +63,7 @@ import { SourceClaimsPanel } from "@/modules/report-graph/components/SourceClaim
 import { TemporalContextBar } from "@/modules/report-graph/components/TemporalContextBar";
 import { TemporalTimeline } from "@/modules/report-graph/components/TemporalTimeline";
 import { applyAssertionFilterChange } from "@/modules/report-graph/scenes/assertion-filters";
+import { applyPagedReload } from "@/modules/report-graph/scenes/paged-reload";
 import {
   REPORT_GRAPH_COLLECTIONS_CHANGED_EVENT,
   reportGraphService,
@@ -166,6 +167,11 @@ const SOURCE_TEXT_CHUNK_LIMIT = 50;
 const SOURCE_TEXT_DEFAULT_MAX_CHARS = 200_000;
 const SOURCE_TEXT_EXPANDED_MAX_CHARS = 500_000;
 const MAX_REVIEW_SELECTION_ITEMS = 20_000;
+const CLIENT_TABLE_PAGINATION = {
+  pageSize: 10,
+  showSizeChanger: false,
+  hideOnSinglePage: true,
+};
 const TIMELINE_DISPLAY_CONTEXT: SharedTemporalContext = {
   ...createDefaultTemporalContext(),
   at: null,
@@ -318,6 +324,11 @@ export function ReportGraphWorkbenchScene() {
   const [entityQuery, setEntityQuery] = useState("");
   const [entityType, setEntityType] = useState("");
   const [entityStatus, setEntityStatus] = useState("");
+  const lastEntityFilterRef = useRef({
+    query: "",
+    entityType: "",
+    status: "",
+  });
   const [assertions, setAssertions] = useState<PageResult<AssertionView>>(emptyPage());
   const [predicateFilter, setPredicateFilter] = useState("");
   const [assertionStatus, setAssertionStatus] = useState("");
@@ -607,6 +618,30 @@ export function ReportGraphWorkbenchScene() {
     [entityQuery, entityStatus, entityType],
   );
 
+  useEffect(() => {
+    if (!spaceId || !graphId) {
+      return;
+    }
+    if (
+      lastEntityFilterRef.current.query === entityQuery &&
+      lastEntityFilterRef.current.entityType === entityType &&
+      lastEntityFilterRef.current.status === entityStatus
+    ) {
+      return;
+    }
+    lastEntityFilterRef.current = {
+      query: entityQuery,
+      entityType,
+      status: entityStatus,
+    };
+    const timer = window.setTimeout(() => {
+      void loadEntities(1).catch((error) => {
+        showError("reportGraph.errors.load", error);
+      });
+    }, 300);
+    return () => window.clearTimeout(timer);
+  }, [entityQuery, entityStatus, entityType, graphId, loadEntities, showError, spaceId]);
+
   const loadAssertions = useCallback(
     async (
       page = 1,
@@ -629,98 +664,110 @@ export function ReportGraphWorkbenchScene() {
     [assertionStatus, predicateFilter],
   );
 
-  const loadTimeline = useCallback(async () => {
-    const requestId = ++timelineRequestIdRef.current;
-    const query = temporalQueryFromContext(TIMELINE_DISPLAY_CONTEXT);
-    const [result, assertionPage, eventPage, pendingEvents, pendingAssertions] = await Promise.all([
-      reportGraphService.timeline({
-        at: query.at,
-        startAt: query.startAt,
-        endAt: query.endAt,
-        asOfSystemTime: query.asOfSystemTime,
-        includeHistory: query.includeHistory,
-        includeSuperseded: query.includeSuperseded,
-        timeBasis: query.timeBasis,
-        page: timelinePage,
-        pageSize: TIMELINE_PAGE_SIZE,
-        maxItems: TIMELINE_PAGE_SIZE,
-      }),
-      reportGraphService.listAssertions({
-        page: timelineAssertionPage,
-        pageSize: TIMELINE_ASSERTION_PAGE_SIZE,
-        at: query.at,
-        startAt: query.startAt,
-        endAt: query.endAt,
-        asOfSystemTime: query.asOfSystemTime,
-        includeHistory: query.includeHistory,
-        includeSuperseded: query.includeSuperseded,
-        timeBasis: query.timeBasis,
-      }),
-      reportGraphService.listEvents({
-        page: 1,
-        pageSize: 100,
-        at: query.at,
-        startAt: query.startAt,
-        endAt: query.endAt,
-        asOfSystemTime: query.asOfSystemTime,
-        includeHistory: query.includeHistory,
-        includeSuperseded: query.includeSuperseded,
-        timeBasis: query.timeBasis,
-      }),
-      reportGraphService
-        .listEvents({
-          page: 1,
-          pageSize: 1,
-          status: "pending",
-        })
-        .catch(() => ({ total: 0 })),
-      reportGraphService
-        .listAssertions({
-          page: 1,
-          pageSize: 1,
-          status: "review",
-        })
-        .catch(() => ({ total: 0 })),
-    ]);
-    if (requestId !== timelineRequestIdRef.current) {
-      return;
-    }
-    const serverPaginated = typeof result.page === "number" && typeof result.page_size === "number";
-    const offset = (timelinePage - 1) * TIMELINE_PAGE_SIZE;
-    const rawEntries = serverPaginated
-      ? result.entries
-      : result.entries.slice(offset, offset + TIMELINE_PAGE_SIZE);
-    const eventsById = new Map(eventPage.entries.map((event) => [event.id, event]));
-    const entries = rawEntries.map((item) => {
-      if (item.kind !== "event") {
-        return item;
+  const loadTimeline = useCallback(
+    async (
+      pagination: {
+        timelinePage?: number;
+        timelineAssertionPage?: number;
+      } = {},
+    ) => {
+      const requestId = ++timelineRequestIdRef.current;
+      const requestedTimelinePage = pagination.timelinePage ?? timelinePage;
+      const requestedAssertionPage = pagination.timelineAssertionPage ?? timelineAssertionPage;
+      const query = temporalQueryFromContext(TIMELINE_DISPLAY_CONTEXT);
+      const [result, assertionPage, eventPage, pendingEvents, pendingAssertions] =
+        await Promise.all([
+          reportGraphService.timeline({
+            at: query.at,
+            startAt: query.startAt,
+            endAt: query.endAt,
+            asOfSystemTime: query.asOfSystemTime,
+            includeHistory: query.includeHistory,
+            includeSuperseded: query.includeSuperseded,
+            timeBasis: query.timeBasis,
+            page: requestedTimelinePage,
+            pageSize: TIMELINE_PAGE_SIZE,
+            maxItems: TIMELINE_PAGE_SIZE,
+          }),
+          reportGraphService.listAssertions({
+            page: requestedAssertionPage,
+            pageSize: TIMELINE_ASSERTION_PAGE_SIZE,
+            at: query.at,
+            startAt: query.startAt,
+            endAt: query.endAt,
+            asOfSystemTime: query.asOfSystemTime,
+            includeHistory: query.includeHistory,
+            includeSuperseded: query.includeSuperseded,
+            timeBasis: query.timeBasis,
+          }),
+          reportGraphService.listEvents({
+            page: 1,
+            pageSize: 100,
+            at: query.at,
+            startAt: query.startAt,
+            endAt: query.endAt,
+            asOfSystemTime: query.asOfSystemTime,
+            includeHistory: query.includeHistory,
+            includeSuperseded: query.includeSuperseded,
+            timeBasis: query.timeBasis,
+          }),
+          reportGraphService
+            .listEvents({
+              page: 1,
+              pageSize: 1,
+              status: "pending",
+            })
+            .catch(() => ({ total: 0 })),
+          reportGraphService
+            .listAssertions({
+              page: 1,
+              pageSize: 1,
+              status: "review",
+            })
+            .catch(() => ({ total: 0 })),
+        ]);
+      if (requestId !== timelineRequestIdRef.current) {
+        return;
       }
-      const event = eventsById.get(item.id);
-      if (!event) {
-        return item;
-      }
-      return {
-        ...item,
-        event_type: event.event_type,
-        location_name: event.location_name,
-        participants: event.participants.map((participant) => participant.name),
-        evidence_ids: event.evidence_ids?.length ? event.evidence_ids : item.evidence_ids,
-        revision_id: event.revision_id || item.revision_id,
-        revision_no: event.revision_no || item.revision_no,
-        change_type: event.change_type || item.change_type,
-        changed_fields: event.changed_fields || item.changed_fields,
-        replacement_target_id: event.replacement_target_id || item.replacement_target_id,
-        report_version_id: event.report_version_id || item.report_version_id,
-      };
-    });
-    setTimeline(entries);
-    setTimelineTotal(result.total);
-    setTimelineTruncated(Boolean(result.window_truncated));
-    setTimelineLimit(result.limit ?? null);
-    setTimelineAssertions(assertionPage.entries);
-    setTimelineAssertionTotal(assertionPage.total);
-    setTimelinePendingTotal(pendingEvents.total + pendingAssertions.total);
-  }, [timelineAssertionPage, timelinePage]);
+      const serverPaginated =
+        typeof result.page === "number" && typeof result.page_size === "number";
+      const offset = (requestedTimelinePage - 1) * TIMELINE_PAGE_SIZE;
+      const rawEntries = serverPaginated
+        ? result.entries
+        : result.entries.slice(offset, offset + TIMELINE_PAGE_SIZE);
+      const eventsById = new Map(eventPage.entries.map((event) => [event.id, event]));
+      const entries = rawEntries.map((item) => {
+        if (item.kind !== "event") {
+          return item;
+        }
+        const event = eventsById.get(item.id);
+        if (!event) {
+          return item;
+        }
+        return {
+          ...item,
+          event_type: event.event_type,
+          location_name: event.location_name,
+          participants: event.participants.map((participant) => participant.name),
+          evidence_ids: event.evidence_ids?.length ? event.evidence_ids : item.evidence_ids,
+          revision_id: event.revision_id || item.revision_id,
+          revision_no: event.revision_no || item.revision_no,
+          change_type: event.change_type || item.change_type,
+          changed_fields: event.changed_fields || item.changed_fields,
+          replacement_target_id: event.replacement_target_id || item.replacement_target_id,
+          report_version_id: event.report_version_id || item.report_version_id,
+        };
+      });
+      setTimeline(entries);
+      setTimelineTotal(result.total);
+      setTimelineTruncated(Boolean(result.window_truncated));
+      setTimelineLimit(result.limit ?? null);
+      setTimelineAssertions(assertionPage.entries);
+      setTimelineAssertionTotal(assertionPage.total);
+      setTimelinePendingTotal(pendingEvents.total + pendingAssertions.total);
+    },
+    [timelineAssertionPage, timelinePage],
+  );
 
   const loadSync = useCallback(
     async (drainQueue = false, includeDetails = true) => {
@@ -1037,6 +1084,14 @@ export function ReportGraphWorkbenchScene() {
     setReviewEventAlignmentPage(1);
   };
 
+  const resetPagination = () => {
+    setTimelinePage(1);
+    setTimelineAssertionPage(1);
+    setTermPage(1);
+    setHardCasePage(1);
+    setDeadLetterPage(1);
+  };
+
   const changeSpace = (value: string) => {
     reportsRequestIdRef.current += 1;
     entitiesRequestIdRef.current += 1;
@@ -1047,6 +1102,7 @@ export function ReportGraphWorkbenchScene() {
     reportDetailRequestIdRef.current += 1;
     selectedReportIdRef.current = "";
     resetReviewScope();
+    resetPagination();
     setSpaceId(value);
     reportGraphService.setActiveSpace(value);
     setGraphId("");
@@ -1064,6 +1120,7 @@ export function ReportGraphWorkbenchScene() {
     reportDetailRequestIdRef.current += 1;
     selectedReportIdRef.current = "";
     resetReviewScope();
+    resetPagination();
     setGraphId(value);
     reportGraphService.setActiveGraph(value);
     setGraph(null);
@@ -2987,7 +3044,18 @@ export function ReportGraphWorkbenchScene() {
               pageSize={TIMELINE_PAGE_SIZE}
               showSizeChanger={false}
               total={timelineTotal}
-              onChange={setTimelinePage}
+              onChange={(page) => {
+                const next = applyPagedReload(
+                  {
+                    timelinePage,
+                    timelineAssertionPage,
+                  },
+                  { timelinePage: page },
+                  loadTimeline,
+                  showTemporalQueryError,
+                );
+                setTimelinePage(next.timelinePage);
+              }}
             />
             <Typography.Text type="secondary">
               {t("reportGraph.timeline.timelinePage", {
@@ -3011,7 +3079,18 @@ export function ReportGraphWorkbenchScene() {
                 pageSize={TIMELINE_ASSERTION_PAGE_SIZE}
                 showSizeChanger={false}
                 total={timelineAssertionTotal}
-                onChange={setTimelineAssertionPage}
+                onChange={(page) => {
+                  const next = applyPagedReload(
+                    {
+                      timelinePage,
+                      timelineAssertionPage,
+                    },
+                    { timelineAssertionPage: page },
+                    loadTimeline,
+                    showTemporalQueryError,
+                  );
+                  setTimelineAssertionPage(next.timelineAssertionPage);
+                }}
               />
               <Typography.Text type="secondary">
                 {t("reportGraph.timeline.relationPage", {
@@ -3033,8 +3112,9 @@ export function ReportGraphWorkbenchScene() {
           <Table
             columns={timelineColumns}
             dataSource={visibleTimeline}
+            key={`timeline-table-${timelinePage}`}
             locale={{ emptyText: t("reportGraph.timeline.empty") }}
-            pagination={false}
+            pagination={CLIENT_TABLE_PAGINATION}
             rowKey={timelineItemIdentity}
           />
         </Space>
@@ -4412,7 +4492,7 @@ export function ReportGraphWorkbenchScene() {
                 },
               ]}
               dataSource={sync?.projection_versions ?? []}
-              pagination={false}
+              pagination={CLIENT_TABLE_PAGINATION}
               rowKey="id"
               size="small"
             />
@@ -4451,7 +4531,7 @@ export function ReportGraphWorkbenchScene() {
               ]}
               dataSource={sync?.failure_details ?? []}
               locale={{ emptyText: t("reportGraph.sync.noFailures") }}
-              pagination={false}
+              pagination={CLIENT_TABLE_PAGINATION}
               rowKey={(record) => `${record.aggregate_type}:${record.operation}:${record.error}`}
               scroll={{ x: 860 }}
               size="small"
@@ -4968,7 +5048,7 @@ export function ReportGraphWorkbenchScene() {
                     },
                   ]}
                   dataSource={selectedReport.versions}
-                  pagination={false}
+                  pagination={CLIENT_TABLE_PAGINATION}
                   rowKey="id"
                   size="small"
                 />
@@ -5093,7 +5173,7 @@ export function ReportGraphWorkbenchScene() {
                     },
                   ]}
                   dataSource={selectedReport.runs}
-                  pagination={false}
+                  pagination={CLIENT_TABLE_PAGINATION}
                   rowKey="id"
                   size="small"
                 />
@@ -5325,7 +5405,7 @@ export function ReportGraphWorkbenchScene() {
                     },
                   ]}
                   dataSource={selectedEntityAttributeRows}
-                  pagination={false}
+                  pagination={CLIENT_TABLE_PAGINATION}
                   rowKey="key"
                   scroll={{ x: 760 }}
                   size="small"
@@ -5379,7 +5459,7 @@ export function ReportGraphWorkbenchScene() {
                   status: item.status,
                   surface_form: item.surfaceForm,
                 }))}
-                pagination={false}
+                pagination={CLIENT_TABLE_PAGINATION}
                 rowKey="key"
                 size="small"
               />
@@ -5426,7 +5506,7 @@ export function ReportGraphWorkbenchScene() {
                       },
                     ]}
                     dataSource={selectedEntityAlignmentCandidates}
-                    pagination={false}
+                    pagination={CLIENT_TABLE_PAGINATION}
                     rowKey="id"
                     size="small"
                   />
