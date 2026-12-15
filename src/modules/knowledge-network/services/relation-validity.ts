@@ -24,13 +24,19 @@ export type RelationValidityAssessment = {
 type DateBoundary = "start" | "end";
 
 const DATE_TOKEN = /(?:\d{4})(?:\s*[年./-]\s*\d{1,2})?(?:\s*[月./-]\s*\d{1,2}\s*日?)?/g;
-const OPEN_END = /(?:至今|迄今|现在|今|present|current|ongoing)/i;
+const EXACT_DATE_TIME =
+  /^\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}(?::\d{2}(?:\.\d{1,3})?)?(?:Z|[+-]\d{2}:?\d{2})?$/;
+const OPEN_END =
+  /(?:至今|迄今|现在|今|仍在任|仍在职|在任|在泊|驻泊中|靠泊中|进行中|尚未结束|present|current|ongoing)/i;
 const START_NAME =
-  /(?:^|[_\s-])(?:start|from|begin|since|valid_from)(?:$|[_\s-])|开始|起始|生效|任职起|到任|起任|任期开始/i;
+  /(?:^|[_\s-])(?:start|from|begin|since|valid_from)(?:$|[_\s-])|开始|起始|生效|任职起|到任|起任|上任|履新|任期开始|驻泊起|驻泊开始|靠泊开始|入港时间|进港时间|进驻时间|启航时间|出发时间|到任时间|就任时间|服役开始/i;
 const END_NAME =
-  /(?:^|[_\s-])(?:end|to|until|expire|valid_to)(?:$|[_\s-])|结束|终止|离任|卸任|期满|任职止|任期结束/i;
-const PERIOD_NAME = /期间|任期|任职|驻扎|履历|经历|period|range|interval/i;
+  /(?:^|[_\s-])(?:end|to|until|expire|valid_to)(?:$|[_\s-])|结束|终止|失效|离任|卸任|期满|任职止|任期结束|离泊时间|离港时间|出港时间|返航时间|撤离时间|调离时间|免职时间|退役时间|服役结束/i;
+const PERIOD_NAME = /期间|任期|任职|驻扎|驻泊|靠泊|服役期|部署期|履历|经历|period|range|interval/i;
 const NON_PERIOD_END_NAME = /页面截止|统计截止|数据截止/i;
+const GENERIC_DATE_NAME = /日期|时间|时刻|date|time/i;
+const AUDIT_TIME_NAME =
+  /(?:created|updated|deleted|processed|ingested|imported|exported)_?(?:at|time)|创建时间|更新时间|处理时间|导入时间|导出时间|删除时间/i;
 
 function textOf(value: unknown): string {
   if (value === null || value === undefined) return "";
@@ -74,7 +80,16 @@ function parseDateToken(token: string, boundary: DateBoundary): string | null {
   return date.toISOString();
 }
 
+function parseExactDateTime(value: unknown): string | null {
+  const text = textOf(value);
+  if (!EXACT_DATE_TIME.test(text)) return null;
+  const timestamp = Date.parse(text);
+  return Number.isFinite(timestamp) ? new Date(timestamp).toISOString() : null;
+}
+
 function firstDate(value: unknown, boundary: DateBoundary): string | null {
+  const exact = parseExactDateTime(value);
+  if (exact) return exact;
   const token = dateTokens(value)[0];
   return token ? parseDateToken(token, boundary) : null;
 }
@@ -187,6 +202,18 @@ export function suggestRelationValidity(
     (name) => END_NAME.test(name),
     Boolean(validFromProperty),
   );
+  if (!validFromProperty && !validToProperty) {
+    const genericDateFields = fields.filter(
+      (name) =>
+        GENERIC_DATE_NAME.test(name) && !AUDIT_TIME_NAME.test(name) && dateScore(sample, name) > 0,
+    );
+    if (genericDateFields.length === 1) {
+      return {
+        validFromProperty: genericDateFields[0],
+        validToProperty: genericDateFields[0],
+      };
+    }
+  }
 
   return {
     validFromProperty,

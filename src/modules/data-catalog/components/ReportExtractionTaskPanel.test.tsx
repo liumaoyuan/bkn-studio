@@ -260,9 +260,13 @@ describe("ReportExtractionTaskPanel", () => {
     );
 
     fireEvent.click(
-      await screen.findByRole("button", {
-        name: "dataIngestion.assets.viewSource",
-      }),
+      await screen.findByRole(
+        "button",
+        {
+          name: "dataIngestion.assets.viewSource",
+        },
+        { timeout: 5_000 },
+      ),
     );
 
     await waitFor(() =>

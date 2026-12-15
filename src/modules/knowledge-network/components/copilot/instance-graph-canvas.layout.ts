@@ -28,7 +28,38 @@ export type NodeLabelPlacement = {
   y: number;
 };
 
+export type EdgeLabelSelectionInput = {
+  highlighted?: boolean;
+  id: string;
+  label: string;
+  selected?: boolean;
+  source: string;
+  target: string;
+  visible: boolean;
+};
+
 type Rect = { left: number; top: number; right: number; bottom: number };
+
+/**
+ * Parallel instances can produce multiple edges with the same relation name
+ * between the same pair of nodes. Rendering every label on top of each other
+ * only adds noise, so keep one owner per undirected node pair and label.
+ */
+export function selectVisibleEdgeLabelIds(inputs: readonly EdgeLabelSelectionInput[]): Set<string> {
+  const owners = new Map<string, { id: string; priority: number }>();
+  for (const input of inputs) {
+    if (!input.visible) continue;
+    const normalizedLabel = input.label.trim().toLowerCase() || input.id;
+    const endpoints = [input.source, input.target].sort().join("\u0000");
+    const key = `${normalizedLabel}\u0000${endpoints}`;
+    const priority = (input.selected ? 2 : 0) + (input.highlighted ? 1 : 0);
+    const current = owners.get(key);
+    if (!current || priority > current.priority) {
+      owners.set(key, { id: input.id, priority });
+    }
+  }
+  return new Set(Array.from(owners.values(), (item) => item.id));
+}
 
 function overlapArea(left: Rect, right: Rect): number {
   const width = Math.min(left.right, right.right) - Math.max(left.left, right.left);

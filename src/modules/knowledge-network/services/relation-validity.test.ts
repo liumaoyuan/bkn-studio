@@ -43,6 +43,36 @@ describe("relation validity", () => {
     });
   });
 
+  it("recognizes deployment and berthing validity columns", () => {
+    expect(
+      suggestRelationValidity([
+        {
+          舰艇: "海锋一号",
+          驻泊开始: "2024-01-03",
+          离泊时间: "2024-02-08",
+        },
+      ]),
+    ).toEqual({
+      validFromProperty: "驻泊开始",
+      validToProperty: "离泊时间",
+    });
+  });
+
+  it("falls back to a single non-audit date column", () => {
+    expect(
+      suggestRelationValidity([
+        {
+          舰艇: "海锋一号",
+          发生时间: "2024-06-03",
+          创建时间: "2026-12-14 10:00:00",
+        },
+      ]),
+    ).toEqual({
+      validFromProperty: "发生时间",
+      validToProperty: "发生时间",
+    });
+  });
+
   it("uses explicit start and end fields and treats 至今 as open ended", () => {
     expect(
       resolveRelationValidity(
@@ -52,6 +82,33 @@ describe("relation validity", () => {
     ).toEqual({
       validFrom: "2018-05-03T00:00:00.000Z",
       validTo: null,
+    });
+  });
+
+  it("treats 仍在任 as an open-ended relation", () => {
+    expect(
+      resolveRelationValidity(
+        { 任职开始: "2022-04-01", 任职结束: "仍在任" },
+        { validFromProperty: "任职开始", validToProperty: "任职结束" },
+      ),
+    ).toEqual({
+      validFrom: "2022-04-01T00:00:00.000Z",
+      validTo: null,
+    });
+  });
+
+  it("preserves exact timestamps from ISO date-time fields", () => {
+    expect(
+      resolveRelationValidity(
+        {
+          valid_from: "2026-06-01T02:00:00.000Z",
+          valid_to: "2026-06-02T01:20:00.000Z",
+        },
+        { validFromProperty: "valid_from", validToProperty: "valid_to" },
+      ),
+    ).toEqual({
+      validFrom: "2026-06-01T02:00:00.000Z",
+      validTo: "2026-06-02T01:20:00.000Z",
     });
   });
 

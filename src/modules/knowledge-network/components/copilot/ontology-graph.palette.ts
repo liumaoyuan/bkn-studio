@@ -35,3 +35,33 @@ export function paletteIndexFor(key: string): number {
 export function paletteFor(key: string): OgPaletteEntry {
   return OG_PALETTE[paletteIndexFor(key)];
 }
+
+const INSTANCE_TYPE_PALETTE_INDEX: Record<string, number> = {
+  舰艇: 0,
+  ship: 0,
+  navy_port_ship: 0,
+  活动快照: 1,
+  "activity snapshot": 1,
+  港区区域: 2,
+  "harbor area": 2,
+  navy_port_harbor_area: 2,
+  舰型: 3,
+  "ship model": 3,
+  军港: 4,
+  naval_port: 4,
+  "naval port": 4,
+  navy_port_naval_port: 4,
+  军官: 5,
+  officer: 5,
+  组织单位: 6,
+  organization: 6,
+};
+
+/**
+ * Stable, semantically distinct colors for the instance graph. The legend and
+ * canvas both consume this function so a type cannot render in two colors.
+ */
+export function instancePaletteFor(key: string): OgPaletteEntry {
+  const index = INSTANCE_TYPE_PALETTE_INDEX[key.trim().toLowerCase()];
+  return OG_PALETTE[index ?? paletteIndexFor(key)];
+}

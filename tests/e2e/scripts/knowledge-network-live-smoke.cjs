@@ -40,8 +40,34 @@ async function clickButtonText(page, text) {
   const pageErrors = [];
   page.on("pageerror", (error) => pageErrors.push(error.message));
   await page.setRequestInterception(true);
+  let restoreRequests = 0;
   page.on("request", (request) => {
     const url = request.url();
+    if (
+      request.method() === "POST" &&
+      url.includes("/api/copilot/data/instance-relations/e2e-prefill/restore")
+    ) {
+      restoreRequests += 1;
+      void request.respond({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify({
+          ok: true,
+          item: {
+            id: "e2e-prefill",
+            networkId: "navy_org_ship",
+            relationTypeId: "rel_ship_berths_base",
+            sourceTypeId: "ship",
+            sourceInstanceId: "key:S01",
+            targetTypeId: "naval_base",
+            targetInstanceId: "key:左营",
+            properties: { note: "E2E 原值", vesselCount: 2 },
+            manualEdited: false,
+          },
+        }),
+      });
+      return;
+    }
     if (
       request.method() === "GET" &&
       url.includes("/api/copilot/data/instance-relations?networkId=navy_org_ship")
@@ -62,6 +88,7 @@ async function clickButtonText(page, text) {
               targetTypeId: "naval_base",
               targetInstanceId: "key:左营",
               properties: { note: "E2E 原值", vesselCount: 2 },
+              manualEdited: true,
             },
           ],
         }),
@@ -89,15 +116,57 @@ async function clickButtonText(page, text) {
     await page.waitForSelector('svg g[role="button"][aria-label]', { timeout: 60_000 });
     await sleep(2_000);
 
+    const searchUpdated = await page.evaluate(() => {
+      const input = document.querySelector('input[placeholder*="搜索实例名称"]');
+      if (!input) return false;
+      const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set;
+      setter?.call(input, "海军司令部");
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+      return true;
+    });
+    assert.ok(searchUpdated, "instance graph search input should exist");
+    await sleep(500);
+    const searchResultClicked = await page.evaluate(() => {
+      const option = Array.from(document.querySelectorAll('[role="option"]')).find((item) =>
+        (item.textContent || "").includes("海军司令部"),
+      );
+      if (!option) return false;
+      option.click();
+      return true;
+    });
+    assert.ok(searchResultClicked, "search result should be clickable");
+    await sleep(800);
+    const focusedNode = await page.evaluate(() => {
+      const svg = document.querySelector('svg[role="img"]');
+      const selected = document.querySelector('svg g[aria-label*="海军司令部"]');
+      const svgBox = svg?.getBoundingClientRect();
+      const nodeBox = selected?.getBoundingClientRect();
+      if (!svg || !svgBox || !nodeBox) return null;
+      return {
+        focusNodeId: svg.getAttribute("data-focus-node") || "",
+        centerOffsetX: Math.abs(
+          nodeBox.left + nodeBox.width / 2 - (svgBox.left + svgBox.width / 2),
+        ),
+        centerOffsetY: Math.abs(
+          nodeBox.top + nodeBox.height / 2 - (svgBox.top + svgBox.height / 2),
+        ),
+      };
+    });
+    assert.ok(focusedNode?.focusNodeId, "clicking a search result should focus its node");
+    assert.ok(
+      focusedNode.centerOffsetX < 280 && focusedNode.centerOffsetY < 220,
+      "focused node should move near the graph center",
+    );
+
     const denseBefore = await page.evaluate(
       () => document.querySelectorAll("svg text[class*=edgeLabel]").length,
     );
     assert.equal(denseBefore, 0, "dense graph should hide edge labels by default");
 
     const hoverTarget = await page.evaluate(() => {
-      const node = Array.from(
-        document.querySelectorAll('svg g[role="button"][aria-label]'),
-      ).find((item) => (item.getAttribute("aria-label") || "").includes("海军司令部"));
+      const node = Array.from(document.querySelectorAll('svg g[role="button"][aria-label]')).find(
+        (item) => (item.getAttribute("aria-label") || "").includes("海军司令部"),
+      );
       if (!node) return null;
       const box = node.getBoundingClientRect();
       return { x: box.x + box.width / 2, y: box.y + box.height / 2 };
@@ -111,10 +180,8 @@ async function clickButtonText(page, text) {
     assert.ok(denseAfter > 0, "hovering a node should expose related edge labels");
 
     const selectedShip = await page.evaluate(() => {
-      const node = Array.from(
-        document.querySelectorAll('svg g[role="button"][aria-label]'),
-      ).find((item) =>
-        (item.getAttribute("aria-label") || "").includes("中和级战车登陆舰"),
+      const node = Array.from(document.querySelectorAll('svg g[role="button"][aria-label]')).find(
+        (item) => (item.getAttribute("aria-label") || "").includes("中和级战车登陆舰"),
       );
       if (!node) return false;
       node.dispatchEvent(new MouseEvent("click", { bubbles: true }));
@@ -124,7 +191,9 @@ async function clickButtonText(page, text) {
     await sleep(700);
     const openedProperties = await page.evaluate(() => {
       const button = Array.from(document.querySelectorAll("button")).find((item) =>
-        (item.getAttribute("aria-label") || "").includes("编辑关系属性"),
+        ["编辑关系属性", "编辑关系"].some((label) =>
+          (item.getAttribute("aria-label") || "").includes(label),
+        ),
       );
       if (!button) return false;
       button.click();
@@ -137,8 +206,12 @@ async function clickButtonText(page, text) {
     );
     assert.match(propertiesDraft, /E2E 原值/);
     assert.match(propertiesDraft, /vesselCount/);
-    await clickButtonText(page, "取消");
-    await sleep(300);
+    assert.ok(
+      await clickButtonText(page, "恢复识别原值"),
+      "relation editor should expose restore for manually edited relations",
+    );
+    await sleep(800);
+    assert.equal(restoreRequests, 1, "restore should send one POST request");
 
     const timelineToggle = await page.evaluate(() => {
       const label = Array.from(document.querySelectorAll("label")).find((item) =>
@@ -183,10 +256,10 @@ async function clickButtonText(page, text) {
     assert.notEqual(playback.value, beforePlay, "playback should advance the timeline");
     assert.ok(playback.paused, "timeline should expose a pause action while playing");
 
-    await page.goto(
-      `${baseURL}/studio/knowledge-network/workspace/navy_org_ship/overview?e2e=1`,
-      { waitUntil: "domcontentloaded", timeout: 90_000 },
-    );
+    await page.goto(`${baseURL}/studio/knowledge-network/workspace/navy_org_ship/overview?e2e=1`, {
+      waitUntil: "domcontentloaded",
+      timeout: 90_000,
+    });
     await page.waitForFunction(
       () =>
         Array.from(document.querySelectorAll("button")).some((button) =>
@@ -201,8 +274,8 @@ async function clickButtonText(page, text) {
     await datasetSelect.click();
     await sleep(600);
     const selectedDataset = await page.evaluate(() => {
-      const option = Array.from(document.querySelectorAll(".ant-select-item-option")).find(
-        (item) => (item.textContent || "").includes("tw-navy-fleet-port"),
+      const option = Array.from(document.querySelectorAll(".ant-select-item-option")).find((item) =>
+        (item.textContent || "").includes("tw-navy-fleet-port"),
       );
       if (!option) return false;
       option.click();
@@ -239,6 +312,8 @@ async function clickButtonText(page, text) {
         {
           denseEdgeLabels: { before: denseBefore, afterHover: denseAfter },
           relationPropertiesPrefilled: true,
+          relationRestoreVerified: true,
+          searchFocusedNode: focusedNode,
           timelineRangeControls: dateInputs,
           timelineAdvanced: playback.value !== beforePlay,
           rowEditor,

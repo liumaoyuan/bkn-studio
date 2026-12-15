@@ -7,7 +7,11 @@
 
 import { describe, expect, it } from "vitest";
 
-import { fitPositionsToCanvas, placeNodeLabels } from "./instance-graph-canvas.layout";
+import {
+  fitPositionsToCanvas,
+  placeNodeLabels,
+  selectVisibleEdgeLabelIds,
+} from "./instance-graph-canvas.layout";
 
 describe("fitPositionsToCanvas", () => {
   it("recenters a narrow layout and uses most of the available width", () => {
@@ -60,5 +64,64 @@ describe("placeNodeLabels", () => {
     expect(placements.first.above).toBe(true);
     expect(placements.second.above).toBe(false);
     expect(placements.first.y).not.toBe(placements.second.y);
+  });
+});
+
+describe("selectVisibleEdgeLabelIds", () => {
+  it("keeps one label for parallel edges with the same text and endpoints", () => {
+    const visible = selectVisibleEdgeLabelIds([
+      {
+        id: "edge-a",
+        label: "驻泊于",
+        source: "ship-1",
+        target: "base-1",
+        visible: true,
+      },
+      {
+        id: "edge-b",
+        label: "驻泊于",
+        source: "base-1",
+        target: "ship-1",
+        visible: true,
+      },
+    ]);
+
+    expect(visible).toEqual(new Set(["edge-a"]));
+  });
+
+  it("prefers the selected parallel edge while keeping labels on other node pairs", () => {
+    const visible = selectVisibleEdgeLabelIds([
+      {
+        id: "edge-a",
+        label: "驻泊于",
+        source: "ship-1",
+        target: "base-1",
+        visible: true,
+      },
+      {
+        id: "edge-b",
+        label: "驻泊于",
+        source: "base-1",
+        target: "ship-1",
+        selected: true,
+        visible: true,
+      },
+      {
+        id: "edge-c",
+        label: "驻泊于",
+        source: "ship-2",
+        target: "base-2",
+        visible: true,
+      },
+      {
+        id: "edge-d",
+        label: "停靠",
+        source: "ship-1",
+        target: "base-1",
+        visible: true,
+      },
+    ]);
+
+    expect(visible).toEqual(new Set(["edge-b", "edge-c", "edge-d"]));
   });
 });

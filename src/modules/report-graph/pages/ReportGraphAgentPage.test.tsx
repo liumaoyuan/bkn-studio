@@ -169,6 +169,14 @@ describe("ReportGraphAgentPage", () => {
     );
   });
 
+  it("carries the selected space and graph into the no-Agent entry", () => {
+    window.__BKN_STUDIO_RUNTIME__ = { router: { basename: "/studio" } };
+
+    expect(buildNoAgentImportPath("space-test", "graph-test")).toBe(
+      "/studio/data-ingestion/import?purpose=report_extraction&mode=no_agent&spaceId=space-test&graphId=graph-test",
+    );
+  });
+
   it("binds the selected space to both report graph and Agent services", async () => {
     renderPage();
 

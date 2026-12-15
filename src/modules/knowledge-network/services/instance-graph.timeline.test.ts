@@ -11,7 +11,9 @@ import type { InstanceGraphEdge } from "./instance-graph.service";
 import {
   advanceTimeline,
   filterEdgesByTimeline,
+  nextTimelineSnapshot,
   timelineBounds,
+  timelinePlaybackSnapshots,
   timelineSnapshots,
 } from "./instance-graph.timeline";
 
@@ -66,6 +68,21 @@ describe("instance graph timeline", () => {
     ).toEqual(["overlap", "inside"]);
   });
 
+  it("treats validTo as exclusive when one state hands off to the next", () => {
+    const edges = [
+      edge("old", "2026-06-01T02:00:00.000Z", "2026-06-02T01:20:00.000Z"),
+      edge("new", "2026-06-02T01:20:00.000Z", "2026-06-03T06:40:00.000Z"),
+    ];
+
+    expect(
+      filterEdgesByTimeline(edges, {
+        enabled: true,
+        mode: "point",
+        at: new Date("2026-06-02T01:20:00.000Z").getTime(),
+      }).map((item) => item.id),
+    ).toEqual(["new"]);
+  });
+
   it("derives ordered snapshots from validity changes", () => {
     const bounds = timelineBounds(
       [edge("one", "2024-01-01", "2024-12-31"), edge("two", "2025-02-01", null)],
@@ -92,5 +109,23 @@ describe("instance graph timeline", () => {
     expect(next).toBeGreaterThan(min);
     expect(next).toBeLessThanOrEqual(max);
     expect(advanceTimeline(max, min, max)).toBe(max);
+  });
+
+  it("steps through actual observation starts instead of fixed calendar days", () => {
+    const edges = [
+      edge("first", "2024-01-01T10:00:00+08:00", "2024-01-02T09:20:00+08:00"),
+      edge("second", "2024-01-02T09:20:00+08:00", "2024-01-03T14:40:00+08:00"),
+      edge("third", "2024-01-03T14:40:00+08:00", "2024-01-04T10:00:00+08:00"),
+    ];
+    const bounds = timelineBounds(edges);
+    const snapshots = timelinePlaybackSnapshots(edges, bounds);
+
+    expect(snapshots).toEqual([
+      new Date("2024-01-01T10:00:00+08:00").getTime(),
+      new Date("2024-01-02T09:20:00+08:00").getTime(),
+      new Date("2024-01-03T14:40:00+08:00").getTime(),
+    ]);
+    expect(nextTimelineSnapshot(snapshots[0], snapshots, bounds.max)).toBe(snapshots[1]);
+    expect(nextTimelineSnapshot(snapshots[2], snapshots, bounds.max)).toBe(snapshots[2]);
   });
 });

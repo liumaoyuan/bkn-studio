@@ -76,5 +76,7 @@ describe("instance relations manual correction service", () => {
     const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit];
     expect(url).toBe("/api/copilot/data/instance-relations/rel-1/restore?networkId=navy");
     expect(init.method).toBe("POST");
+    expect(init.body).toBe("{}");
+    expect(init.headers).toMatchObject({ "Content-Type": "application/json" });
   });
 });
