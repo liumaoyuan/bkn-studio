@@ -9,6 +9,7 @@ import { describe, expect, it } from "vitest";
 
 import {
   isNotFoundError,
+  readRequestedSpaceId,
   reconcileDatasetSelections,
   resolveDataSpaceSelection,
   resolveDatasetSelection,
@@ -64,6 +65,18 @@ describe("data space selection", () => {
     { id: "default-space", is_default: true },
     { id: "recent-space", is_default: false },
   ];
+
+  it("reads the canonical space query parameter", () => {
+    expect(readRequestedSpaceId(new URLSearchParams("space=recent-space"))).toBe("recent-space");
+  });
+
+  it("reads the no-Agent import spaceId query parameter", () => {
+    expect(readRequestedSpaceId(new URLSearchParams("spaceId=recent-space"))).toBe("recent-space");
+  });
+
+  it("ignores blank space query parameters", () => {
+    expect(readRequestedSpaceId(new URLSearchParams("space=  &spaceId="))).toBe("");
+  });
 
   it("prefers an explicit space from the URL", () => {
     expect(resolveDataSpaceSelection(spaces, "recent-space", "default-space")).toBe("recent-space");

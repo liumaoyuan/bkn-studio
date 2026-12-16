@@ -29,6 +29,10 @@ export function resolveDataSpaceSelection(
   );
 }
 
+export function readRequestedSpaceId(searchParams: Pick<URLSearchParams, "get">): string {
+  return searchParams.get("space")?.trim() || searchParams.get("spaceId")?.trim() || "";
+}
+
 export function reconcileDatasetSelections(
   current: { catalogDatasetId: string; uploadDatasetId: string },
   datasets: ReadonlyArray<{ id: string }>,
