@@ -33,7 +33,7 @@ export const copilotPart = {
   copilotTimelineDatasetButton: "Import platform situation dataset",
   copilotTimelineDatasetTitle: "Import maritime situation dataset",
   copilotTimelineDatasetHint:
-    "Select a published dataset from data ingestion. Records need record_type or table_name values for ship, port, location, activity and manifest.",
+    "Select a published dataset from data ingestion. Records need record_type or table_name values for ship, port, location, event and manifest.",
   copilotTimelineDatasetSelect: "Select situation dataset",
   copilotTimelineDatasetEmpty: "No available ingestion dataset in the current data space",
   copilotTimelineDatasetLoadFailed: "Failed to load platform situation datasets",
@@ -41,7 +41,7 @@ export const copilotPart = {
     "Dataset validation failed. Fix the errors shown below before importing.",
   copilotTimelineDatasetRun: "Validate and import",
   copilotTimelineDatasetSummary:
-    "{{frames}} frames · {{ships}} ships · {{ports}} ports · {{locations}} harbor areas · {{activities}} activity snapshots",
+    "{{frames}} frames · {{ships}} ships · {{ports}} ports · {{locations}} harbor areas · {{events}} events",
   copilotTimelineDatasetWarnings: "{{count}} warnings: {{detail}}",
   copilotTimelineDatasetImportOk: "Import complete: {{tables}}",
   copilotError: "Request failed. Check that the local copilot service is running.",

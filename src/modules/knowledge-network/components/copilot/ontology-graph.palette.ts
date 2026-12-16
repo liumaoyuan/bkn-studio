@@ -42,6 +42,8 @@ const INSTANCE_TYPE_PALETTE_INDEX: Record<string, number> = {
   navy_port_ship: 0,
   活动快照: 1,
   "activity snapshot": 1,
+  事件: 3,
+  event: 3,
   港区区域: 2,
   "harbor area": 2,
   navy_port_harbor_area: 2,

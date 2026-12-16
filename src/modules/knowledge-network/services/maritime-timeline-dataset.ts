@@ -5,13 +5,13 @@
  * Conditions. See LICENSE for the full text.
  */
 
-export const MARITIME_TIMELINE_SCHEMA_VERSION = "maritime-timeline-v1";
+export const MARITIME_TIMELINE_SCHEMA_VERSION = "maritime-timeline-v2";
 
 export type TimelineRow = Record<string, unknown>;
 export type MissingFrameMode = "carry-forward" | "unknown";
 
 export type MaritimeTimelineDatasetInput = {
-  activities: TimelineRow[];
+  events: TimelineRow[];
   frames?: TimelineRow[];
   locations: TimelineRow[];
   missingFrameMode?: MissingFrameMode;
@@ -26,11 +26,11 @@ export type MaritimeTimelineIssue = {
   message: string;
   row?: number;
   severity: "error" | "warning";
-  table: "activities" | "frames" | "locations" | "ports" | "ships";
+  table: "events" | "frames" | "locations" | "ports" | "ships";
 };
 
 export type MaritimeTimelineTables = {
-  activities: TimelineRow[];
+  events: TimelineRow[];
   frames: TimelineRow[];
   locations: TimelineRow[];
   ports: TimelineRow[];
@@ -41,7 +41,7 @@ export type MaritimeTimelineNormalizationResult = {
   errors: MaritimeTimelineIssue[];
   ok: boolean;
   summary: {
-    activityCount: number;
+    eventCount: number;
     frameCount: number;
     locationCount: number;
     portCount: number;
@@ -137,7 +137,6 @@ type FrameMeta = {
   annotationWidth: number | null;
   imageHeight: number | null;
   imageWidth: number | null;
-  observedAt: number | null;
 };
 
 export function normalizeMaritimeTimelineDataset(
@@ -148,7 +147,7 @@ export function normalizeMaritimeTimelineDataset(
   const ships = input.ships.map((row) => ({ ...row }));
   const ports = input.ports.map((row) => ({ ...row }));
   const locations = input.locations.map((row) => ({ ...row }));
-  const activities = input.activities.map((row) => ({ ...row }));
+  const events = input.events.map((row) => ({ ...row }));
 
   if (input.schemaVersion && input.schemaVersion !== MARITIME_TIMELINE_SCHEMA_VERSION) {
     addIssue(
@@ -159,36 +158,28 @@ export function normalizeMaritimeTimelineDataset(
       `数据集 schema_version 为 ${input.schemaVersion}，当前按 ${MARITIME_TIMELINE_SCHEMA_VERSION} 解析`,
     );
   }
-  if (!input.missingFrameMode) {
-    addIssue(
-      issues,
-      "warning",
-      "activities",
-      "MISSING_FRAME_MODE",
-      "未声明缺失帧语义，默认按“状态未变化、沿用上次观测”计算有效期",
-    );
+  if (events.length === 0) {
+    addIssue(issues, "error", "events", "EMPTY_TABLE", "事件数据不能为空");
   }
 
   const shipIds = checkUniqueIds(ships, "ships", "instance_id", issues);
   const portIds = checkUniqueIds(ports, "ports", "facility_id", issues);
   const locationIds = checkUniqueIds(locations, "locations", "location_id", issues);
-  const activityIds = checkUniqueIds(activities, "activities", "activity_snapshot_id", issues);
-  void activityIds;
+  checkUniqueIds(events, "events", "event_id", issues);
 
-  if (ships.length === 0) {
-    addIssue(issues, "error", "ships", "EMPTY_TABLE", "舰艇数据不能为空");
-  }
-  if (ports.length === 0) {
-    addIssue(issues, "error", "ports", "EMPTY_TABLE", "军港数据不能为空");
-  }
+  if (ships.length === 0) addIssue(issues, "error", "ships", "EMPTY_TABLE", "舰艇数据不能为空");
+  if (ports.length === 0) addIssue(issues, "error", "ports", "EMPTY_TABLE", "军港数据不能为空");
   if (locations.length === 0) {
     addIssue(issues, "error", "locations", "EMPTY_TABLE", "港区区域数据不能为空");
   }
-  if (activities.length === 0) {
-    addIssue(issues, "error", "activities", "EMPTY_TABLE", "活动快照数据不能为空");
-  }
   if (frames.length === 0) {
-    addIssue(issues, "warning", "frames", "NO_FRAMES", "未提供帧清单，将仅根据观测时间推导范围");
+    addIssue(
+      issues,
+      "warning",
+      "frames",
+      "NO_FRAMES",
+      "未提供帧清单，将仅根据事件发生时间推导范围",
+    );
   }
 
   const frameMetaById = new Map<string, FrameMeta>();
@@ -223,20 +214,22 @@ export function normalizeMaritimeTimelineDataset(
       frameTimes.push(observedAt);
       frame.observed_at = new Date(observedAt).toISOString();
     }
-    const annotationWidth = numberOf(frame.annotation_width);
-    const annotationHeight = numberOf(frame.annotation_height);
     if (frameId) {
       frameMetaById.set(frameId, {
-        annotationHeight,
-        annotationWidth,
+        annotationHeight: numberOf(frame.annotation_height),
+        annotationWidth: numberOf(frame.annotation_width),
         imageHeight: numberOf(frame.image_height),
         imageWidth: numberOf(frame.image_width),
-        observedAt,
       });
     }
   });
   frameTimes.sort((left, right) => left - right);
 
+  ships.forEach((row, index) => {
+    if (!textOf(row.name)) {
+      addIssue(issues, "error", "ships", "MISSING_NAME", "舰艇名称不能为空", index, "name");
+    }
+  });
   ports.forEach((row, index) => {
     if (!textOf(row.facility_name)) {
       addIssue(
@@ -262,38 +255,57 @@ export function normalizeMaritimeTimelineDataset(
         "location_name",
       );
     }
-    const facilityId = textOf(row.facility_id);
-    if (!facilityId || !portIds.has(facilityId)) {
+    if (!portIds.has(textOf(row.facility_id))) {
       addIssue(
         issues,
         "error",
         "locations",
         "BAD_PORT_REF",
-        `港区区域引用了不存在的军港：${facilityId || "(空)"}`,
+        `港区区域引用了不存在的军港：${textOf(row.facility_id) || "(空)"}`,
         index,
         "facility_id",
       );
     }
   });
-  ships.forEach((row, index) => {
-    if (!textOf(row.name)) {
-      addIssue(issues, "error", "ships", "MISSING_NAME", "舰艇名称不能为空", index, "name");
-    }
-  });
 
-  const shipRows = new Map<string, Array<{ index: number; row: TimelineRow; time: number }>>();
-  let maxObservedAt = Number.NEGATIVE_INFINITY;
-  activities.forEach((row, index) => {
+  const eventsByShip = new Map<string, Array<{ index: number; row: TimelineRow; time: number }>>();
+  let maxOccurredAt = Number.NEGATIVE_INFINITY;
+  events.forEach((row, index) => {
+    const eventId = textOf(row.event_id);
+    const eventType = textOf(row.event_type);
+    const eventName = textOf(row.event_name);
     const shipId = textOf(row.ship_id);
-    const locationId = textOf(row.location_id);
-    const observedAt = timestampOf(row.observed_at);
+    const locationId = textOf(row.location_id) || textOf(row.to_location_id);
+    const occurredAt = timestampOf(row.occurred_at);
+    if (!eventType) {
+      addIssue(
+        issues,
+        "error",
+        "events",
+        "MISSING_EVENT_TYPE",
+        "event_type 不能为空",
+        index,
+        "event_type",
+      );
+    }
+    if (!eventName) {
+      addIssue(
+        issues,
+        "error",
+        "events",
+        "MISSING_EVENT_NAME",
+        "event_name 不能为空",
+        index,
+        "event_name",
+      );
+    }
     if (!shipId || !shipIds.has(shipId)) {
       addIssue(
         issues,
         "error",
-        "activities",
+        "events",
         "BAD_SHIP_REF",
-        `活动快照引用了不存在的舰艇：${shipId || "(空)"}`,
+        `事件 ${eventId || index} 引用了不存在的舰艇：${shipId || "(空)"}`,
         index,
         "ship_id",
       );
@@ -302,30 +314,41 @@ export function normalizeMaritimeTimelineDataset(
       addIssue(
         issues,
         "error",
-        "activities",
+        "events",
         "BAD_LOCATION_REF",
-        `活动快照引用了不存在的港区区域：${locationId || "(空)"}`,
+        `事件 ${eventId || index} 引用了不存在的港区区域：${locationId || "(空)"}`,
         index,
         "location_id",
       );
     }
-    if (observedAt === null) {
+    const fromLocationId = textOf(row.from_location_id);
+    if (fromLocationId && !locationIds.has(fromLocationId)) {
       addIssue(
         issues,
         "error",
-        "activities",
-        "INVALID_OBSERVED_AT",
-        "活动快照 observed_at 无法解析",
+        "events",
+        "BAD_FROM_LOCATION_REF",
+        `事件 ${eventId || index} 的起始区域不存在：${fromLocationId}`,
         index,
-        "observed_at",
+        "from_location_id",
+      );
+    }
+    if (occurredAt === null) {
+      addIssue(
+        issues,
+        "error",
+        "events",
+        "INVALID_OCCURRED_AT",
+        "event.occurred_at 无法解析",
+        index,
+        "occurred_at",
       );
     } else {
-      maxObservedAt = Math.max(maxObservedAt, observedAt);
-      row.observed_at = new Date(observedAt).toISOString();
+      maxOccurredAt = Math.max(maxOccurredAt, occurredAt);
+      row.occurred_at = new Date(occurredAt).toISOString();
     }
 
-    const frameId = textOf(row.frame_id);
-    const frameMeta = frameId ? frameMetaById.get(frameId) : undefined;
+    const frameMeta = frameMetaById.get(textOf(row.frame_id));
     const dims = [
       ["image_width", frameMeta?.imageWidth],
       ["image_height", frameMeta?.imageHeight],
@@ -345,7 +368,7 @@ export function normalizeMaritimeTimelineDataset(
         addIssue(
           issues,
           "error",
-          "activities",
+          "events",
           "MISSING_ANNOTATION_SIZE",
           "存在 bbox 但缺少 annotation_width / annotation_height",
           index,
@@ -364,7 +387,7 @@ export function normalizeMaritimeTimelineDataset(
           addIssue(
             issues,
             "error",
-            "activities",
+            "events",
             "BBOX_OUT_OF_BOUNDS",
             `bbox 超出标注画布 ${annotationWidth}×${annotationHeight}`,
             index,
@@ -376,92 +399,64 @@ export function normalizeMaritimeTimelineDataset(
       addIssue(
         issues,
         "error",
-        "activities",
+        "events",
         "INVALID_BBOX",
         "evidence_bbox_json 不是合法的 [x,y,w,h]",
         index,
         "evidence_bbox_json",
       );
     }
-
     if (!textOf(row.image_file)) {
       addIssue(
         issues,
         "warning",
-        "activities",
+        "events",
         "MISSING_IMAGE",
-        "活动快照缺少证据图片路径，无法展示证据卡片",
+        "事件缺少证据图片路径，无法展示证据卡片",
         index,
         "image_file",
       );
     }
-    const confidence = numberOf(row.confidence);
-    if (confidence !== null && (confidence < 0 || confidence > 1)) {
-      addIssue(
-        issues,
-        "warning",
-        "activities",
-        "CONFIDENCE_RANGE",
-        "confidence 通常在 0–1 之间",
-        index,
-        "confidence",
-      );
-    }
-    if (shipId && observedAt !== null) {
-      const list = shipRows.get(shipId) ?? [];
-      list.push({ index, row, time: observedAt });
-      shipRows.set(shipId, list);
+    if (shipId && occurredAt !== null) {
+      const list = eventsByShip.get(shipId) ?? [];
+      list.push({ index, row, time: occurredAt });
+      eventsByShip.set(shipId, list);
     }
   });
 
   const lastFrameTime =
-    frameTimes.at(-1) ?? (Number.isFinite(maxObservedAt) ? maxObservedAt : null);
+    frameTimes.at(-1) ?? (Number.isFinite(maxOccurredAt) ? maxOccurredAt : null);
   const cutoff = lastFrameTime === null ? null : lastFrameTime + DAY_MS;
   const mode = input.missingFrameMode ?? "carry-forward";
-  for (const observations of shipRows.values()) {
-    observations.sort((left, right) => left.time - right.time);
-    let previousValidTo: number | null = null;
-    observations.forEach((observation, index) => {
-      const next = observations[index + 1];
-      const explicitFrom = timestampOf(observation.row.valid_from);
-      const explicitTo = timestampOf(observation.row.valid_to);
-      const validFrom = explicitFrom ?? observation.time;
+  for (const shipEvents of eventsByShip.values()) {
+    shipEvents.sort((left, right) => left.time - right.time);
+    shipEvents.forEach((event, index) => {
+      const next = shipEvents[index + 1];
+      const explicitTo = timestampOf(event.row.valid_to);
+      const validFrom = timestampOf(event.row.valid_from) ?? event.time;
       let validTo = explicitTo;
       if (validTo === null) {
         if (mode === "carry-forward") {
           validTo = next?.time ?? cutoff;
         } else {
-          const nextFrame = frameTimes.find((time) => time > observation.time);
-          validTo = nextFrame ?? cutoff;
+          validTo = frameTimes.find((time) => time > event.time) ?? cutoff;
         }
       }
-      observation.row.valid_from = new Date(validFrom).toISOString();
+      event.row.valid_from = new Date(validFrom).toISOString();
       if (validTo !== null) {
-        observation.row.valid_to = new Date(validTo).toISOString();
+        event.row.valid_to = new Date(validTo).toISOString();
         if (validTo <= validFrom) {
           addIssue(
             issues,
             "error",
-            "activities",
+            "events",
             "INVALID_VALIDITY_RANGE",
-            `valid_to 必须晚于 valid_from`,
-            observation.index,
+            "valid_to 必须晚于 valid_from",
+            event.index,
             "valid_to",
           );
         }
       }
-      if (previousValidTo !== null && validFrom < previousValidTo) {
-        addIssue(
-          issues,
-          "error",
-          "activities",
-          "OVERLAPPING_RANGE",
-          "同一舰艇的有效期发生重叠",
-          observation.index,
-          "valid_from",
-        );
-      }
-      previousValidTo = validTo;
     });
   }
 
@@ -471,13 +466,13 @@ export function normalizeMaritimeTimelineDataset(
     errors,
     ok: errors.length === 0,
     summary: {
-      activityCount: activities.length,
+      eventCount: events.length,
       frameCount: frames.length,
       locationCount: locations.length,
       portCount: ports.length,
       shipCount: ships.length,
     },
-    tables: { activities, frames, locations, ports, ships },
+    tables: { events, frames, locations, ports, ships },
     warnings,
   };
 }

@@ -22,7 +22,10 @@ describe("InstanceEvidenceCard", () => {
           annotationWidth: 1852,
           bbox: { height: 176, width: 185.2, x: 370.4, y: 880 },
           confidence: 0.91,
+          eventName: "出航准备",
+          eventType: "状态变更",
           frameId: "frame-12",
+          fromLocationId: "",
           imageHeight: 1760,
           imageFile: "annotated/port.jpg",
           imageUrl: "/studio/_demo_data/annotated/port.jpg",
@@ -30,6 +33,7 @@ describe("InstanceEvidenceCard", () => {
           movementState: "靠泊",
           observedAt: "2026-06-12T10:00:00+08:00",
           subLocation: "南部主码头",
+          toLocationId: "LOC-SOUTH_QUAY",
         }}
         locationLabel="南部主码头"
         nodeLabel="D-203"
@@ -44,7 +48,7 @@ describe("InstanceEvidenceCard", () => {
       left: "25%",
       top: "55%",
     });
-    expect(screen.getByText("出航准备")).toBeInTheDocument();
+    expect(screen.getByText("状态变更 · 出航准备")).toBeInTheDocument();
     expect(screen.getByText("0.91")).toBeInTheDocument();
   });
 });

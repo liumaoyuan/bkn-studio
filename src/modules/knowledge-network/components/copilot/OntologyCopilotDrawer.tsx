@@ -3973,7 +3973,7 @@ export const OntologyCopilotDrawer = forwardRef<
               <div className={styles.indexBox}>
                 <div className={styles.indexTitle}>
                   {t("knowledgeNetwork.copilotTimelineDatasetSummary", {
-                    activities: timelineValidation.summary.activityCount,
+                    events: timelineValidation.summary.eventCount,
                     frames: timelineValidation.summary.frameCount,
                     locations: timelineValidation.summary.locationCount,
                     ports: timelineValidation.summary.portCount,

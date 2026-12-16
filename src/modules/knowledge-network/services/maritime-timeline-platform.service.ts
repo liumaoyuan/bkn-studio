@@ -27,7 +27,7 @@ import {
 const PAGE_SIZE = 500;
 
 type GroupedTimelineTables = {
-  activities: TimelineRow[];
+  events: TimelineRow[];
   frames: TimelineRow[];
   locations: TimelineRow[];
   ports: TimelineRow[];
@@ -35,10 +35,13 @@ type GroupedTimelineTables = {
 };
 
 const TABLE_ALIASES: Record<string, keyof GroupedTimelineTables> = {
-  activity: "activities",
-  activities: "activities",
-  activity_snapshot: "activities",
-  活动快照: "activities",
+  activity: "events",
+  activities: "events",
+  activity_snapshot: "events",
+  event: "events",
+  events: "events",
+  事件: "events",
+  活动快照: "events",
   frame: "frames",
   frames: "frames",
   manifest: "frames",
@@ -76,7 +79,7 @@ export function groupMaritimeTimelineRecords(
   tables: GroupedTimelineTables;
 } {
   const tables: GroupedTimelineTables = {
-    activities: [],
+    events: [],
     frames: [],
     locations: [],
     ports: [],
@@ -266,16 +269,20 @@ export async function importNormalizedMaritimeTimelineDataset(
     },
     {
       fields: [
-        ["activity_snapshot_id", "activity_snapshot_id", "string"],
+        ["event_id", "event_id", "string"],
+        ["event_type", "event_type", "string"],
+        ["event_name", "event_name", "string"],
         ["ship_id", "ship_id", "string"],
         ["location_id", "location_id", "string"],
-        ["observed_at", "observed_at", "datetime"],
+        ["from_location_id", "from_location_id", "string"],
+        ["occurred_at", "occurred_at", "datetime"],
         ["valid_from", "valid_from", "datetime"],
         ["valid_to", "valid_to", "datetime"],
         ["frame_id", "frame_id", "string"],
         ["activity", "activity", "string"],
         ["movement_state", "movement_state", "string"],
         ["sub_location", "sub_location", "string"],
+        ["description", "description", "string"],
         ["image_file", "image_file", "string"],
         ["image_width", "image_width", "number"],
         ["image_height", "image_height", "number"],
@@ -284,11 +291,11 @@ export async function importNormalizedMaritimeTimelineDataset(
         ["evidence_bbox_json", "evidence_bbox_json", "string"],
         ["confidence", "confidence", "number"],
       ],
-      filename: "activities.csv",
-      objectTypeId: "navy_port_activity_snapshot",
-      objectTypeName: "活动快照",
-      primaryKey: "activity_snapshot_id",
-      rows: normalized.tables.activities,
+      filename: "events.csv",
+      objectTypeId: "navy_port_event",
+      objectTypeName: "事件",
+      primaryKey: "event_id",
+      rows: normalized.tables.events,
     },
   ];
 

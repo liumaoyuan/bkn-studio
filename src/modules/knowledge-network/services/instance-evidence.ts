@@ -23,7 +23,10 @@ export type InstanceEvidence = {
   annotationWidth: number;
   bbox: EvidenceBbox | null;
   confidence: number | null;
+  eventName: string;
+  eventType: string;
   frameId: string;
+  fromLocationId: string;
   imageHeight: number | null;
   imageFile: string;
   imageUrl: string;
@@ -31,6 +34,7 @@ export type InstanceEvidence = {
   movementState: string;
   observedAt: string;
   subLocation: string;
+  toLocationId: string;
 };
 
 function textOf(value: unknown): string {
@@ -81,13 +85,17 @@ export function extractInstanceEvidence(edge: InstanceGraphEdge): InstanceEviden
   const properties = edge.properties ?? {};
   const imageFile = textOf(properties.image_file);
   if (!imageFile) return null;
+  const eventName = textOf(properties.event_name) || textOf(properties.activity) || edge.name;
   return {
-    activity: textOf(properties.activity) || edge.name,
+    activity: eventName,
     annotationHeight: positiveIntegerOf(properties.annotation_height) ?? ANNOTATION_CANVAS_HEIGHT,
     annotationWidth: positiveIntegerOf(properties.annotation_width) ?? ANNOTATION_CANVAS_WIDTH,
     bbox: parseBbox(properties.evidence_bbox_json),
     confidence: numberOf(properties.confidence),
+    eventName,
+    eventType: textOf(properties.event_type),
     frameId: textOf(properties.frame_id),
+    fromLocationId: textOf(properties.from_location_id),
     imageHeight: positiveIntegerOf(properties.image_height),
     imageFile,
     imageUrl: evidenceImageUrl(imageFile),
@@ -95,6 +103,7 @@ export function extractInstanceEvidence(edge: InstanceGraphEdge): InstanceEviden
     movementState: textOf(properties.movement_state),
     observedAt: textOf(properties.observed_at) || edge.validFrom || "",
     subLocation: textOf(properties.sub_location),
+    toLocationId: textOf(properties.location_id) || textOf(properties.to_location_id),
   };
 }
 

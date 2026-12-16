@@ -175,59 +175,77 @@ describe("InstanceGraphSection search", () => {
     expect(screen.getByRole("button", { name: /只看相关/ })).toBeInTheDocument();
   });
 
-  it("collapses temporal snapshots and enables frame-by-frame playback by default", async () => {
+  it("derives declared current-position relations from events and enables playback", async () => {
     loadInstanceGraphMock.mockResolvedValue({
       nodes: [
         nodes[0],
         nodes[1],
         {
-          id: "snapshot-1",
+          id: "event-1",
           label: "待命",
-          objectTypeId: "activity_snapshot",
-          objectTypeName: "活动快照",
-          row: { activity: "待命", frame_id: "frame-01" },
+          objectTypeId: "navy_port_event",
+          objectTypeName: "事件",
+          row: {
+            event_id: "EVENT-1",
+            event_name: "待命",
+            event_type: "初始部署",
+            frame_id: "frame-01",
+            location_id: "base-1",
+            ship_id: "ship-1",
+            valid_from: "2026-06-01T02:00:00.000Z",
+            valid_to: "2026-06-02T02:00:00.000Z",
+          },
         },
         {
-          id: "snapshot-2",
+          id: "event-2",
           label: "出航",
-          objectTypeId: "activity_snapshot",
-          objectTypeName: "活动快照",
-          row: { activity: "出航", frame_id: "frame-02" },
+          objectTypeId: "navy_port_event",
+          objectTypeName: "事件",
+          row: {
+            event_id: "EVENT-2",
+            event_name: "出航",
+            event_type: "状态变更",
+            frame_id: "frame-02",
+            location_id: "base-1",
+            ship_id: "ship-1",
+            valid_from: "2026-06-02T02:00:00.000Z",
+            valid_to: "2026-06-03T02:00:00.000Z",
+          },
         },
       ],
       edges: [
         {
-          id: "observe-1",
-          name: "观测舰艇",
-          relationTypeId: "observes",
-          source: "snapshot-1",
+          id: "involves-1",
+          name: "涉及舰艇",
+          relationTypeId: "event_involves_ship",
+          source: "event-1",
           target: "ship-1",
           validFrom: "2026-06-01T02:00:00.000Z",
           validTo: "2026-06-02T02:00:00.000Z",
         },
         {
-          id: "located-1",
+          id: "occurred-1",
           name: "发生于",
-          relationTypeId: "located",
-          source: "snapshot-1",
+          relationTypeId: "event_occurred_at",
+          source: "event-1",
           target: "base-1",
           validFrom: "2026-06-01T02:00:00.000Z",
           validTo: "2026-06-02T02:00:00.000Z",
         },
         {
-          id: "observe-2",
-          name: "观测舰艇",
-          relationTypeId: "observes",
-          source: "snapshot-2",
+          id: "involves-2",
+          name: "涉及舰艇",
+          relationTypeId: "event_involves_ship",
+          source: "event-2",
           target: "ship-1",
           validFrom: "2026-06-02T02:00:00.000Z",
           validTo: "2026-06-03T02:00:00.000Z",
         },
         {
-          id: "located-2",
+          id: "occurred-2",
           name: "发生于",
-          relationTypeId: "located",
-          source: "snapshot-2",
+          relationTypeId: "event_occurred_at",
+          source: "event-2",
           target: "base-1",
           validFrom: "2026-06-02T02:00:00.000Z",
           validTo: "2026-06-03T02:00:00.000Z",
@@ -238,13 +256,26 @@ describe("InstanceGraphSection search", () => {
         graphData.objectTypes[1],
         {
           bound: true,
-          id: "activity_snapshot",
+          id: "navy_port_event",
           instanceCount: 2,
           loaded: true,
-          name: "活动快照",
+          name: "事件",
         },
       ],
-      relations: graphData.relations,
+      relations: [
+        ...graphData.relations,
+        {
+          droppedKeys: 0,
+          edges: 0,
+          id: "navy_port_ship_current_at",
+          loaded: true,
+          name: "当前位于",
+          sourceObjectTypeId: "ship",
+          sourceObjectTypeName: "舰艇",
+          targetObjectTypeId: "naval_base",
+          targetObjectTypeName: "军港",
+        },
+      ],
       stats: { ...graphData.stats, edges: 4, instances: 4 },
     });
     render(
@@ -257,10 +288,33 @@ describe("InstanceGraphSection search", () => {
     expect(screen.getByRole("checkbox", { name: "按时间过滤关系" })).toBeChecked();
     expect(screen.queryByLabelText("节点：待命")).not.toBeInTheDocument();
     expect(screen.getAllByText(/第 1\/2 帧/).length).toBeGreaterThan(0);
+    expect(screen.getAllByText(/本帧事件/).length).toBeGreaterThan(0);
+
+    const expandEvents = screen.getByRole("checkbox", { name: "展开本帧事件" });
+    expect(expandEvents).not.toBeChecked();
+    fireEvent.click(expandEvents);
+    expect(
+      screen.getByText("已展开本帧事件；涉及舰艇、发生于、起始于均来自本体关系"),
+    ).toBeInTheDocument();
+    expect(screen.getByLabelText("节点：待命")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: /初始部署 · 左营舰/ }));
+    expect(screen.getByLabelText("节点：待命")).toHaveAttribute("data-selected", "true");
 
     fireEvent.click(screen.getByRole("button", { name: "下一帧" }));
     await waitFor(() => {
       expect(screen.getAllByText(/第 2\/2 帧/).length).toBeGreaterThan(0);
     });
+    expect(screen.queryByLabelText("节点：待命")).not.toBeInTheDocument();
+    expect(screen.getByLabelText("节点：出航")).toBeInTheDocument();
+
+    const timeToggle = screen.getByRole("checkbox", { name: "按时间过滤关系" });
+    fireEvent.click(timeToggle);
+    expect(timeToggle).not.toBeChecked();
+    expect(expandEvents).not.toBeChecked();
+    expect(expandEvents).toBeDisabled();
+    expect(
+      screen.getByText("由事件推导的“当前位于”关系已隐藏；勾选“按时间过滤关系”后按帧查看"),
+    ).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "态势回放" })).toBeDisabled();
   });
 });

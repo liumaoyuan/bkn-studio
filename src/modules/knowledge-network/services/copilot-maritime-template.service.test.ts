@@ -25,11 +25,11 @@ describe("maritime timeline template relation mappings", () => {
 
     await persistMaritimeTimelineRelationMappings("navy_port_timeline");
 
-    expect(saveMapping).toHaveBeenCalledTimes(3);
+    expect(saveMapping).toHaveBeenCalledTimes(5);
     expect(saveMapping).toHaveBeenCalledWith({
       autoCreate: true,
       networkId: "navy_port_timeline",
-      relationTypeId: "navy_port_activity_observes",
+      relationTypeId: "navy_port_event_involves_ship",
       sourceProperty: "ship_id",
       targetProperty: "instance_id",
       validFromProperty: "valid_from",

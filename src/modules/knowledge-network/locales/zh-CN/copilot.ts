@@ -30,14 +30,14 @@ export const copilotPart = {
   copilotTimelineDatasetButton: "从平台态势数据集导入",
   copilotTimelineDatasetTitle: "导入军港态势数据集",
   copilotTimelineDatasetHint:
-    "选择数据入库中发布的军港态势数据集。记录需包含 record_type 或 table_name，并区分 ship、port、location、activity、manifest。",
+    "选择数据入库中发布的军港态势数据集。记录需包含 record_type 或 table_name，并区分 ship、port、location、event、manifest。",
   copilotTimelineDatasetSelect: "选择态势数据集",
   copilotTimelineDatasetEmpty: "当前数据空间没有可用的入库数据集",
   copilotTimelineDatasetLoadFailed: "加载平台态势数据集失败",
   copilotTimelineDatasetValidationFailed: "态势数据集校验未通过，请先按下方的错误修正数据",
   copilotTimelineDatasetRun: "校验并导入",
   copilotTimelineDatasetSummary:
-    "{{frames}} 帧 · {{ships}} 艘舰艇 · {{ports}} 个军港 · {{locations}} 个港区区域 · {{activities}} 条活动快照",
+    "{{frames}} 帧 · {{ships}} 艘舰艇 · {{ports}} 个军港 · {{locations}} 个港区区域 · {{events}} 个事件",
   copilotTimelineDatasetWarnings: "{{count}} 条警告：{{detail}}",
   copilotTimelineDatasetImportOk: "导入完成：{{tables}}",
   copilotError: "请求失败，请确认本地 copilot 服务已启动。",

@@ -93,8 +93,7 @@ export function InstanceSituationView({
     startY: number;
   } | null>(null);
   const initializedRef = useRef(false);
-  const renderedImageWidth = imageWidth ?? annotationWidth;
-  const renderedImageHeight = imageHeight ?? annotationHeight;
+  const hasKnownImageSize = imageWidth !== undefined && imageHeight !== undefined;
 
   useEffect(() => {
     setImageFailed(false);
@@ -295,10 +294,14 @@ export function InstanceSituationView({
                 draggable={false}
                 onError={() => setImageFailed(true)}
                 src={backgroundImageUrl}
-                style={{
-                  height: `${(renderedImageHeight / annotationHeight) * 100}%`,
-                  width: `${(renderedImageWidth / annotationWidth) * 100}%`,
-                }}
+                style={
+                  hasKnownImageSize
+                    ? {
+                        height: `${((imageHeight ?? annotationHeight) / annotationHeight) * 100}%`,
+                        width: `${((imageWidth ?? annotationWidth) / annotationWidth) * 100}%`,
+                      }
+                    : undefined
+                }
               />
             )}
             {markers.map((marker) => {

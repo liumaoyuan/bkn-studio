@@ -51,7 +51,11 @@ import {
   timelineBounds,
   timelinePlaybackSnapshots,
 } from "@/modules/knowledge-network/services/instance-graph.timeline";
-import { collapseTemporalBridgeSnapshots } from "@/modules/knowledge-network/services/instance-graph.projection";
+import {
+  expandEventTimelineGraphForFrame,
+  projectEventTimelineGraph,
+  SHIP_CURRENT_AT_RELATION_ID,
+} from "@/modules/knowledge-network/services/instance-graph.projection";
 import { extractInstanceEvidence } from "@/modules/knowledge-network/services/instance-evidence";
 import { instancePaletteFor } from "@/modules/knowledge-network/components/copilot/ontology-graph.palette";
 
@@ -146,6 +150,7 @@ export function InstanceGraphSection({ networkId }: Props) {
   const [timeFrom, setTimeFrom] = useState<number | null>(null);
   const [timeTo, setTimeTo] = useState<number | null>(null);
   const [timePlaying, setTimePlaying] = useState(false);
+  const [showFrameEvents, setShowFrameEvents] = useState(false);
   const [typeFilters, setTypeFilters] = useState<string[]>([]);
   const [viewMode, setViewMode] = useState<"net" | "tree" | "situation">("net");
   const [collapsedIds, setCollapsedIds] = useState<Set<string>>(new Set());
@@ -248,6 +253,7 @@ export function InstanceGraphSection({ networkId }: Props) {
     setTimeFrom(null);
     setTimeTo(null);
     setTimePlaying(false);
+    setShowFrameEvents(false);
     setNotice(null);
     try {
       const data = await loadInstanceGraph(networkId);
@@ -268,11 +274,42 @@ export function InstanceGraphSection({ networkId }: Props) {
 
   const rawMerged = useMemo(() => (data ? mergeGraph(data, extra) : null), [data, extra]);
   const projection = useMemo(
-    () => (rawMerged ? collapseTemporalBridgeSnapshots(rawMerged) : null),
+    () => (rawMerged ? projectEventTimelineGraph(rawMerged) : null),
     [rawMerged],
   );
-  const merged = projection?.graph ?? null;
-  const collapsedSnapshotCount = projection?.collapsedCount ?? 0;
+  const projectedGraph = projection?.graph ?? null;
+  const projectedEventCount = projection?.eventCount ?? 0;
+  const timelineEdges = useMemo(() => projectedGraph?.edges ?? [], [projectedGraph?.edges]);
+  const timeBounds = useMemo(() => timelineBounds(timelineEdges), [timelineEdges]);
+  const timeSnapshots = useMemo(
+    () => timelinePlaybackSnapshots(timelineEdges, timeBounds),
+    [timelineEdges, timeBounds],
+  );
+  const timeMin = timeSnapshots[0] ?? timeBounds.min;
+  const timeMax = timeSnapshots[timeSnapshots.length - 1] ?? timeBounds.max;
+  const hasTemporalEdges = useMemo(
+    () => timelineEdges.some((edge) => Boolean(edge.validFrom || edge.validTo)),
+    [timelineEdges],
+  );
+  const activeFrameIndex = useMemo(() => {
+    const at = timeAt ?? timeMin;
+    let index = 0;
+    for (let cursor = 0; cursor < timeSnapshots.length; cursor += 1) {
+      if ((timeSnapshots[cursor] ?? Number.POSITIVE_INFINITY) <= at + 1000) {
+        index = cursor;
+      } else {
+        break;
+      }
+    }
+    return index;
+  }, [timeAt, timeMin, timeSnapshots]);
+  const activeFrameTime = timeSnapshots[activeFrameIndex] ?? timeMin;
+  const merged = useMemo(() => {
+    if (!projectedGraph || !rawMerged || !showFrameEvents || !timeEnabled || timeMode !== "point") {
+      return projectedGraph;
+    }
+    return expandEventTimelineGraphForFrame(projectedGraph, rawMerged, activeFrameTime);
+  }, [activeFrameTime, projectedGraph, rawMerged, showFrameEvents, timeEnabled, timeMode]);
 
   const hierarchy = useMemo(() => {
     if (!merged) {
@@ -351,21 +388,8 @@ export function InstanceGraphSection({ networkId }: Props) {
     }));
   };
 
-  const timelineEdges = useMemo(() => merged?.edges ?? [], [merged?.edges]);
-  const timeBounds = useMemo(() => timelineBounds(timelineEdges), [timelineEdges]);
-  const timeSnapshots = useMemo(
-    () => timelinePlaybackSnapshots(timelineEdges, timeBounds),
-    [timelineEdges, timeBounds],
-  );
-  const timeMin = timeSnapshots[0] ?? timeBounds.min;
-  const timeMax = timeSnapshots[timeSnapshots.length - 1] ?? timeBounds.max;
-  const hasTemporalEdges = useMemo(
-    () => timelineEdges.some((edge) => Boolean(edge.validFrom || edge.validTo)),
-    [timelineEdges],
-  );
-
   useEffect(() => {
-    if (!merged || autoTimeInitializedRef.current) return;
+    if (!projectedGraph || autoTimeInitializedRef.current) return;
     autoTimeInitializedRef.current = true;
     if (!hasTemporalEdges || timeSnapshots.length === 0) return;
     setTimeEnabled(true);
@@ -373,10 +397,37 @@ export function InstanceGraphSection({ networkId }: Props) {
     setTimeAt(timeMin);
     setTimeFrom(timeBounds.min);
     setTimeTo(timeBounds.max);
-  }, [hasTemporalEdges, merged, timeBounds.max, timeBounds.min, timeMin, timeSnapshots.length]);
+  }, [
+    hasTemporalEdges,
+    projectedGraph,
+    timeBounds.max,
+    timeBounds.min,
+    timeMin,
+    timeSnapshots.length,
+  ]);
 
   const timeEdges = useMemo(() => {
-    if (!timeEnabled) return filterEdgesByTimeline(timelineEdges, { enabled: false });
+    const edges = merged?.edges ?? [];
+    if (!timeEnabled) {
+      return edges.filter((edge) => edge.relationTypeId !== SHIP_CURRENT_AT_RELATION_ID);
+    }
+    return timeMode === "range"
+      ? filterEdgesByTimeline(edges, {
+          enabled: true,
+          mode: "range",
+          from: timeFrom ?? timeBounds.min,
+          to: timeTo ?? timeBounds.max,
+        })
+      : filterEdgesByTimeline(edges, {
+          enabled: true,
+          mode: "point",
+          at: timeAt ?? timeMin,
+        });
+  }, [merged?.edges, timeAt, timeBounds, timeEnabled, timeFrom, timeMin, timeMode, timeTo]);
+  const projectedTimeEdges = useMemo(() => {
+    if (!timeEnabled) {
+      return timelineEdges.filter((edge) => edge.relationTypeId !== SHIP_CURRENT_AT_RELATION_ID);
+    }
     return timeMode === "range"
       ? filterEdgesByTimeline(timelineEdges, {
           enabled: true,
@@ -407,6 +458,11 @@ export function InstanceGraphSection({ networkId }: Props) {
       setSelectedEdgeId(null);
     }
   }, [selectedEdgeId, timeEdges]);
+  useEffect(() => {
+    if (selectedId && merged && !merged.nodes.some((node) => node.id === selectedId)) {
+      setSelectedId(null);
+    }
+  }, [merged, selectedId]);
 
   useEffect(() => {
     if (!timeEnabled || !timePlaying) return undefined;
@@ -448,22 +504,14 @@ export function InstanceGraphSection({ networkId }: Props) {
     timeTo,
   ]);
 
-  const activeFrameIndex = useMemo(() => {
-    const at = timeAt ?? timeMin;
-    let index = 0;
-    for (let cursor = 0; cursor < timeSnapshots.length; cursor += 1) {
-      if ((timeSnapshots[cursor] ?? Number.POSITIVE_INFINITY) <= at + 1000) {
-        index = cursor;
-      } else {
-        break;
-      }
-    }
-    return index;
-  }, [timeAt, timeMin, timeSnapshots]);
-  const activeFrameTime = timeSnapshots[activeFrameIndex] ?? timeMin;
   const frameChangeItems = useMemo(() => {
     if (!timeEnabled || !merged) return [];
     const nodeById = new Map(merged.nodes.map((node) => [node.id, node]));
+    const locationByBusinessId = new Map(
+      merged.nodes
+        .filter((node) => node.objectTypeId === "navy_port_harbor_area")
+        .map((node) => [String(node.row.location_id ?? ""), node]),
+    );
     return timelineEdges
       .filter((edge) => {
         const start = edge.validFrom ? new Date(edge.validFrom).getTime() : Number.NaN;
@@ -471,11 +519,22 @@ export function InstanceGraphSection({ networkId }: Props) {
       })
       .map((edge) => {
         const evidence = extractInstanceEvidence(edge);
+        const propertyText = (value: unknown) =>
+          typeof value === "string" || typeof value === "number" ? String(value).trim() : "";
+        const eventType = propertyText(edge.properties?.event_type);
+        const eventName =
+          propertyText(edge.properties?.event_name) || evidence?.eventName || edge.name;
+        const fromLocationId = propertyText(edge.properties?.from_location_id);
+        const fromLocation = fromLocationId ? locationByBusinessId.get(fromLocationId) : undefined;
         return {
-          activity: evidence?.activity ?? edge.name,
+          activity: eventName,
           annotationHeight: evidence?.annotationHeight,
           annotationWidth: evidence?.annotationWidth,
+          eventNodeId: propertyText(edge.properties?.eventSourceNodeId),
+          eventName,
+          eventType,
           frameId: evidence?.frameId ?? "",
+          fromLabel: fromLocation?.label ?? fromLocationId,
           id: edge.id,
           imageHeight: evidence?.imageHeight ?? undefined,
           imageUrl: evidence?.imageUrl ?? "",
@@ -492,8 +551,11 @@ export function InstanceGraphSection({ networkId }: Props) {
     frameChangeItems[0];
   const currentFrameImageUrl = currentFrameEvidence?.imageUrl ?? "";
   const emphasizedNodeIds = useMemo(
-    () => frameChangeItems.map((item) => item.sourceId),
-    [frameChangeItems],
+    () =>
+      frameChangeItems.flatMap((item) =>
+        showFrameEvents && item.eventNodeId ? [item.sourceId, item.eventNodeId] : [item.sourceId],
+      ),
+    [frameChangeItems, showFrameEvents],
   );
   const totalShipCount = useMemo(
     () =>
@@ -513,7 +575,7 @@ export function InstanceGraphSection({ networkId }: Props) {
     if (!merged) return [];
     const nodeById = new Map(merged.nodes.map((node) => [node.id, node]));
     return timeEdges.flatMap((edge) => {
-      if (edge.relationTypeId !== "collapsed_temporal_bridge") return [];
+      if (edge.relationTypeId !== SHIP_CURRENT_AT_RELATION_ID) return [];
       const evidence = extractInstanceEvidence(edge);
       const node = nodeById.get(edge.source);
       if (!evidence?.bbox || !node) return [];
@@ -572,10 +634,10 @@ export function InstanceGraphSection({ networkId }: Props) {
 
   const layoutEdges = useMemo(() => {
     const visibleNodeIds = new Set(visibleNodes.map((node) => node.id));
-    return timelineEdges.filter(
+    return (merged?.edges ?? []).filter(
       (edge) => visibleNodeIds.has(edge.source) && visibleNodeIds.has(edge.target),
     );
-  }, [timelineEdges, visibleNodes]);
+  }, [merged?.edges, visibleNodes]);
 
   const visibleCanvasGraph = useMemo(() => {
     const visibleNodeIds = new Set(visibleNodes.map((node) => node.id));
@@ -670,11 +732,11 @@ export function InstanceGraphSection({ networkId }: Props) {
   }, [selected]);
   const selectedEvidence = useMemo(() => {
     if (!merged || !selected) return null;
-    const edge = timeEdges.find(
+    const edge = projectedTimeEdges.find(
       (item) =>
-        item.source === selected.id &&
-        item.relationTypeId === "collapsed_temporal_bridge" &&
-        extractInstanceEvidence(item),
+        extractInstanceEvidence(item) &&
+        item.relationTypeId === SHIP_CURRENT_AT_RELATION_ID &&
+        (item.source === selected.id || item.properties?.eventSourceNodeId === selected.id),
     );
     if (!edge) return null;
     const evidence = extractInstanceEvidence(edge);
@@ -684,7 +746,7 @@ export function InstanceGraphSection({ networkId }: Props) {
       evidence,
       locationLabel: target?.label ?? evidence.subLocation,
     };
-  }, [merged, selected, timeEdges]);
+  }, [merged, projectedTimeEdges, selected]);
   const showFrameSummary = timeEnabled && timeMode === "point" && !selected && !selectedEdge;
   const hasSidePanel = Boolean(selected || selectedEdge || showFrameSummary);
 
@@ -1001,7 +1063,7 @@ export function InstanceGraphSection({ networkId }: Props) {
                 : t("knowledgeNetwork.instanceGraphTreeView")}
             </AppButton>
             <AppButton
-              disabled={collapsedSnapshotCount === 0}
+              disabled={projectedEventCount === 0 || !timeEnabled}
               onClick={() => setViewMode((mode) => (mode === "situation" ? "net" : "situation"))}
               size="small"
             >
@@ -1076,10 +1138,21 @@ export function InstanceGraphSection({ networkId }: Props) {
                   checked={timeEnabled}
                   onChange={(event) => {
                     setTimeEnabled(event.target.checked);
-                    if (!event.target.checked) setTimePlaying(false);
+                    if (!event.target.checked) {
+                      setTimePlaying(false);
+                      setShowFrameEvents(false);
+                      setViewMode((mode) => (mode === "situation" ? "net" : mode));
+                    }
                   }}
                 >
                   {t("knowledgeNetwork.instanceGraphTimeToggle")}
+                </Checkbox>
+                <Checkbox
+                  checked={showFrameEvents && timeEnabled && timeMode === "point"}
+                  disabled={!timeEnabled || timeMode !== "point"}
+                  onChange={(event) => setShowFrameEvents(event.target.checked)}
+                >
+                  {t("knowledgeNetwork.instanceGraphExpandFrameEvents")}
                 </Checkbox>
                 {timeEnabled ? (
                   <>
@@ -1088,6 +1161,7 @@ export function InstanceGraphSection({ networkId }: Props) {
                         const mode = event.target.value as "point" | "range";
                         setTimeMode(mode);
                         setTimePlaying(false);
+                        if (mode !== "point") setShowFrameEvents(false);
                         if (mode === "range") {
                           setTimeFrom((current) => current ?? timeBounds.min);
                           setTimeTo((current) => current ?? timeBounds.max);
@@ -1205,11 +1279,15 @@ export function InstanceGraphSection({ networkId }: Props) {
                   </>
                 ) : null}
               </div>
-              {collapsedSnapshotCount > 0 ? (
+              {projectedEventCount > 0 ? (
                 <div className={styles.projectionNote}>
-                  {t("knowledgeNetwork.instanceGraphCollapsedSnapshots", {
-                    count: collapsedSnapshotCount,
-                  })}
+                  {showFrameEvents
+                    ? t("knowledgeNetwork.instanceGraphEventProjectionExpanded")
+                    : timeEnabled
+                      ? t("knowledgeNetwork.instanceGraphEventProjection", {
+                          count: projectedEventCount,
+                        })
+                      : t("knowledgeNetwork.instanceGraphEventProjectionHidden")}
                 </div>
               ) : null}
               {timeEnabled && timeMode === "point" ? (
@@ -1249,7 +1327,7 @@ export function InstanceGraphSection({ networkId }: Props) {
                 </div>
               ) : null}
               <div className={styles.graphWrap} ref={graphWrapRef}>
-                {viewMode === "situation" && collapsedSnapshotCount > 0 && currentFrameImageUrl ? (
+                {viewMode === "situation" && projectedEventCount > 0 && currentFrameImageUrl ? (
                   <InstanceSituationView
                     annotationHeight={currentFrameEvidence?.annotationHeight}
                     annotationWidth={currentFrameEvidence?.annotationWidth}
@@ -1294,7 +1372,7 @@ export function InstanceGraphSection({ networkId }: Props) {
                   <Empty description={t("knowledgeNetwork.instanceGraphNoMatch")} />
                 ) : (
                   <InstanceGraphCanvas
-                    defaultShowIsolatedNodes={collapsedSnapshotCount > 0}
+                    defaultShowIsolatedNodes={projectedEventCount > 0}
                     emphasizedNodeIds={emphasizedNodeIds}
                     edges={visibleCanvasGraph.edges}
                     emptyText={t("knowledgeNetwork.instanceGraphEmpty")}
@@ -1562,20 +1640,26 @@ export function InstanceGraphSection({ networkId }: Props) {
                           <button
                             className={styles.frameChangeItem}
                             onClick={() => {
-                              setSelectedId(item.sourceId);
+                              const nodeId =
+                                showFrameEvents && item.eventNodeId
+                                  ? item.eventNodeId
+                                  : item.sourceId;
+                              setSelectedId(nodeId);
                               setSelectedEdgeId(null);
                               setFocusOnly(false);
                               setSearchFocus((current) => ({
-                                nodeId: item.sourceId,
+                                nodeId,
                                 version: current.version + 1,
                               }));
                             }}
                             type="button"
                           >
                             <span className={styles.frameChangeRoute}>
-                              {item.source} → {item.target}
+                              {item.eventType ? `${item.eventType} · ` : ""}
+                              {item.source} {item.fromLabel ? `${item.fromLabel} → ` : "→ "}
+                              {item.target}
                             </span>
-                            <span className={styles.frameChangeActivity}>{item.activity}</span>
+                            <span className={styles.frameChangeActivity}>{item.eventName}</span>
                           </button>
                         </li>
                       ))}

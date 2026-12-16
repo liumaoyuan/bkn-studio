@@ -14,18 +14,30 @@ const RELATION_MAPPINGS = [
     targetProperty: "facility_id",
   },
   {
-    relationTypeId: "navy_port_activity_observes",
+    relationTypeId: "navy_port_event_involves_ship",
     sourceProperty: "ship_id",
     targetProperty: "instance_id",
     validFromProperty: "valid_from",
     validToProperty: "valid_to",
   },
   {
-    relationTypeId: "navy_port_activity_occurred_at",
+    relationTypeId: "navy_port_event_occurred_at",
     sourceProperty: "location_id",
     targetProperty: "location_id",
     validFromProperty: "valid_from",
     validToProperty: "valid_to",
+  },
+  {
+    relationTypeId: "navy_port_event_from_area",
+    sourceProperty: "from_location_id",
+    targetProperty: "location_id",
+    validFromProperty: "valid_from",
+    validToProperty: "valid_to",
+  },
+  {
+    relationTypeId: "navy_port_ship_current_at",
+    sourceProperty: "current_location_id",
+    targetProperty: "location_id",
   },
 ] as const;
 

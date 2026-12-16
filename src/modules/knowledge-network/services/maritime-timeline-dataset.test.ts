@@ -50,16 +50,19 @@ const input: MaritimeTimelineDatasetInput = {
       location_name: "南部主码头",
     },
   ],
-  activities: [
+  events: [
     {
       activity: "靠泊补给",
-      activity_snapshot_id: "activity-1",
       confidence: 0.93,
+      event_id: "event-1",
+      event_name: "初始进入南部主码头",
+      event_type: "初始部署",
       evidence_bbox_json: "[100, 200, 30, 20]",
+      from_location_id: "",
       frame_id: "frame-01",
       image_file: "annotated/frame1.jpg",
       location_id: "dock-1",
-      observed_at: "2026-06-01T10:00:00+08:00",
+      occurred_at: "2026-06-01T10:00:00+08:00",
       ship_id: "ship-D203",
     },
   ],
@@ -72,13 +75,13 @@ describe("maritime timeline dataset normalization", () => {
     expect(result.ok).toBe(true);
     expect(result.errors).toEqual([]);
     expect(result.summary).toMatchObject({
-      activityCount: 1,
+      eventCount: 1,
       frameCount: 2,
       locationCount: 1,
       portCount: 1,
       shipCount: 1,
     });
-    expect(result.tables.activities[0]).toMatchObject({
+    expect(result.tables.events[0]).toMatchObject({
       annotation_height: 1760,
       annotation_width: 1852,
       image_height: 1760,
@@ -92,9 +95,9 @@ describe("maritime timeline dataset normalization", () => {
     const broken = structuredClone(input);
     broken.ships[0].name = "";
     broken.locations[0].facility_id = "missing-port";
-    broken.activities[0].ship_id = "missing-ship";
-    broken.activities[0].location_id = "missing-location";
-    broken.activities[0].evidence_bbox_json = "[1800, 1700, 100, 100]";
+    broken.events[0].ship_id = "missing-ship";
+    broken.events[0].location_id = "missing-location";
+    broken.events[0].evidence_bbox_json = "[1800, 1700, 100, 100]";
 
     const result = normalizeMaritimeTimelineDataset(broken);
 
@@ -117,6 +120,6 @@ describe("maritime timeline dataset normalization", () => {
     });
 
     expect(result.ok).toBe(true);
-    expect(result.tables.activities[0]?.valid_to).toBe("2026-06-02T02:00:00.000Z");
+    expect(result.tables.events[0]?.valid_to).toBe("2026-06-02T02:00:00.000Z");
   });
 });

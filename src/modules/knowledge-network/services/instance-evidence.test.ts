@@ -16,9 +16,9 @@ import {
 } from "./instance-evidence";
 
 const edge: InstanceGraphEdge = {
-  id: "collapsed:snapshot:D-203->dock",
-  name: "出航准备",
-  relationTypeId: "collapsed_temporal_bridge",
+  id: "navy_port_ship_current_at:EVENT-D203-12:ship-D203->dock",
+  name: "当前位于",
+  relationTypeId: "navy_port_ship_current_at",
   source: "ship-D203",
   target: "dock",
   validFrom: "2026-06-12T02:00:00.000Z",
@@ -27,19 +27,24 @@ const edge: InstanceGraphEdge = {
     annotation_height: "1760",
     annotation_width: "1852",
     confidence: "0.91",
+    event_id: "EVENT-D203-12",
+    event_name: "出航准备",
+    event_type: "状态变更",
     evidence_bbox_json: "[742.9, 1284.6, 88.1, 69.2]",
     frame_id: "frame-12",
+    from_location_id: "",
     image_height: "1760",
     image_file: "annotated/port_A_20260612_1000.jpg",
     image_width: "2572",
     movement_state: "靠泊",
+    location_id: "LOC-SOUTH_QUAY",
     observed_at: "2026-06-12T10:00:00+08:00",
     sub_location: "南部主码头",
   },
 };
 
 describe("instance evidence", () => {
-  it("extracts the annotated image and bbox from a collapsed relation", () => {
+  it("extracts event evidence and bbox from an event-derived relation", () => {
     const evidence = extractInstanceEvidence(edge);
 
     expect(evidence).toMatchObject({
@@ -48,12 +53,16 @@ describe("instance evidence", () => {
       annotationWidth: 1852,
       bbox: { height: 69.2, width: 88.1, x: 742.9, y: 1284.6 },
       confidence: 0.91,
+      eventName: "出航准备",
+      eventType: "状态变更",
       frameId: "frame-12",
+      fromLocationId: "",
       imageHeight: 1760,
       imageUrl: "/studio/_demo_data/annotated/port_A_20260612_1000.jpg",
       imageWidth: 2572,
       movementState: "靠泊",
       subLocation: "南部主码头",
+      toLocationId: "LOC-SOUTH_QUAY",
     });
   });
 

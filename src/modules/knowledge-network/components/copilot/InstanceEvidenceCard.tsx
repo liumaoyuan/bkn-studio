@@ -38,8 +38,7 @@ export function InstanceEvidenceCard({
     height: evidence.annotationHeight,
     width: evidence.annotationWidth,
   };
-  const imageWidth = evidence.imageWidth ?? evidence.annotationWidth;
-  const imageHeight = evidence.imageHeight ?? evidence.annotationHeight;
+  const hasKnownImageSize = evidence.imageWidth !== null && evidence.imageHeight !== null;
 
   useEffect(() => {
     setImageFailed(false);
@@ -54,8 +53,12 @@ export function InstanceEvidenceCard({
 
       <dl className={styles.meta}>
         <div>
-          <dt>{t("knowledgeNetwork.instanceGraphEvidenceActivity")}</dt>
-          <dd>{evidence.activity || "-"}</dd>
+          <dt>{t("knowledgeNetwork.instanceGraphEvidenceEvent")}</dt>
+          <dd>
+            {[evidence.eventType, evidence.eventName].filter(Boolean).join(" · ") ||
+              evidence.activity ||
+              "-"}
+          </dd>
         </div>
         <div>
           <dt>{t("knowledgeNetwork.instanceGraphEvidenceMovement")}</dt>
@@ -89,10 +92,14 @@ export function InstanceEvidenceCard({
             className={styles.image}
             onError={() => setImageFailed(true)}
             src={evidence.imageUrl}
-            style={{
-              height: `${(imageHeight / evidence.annotationHeight) * 100}%`,
-              width: `${(imageWidth / evidence.annotationWidth) * 100}%`,
-            }}
+            style={
+              hasKnownImageSize
+                ? {
+                    height: `${((evidence.imageHeight ?? evidence.annotationHeight) / evidence.annotationHeight) * 100}%`,
+                    width: `${((evidence.imageWidth ?? evidence.annotationWidth) / evidence.annotationWidth) * 100}%`,
+                  }
+                : undefined
+            }
           />
         )}
         {evidence.bbox && !imageFailed ? (

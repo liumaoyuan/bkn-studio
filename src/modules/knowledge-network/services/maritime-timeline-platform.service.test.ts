@@ -57,7 +57,7 @@ describe("platform maritime timeline dataset grouping", () => {
       record({ instance_id: "ship-1", record_type: "ship" }),
       record({ facility_id: "port-1", record_type: "port" }),
       record({ facility_id: "port-1", location_id: "loc-1", record_type: "location" }),
-      record({ activity_snapshot_id: "act-1", record_type: "activity" }),
+      record({ event_id: "event-1", record_type: "event" }),
     ]);
 
     expect(grouped.manifest).toMatchObject({
@@ -67,7 +67,7 @@ describe("platform maritime timeline dataset grouping", () => {
     expect(grouped.tables.ships).toHaveLength(1);
     expect(grouped.tables.ports).toHaveLength(1);
     expect(grouped.tables.locations).toHaveLength(1);
-    expect(grouped.tables.activities).toHaveLength(1);
+    expect(grouped.tables.events).toHaveLength(1);
     expect(grouped.tables.frames).toHaveLength(1);
   });
 
@@ -93,17 +93,20 @@ describe("platform maritime timeline dataset grouping", () => {
       ships: [{ instance_id: "ship-1", name: "D-203", ship_type: "驱逐舰" }],
       ports: [{ facility_id: "port-1", facility_name: "军港 A" }],
       locations: [{ facility_id: "port-1", location_id: "loc-1", location_name: "主码头" }],
-      activities: [
+      events: [
         {
           activity: "出航准备",
-          activity_snapshot_id: "act-1",
           annotation_height: 1760,
           annotation_width: 1852,
+          event_id: "event-1",
+          event_name: "出航准备",
+          event_type: "状态变更",
           evidence_bbox_json: "[10, 20, 30, 40]",
+          from_location_id: "",
           frame_id: "frame-01",
           image_file: "annotated/frame1.jpg",
           location_id: "loc-1",
-          observed_at: "2026-06-01T10:00:00+08:00",
+          occurred_at: "2026-06-01T10:00:00+08:00",
           ship_id: "ship-1",
         },
       ],
@@ -115,15 +118,15 @@ describe("platform maritime timeline dataset grouping", () => {
       "ships.csv",
       "ports.csv",
       "locations.csv",
-      "activities.csv",
+      "events.csv",
     ]);
     expect(runDataFileImport).toHaveBeenCalledTimes(4);
     expect(runDataFileImport.mock.calls[3]?.[0]).toMatchObject({
       mapping: {
         objects: [
           {
-            objectTypeId: "navy_port_activity_snapshot",
-            primaryKeyColumn: "activity_snapshot_id",
+            objectTypeId: "navy_port_event",
+            primaryKeyColumn: "event_id",
           },
         ],
       },
