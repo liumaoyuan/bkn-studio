@@ -252,6 +252,24 @@ export function guessJoinPairByValues(
   return best ? ([best.key, "*"] as const) : null;
 }
 
+function joinPairsHaveAnyMatch(
+  joinPairs: readonly (readonly [string, string])[],
+  sourceRows: readonly Record<string, string | number>[],
+  targetRows: readonly Record<string, string | number>[],
+): boolean {
+  return joinPairs.some(([sourceProperty, targetProperty]) => {
+    const targetKeys = new Set(
+      targetRows
+        .map((row) => normalizeJoinKey(row[targetProperty]))
+        .filter((value): value is string => Boolean(value)),
+    );
+    return sourceRows.some((row) => {
+      const sourceKey = normalizeJoinKey(row[sourceProperty]);
+      return Boolean(sourceKey && targetKeys.has(sourceKey));
+    });
+  });
+}
+
 function instanceIdOf(
   row: Record<string, string | number>,
   objectTypeId: string,
@@ -472,8 +490,12 @@ export async function loadInstanceGraph(
       let joinPairs = mappings
         .map((mapping) => [mapping.sourcePropertyName, mapping.targetPropertyName] as const)
         .filter((pair): pair is readonly [string, string] => Boolean(pair[0] && pair[1]));
-      // 映射里的列名可能已过时（ref_id vs org_id），优先用实际数据的值重叠猜列。
-      if (sourceRows.length > 0 && targetRows.length > 0) {
+      // 显式映射有效时必须尊重它；只有映射完全匹配不到任何数据时，才用值重叠兜底。
+      if (
+        sourceRows.length > 0 &&
+        targetRows.length > 0 &&
+        !joinPairsHaveAnyMatch(joinPairs, sourceRows, targetRows)
+      ) {
         const guessed = guessJoinPairByValues(sourceRows, targetRows);
         if (guessed) {
           joinPairs = [guessed];

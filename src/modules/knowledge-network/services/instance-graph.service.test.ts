@@ -181,6 +181,60 @@ describe("instance-graph.service - loadInstanceGraph", () => {
     });
   });
 
+  it("显式关系映射已有匹配时，不让值重叠兜底覆盖正确连接列", async () => {
+    listObjectTypesMock.mockResolvedValue([
+      { id: "event", name: "事件", dataSource: { id: "res-event", type: "resource" } },
+      { id: "area", name: "港区区域", dataSource: { id: "res-area", type: "resource" } },
+    ]);
+    listInstancesMock.mockImplementation((_networkId: string, objectTypeId: string) => {
+      if (objectTypeId === "event") {
+        return Promise.resolve({
+          rows: [
+            {
+              _instance_id: "event-1",
+              sub_location: "Beta",
+              location_id: "L1",
+            },
+            {
+              _instance_id: "event-2",
+              sub_location: "Alpha",
+              location_id: "L2",
+            },
+          ],
+          total: 2,
+        });
+      }
+      return Promise.resolve({
+        rows: [
+          { _instance_id: "area-1", location_name: "Alpha", location_id: "L1" },
+          { _instance_id: "area-2", location_name: "Beta", location_id: "L2" },
+        ],
+        total: 2,
+      });
+    });
+    listRelationsMock.mockResolvedValue([
+      {
+        id: "occurred",
+        name: "发生于",
+        sourceObjectTypeId: "event",
+        targetObjectTypeId: "area",
+      },
+    ]);
+    getRelationDetailMock.mockResolvedValue({
+      propertyMappings: [{ sourcePropertyName: "location_id", targetPropertyName: "location_id" }],
+    });
+
+    const { loadInstanceGraph } =
+      await import("@/modules/knowledge-network/services/instance-graph.service");
+    const data = await loadInstanceGraph("kn-1");
+
+    expect(data.edges.map((edge) => `${edge.source}->${edge.target}`)).toEqual([
+      "event-1->area-1",
+      "event-2->area-2",
+    ]);
+    expect(data.relations[0]?.joinColumns).toEqual(["location_id → location_id"]);
+  });
+
   it("业务名称优先于显示编码作为实例标签", async () => {
     listObjectTypesMock.mockResolvedValue([
       { id: "ship", name: "舰艇", dataSource: { id: "res-ship", type: "resource" } },
