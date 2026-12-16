@@ -30,6 +30,13 @@
   gap: 12px;
 }
 
+.temporalOptions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+}
+
 .temporalPlayback {
   display: grid;
   grid-template-columns: auto minmax(180px, 1fr) auto auto auto;

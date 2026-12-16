@@ -801,8 +801,13 @@ export const reportGraphEnUS = {
       adjustTime: "Adjust time",
       changeMomentsTitle: "Relation and node change moments",
       changeMomentsHint: "Select a time to inspect that version; the range is preserved",
+      changeMomentsEmpty: "No relation or node changes in the selected time range",
+      changeMomentsEmptyHint:
+        "No changes in this range; the moment strip stays visible for continued inspection",
       backToRange: "Back to range end",
       changeMomentCounts: "Started {{starts}} · Ended {{ends}}",
+      changeMomentInitial: "Initial version · {{count}} relations",
+      changeMomentUndated: "Initial version (undated)",
       changeMomentChanged: "State change: started {{starts}} · ended {{ends}}",
       changeMomentStarted: "Started {{starts}}",
       changeMomentEnded: "Ended {{ends}}",

@@ -36,7 +36,13 @@ describe("TemporalContextBar", () => {
         playheadAt: expect.any(String),
       }),
     );
-    expect(screen.getByText("reportGraph.temporal.advancedSettings")).toBeInTheDocument();
+    expect(screen.queryByText("reportGraph.temporal.advancedSettings")).not.toBeInTheDocument();
+    expect(screen.getByText("reportGraph.temporal.current")).toBeInTheDocument();
+    expect(screen.getByText("reportGraph.temporal.history")).toBeInTheDocument();
+    expect(screen.getByText("reportGraph.temporal.point")).toBeInTheDocument();
+    expect(screen.getByText("reportGraph.temporal.range")).toBeInTheDocument();
+    expect(screen.getByText("reportGraph.temporal.includeHistory")).toBeInTheDocument();
+    expect(screen.getByText("reportGraph.temporal.includeSuperseded")).toBeInTheDocument();
     expect(screen.getByText("reportGraph.temporal.play")).toBeInTheDocument();
     expect(screen.getAllByLabelText("reportGraph.temporal.playbackSpeed").length).toBeGreaterThan(
       0,

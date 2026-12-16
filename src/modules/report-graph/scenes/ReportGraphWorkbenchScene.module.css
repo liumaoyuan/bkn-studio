@@ -39,6 +39,18 @@
   padding: 2px 1px 8px;
 }
 
+.changeMomentsEmpty {
+  display: flex;
+  min-height: 46px;
+  align-items: center;
+  padding: 0 12px;
+  border: 1px dashed var(--openbkn-color-border-secondary, #d9dde5);
+  border-radius: 8px;
+  color: var(--openbkn-color-text-secondary, #667085);
+  background: var(--openbkn-color-fill-quaternary, #f8fafc);
+  font-size: 13px;
+}
+
 .changeMoments :global(.ant-btn) {
   display: inline-flex;
   height: auto;

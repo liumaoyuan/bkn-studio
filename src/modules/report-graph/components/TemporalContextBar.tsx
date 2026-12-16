@@ -8,7 +8,6 @@
 import {
   Button,
   DatePicker,
-  Popover,
   Segmented,
   Select,
   Slider,
@@ -182,7 +181,7 @@ export function TemporalContextBar({
     );
 
   const advancedControls = (
-    <Space direction="vertical" size={12}>
+    <Space wrap size={[12, 8]}>
       <Segmented
         aria-label={t("reportGraph.temporal.cognition")}
         options={[
@@ -272,22 +271,11 @@ export function TemporalContextBar({
               ? t("reportGraph.temporal.customRange")
               : t("reportGraph.temporal.allTime")}
           </Tag>
-          {compact ? (
-            <Popover
-              content={advancedControls}
-              placement="bottomLeft"
-              title={t("reportGraph.temporal.advancedSettings")}
-              trigger="click"
-            >
-              <Button>{t("reportGraph.temporal.advancedSettings")}</Button>
-            </Popover>
-          ) : (
-            advancedControls
-          )}
           {dateControl}
           <Button onClick={reset}>{t("reportGraph.temporal.reset")}</Button>
         </Space>
       </div>
+      <div className={styles.temporalOptions}>{advancedControls}</div>
       <div className={styles.temporalPlayback}>
         <Space.Compact>
           <Button

@@ -1744,7 +1744,7 @@ export function ReportGraphWorkbenchScene() {
   ]);
 
   useEffect(() => {
-    if (activeTab !== "graph") {
+    if (activeTab !== "graph" || !spaceId || !graphId) {
       return;
     }
     if (graphScope === "entity" && !graphRootId) {
@@ -1823,6 +1823,7 @@ export function ReportGraphWorkbenchScene() {
       window.clearTimeout(timer);
     };
   }, [
+    graphId,
     graphHops,
     graphEvidenceDepth,
     graphIncludeUnreviewed,
@@ -1834,6 +1835,7 @@ export function ReportGraphWorkbenchScene() {
     graphRelationTypes,
     graphRootId,
     graphScope,
+    spaceId,
     activeTab,
     showTemporalQueryError,
   ]);
@@ -1881,7 +1883,20 @@ export function ReportGraphWorkbenchScene() {
     [selectedReport],
   );
 
-  const graphMoments = useMemo(() => graphChangeMoments(graph?.edges ?? []), [graph?.edges]);
+  const graphMoments = useMemo(
+    () =>
+      graphChangeMoments(graph?.edges ?? [], {
+        initialAt: timelineTemporalBounds.start?.toISOString() ?? null,
+        rangeStart: graphHistoryQuery.startAt ?? null,
+        rangeEnd: graphHistoryQuery.endAt ?? null,
+      }),
+    [
+      graph?.edges,
+      graphHistoryQuery.endAt,
+      graphHistoryQuery.startAt,
+      timelineTemporalBounds.start,
+    ],
+  );
 
   const removeReviewSelection = (
     targetType: ReviewTargetType,
@@ -3488,137 +3503,123 @@ export function ReportGraphWorkbenchScene() {
               {t("reportGraph.actions.refresh")}
             </Button>
           </Space>
-          <Collapse
-            size="small"
-            items={[
-              {
-                key: "graph-filters",
-                label: t("reportGraph.graph.filters"),
-                children: (
-                  <Space direction="vertical" size="small" className={styles.fullWidth}>
-                    {graphScope === "overview" && graphMode === "canonical" ? (
-                      <Typography.Text type="secondary">
-                        {t("reportGraph.graph.canonicalOverviewHint")}
-                      </Typography.Text>
-                    ) : null}
-                    <Space wrap>
-                      <Space>
-                        <span>{t("reportGraph.graph.hops")}</span>
-                        <Slider
-                          max={3}
-                          min={1}
-                          style={{ width: 120 }}
-                          value={graphHops}
-                          disabled={graphScope === "overview"}
-                          onChange={setGraphHops}
-                        />
-                        <span>{graphHops}</span>
-                      </Space>
-                      <Select
-                        allowClear
-                        mode="multiple"
-                        placeholder={t("reportGraph.assertions.predicate")}
-                        style={{ minWidth: 220 }}
-                        value={graphRelationTypes}
-                        onChange={setGraphRelationTypes}
-                        options={capabilities?.predicates.map((item) => ({
-                          value: item.name,
-                          label: item.name,
-                        }))}
-                      />
-                      {graphMode === "evidence" ? (
-                        <Space>
-                          <Switch
-                            checked={graphEvidenceDepth === "evidence"}
-                            onChange={(checked) =>
-                              setGraphEvidenceDepth(checked ? "evidence" : "summary")
-                            }
-                          />
-                          <span>{t("reportGraph.graph.expandEvidence")}</span>
-                        </Space>
-                      ) : null}
-                      <Space>
-                        <Switch
-                          checked={graphIncludeUnreviewed}
-                          onChange={setGraphIncludeUnreviewed}
-                        />
-                        <span>{t("reportGraph.graph.includeUnreviewed")}</span>
-                      </Space>
-                      <Space>
-                        <Switch checked={showDerivedStates} onChange={setShowDerivedStates} />
-                        <span>{t("reportGraph.graph.showDerivedStates")}</span>
-                      </Space>
-                      {temporalContext.mode === "range" ? (
-                        <Tag color="blue">
-                          {temporalContext.startAt || temporalContext.endAt
-                            ? t("reportGraph.graph.rangeContext", {
-                                start: temporalContext.startAt
-                                  ? formatDateTimeYmdHms(temporalContext.startAt)
-                                  : "…",
-                                end: temporalContext.endAt
-                                  ? formatDateTimeYmdHms(temporalContext.endAt)
-                                  : "…",
-                              })
-                            : t("reportGraph.temporal.allTime")}
-                        </Tag>
-                      ) : null}
-                      {temporalContext.mode === "point" || temporalContext.playheadAt ? (
-                        <Tag
-                          color={temporalContext.cognition === "history" ? "purple" : "geekblue"}
-                        >
-                          {t("reportGraph.graph.pointContext", {
-                            time:
-                              temporalContext.playheadAt || temporalContext.at
-                                ? formatDateTimeYmdHms(
-                                    temporalContext.playheadAt || temporalContext.at || "",
-                                  )
-                                : "—",
-                          })}
-                        </Tag>
-                      ) : null}
-                      <Button onClick={() => setActiveTab("timeline")}>
-                        {t("reportGraph.graph.adjustTime")}
-                      </Button>
-                      <Typography.Text type="secondary">
-                        {t("reportGraph.graph.autoRefreshHint")}
-                      </Typography.Text>
-                    </Space>
-                    {graph ? (
-                      <Space split={<Divider type="vertical" />} wrap>
-                        <Tag color="green">{t("reportGraph.graph.direct")}</Tag>
-                        <Tag color="cyan">{t("reportGraph.graph.event")}</Tag>
-                        <Tag color="gold">{t("reportGraph.graph.inferred")}</Tag>
-                        <Tag>
-                          {t("reportGraph.graph.nodeCount", {
-                            count: displayedGraph?.nodes.length ?? 0,
-                          })}
-                        </Tag>
-                        <Tag>
-                          {t("reportGraph.graph.edgeCount", {
-                            count: displayedGraph?.edges.length ?? 0,
-                          })}
-                        </Tag>
-                        <Typography.Text type="secondary">
-                          {t("reportGraph.graph.projectionLag", {
-                            seconds: graph.projection.lag_seconds,
-                          })}
-                        </Typography.Text>
-                        {graph.total_nodes !== undefined ? (
-                          <Typography.Text type="secondary">
-                            {t("reportGraph.graph.paginationSummary", {
-                              page: graph.page ?? graphPage,
-                              pages: graph.total_pages ?? 0,
-                              total: graph.total_nodes,
-                            })}
-                          </Typography.Text>
-                        ) : null}
-                      </Space>
-                    ) : null}
+          <Card size="small" title={t("reportGraph.graph.filters")}>
+            <Space direction="vertical" size="small" className={styles.fullWidth}>
+              {graphScope === "overview" && graphMode === "canonical" ? (
+                <Typography.Text type="secondary">
+                  {t("reportGraph.graph.canonicalOverviewHint")}
+                </Typography.Text>
+              ) : null}
+              <Space wrap>
+                <Space>
+                  <span>{t("reportGraph.graph.hops")}</span>
+                  <Slider
+                    max={3}
+                    min={1}
+                    style={{ width: 120 }}
+                    value={graphHops}
+                    disabled={graphScope === "overview"}
+                    onChange={setGraphHops}
+                  />
+                  <span>{graphHops}</span>
+                </Space>
+                <Select
+                  allowClear
+                  mode="multiple"
+                  placeholder={t("reportGraph.assertions.predicate")}
+                  style={{ minWidth: 220 }}
+                  value={graphRelationTypes}
+                  onChange={setGraphRelationTypes}
+                  options={capabilities?.predicates.map((item) => ({
+                    value: item.name,
+                    label: item.name,
+                  }))}
+                />
+                {graphMode === "evidence" ? (
+                  <Space>
+                    <Switch
+                      checked={graphEvidenceDepth === "evidence"}
+                      onChange={(checked) =>
+                        setGraphEvidenceDepth(checked ? "evidence" : "summary")
+                      }
+                    />
+                    <span>{t("reportGraph.graph.expandEvidence")}</span>
                   </Space>
-                ),
-              },
-            ]}
-          />
+                ) : null}
+                <Space>
+                  <Switch checked={graphIncludeUnreviewed} onChange={setGraphIncludeUnreviewed} />
+                  <span>{t("reportGraph.graph.includeUnreviewed")}</span>
+                </Space>
+                <Space>
+                  <Switch checked={showDerivedStates} onChange={setShowDerivedStates} />
+                  <span>{t("reportGraph.graph.showDerivedStates")}</span>
+                </Space>
+                {temporalContext.mode === "range" ? (
+                  <Tag color="blue">
+                    {temporalContext.startAt || temporalContext.endAt
+                      ? t("reportGraph.graph.rangeContext", {
+                          start: temporalContext.startAt
+                            ? formatDateTimeYmdHms(temporalContext.startAt)
+                            : "…",
+                          end: temporalContext.endAt
+                            ? formatDateTimeYmdHms(temporalContext.endAt)
+                            : "…",
+                        })
+                      : t("reportGraph.temporal.allTime")}
+                  </Tag>
+                ) : null}
+                {temporalContext.mode === "point" || temporalContext.playheadAt ? (
+                  <Tag color={temporalContext.cognition === "history" ? "purple" : "geekblue"}>
+                    {t("reportGraph.graph.pointContext", {
+                      time:
+                        temporalContext.playheadAt || temporalContext.at
+                          ? formatDateTimeYmdHms(
+                              temporalContext.playheadAt || temporalContext.at || "",
+                            )
+                          : "—",
+                    })}
+                  </Tag>
+                ) : null}
+                <Button onClick={() => setActiveTab("timeline")}>
+                  {t("reportGraph.graph.adjustTime")}
+                </Button>
+                <Typography.Text type="secondary">
+                  {t("reportGraph.graph.autoRefreshHint")}
+                </Typography.Text>
+              </Space>
+              {graph ? (
+                <Space split={<Divider type="vertical" />} wrap>
+                  <Tag color="green">{t("reportGraph.graph.direct")}</Tag>
+                  <Tag color="cyan">{t("reportGraph.graph.event")}</Tag>
+                  <Tag color="gold">{t("reportGraph.graph.inferred")}</Tag>
+                  <Tag>
+                    {t("reportGraph.graph.nodeCount", {
+                      count: displayedGraph?.nodes.length ?? 0,
+                    })}
+                  </Tag>
+                  <Tag>
+                    {t("reportGraph.graph.edgeCount", {
+                      count: displayedGraph?.edges.length ?? 0,
+                    })}
+                  </Tag>
+                  <Typography.Text type="secondary">
+                    {t("reportGraph.graph.projectionLag", {
+                      seconds: graph.projection.lag_seconds,
+                    })}
+                  </Typography.Text>
+                  {graph.total_nodes !== undefined ? (
+                    <Typography.Text type="secondary">
+                      {t("reportGraph.graph.paginationSummary", {
+                        page: graph.page ?? graphPage,
+                        pages: graph.total_pages ?? 0,
+                        total: graph.total_nodes,
+                      })}
+                    </Typography.Text>
+                  ) : null}
+                </Space>
+              ) : null}
+            </Space>
+          </Card>
           {graph?.projection.degraded ? (
             <Alert showIcon message={t("reportGraph.graph.projectionDegraded")} type="warning" />
           ) : null}
@@ -3634,7 +3635,7 @@ export function ReportGraphWorkbenchScene() {
               type="warning"
             />
           ) : null}
-          {graphMoments.length ? (
+          {graph || graphMoments.length ? (
             <Card
               extra={
                 <Space size="small">
@@ -3653,60 +3654,82 @@ export function ReportGraphWorkbenchScene() {
                     </Button>
                   ) : null}
                   <Typography.Text type="secondary">
-                    {t("reportGraph.graph.changeMomentsHint")}
+                    {graphMoments.length
+                      ? t("reportGraph.graph.changeMomentsHint")
+                      : t("reportGraph.graph.changeMomentsEmptyHint")}
                   </Typography.Text>
                 </Space>
               }
               size="small"
               title={t("reportGraph.graph.changeMomentsTitle")}
             >
-              <div className={styles.changeMoments}>
-                {graphMoments.map((moment) => {
-                  const selected =
-                    temporalContext.mode === "point"
-                      ? temporalContext.at === moment.at
-                      : temporalContext.playheadAt === moment.at;
-                  return (
-                    <Button
-                      className={selected ? styles.changeMomentSelected : ""}
-                      key={moment.at}
-                      onClick={() => {
-                        setTemporalContext((current) => {
-                          if (current.mode === "point") {
+              {graphMoments.length ? (
+                <div className={styles.changeMoments}>
+                  {graphMoments.map((moment) => {
+                    const momentAt = moment.at;
+                    const selected = momentAt
+                      ? temporalContext.mode === "point"
+                        ? temporalContext.at === momentAt
+                        : temporalContext.playheadAt === momentAt
+                      : false;
+                    return (
+                      <Button
+                        className={selected ? styles.changeMomentSelected : ""}
+                        disabled={!momentAt}
+                        key={momentAt ?? "initial-version"}
+                        onClick={() => {
+                          if (!momentAt) {
+                            return;
+                          }
+                          setTemporalContext((current) => {
+                            if (current.mode === "point") {
+                              return {
+                                ...current,
+                                at: momentAt,
+                                playheadAt: null,
+                              };
+                            }
                             return {
                               ...current,
-                              at: moment.at,
-                              playheadAt: null,
+                              at: null,
+                              playheadAt: current.playheadAt === momentAt ? null : momentAt,
                             };
-                          }
-                          return {
-                            ...current,
-                            at: null,
-                            playheadAt: current.playheadAt === moment.at ? null : moment.at,
-                          };
-                        });
-                      }}
-                      size="small"
-                    >
-                      <span>{formatDateTimeYmdHms(moment.at)}</span>
-                      <span>
-                        {moment.starts > 0 && moment.ends > 0
-                          ? t("reportGraph.graph.changeMomentChanged", {
-                              starts: moment.starts,
-                              ends: moment.ends,
-                            })
-                          : moment.starts > 0
-                            ? t("reportGraph.graph.changeMomentStarted", {
-                                starts: moment.starts,
+                          });
+                        }}
+                        size="small"
+                      >
+                        <span>
+                          {momentAt
+                            ? formatDateTimeYmdHms(momentAt)
+                            : t("reportGraph.graph.changeMomentUndated")}
+                        </span>
+                        <span>
+                          {moment.initial
+                            ? t("reportGraph.graph.changeMomentInitial", {
+                                count: moment.starts,
                               })
-                            : t("reportGraph.graph.changeMomentEnded", {
-                                ends: moment.ends,
-                              })}
-                      </span>
-                    </Button>
-                  );
-                })}
-              </div>
+                            : moment.starts > 0 && moment.ends > 0
+                              ? t("reportGraph.graph.changeMomentChanged", {
+                                  starts: moment.starts,
+                                  ends: moment.ends,
+                                })
+                              : moment.starts > 0
+                                ? t("reportGraph.graph.changeMomentStarted", {
+                                    starts: moment.starts,
+                                  })
+                                : t("reportGraph.graph.changeMomentEnded", {
+                                    ends: moment.ends,
+                                  })}
+                        </span>
+                      </Button>
+                    );
+                  })}
+                </div>
+              ) : (
+                <div className={styles.changeMomentsEmpty}>
+                  {t("reportGraph.graph.changeMomentsEmpty")}
+                </div>
+              )}
             </Card>
           ) : null}
           <TemporalContextBar
