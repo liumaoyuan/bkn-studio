@@ -7,6 +7,7 @@
 
 import { http } from "@/framework/request/http";
 import type { ReportExtractionBatchResult } from "@/modules/report-graph/types/report-extraction-batch";
+import type { ReportExtractionTableType } from "@/modules/report-graph/types/report-graph";
 
 const PREFIX = "/data-ingestion/data-assets";
 const ACTIVE_SPACE_KEY = "data-ingestion.active-space";
@@ -21,12 +22,21 @@ function spaceHeaders() {
 }
 
 export const reportExtractionBatchService = {
-  submit: (files: File[], graphId: string, ruleProfileId = "", targetReportId = "") => {
+  submit: (
+    files: File[],
+    graphId: string,
+    ruleProfileId = "",
+    targetReportId = "",
+    tableType: ReportExtractionTableType | "" = "",
+  ) => {
     const body = new FormData();
     files.forEach((file) => body.append("files", file));
     body.append("graph_id", graphId);
     body.append("rule_profile_id", ruleProfileId);
     body.append("target_report_id", targetReportId);
+    if (tableType) {
+      body.append("table_type", tableType);
+    }
     return http
       .post<ReportExtractionBatchResult>(`${PREFIX}/report-extraction-batches`, body, {
         headers: spaceHeaders(),

@@ -36,6 +36,7 @@ const listAgentBatchPlansMock = vi.hoisted(() => vi.fn());
 const listAgentSessionsMock = vi.hoisted(() => vi.fn());
 const listDatasetsMock = vi.hoisted(() => vi.fn());
 const streamAgentMessageMock = vi.hoisted(() => vi.fn());
+const streamAgentMessageWithAttachmentMock = vi.hoisted(() => vi.fn());
 const streamAgentMessageWithAttachmentsMock = vi.hoisted(() => vi.fn());
 const approveAgentBatchPlanMock = vi.hoisted(() => vi.fn());
 const executeAgentBatchMock = vi.hoisted(() => vi.fn());
@@ -67,6 +68,7 @@ vi.mock("@/modules/data-ingestion/services/data-ingestion.service", () => ({
     listDatasets: listDatasetsMock,
     listAgentSessions: listAgentSessionsMock,
     streamAgentMessage: streamAgentMessageMock,
+    streamAgentMessageWithAttachment: streamAgentMessageWithAttachmentMock,
     streamAgentMessageWithAttachments: streamAgentMessageWithAttachmentsMock,
     approveAgentBatchPlan: approveAgentBatchPlanMock,
     executeAgentBatch: executeAgentBatchMock,
@@ -786,6 +788,54 @@ describe("IngestionAgentPanel", () => {
         "session-1",
         "",
         expect.arrayContaining(files),
+        expect.any(Function),
+        expect.any(AbortSignal),
+      ),
+    );
+  });
+
+  it("requires an explicit table type before sending report-agent table attachments", async () => {
+    getAgentSessionMock.mockResolvedValue({
+      ...sessionDetail,
+      approvals: [],
+      status: "idle",
+    });
+    streamAgentMessageWithAttachmentMock.mockResolvedValue({
+      error: "",
+      session: {
+        ...sessionDetail,
+        approvals: [],
+        status: "idle",
+      },
+    });
+    const { container } = render(
+      <MemoryRouter initialEntries={["/report-graph/agent"]}>
+        <IngestionAgentPanel
+          agentKey="marine-message-graph-agent"
+          showBatchPlans={false}
+          showCapabilityManagers={false}
+        />
+      </MemoryRouter>,
+    );
+    await screen.findAllByText("三管线入库验证");
+    const fileInput = container.querySelector<HTMLInputElement>('input[type="file"]');
+    const csv = new File(["舰号,地点\n101,左营港\n"], "activity.csv", {
+      type: "text/csv",
+    });
+    fireEvent.change(fileInput!, { target: { files: [csv] } });
+    const tableType = await screen.findByTestId("agent-table-type-select");
+    fireEvent.click(screen.getByRole("button", { name: /发送$/ }));
+    await waitFor(() => expect(messageMock.warning).toHaveBeenCalled());
+    expect(streamAgentMessageWithAttachmentMock).not.toHaveBeenCalled();
+
+    fireEvent.mouseDown(tableType.querySelector("input[role='combobox']") ?? tableType);
+    fireEvent.click(await screen.findByText("射击公告"));
+    fireEvent.click(screen.getByRole("button", { name: /发送$/ }));
+    await waitFor(() =>
+      expect(streamAgentMessageWithAttachmentMock).toHaveBeenCalledWith(
+        "session-1",
+        expect.stringContaining("table_type=shooting_bulletin"),
+        csv,
         expect.any(Function),
         expect.any(AbortSignal),
       ),

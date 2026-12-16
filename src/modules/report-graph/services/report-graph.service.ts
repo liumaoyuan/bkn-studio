@@ -26,7 +26,10 @@ import type {
   ReportGraphCapabilities,
   ReportGraphCollection,
   ReportGraphRuleCatalog,
+  ReportGraphRulePackage,
   ReportGraphStatus,
+  ReportExtractionRuleMode,
+  ReportExtractionTableType,
   ReportRulePreview,
   ReportDerivedState,
   ReportGraphRuleProfile,
@@ -105,6 +108,7 @@ export type ReportIngestPayload = {
   modelVersion?: string;
   modelId?: string;
   modelName?: string;
+  tableType?: ReportExtractionTableType | "";
 };
 
 export type ReviewPayload = {
@@ -211,8 +215,10 @@ export const reportGraphService = {
       .get<ReportGraphCapabilities>(`${PREFIX}/capabilities`)
       .then((response) => response.data),
 
-  getRules: () =>
-    scopedHttp.get<ReportGraphRuleCatalog>(`${PREFIX}/rules`).then((response) => response.data),
+  getRules: (mode: ReportExtractionRuleMode | "" = "") =>
+    scopedHttp
+      .get<ReportGraphRuleCatalog>(`${PREFIX}/rules`, mode ? { params: { mode } } : undefined)
+      .then((response) => response.data),
 
   uploadRule: (
     file: File,
@@ -220,6 +226,9 @@ export const reportGraphService = {
     options: {
       confirmedAdapterDraft?: boolean;
       sourceRuleProfileId?: string;
+      ruleMode?: ReportExtractionRuleMode;
+      tableType?: ReportExtractionTableType | "";
+      headerFingerprint?: string;
     } = {},
   ) => {
     const body = new FormData();
@@ -231,32 +240,60 @@ export const reportGraphService = {
     if (options.sourceRuleProfileId) {
       body.append("source_rule_profile_id", options.sourceRuleProfileId);
     }
+    if (options.ruleMode) {
+      body.append("rule_mode", options.ruleMode);
+    }
+    if (options.tableType) {
+      body.append("table_type", options.tableType);
+    }
+    if (options.headerFingerprint) {
+      body.append("header_fingerprint", options.headerFingerprint);
+    }
     return scopedHttp
       .post<ReportGraphRuleProfile>(`${PREFIX}/rules`, body)
       .then((response) => response.data);
   },
 
-  getRuleTemplate: (ruleFormat: "yaml" | "json" = "yaml") =>
+  getRuleTemplate: (
+    ruleFormat: "yaml" | "json" = "yaml",
+    mode: ReportExtractionRuleMode | "" = "",
+  ) =>
     scopedHttp
-      .get<{ filename: string; content: string }>(`${PREFIX}/rules/template`, {
-        params: { rule_format: ruleFormat },
+      .get<ReportGraphRulePackage>(`${PREFIX}/rules/template`, {
+        params: { rule_format: ruleFormat, ...(mode ? { mode } : {}) },
       })
       .then((response) => response.data),
 
   getAdapterRuleTemplate: (
     adapter: "shooting_bulletin" | "annotated_image" | "spreadsheet_table",
     ruleFormat: "yaml" | "json" = "yaml",
+    mode: ReportExtractionRuleMode | "" = "",
   ) =>
     scopedHttp
-      .get<{ filename: string; content: string }>(`${PREFIX}/adapter-rules/template`, {
-        params: { adapter, rule_format: ruleFormat },
+      .get<ReportGraphRulePackage>(`${PREFIX}/adapter-rules/template`, {
+        params: { adapter, rule_format: ruleFormat, ...(mode ? { mode } : {}) },
       })
       .then((response) => response.data),
 
-  getDerivationRuleTemplate: (ruleFormat: "yaml" | "json" = "yaml") =>
+  getDerivationRuleTemplate: (
+    ruleFormat: "yaml" | "json" = "yaml",
+    mode: ReportExtractionRuleMode | "" = "",
+  ) =>
     scopedHttp
-      .get<{ filename: string; content: string }>(`${PREFIX}/derivation-rules/template`, {
-        params: { rule_format: ruleFormat },
+      .get<ReportGraphRulePackage>(`${PREFIX}/derivation-rules/template`, {
+        params: { rule_format: ruleFormat, ...(mode ? { mode } : {}) },
+      })
+      .then((response) => response.data),
+
+  getRulePackage: (
+    category:
+      "document" | "shooting_bulletin" | "annotated_image" | "spreadsheet_table" | "derivation",
+    mode: ReportExtractionRuleMode,
+    ruleFormat: "yaml" | "json" = "yaml",
+  ) =>
+    scopedHttp
+      .get<ReportGraphRulePackage>(`${PREFIX}/rule-packages/${category}`, {
+        params: { mode, rule_format: ruleFormat },
       })
       .then((response) => response.data),
 
@@ -264,23 +301,70 @@ export const reportGraphService = {
     ruleProfileId: string,
     adapter: "shooting_bulletin" | "annotated_image" | "spreadsheet_table",
     name = "",
+    ruleMode: ReportExtractionRuleMode = "agent",
   ) =>
     scopedHttp
       .post<ReportAdapterRuleDraft>(`${PREFIX}/rules/compile-adapter-draft`, {
         rule_profile_id: ruleProfileId,
         adapter,
         name,
+        rule_mode: ruleMode,
       })
       .then((response) => response.data),
 
-  previewRule: (file: File, ruleProfileId: string) => {
+  createSpreadsheetMappingDraft: (payload: {
+    name?: string;
+    pattern: "activity_record" | "entity_list" | "relation_table" | "cross_table";
+    file_types?: Array<"csv" | "xlsx" | "xlsm">;
+    sheets?: string[];
+    header_row?: number;
+    headers: string[];
+    mapping: Record<string, unknown>;
+  }) =>
+    scopedHttp
+      .post<
+        ReportAdapterRuleDraft & {
+          mode: ReportExtractionRuleMode;
+          table_type: "spreadsheet_table";
+          pattern: string;
+          header_fingerprint: string;
+          mapped_headers: Record<string, string>;
+        }
+      >(`${PREFIX}/rules/spreadsheet-mapping-draft`, payload)
+      .then((response) => response.data),
+
+  previewRule: (file: File, ruleProfileId: string, mode: ReportExtractionRuleMode | "" = "") => {
     const body = new FormData();
     body.append("file", file);
     body.append("rule_profile_id", ruleProfileId);
+    if (mode) {
+      body.append("rule_mode", mode);
+    }
     return scopedHttp
       .post<ReportRulePreview>(`${PREFIX}/rules/preview`, body)
       .then((response) => response.data);
   },
+
+  previewRuleDraft: (
+    file: File,
+    ruleContent: string,
+    mode: ReportExtractionRuleMode = "no_agent",
+  ) => {
+    const body = new FormData();
+    body.append("file", file);
+    body.append("rule_content", ruleContent);
+    body.append("rule_mode", mode);
+    return scopedHttp
+      .post<ReportRulePreview>(`${PREFIX}/rules/preview-draft`, body)
+      .then((response) => response.data);
+  },
+
+  copyRule: (profileId: string, targetMode: ReportExtractionRuleMode) =>
+    scopedHttp
+      .post<ReportGraphRuleProfile>(`${PREFIX}/rules/${encodeURIComponent(profileId)}/copy`, {
+        target_mode: targetMode,
+      })
+      .then((response) => response.data),
 
   deleteRule: (profileId: string) =>
     scopedHttp
@@ -486,6 +570,9 @@ export const reportGraphService = {
     body.append("model_id", payload.modelId ?? "");
     body.append("model_name", payload.modelName ?? "");
     body.append("rule_profile_id", payload.ruleProfileId ?? "");
+    if (payload.tableType) {
+      body.append("table_type", payload.tableType);
+    }
     body.append("wait", "false");
     return scopedHttp
       .post<{

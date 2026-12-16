@@ -34,6 +34,9 @@ const mocks = vi.hoisted(() => ({
   getRules: vi.fn(),
   getRuleTemplate: vi.fn(),
   uploadRule: vi.fn(),
+  inspectUpload: vi.fn(),
+  createSpreadsheetMappingDraft: vi.fn(),
+  previewRuleDraft: vi.fn(),
   submitBatch: vi.fn(),
   success: vi.fn(),
   warning: vi.fn(),
@@ -57,12 +60,20 @@ vi.mock("@/modules/report-graph/services/report-graph.service", () => ({
     getRules: mocks.getRules,
     getRuleTemplate: mocks.getRuleTemplate,
     uploadRule: mocks.uploadRule,
+    createSpreadsheetMappingDraft: mocks.createSpreadsheetMappingDraft,
+    previewRuleDraft: mocks.previewRuleDraft,
   },
 }));
 
 vi.mock("@/modules/report-graph/services/report-extraction-batch.service", () => ({
   reportExtractionBatchService: {
     submit: mocks.submitBatch,
+  },
+}));
+
+vi.mock("@/modules/data-ingestion/services/data-ingestion.service", () => ({
+  dataIngestionService: {
+    inspectUpload: mocks.inspectUpload,
   },
 }));
 
@@ -165,6 +176,100 @@ describe("ReportExtractionImportPanel", () => {
       application_mode: "extend",
       no_agent_compatible: true,
     });
+    mocks.inspectUpload.mockResolvedValue({
+      filename: "activity.csv",
+      file_type: "csv",
+      media_type: "text/csv",
+      size: 100,
+      recommended_pipeline: "tabular_standard",
+      preview_type: "table",
+      columns: ["舰号", "单位", "地点", "开始时间", "结束时间", "活动"],
+      rows: [{ 舰号: "101", 地点: "左营港" }],
+      metadata: {
+        header_fingerprint: "header-fingerprint",
+        sheet_name: "Sheet1",
+      },
+      warnings: [],
+      sheets: [
+        {
+          name: "Sheet1",
+          index: 0,
+          state: "visible",
+          is_active: true,
+          columns: ["舰号", "单位", "地点", "开始时间", "结束时间", "活动"],
+          rows: [{ 舰号: "101", 地点: "左营港" }],
+          metadata: {},
+          warnings: [],
+          header_mode: "auto",
+          header_row: 1,
+          data_start_row: 2,
+          sheet_title: "",
+          preamble_text: [],
+          header_candidates: [],
+          recommended_header_row: 1,
+          header_confidence: 1,
+          requires_header_confirmation: false,
+          parse_plan: { header_mode: "auto", header_row: 1 },
+        },
+      ],
+      header_mode: "auto",
+      header_row: 1,
+      data_start_row: 2,
+      sheet_title: "",
+      preamble_text: [],
+      header_candidates: [],
+      recommended_header_row: 1,
+      header_confidence: 1,
+      requires_header_confirmation: false,
+      parse_plan: { header_mode: "auto", header_row: 1 },
+    });
+    mocks.createSpreadsheetMappingDraft.mockResolvedValue({
+      mode: "no_agent",
+      table_type: "spreadsheet_table",
+      pattern: "activity_record",
+      adapter: "spreadsheet_table",
+      application_mode: "extend",
+      document: {},
+      content: "schema_version: '1'\nkind: adapter_rule\nadapter: spreadsheet_table\n",
+      checksum: "mapped-checksum",
+      warnings: [],
+      requires_confirmation: true,
+      recognized_items: 8,
+      header_fingerprint: "header-fingerprint",
+      mapped_headers: { ship_no: "舰号", location: "地点" },
+      source_rule: {
+        profile_id: "",
+        version: "draft",
+        checksum: "",
+        name: "通用军事表格映射规则",
+      },
+    });
+    mocks.previewRuleDraft.mockResolvedValue({
+      filename: "activity.csv",
+      rule: {
+        profile_id: "",
+        version: "draft",
+        checksum: "mapped-checksum",
+        adapter: "spreadsheet_table",
+        application_mode: "extend",
+        rule_mode: "no_agent",
+      },
+      metadata: {
+        recognized_headers: [{ file: "activity.csv", sheet: "Sheet1", headers: ["舰号", "地点"] }],
+        mapped_columns: { ship_no: "舰号", location: "地点" },
+      },
+      warnings: [],
+      counts: {
+        records: 1,
+        mentions: 2,
+        entities: 2,
+        relations: 1,
+        events: 1,
+        dedup: 0,
+        skipped_rows: 0,
+      },
+      samples: [],
+    });
   });
 
   it("submits no-Agent report files as a bounded batch", async () => {
@@ -199,7 +304,7 @@ describe("ReportExtractionImportPanel", () => {
     fireEvent.click(screen.getByRole("button", { name: "开始无 Agent 抽取" }));
 
     await waitFor(() => {
-      expect(mocks.submitBatch).toHaveBeenCalledWith([file], "graph-1", "", "");
+      expect(mocks.submitBatch).toHaveBeenCalledWith([file], "graph-1", "", "", "");
     });
     fireEvent.click(
       await screen.findByRole("button", {
@@ -245,6 +350,7 @@ describe("ReportExtractionImportPanel", () => {
         "graph-1",
         "structured-rule-1",
         "",
+        "",
       );
     });
   });
@@ -274,7 +380,11 @@ describe("ReportExtractionImportPanel", () => {
     fireEvent.change(ruleInput!, { target: { files: [ruleFile] } });
 
     await waitFor(() => {
-      expect(mocks.uploadRule).toHaveBeenCalledWith(ruleFile);
+      expect(mocks.uploadRule).toHaveBeenCalledWith(
+        ruleFile,
+        "rules.yaml",
+        expect.objectContaining({ ruleMode: "no_agent" }),
+      );
     });
   });
 
@@ -347,11 +457,133 @@ describe("ReportExtractionImportPanel", () => {
       { type: "text/csv" },
     );
     fireEvent.change(reportInput, { target: { files: [reportFile] } });
+    const tableTypeSelect = await screen.findByTestId("no-agent-table-type-select");
+    fireEvent.mouseDown(tableTypeSelect.querySelector("input[role='combobox']") ?? tableTypeSelect);
+    fireEvent.click(await screen.findByText("通用军事表格"));
     fireEvent.click(screen.getByRole("button", { name: "开始无 Agent 抽取" }));
     await waitFor(() => {
-      expect(mocks.submitBatch).toHaveBeenCalledWith([reportFile], "graph-1", "sheet-rule-1", "");
+      expect(mocks.submitBatch).toHaveBeenCalledWith(
+        [reportFile],
+        "graph-1",
+        "sheet-rule-1",
+        "",
+        "spreadsheet_table",
+      );
     });
   });
+
+  it("requires an explicit table type and supports visual generic-table mapping", async () => {
+    mocks.getRules.mockResolvedValue({
+      mode: "no_agent",
+      precedence: ["explicit_user", "mode_default", "builtin_fallback"],
+      effective: {
+        source: "default",
+        rule_profile_id: "",
+        version: "report-graph-no-agent-default-rules-v1",
+        checksum: "no-agent-default",
+        name: "无 Agent 平台默认抽取规则",
+        content: "# 默认规则",
+        rule_format: "no_agent_default",
+        rule_mode: "no_agent",
+      },
+      default: {
+        source: "default",
+        rule_profile_id: "",
+        version: "report-graph-no-agent-default-rules-v1",
+        checksum: "no-agent-default",
+        name: "无 Agent 平台默认抽取规则",
+        content: "# 默认规则",
+        rule_format: "no_agent_default",
+        rule_mode: "no_agent",
+      },
+      user_profiles: [],
+    });
+    mocks.uploadRule.mockResolvedValue({
+      id: "mapped-rule-1",
+      name: "通用军事表格映射规则",
+      file_name: "通用军事表格映射规则.yaml",
+      media_type: "application/yaml",
+      checksum: "mapped-checksum",
+      version: "user-rule-mapped-rule-1-v1",
+      active: false,
+      priority: 0,
+      created_by: "analyst",
+      created_at: "2026-12-16T00:00:00Z",
+      updated_at: "2026-12-16T00:00:00Z",
+      content: "schema_version: '1'",
+      rule_format: "adapter-v1",
+      adapter: "spreadsheet_table",
+      application_mode: "extend",
+      rule_mode: "no_agent",
+      table_type: "spreadsheet_table",
+      header_fingerprint: "header-fingerprint",
+      no_agent_compatible: true,
+    });
+
+    const { container } = render(
+      <ReportExtractionImportPanel
+        canUseAgent
+        onOpenAgent={vi.fn()}
+        onOpenReportGraph={vi.fn()}
+        spaceId="space-1"
+        spaceName="测试空间"
+      />,
+    );
+    await waitFor(() => expect(mocks.getRules).toHaveBeenCalledWith("no_agent"));
+    fireEvent.click(
+      within(screen.getByTestId("report-extraction-mode-entry")).getByText("无 Agent 基础抽取"),
+    );
+    const fileInputs = container.querySelectorAll<HTMLInputElement>('input[type="file"]');
+    const csv = new File(
+      [
+        "舰号,单位,地点,开始时间,结束时间,活动\n101,东海舰队,左营港,2026-12-01 08:00,2026-12-01 17:00,靠泊\n",
+      ],
+      "activity.csv",
+      { type: "text/csv" },
+    );
+    fireEvent.change(fileInputs[fileInputs.length - 1], {
+      target: { files: [csv] },
+    });
+
+    expect(await screen.findByText("文件信息")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "开始无 Agent 抽取" })).toBeDisabled();
+    const tableSelect = await screen.findByTestId("no-agent-table-type-select");
+    fireEvent.mouseDown(tableSelect.querySelector("input[role='combobox']") ?? tableSelect);
+    fireEvent.click(await screen.findByText("射击公告"));
+    expect(screen.getByRole("button", { name: "开始无 Agent 抽取" })).toBeEnabled();
+
+    fireEvent.mouseDown(tableSelect.querySelector("input[role='combobox']") ?? tableSelect);
+    fireEvent.click((await screen.findAllByText("通用军事表格")).at(-1)!);
+    expect(screen.getByRole("button", { name: "开始无 Agent 抽取" })).toBeDisabled();
+
+    fireEvent.click(screen.getByRole("button", { name: /可视化生成映射草稿/ }));
+    expect((await screen.findAllByText("通用军事表格可视化映射")).length).toBeGreaterThan(0);
+    fireEvent.click(screen.getByRole("button", { name: "生成草稿并预览" }));
+    await waitFor(() =>
+      expect(mocks.createSpreadsheetMappingDraft).toHaveBeenCalledWith(
+        expect.objectContaining({
+          pattern: "activity_record",
+          headers: ["舰号", "单位", "地点", "开始时间", "结束时间", "活动"],
+        }),
+      ),
+    );
+    await waitFor(() =>
+      expect(mocks.previewRuleDraft).toHaveBeenCalledWith(
+        csv,
+        expect.stringContaining("spreadsheet_table"),
+        "no_agent",
+      ),
+    );
+    expect(await screen.findByText("草稿预览")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "确认保存并选中规则" }));
+    await waitFor(() =>
+      expect(mocks.uploadRule).toHaveBeenCalledWith(expect.any(File), "通用军事表格映射规则", {
+        ruleMode: "no_agent",
+        tableType: "spreadsheet_table",
+        headerFingerprint: "header-fingerprint",
+      }),
+    );
+  }, 20_000);
 
   it("blocks mixed-type ZIP archives with an explicit split warning", async () => {
     const zipBytes = zipSync({

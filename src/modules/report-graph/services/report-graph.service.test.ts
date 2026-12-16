@@ -108,11 +108,24 @@ describe("report graph service", () => {
     });
 
     await reportGraphService.getRules();
+    await reportGraphService.getRules("agent");
     await reportGraphService.getRuleTemplate("yaml");
     await reportGraphService.uploadRule(file, "舰船规则");
+    const tableRuleFile = new File(["schema_version: '1'"], "table.yaml", {
+      type: "application/yaml",
+    });
+    await reportGraphService.uploadRule(tableRuleFile, "表格规则", {
+      ruleMode: "no_agent",
+      tableType: "spreadsheet_table",
+      headerFingerprint: "header-fingerprint",
+    });
     await reportGraphService.deleteRule("rule-1");
 
     expect(mocks.get).toHaveBeenCalledWith("/data-ingestion/report-graph/rules", {
+      headers: { "x-data-ingestion-space": "space-a" },
+    });
+    expect(mocks.get).toHaveBeenCalledWith("/data-ingestion/report-graph/rules", {
+      params: { mode: "agent" },
       headers: { "x-data-ingestion-space": "space-a" },
     });
     expect(mocks.get).toHaveBeenCalledWith("/data-ingestion/report-graph/rules/template", {
@@ -128,6 +141,10 @@ describe("report graph service", () => {
     expect(body.get("name")).toBe("舰船规则");
     expect(body.has("activate")).toBe(false);
     expect(config.headers["x-data-ingestion-space"]).toBe("space-a");
+    const [, tableBody] = mocks.post.mock.calls[1] as [string, FormData];
+    expect(tableBody.get("rule_mode")).toBe("no_agent");
+    expect(tableBody.get("table_type")).toBe("spreadsheet_table");
+    expect(tableBody.get("header_fingerprint")).toBe("header-fingerprint");
     expect(mocks.delete).toHaveBeenCalledWith("/data-ingestion/report-graph/rules/rule-1", {
       headers: { "x-data-ingestion-space": "space-a" },
     });

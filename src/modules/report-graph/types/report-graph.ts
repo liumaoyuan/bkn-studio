@@ -13,6 +13,9 @@ export type PageResult<T> = {
   next_cursor: string | null;
 };
 
+export type ReportExtractionRuleMode = "agent" | "no_agent";
+export type ReportExtractionTableType = "shooting_bulletin" | "spreadsheet_table";
+
 export type ReportGraphSpace = {
   id: string;
   name: string;
@@ -43,6 +46,7 @@ export type ReportGraphRuleSelection = {
   name: string;
   content: string;
   rule_format?: string;
+  rule_mode?: ReportExtractionRuleMode;
   metadata?: Record<string, unknown>;
 };
 
@@ -62,12 +66,17 @@ export type ReportGraphRuleProfile = {
   rule_format?: string;
   schema_version?: string;
   application_mode?: string;
+  rule_mode?: ReportExtractionRuleMode;
+  rule_modes?: ReportExtractionRuleMode[];
+  table_type?: string;
+  header_fingerprint?: string;
   adapter?: string;
   applicable_file_types?: string[];
   builtin?: boolean;
   preview_supported?: boolean;
   referenced_run_count?: number;
   no_agent_compatible?: boolean;
+  agent_compatible?: boolean;
   metadata?: Record<string, unknown>;
 };
 
@@ -76,6 +85,8 @@ export type ReportGraphRuleTemplate = {
     "document_text" | "shooting_bulletin" | "annotated_image" | "spreadsheet_table" | "derivation";
   category:
     "document" | "shooting_bulletin" | "annotated_image" | "spreadsheet_table" | "derivation";
+  mode?: ReportExtractionRuleMode;
+  rule_mode?: ReportExtractionRuleMode;
   adapter: string;
   name: string;
   description: string;
@@ -84,10 +95,28 @@ export type ReportGraphRuleTemplate = {
   builtin: boolean;
 };
 
+export type ReportGraphRulePackage = ReportGraphRuleTemplate & {
+  filename: string;
+  content: string;
+  guide_filename: string;
+  guide: string;
+  schema_filename: string;
+  json_schema: Record<string, unknown>;
+  sample: {
+    filename: string;
+    media_type: string;
+    encoding: "utf-8" | "base64";
+    content: string;
+  };
+};
+
 export type ReportGraphRuleCatalog = {
+  mode?: ReportExtractionRuleMode | "";
+  rule_modes?: ReportExtractionRuleMode[];
   precedence: string[];
   effective: ReportGraphRuleSelection;
   default: ReportGraphRuleSelection;
+  defaults?: Record<ReportExtractionRuleMode, ReportGraphRuleSelection>;
   user_profiles: ReportGraphRuleProfile[];
   templates?: ReportGraphRuleTemplate[];
 };
@@ -137,6 +166,7 @@ export type ReportRulePreview = {
     checksum: string;
     adapter: string;
     application_mode: string;
+    rule_mode?: ReportExtractionRuleMode;
     applicable_file_types?: string[];
   };
   metadata: Record<string, unknown>;
@@ -881,4 +911,6 @@ export type ReportGraphCapabilities = {
     review_status: string;
   }>;
   rule_priority?: string[];
+  rule_modes?: ReportExtractionRuleMode[];
+  table_types?: ReportExtractionTableType[];
 };
