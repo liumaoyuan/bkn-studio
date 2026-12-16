@@ -305,7 +305,7 @@ export function ReportGraphGraph({
   const [positions, setPositions] = useState<Record<string, Position>>({});
   const [view, setView] = useState<ViewTransform>({ x: 0, y: 0, zoom: 1 });
   const [hoveredNodeId, setHoveredNodeId] = useState("");
-  const [showAllLabels, setShowAllLabels] = useState(false);
+  const [showAllLabels, setShowAllLabels] = useState(true);
   const [showIsolatedNodes, setShowIsolatedNodes] = useState(showAllNodes);
   const lastLayoutKeyRef = useRef("");
   const evidenceExpandedGraph = nodes.some((node) => !["entity", "event"].includes(node.kind));
@@ -347,7 +347,7 @@ export function ReportGraphGraph({
     if (structuralChange) {
       setView({ x: 0, y: 0, zoom: 1 });
       setHoveredNodeId("");
-      setShowAllLabels(false);
+      setShowAllLabels(true);
       setShowIsolatedNodes(showAllNodes);
       pointerSelectedNodeRef.current = "";
       lastLayoutKeyRef.current = identity;

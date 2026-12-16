@@ -175,40 +175,16 @@ function mergeSnapshotEdges(edges: GraphEdge[]): GraphEdge[] {
 
 /**
  * Produce a compact canonical overview:
- * - event-context edges whose event already has an entity relation are hidden
- *   (they remain available in the dedicated timeline)
  * - repeated observations of one unchanged relation become one edge
- * - the remaining nodes stay visible, including nodes whose relations are not
- *   active at the selected snapshot
+ * - every node and every distinct relationship stays visible; compacting must
+ *   never remove a graph node or relationship
  */
 export function collapseOverviewGraph(
   nodes: GraphNode[],
   edges: GraphEdge[],
 ): { nodes: GraphNode[]; edges: GraphEdge[] } {
-  const kindById = new Map(nodes.map((node) => [node.id, node.kind]));
-  const semanticEventIds = new Set(
-    edges
-      .filter(
-        (edge) =>
-          edge.event_id &&
-          kindById.get(edge.source) !== "event" &&
-          Boolean(edge.target) &&
-          kindById.get(edge.target as string) !== "event",
-      )
-      .map((edge) => edge.event_id as string),
-  );
-  const visibleEdges = edges.filter((edge) => {
-    const sourceKind = kindById.get(edge.source);
-    const targetKind = edge.target ? kindById.get(edge.target) : undefined;
-    const touchesEvent = sourceKind === "event" || targetKind === "event";
-    if (!touchesEvent) {
-      return true;
-    }
-    return !edge.event_id || !semanticEventIds.has(edge.event_id);
-  });
-  const mergedEdges = mergeSnapshotEdges(visibleEdges);
   return {
-    nodes: nodes.filter((node) => !(node.kind === "event" && semanticEventIds.has(node.id))),
-    edges: mergedEdges,
+    nodes,
+    edges: mergeSnapshotEdges(edges),
   };
 }

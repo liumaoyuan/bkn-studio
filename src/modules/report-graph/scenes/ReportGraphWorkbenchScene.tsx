@@ -3614,82 +3614,6 @@ export function ReportGraphWorkbenchScene() {
                         ) : null}
                       </Space>
                     ) : null}
-                    {graphMoments.length ? (
-                      <Card
-                        extra={
-                          <Space size="small">
-                            {temporalContext.mode === "range" && temporalContext.playheadAt ? (
-                              <Button
-                                onClick={() =>
-                                  setTemporalContext((current) => ({
-                                    ...current,
-                                    at: null,
-                                    playheadAt: null,
-                                  }))
-                                }
-                                size="small"
-                              >
-                                {t("reportGraph.graph.backToRange")}
-                              </Button>
-                            ) : null}
-                            <Typography.Text type="secondary">
-                              {t("reportGraph.graph.changeMomentsHint")}
-                            </Typography.Text>
-                          </Space>
-                        }
-                        size="small"
-                        title={t("reportGraph.graph.changeMomentsTitle")}
-                      >
-                        <div className={styles.changeMoments}>
-                          {graphMoments.map((moment) => {
-                            const selected =
-                              temporalContext.mode === "point"
-                                ? temporalContext.at === moment.at
-                                : temporalContext.playheadAt === moment.at;
-                            return (
-                              <Button
-                                className={selected ? styles.changeMomentSelected : ""}
-                                key={moment.at}
-                                onClick={() => {
-                                  setTemporalContext((current) => {
-                                    if (current.mode === "point") {
-                                      return {
-                                        ...current,
-                                        at: moment.at,
-                                        playheadAt: null,
-                                      };
-                                    }
-                                    return {
-                                      ...current,
-                                      at: null,
-                                      playheadAt:
-                                        current.playheadAt === moment.at ? null : moment.at,
-                                    };
-                                  });
-                                }}
-                                size="small"
-                              >
-                                <span>{formatDateTimeYmdHms(moment.at)}</span>
-                                <span>
-                                  {moment.starts > 0 && moment.ends > 0
-                                    ? t("reportGraph.graph.changeMomentChanged", {
-                                        starts: moment.starts,
-                                        ends: moment.ends,
-                                      })
-                                    : moment.starts > 0
-                                      ? t("reportGraph.graph.changeMomentStarted", {
-                                          starts: moment.starts,
-                                        })
-                                      : t("reportGraph.graph.changeMomentEnded", {
-                                          ends: moment.ends,
-                                        })}
-                                </span>
-                              </Button>
-                            );
-                          })}
-                        </div>
-                      </Card>
-                    ) : null}
                   </Space>
                 ),
               },
@@ -3709,6 +3633,81 @@ export function ReportGraphWorkbenchScene() {
               })}
               type="warning"
             />
+          ) : null}
+          {graphMoments.length ? (
+            <Card
+              extra={
+                <Space size="small">
+                  {temporalContext.mode === "range" && temporalContext.playheadAt ? (
+                    <Button
+                      onClick={() =>
+                        setTemporalContext((current) => ({
+                          ...current,
+                          at: null,
+                          playheadAt: null,
+                        }))
+                      }
+                      size="small"
+                    >
+                      {t("reportGraph.graph.backToRange")}
+                    </Button>
+                  ) : null}
+                  <Typography.Text type="secondary">
+                    {t("reportGraph.graph.changeMomentsHint")}
+                  </Typography.Text>
+                </Space>
+              }
+              size="small"
+              title={t("reportGraph.graph.changeMomentsTitle")}
+            >
+              <div className={styles.changeMoments}>
+                {graphMoments.map((moment) => {
+                  const selected =
+                    temporalContext.mode === "point"
+                      ? temporalContext.at === moment.at
+                      : temporalContext.playheadAt === moment.at;
+                  return (
+                    <Button
+                      className={selected ? styles.changeMomentSelected : ""}
+                      key={moment.at}
+                      onClick={() => {
+                        setTemporalContext((current) => {
+                          if (current.mode === "point") {
+                            return {
+                              ...current,
+                              at: moment.at,
+                              playheadAt: null,
+                            };
+                          }
+                          return {
+                            ...current,
+                            at: null,
+                            playheadAt: current.playheadAt === moment.at ? null : moment.at,
+                          };
+                        });
+                      }}
+                      size="small"
+                    >
+                      <span>{formatDateTimeYmdHms(moment.at)}</span>
+                      <span>
+                        {moment.starts > 0 && moment.ends > 0
+                          ? t("reportGraph.graph.changeMomentChanged", {
+                              starts: moment.starts,
+                              ends: moment.ends,
+                            })
+                          : moment.starts > 0
+                            ? t("reportGraph.graph.changeMomentStarted", {
+                                starts: moment.starts,
+                              })
+                            : t("reportGraph.graph.changeMomentEnded", {
+                                ends: moment.ends,
+                              })}
+                      </span>
+                    </Button>
+                  );
+                })}
+              </div>
+            </Card>
           ) : null}
           <TemporalContextBar
             bounds={timelineTemporalBounds}

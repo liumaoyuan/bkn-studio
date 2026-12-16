@@ -46,7 +46,7 @@ function edge(overrides: Partial<GraphEdge>): GraphEdge {
 }
 
 describe("canonical graph versions", () => {
-  it("collapses repeated observations and hides redundant event nodes", () => {
+  it("collapses repeated observations without hiding nodes or relationships", () => {
     const result = collapseOverviewGraph(
       [
         node("ship-1", "entity", "A-3101"),
@@ -88,12 +88,10 @@ describe("canonical graph versions", () => {
       ],
     );
     expect(result.nodes.map((item) => item.id)).toEqual(
-      expect.arrayContaining(["ship-1", "port-1", "event-only"]),
+      expect.arrayContaining(["ship-1", "port-1", "event-1", "event-2", "event-only"]),
     );
-    expect(result.nodes.map((item) => item.id)).not.toContain("event-1");
-    expect(result.nodes.map((item) => item.id)).not.toContain("event-2");
     expect(result.nodes.map((item) => item.id)).toContain("isolated");
-    const dock = result.edges.find((item) => item.id !== "context-only");
+    const dock = result.edges.find((item) => item.source === "ship-1" && item.target === "port-1");
     expect(dock).toMatchObject({
       source: "ship-1",
       target: "port-1",
@@ -101,7 +99,7 @@ describe("canonical graph versions", () => {
       assertion_ids: ["a-1", "a-2"],
       support_count: 2,
     });
-    expect(result.edges.some((item) => item.id === "context-1")).toBe(false);
+    expect(result.edges.some((item) => item.id === "context-1")).toBe(true);
     expect(result.edges.some((item) => item.id === "context-only")).toBe(true);
   });
 

@@ -357,7 +357,7 @@ describe("ReportGraphGraph", () => {
     expect(screen.queryByText("第一个实体")).not.toBeInTheDocument();
   });
 
-  it("shows compact labels in dense graphs by default and can expand them", () => {
+  it("shows all labels in dense graphs by default and can condense them", () => {
     const nodes = Array.from({ length: 21 }, (_, index) => ({
       id: `entity-${index}`,
       kind: "entity" as const,
@@ -384,11 +384,11 @@ describe("ReportGraphGraph", () => {
     }));
     render(<ReportGraphGraph edges={edges} emptyText="empty" nodes={nodes} rootEntityId="" />);
 
-    expect(screen.queryByText("节点20")).not.toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "显示全部名称" }));
     expect(screen.getByText("节点20")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "精简名称" }));
     expect(screen.queryByText("节点20")).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "显示全部名称" }));
+    expect(screen.getByText("节点20")).toBeInTheDocument();
   });
 
   it("opens node details when the visible label is clicked", () => {
@@ -463,11 +463,11 @@ describe("ReportGraphGraph", () => {
 
     expect(yFromTransform(evidenceNode)).toBeLessThan(yFromTransform(assertionNode));
     expect(yFromTransform(assertionNode)).toBeLessThan(yFromTransform(entityNode));
-    expect(screen.queryByText("原文证据")).not.toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "显示全部名称" }));
     expect(screen.getByText("原文证据")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "精简名称" }));
     expect(screen.queryByText("原文证据")).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "显示全部名称" }));
+    expect(screen.getByText("原文证据")).toBeInTheDocument();
   });
 
   it("does not draw relationships whose endpoints are absent from the current graph", () => {
