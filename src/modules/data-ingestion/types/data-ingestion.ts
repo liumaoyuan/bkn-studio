@@ -194,7 +194,7 @@ export interface DataIngestionUnifiedTask {
   warnings?: Array<{
     code?: string;
     message?: string;
-    severity?: "info" | "warning" | string;
+    severity?: string;
   }>;
   progress: number;
   can_cancel: boolean;
