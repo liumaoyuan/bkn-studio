@@ -18,6 +18,8 @@ const mocks = vi.hoisted(() => ({
   getAdapterRuleTemplate: vi.fn(),
   previewRule: vi.fn(),
   deleteRule: vi.fn(),
+  copyRule: vi.fn(),
+  getRulePackage: vi.fn(),
   messageError: vi.fn(),
   messageSuccess: vi.fn(),
 }));
@@ -41,6 +43,8 @@ vi.mock("@/modules/report-graph/services/report-graph.service", () => ({
     getAdapterRuleTemplate: mocks.getAdapterRuleTemplate,
     previewRule: mocks.previewRule,
     deleteRule: mocks.deleteRule,
+    copyRule: mocks.copyRule,
+    getRulePackage: mocks.getRulePackage,
   },
 }));
 
@@ -181,7 +185,11 @@ describe("ReportExtractionRulesPanel", () => {
     fireEvent.click(screen.getByText("reportGraph.rules.newMappingDraft"));
     expect(await screen.findByText("reportGraph.rules.mappingDraftTitle")).toBeInTheDocument();
     await waitFor(() =>
-      expect(mocks.getAdapterRuleTemplate).toHaveBeenCalledWith("spreadsheet_table", "yaml"),
+      expect(mocks.getAdapterRuleTemplate).toHaveBeenCalledWith(
+        "spreadsheet_table",
+        "yaml",
+        "agent",
+      ),
     );
     const editor = screen.getByLabelText("reportGraph.rules.mappingContent");
     fireEvent.change(editor, {
@@ -269,7 +277,109 @@ describe("ReportExtractionRulesPanel", () => {
     });
     fireEvent.change(fileInput!, { target: { files: [sample] } });
     fireEvent.click(within(dialog).getByRole("button", { name: "reportGraph.rules.previewRule" }));
-    await waitFor(() => expect(mocks.previewRule).toHaveBeenCalledWith(sample, "sheet-rule"));
+    await waitFor(() =>
+      expect(mocks.previewRule).toHaveBeenCalledWith(sample, "sheet-rule", "agent"),
+    );
     expect(await screen.findByText(/reportGraph.rules.previewEvents/)).toBeInTheDocument();
+  });
+
+  it("switches rule libraries by mode and copies an adapter rule for independent publishing", async () => {
+    mocks.getRules.mockImplementation((mode: string) =>
+      Promise.resolve({
+        ...catalog(`${mode} default`),
+        mode,
+        user_profiles:
+          mode === "no_agent"
+            ? [
+                {
+                  id: "shooting-rule",
+                  name: "无 Agent 射击规则",
+                  file_name: "shooting.yaml",
+                  media_type: "application/yaml",
+                  checksum: "shooting-checksum",
+                  version: "user-rule-shooting-rule-v1",
+                  active: true,
+                  priority: 0,
+                  created_by: "analyst",
+                  created_at: "2026-12-10T00:00:00Z",
+                  updated_at: "2026-12-10T00:00:00Z",
+                  content: "{}",
+                  rule_format: "adapter-v1",
+                  adapter: "shooting_bulletin",
+                  rule_mode: "no_agent",
+                  rule_modes: ["no_agent"],
+                  preview_supported: true,
+                },
+              ]
+            : [],
+      }),
+    );
+    mocks.copyRule.mockResolvedValue({ id: "copied-rule" });
+
+    render(<ReportExtractionRulesPanel mode="no_agent" spaceId="space-a" />);
+    expect(await screen.findByText("no_agent default")).toBeInTheDocument();
+    fireEvent.click(screen.getByText("reportGraph.rules.userProfiles"));
+    fireEvent.click(
+      await screen.findByRole("button", { name: /reportGraph.rules.copyToOtherMode/ }),
+    );
+    await waitFor(() => expect(mocks.copyRule).toHaveBeenCalledWith("shooting-rule", "agent"));
+
+    fireEvent.click(screen.getByText("reportGraph.rules.agentRulesTab"));
+    await waitFor(() => expect(mocks.getRules).toHaveBeenCalledWith("agent"));
+    expect(await screen.findByText("agent default")).toBeInTheDocument();
+  });
+
+  it("shows the complete mode-specific template package", async () => {
+    mocks.getRules.mockResolvedValue({
+      ...catalog("default rules"),
+      mode: "no_agent",
+      templates: [
+        {
+          key: "document_text",
+          category: "document",
+          adapter: "document_text",
+          name: "普通文档规则",
+          description: "文档规则",
+          rule_format: "structured-v1",
+          file_types: ["txt", "pdf"],
+          builtin: true,
+          mode: "no_agent",
+          rule_mode: "no_agent",
+        },
+      ],
+    });
+    mocks.getRulePackage.mockResolvedValue({
+      key: "document_text",
+      category: "document",
+      adapter: "document_text",
+      name: "普通文档规则",
+      description: "文档规则",
+      mode: "no_agent",
+      rule_mode: "no_agent",
+      rule_format: "structured-v1",
+      file_types: ["txt", "pdf"],
+      builtin: true,
+      filename: "document.yaml",
+      content: "schema_version: '1'",
+      guide_filename: "guide.md",
+      guide: "字段说明内容",
+      schema_filename: "schema.json",
+      json_schema: { type: "object" },
+      sample: {
+        filename: "sample.txt",
+        media_type: "text/plain",
+        encoding: "utf-8",
+        content: "样例文本",
+      },
+    });
+
+    render(<ReportExtractionRulesPanel mode="no_agent" spaceId="space-a" />);
+    fireEvent.click(await screen.findByText("reportGraph.rules.templatesAndCategories"));
+    fireEvent.click(screen.getByRole("button", { name: "reportGraph.rules.viewTemplatePackage" }));
+    await waitFor(() =>
+      expect(mocks.getRulePackage).toHaveBeenCalledWith("document", "no_agent", "yaml"),
+    );
+    expect(await screen.findByText("字段说明内容")).toBeInTheDocument();
+    expect(screen.getByText(/"type": "object"/)).toBeInTheDocument();
   });
 });

@@ -102,8 +102,13 @@ type PendingAttachmentInspection = {
   status: "checking" | "ready" | "failed";
   fileType?: string;
   pipeline?: string;
+  previewType?: string;
+  columns?: string[];
+  sheetNames?: string[];
   error?: string;
 };
+
+type ReportTableType = "" | "shooting_bulletin" | "spreadsheet_table";
 
 function attachmentKey(file: File) {
   return `${file.name}:${file.size}:${file.lastModified}`;
@@ -274,6 +279,7 @@ export function IngestionAgentPanel({
   const [pendingAttachmentInspections, setPendingAttachmentInspections] = useState<
     Record<string, PendingAttachmentInspection>
   >({});
+  const [reportTableType, setReportTableType] = useState<ReportTableType>("");
   const [datasets, setDatasets] = useState<DataIngestionDataset[]>([]);
   const [batchPlans, setBatchPlans] = useState<DataIngestionBatchPlan[]>([]);
   const [selectedBatchPlanId, setSelectedBatchPlanId] = useState<string>();
@@ -315,6 +321,7 @@ export function IngestionAgentPanel({
     setInput("");
     setPendingAttachments([]);
     setPendingAttachmentInspections({});
+    setReportTableType("");
     setSending(false);
     setResolvingApprovalId(undefined);
     setStreamActivity("");
@@ -616,11 +623,33 @@ export function IngestionAgentPanel({
   async function send() {
     const content = input.trim();
     const attachments = pendingAttachments;
+    const hasTableAttachment =
+      isMessageGraphAgent &&
+      attachments.some((attachment) => {
+        const name = attachment.name.toLowerCase();
+        const inspection = pendingAttachmentInspections[attachmentKey(attachment)];
+        return (
+          [".csv", ".xlsx", ".xlsm"].some((suffix) => name.endsWith(suffix)) ||
+          inspection?.previewType === "table"
+        );
+      });
+    if (hasTableAttachment && !reportTableType) {
+      message.warning(t("dataIngestion.agent.tableTypeRequired"));
+      return;
+    }
     const contextApplies = Boolean(
       messageContext.trim() &&
       (attachments.length > 0 || /入库|抽取|提交|导入|ingest|extract/i.test(content)),
     );
-    const contentWithContext = [contextApplies ? messageContext.trim() : "", content]
+    const tableContext =
+      hasTableAttachment && reportTableType
+        ? [
+            "[用户已明确选择的表格类型]",
+            `table_type=${reportTableType}`,
+            "调用 ingest_report_file 时必须原样传该 table_type，不得自行分类或改用另一类型。",
+          ].join("\n")
+        : "";
+    const contentWithContext = [contextApplies ? messageContext.trim() : "", tableContext, content]
       .filter(Boolean)
       .join("\n\n");
     if (
@@ -660,6 +689,7 @@ export function IngestionAgentPanel({
     setStreamReasoning("");
     setInput("");
     setPendingAttachments([]);
+    setReportTableType("");
     setDetail((current) =>
       current?.id === sessionId
         ? {
@@ -989,6 +1019,9 @@ export function IngestionAgentPanel({
           status: "ready",
           fileType: inspection.file_type,
           pipeline: inspection.recommended_pipeline,
+          previewType: inspection.preview_type,
+          columns: inspection.columns,
+          sheetNames: inspection.sheets.map((sheet) => sheet.name),
         },
       }));
     } catch (error) {
@@ -2245,7 +2278,23 @@ export function IngestionAgentPanel({
                                   return next;
                                 });
                               }}
-                              title={inspection?.error}
+                              title={
+                                [
+                                  inspection?.error,
+                                  inspection?.sheetNames?.length
+                                    ? `${t("dataIngestion.agent.sheetCount", {
+                                        count: inspection.sheetNames.length,
+                                      })}`
+                                    : "",
+                                  inspection?.columns?.length
+                                    ? `${t("dataIngestion.agent.headerColumns")}: ${inspection.columns
+                                        .slice(0, 12)
+                                        .join("、")}`
+                                    : "",
+                                ]
+                                  .filter(Boolean)
+                                  .join(" | ") || undefined
+                              }
                             >
                               {attachment.name}
                               {" · "}
@@ -2263,6 +2312,38 @@ export function IngestionAgentPanel({
                             </Tag>
                           );
                         })}
+                        {isMessageGraphAgent &&
+                        pendingAttachments.some((attachment) => {
+                          const name = attachment.name.toLowerCase();
+                          const inspection =
+                            pendingAttachmentInspections[attachmentKey(attachment)];
+                          return (
+                            [".csv", ".xlsx", ".xlsm"].some((suffix) => name.endsWith(suffix)) ||
+                            inspection?.previewType === "table"
+                          );
+                        }) ? (
+                          <Space size={6}>
+                            <Text type="secondary">{t("dataIngestion.agent.tableTypeLabel")}</Text>
+                            <Select<ReportTableType>
+                              data-testid="agent-table-type-select"
+                              onChange={setReportTableType}
+                              options={[
+                                {
+                                  label: t("dataIngestion.agent.tableTypeShooting"),
+                                  value: "shooting_bulletin",
+                                },
+                                {
+                                  label: t("dataIngestion.agent.tableTypeSpreadsheet"),
+                                  value: "spreadsheet_table",
+                                },
+                              ]}
+                              placeholder={t("dataIngestion.agent.tableTypePlaceholder")}
+                              size="small"
+                              style={{ minWidth: 190 }}
+                              value={reportTableType || undefined}
+                            />
+                          </Space>
+                        ) : null}
                         <Text type="secondary">
                           {t("dataIngestion.agent.attachmentsSummary", {
                             count: pendingAttachments.length,

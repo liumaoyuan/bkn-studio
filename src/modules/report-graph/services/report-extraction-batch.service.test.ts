@@ -34,7 +34,13 @@ describe("report extraction batch service", () => {
     const first = new File(["one"], "one.txt", { type: "text/plain" });
     const second = new File(["two"], "two.txt", { type: "text/plain" });
 
-    await reportExtractionBatchService.submit([first, second], "graph-1", "rule-1");
+    await reportExtractionBatchService.submit(
+      [first, second],
+      "graph-1",
+      "rule-1",
+      "",
+      "shooting_bulletin",
+    );
 
     expect(http.post).toHaveBeenCalledTimes(1);
     const [path, body, config] = http.post.mock.calls[0] as [
@@ -47,6 +53,7 @@ describe("report extraction batch service", () => {
     expect(body.getAll("files")).toEqual([first, second]);
     expect(body.get("graph_id")).toBe("graph-1");
     expect(body.get("rule_profile_id")).toBe("rule-1");
+    expect(body.get("table_type")).toBe("shooting_bulletin");
     expect(config.headers).toEqual({ "x-data-ingestion-space": "space-1" });
   });
 

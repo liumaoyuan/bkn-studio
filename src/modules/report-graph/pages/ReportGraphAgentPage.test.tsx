@@ -99,6 +99,14 @@ vi.mock("@/modules/report-graph/components/ReportExtractionRulesPanel", async ()
               name: "无 Agent 结构化规则",
               file_name: "structured.yaml",
               rule_format: "structured-v1",
+              rule_mode: "no_agent",
+            },
+            {
+              id: "agent-yaml-1",
+              name: "Agent 指令规则",
+              file_name: "agent.yaml",
+              rule_format: "agent-v1",
+              rule_mode: "agent",
             },
           ],
         });
@@ -446,6 +454,7 @@ describe("ReportGraphAgentPage", () => {
     const ruleSelect = await screen.findByTestId("agent-rule-select");
     fireEvent.mouseDown(ruleSelect.querySelector(".ant-select-selector") ?? ruleSelect);
     expect(screen.queryByText("无 Agent 结构化规则 · structured.yaml")).not.toBeInTheDocument();
+    expect(await screen.findByText("Agent 指令规则 · agent.yaml")).toBeInTheDocument();
     fireEvent.click(await screen.findByText("舰船规则 · ships.md"));
 
     await waitFor(() => {

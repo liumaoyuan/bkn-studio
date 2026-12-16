@@ -90,6 +90,7 @@ import {
 } from "@/modules/data-ingestion/lib/dataset-type-compatibility";
 import {
   isNotFoundError,
+  readRequestedSpaceId,
   reconcileDatasetSelections,
   resolveDataSpaceSelection,
   resolveDatasetSelection,
@@ -728,7 +729,7 @@ export function DataIngestionWorkbenchScene({
   const [searchParams] = useSearchParams();
   const requestedDatasetId = searchParams.get("dataset")?.trim() || "";
   const requestedDrawer = searchParams.get("drawer")?.trim() || "";
-  const requestedSpaceId = searchParams.get("space")?.trim() || "";
+  const requestedSpaceId = readRequestedSpaceId(searchParams);
   const can = useCallback(
     (permission: string) => runtimeConfig.currentUser.permissions.includes(permission),
     [runtimeConfig.currentUser.permissions],

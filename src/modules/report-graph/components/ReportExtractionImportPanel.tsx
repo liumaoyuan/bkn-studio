@@ -12,18 +12,36 @@ import {
   RobotOutlined,
   UploadOutlined,
 } from "@ant-design/icons";
-import { Alert, Button, Card, Form, Select, Space, Spin, Tag, Typography, Upload } from "antd";
+import {
+  Alert,
+  Button,
+  Card,
+  Drawer,
+  Form,
+  Input,
+  InputNumber,
+  Modal,
+  Select,
+  Space,
+  Spin,
+  Tag,
+  Typography,
+  Upload,
+} from "antd";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { useAppServices } from "@/framework/context/use-app-services";
 import { extractRequestErrorMessage } from "@/framework/request/error-message";
 import { REPORT_EXTRACTION_ACCEPTED_FILE_TYPES } from "@/modules/data-ingestion/lib/report-input-types";
+import { dataIngestionService } from "@/modules/data-ingestion/services/data-ingestion.service";
+import type { DataIngestionInspection } from "@/modules/data-ingestion/types/data-ingestion";
 import { UniformZipError, expandUniformZip } from "@/modules/data-ingestion/lib/uniform-zip";
 import {
   ReportExtractionModeGuide,
   type ReportExtractionExecutionMode,
 } from "@/modules/report-graph/components/ReportExtractionModeGuide";
+import { ReportExtractionRulesPanel } from "@/modules/report-graph/components/ReportExtractionRulesPanel";
 import { reportExtractionBatchService } from "@/modules/report-graph/services/report-extraction-batch.service";
 import { reportGraphService } from "@/modules/report-graph/services/report-graph.service";
 import type { ReportExtractionBatchResult } from "@/modules/report-graph/types/report-extraction-batch";
@@ -31,7 +49,9 @@ import type {
   ReportGraphCollection,
   ReportGraphRuleCatalog,
   ReportGraphRuleProfile,
+  ReportExtractionTableType,
   ReportRulePreview,
+  ReportAdapterRuleDraft,
   ReportSummary,
 } from "@/modules/report-graph/types/report-graph";
 
@@ -46,6 +66,30 @@ type ZipAnalysis = {
   group: ZipGroup;
   detail: string;
   fileTypes: readonly string[];
+};
+type FileInspectionState = {
+  status: "checking" | "ready" | "failed";
+  inspection?: DataIngestionInspection;
+  error?: string;
+};
+type MappingPattern = "activity_record" | "entity_list" | "relation_table" | "cross_table";
+type MappingRole =
+  | "ship"
+  | "unit"
+  | "location"
+  | "start"
+  | "end"
+  | "activity"
+  | "entity_name"
+  | "subject"
+  | "object"
+  | "time";
+type MappingDraftResult = ReportAdapterRuleDraft & {
+  mode: "no_agent";
+  table_type: "spreadsheet_table";
+  pattern: MappingPattern;
+  header_fingerprint: string;
+  mapped_headers: Record<string, string>;
 };
 
 function fileAdapterKind(file: File): AdapterKey {
@@ -162,6 +206,7 @@ function profileCompatibleWithFiles(
   profile: ReportGraphRuleProfile,
   files: File[],
   zipAnalysis: Record<string, ZipAnalysis> = {},
+  tableType: ReportExtractionTableType | "" = "",
 ): boolean {
   if (!files.length) {
     return true;
@@ -180,6 +225,9 @@ function profileCompatibleWithFiles(
       }
       if (analysis.group === "tabular_group") {
         if (adapter !== "shooting_bulletin" && adapter !== "spreadsheet_table") {
+          return false;
+        }
+        if (tableType && adapter !== tableType) {
           return false;
         }
       } else if (analysis.group === "media_group") {
@@ -210,6 +258,9 @@ function profileCompatibleWithFiles(
       if (kind !== "tabular") {
         return false;
       }
+      if (tableType && adapter !== tableType) {
+        return false;
+      }
     } else if (adapter === "annotated_image") {
       if (kind !== "annotated_image") {
         return false;
@@ -219,6 +270,38 @@ function profileCompatibleWithFiles(
     }
   }
   return true;
+}
+
+function inspectionColumns(file: File, inspections: Record<string, FileInspectionState>): string[] {
+  return inspections[fileKey(file)]?.inspection?.columns ?? [];
+}
+
+function inspectionHeaderFingerprint(
+  file: File,
+  inspections: Record<string, FileInspectionState>,
+): string {
+  const metadata = inspections[fileKey(file)]?.inspection?.metadata;
+  return typeof metadata?.header_fingerprint === "string" ? metadata.header_fingerprint : "";
+}
+
+function suggestMappingColumns(headers: string[]): Partial<Record<MappingRole, string>> {
+  const find = (tokens: string[]) =>
+    headers.find((header) => {
+      const normalized = header.toLowerCase();
+      return tokens.some((token) => normalized.includes(token));
+    }) ?? "";
+  return {
+    ship: find(["舰号", "舷号", "ship", "unit"]),
+    unit: find(["单位", "所属", "unit"]),
+    location: find(["地点", "位置", "港口", "海域", "location"]),
+    start: find(["开始", "起始", "start"]),
+    end: find(["结束", "end"]),
+    activity: find(["活动", "任务", "状态", "activity"]),
+    entity_name: find(["名称", "舰号", "舷号", "name"]),
+    subject: find(["主体", "舰号", "ship", "subject"]),
+    object: find(["客体", "地点", "港口", "object"]),
+    time: find(["时间", "日期", "time", "date"]),
+  };
 }
 
 export function ReportExtractionImportPanel({
@@ -261,6 +344,22 @@ export function ReportExtractionImportPanel({
   const [rulePreview, setRulePreview] = useState<ReportRulePreview | null>(null);
   const [files, setFiles] = useState<File[]>([]);
   const [zipAnalysis, setZipAnalysis] = useState<Record<string, ZipAnalysis>>({});
+  const [fileInspections, setFileInspections] = useState<Record<string, FileInspectionState>>({});
+  const [tableType, setTableType] = useState<ReportExtractionTableType | "">("");
+  const [rulesDrawerOpen, setRulesDrawerOpen] = useState(false);
+  const [mappingOpen, setMappingOpen] = useState(false);
+  const [mappingPattern, setMappingPattern] = useState<MappingPattern>("activity_record");
+  const [mappingName, setMappingName] = useState("通用军事表格映射规则");
+  const [mappingSheet, setMappingSheet] = useState("");
+  const [mappingHeaderRow, setMappingHeaderRow] = useState(1);
+  const [mappingValues, setMappingValues] = useState<Partial<Record<MappingRole, string>>>({});
+  const [mappingPredicate, setMappingPredicate] = useState("位于");
+  const [mappingLookupSheet, setMappingLookupSheet] = useState("");
+  const [mappingLookupColumns, setMappingLookupColumns] = useState<string[]>([]);
+  const [mappingDraft, setMappingDraft] = useState<MappingDraftResult | null>(null);
+  const [mappingPreview, setMappingPreview] = useState<ReportRulePreview | null>(null);
+  const [mappingBusy, setMappingBusy] = useState(false);
+  const [savingMappedRule, setSavingMappedRule] = useState(false);
   const [documentOperation, setDocumentOperation] = useState<"new" | "update">("new");
   const [targetReportId, setTargetReportId] = useState("");
   const [reportOptions, setReportOptions] = useState<ReportSummary[]>([]);
@@ -327,7 +426,7 @@ export function ReportExtractionImportPanel({
     setLoadingRules(true);
     try {
       reportGraphService.setActiveSpace(spaceId);
-      const catalog = await reportGraphService.getRules();
+      const catalog = await reportGraphService.getRules("no_agent");
       if (requestId !== ruleRequestIdRef.current || spaceIdRef.current !== spaceId) {
         return;
       }
@@ -353,6 +452,31 @@ export function ReportExtractionImportPanel({
   useEffect(() => {
     void loadRules();
   }, [loadRules]);
+
+  async function inspectSelectedFile(file: File) {
+    const key = fileKey(file);
+    setFileInspections((current) => {
+      if (current[key]?.status === "ready" || current[key]?.status === "checking") {
+        return current;
+      }
+      return { ...current, [key]: { status: "checking" } };
+    });
+    try {
+      const inspection = await dataIngestionService.inspectUpload(file);
+      setFileInspections((current) => ({
+        ...current,
+        [key]: { status: "ready", inspection },
+      }));
+    } catch (cause) {
+      setFileInspections((current) => ({
+        ...current,
+        [key]: {
+          status: "failed",
+          error: extractRequestErrorMessage(cause),
+        },
+      }));
+    }
+  }
 
   useEffect(() => {
     const zipFiles = files.filter((file) => fileAdapterKind(file) === "zip");
@@ -449,6 +573,18 @@ export function ReportExtractionImportPanel({
       message.warning(t("dataIngestion.reportExtractionModes.noAgent.graphRequired"));
       return;
     }
+    if (hasTabularFiles && !tableType) {
+      message.warning(t("dataIngestion.reportExtractionModes.noAgent.tableTypeRequired"));
+      return;
+    }
+    if (
+      hasTabularFiles &&
+      tableType === "spreadsheet_table" &&
+      (!ruleProfileId || selectedRuleAdapter !== "spreadsheet_table")
+    ) {
+      message.warning(t("dataIngestion.reportExtractionModes.noAgent.mappingRuleRequired"));
+      return;
+    }
     if (files.some((file) => zipAnalysis[zipAnalysisKey(file)]?.group === "mixed")) {
       message.warning(t("dataIngestion.reportExtractionModes.noAgent.mixedZipNotSupported"));
       return;
@@ -471,12 +607,15 @@ export function ReportExtractionImportPanel({
         submittedGraphId,
         ruleProfileId,
         documentOperation === "update" ? targetReportId : "",
+        tableType,
       );
       if (spaceIdRef.current !== submittedSpaceId) {
         return;
       }
       setResult(response);
       setFiles([]);
+      setFileInspections({});
+      setTableType("");
       message.success(t("dataIngestion.reportExtractionModes.noAgent.submitted"));
     } catch (cause) {
       setError(extractRequestErrorMessage(cause));
@@ -489,7 +628,11 @@ export function ReportExtractionImportPanel({
     setUploadingRule(true);
     setError("");
     try {
-      const uploaded = await reportGraphService.uploadRule(file);
+      const uploaded = await reportGraphService.uploadRule(file, file.name, {
+        ruleMode: "no_agent",
+        tableType: hasTabularFiles ? tableType : "",
+        headerFingerprint: files[0] ? inspectionHeaderFingerprint(files[0], fileInspections) : "",
+      });
       await loadRules();
       if (uploaded.no_agent_compatible) {
         setRuleProfileId(uploaded.id);
@@ -506,7 +649,7 @@ export function ReportExtractionImportPanel({
   async function downloadRuleTemplate(ruleFormat: "yaml" | "json") {
     setDownloadingRule(ruleFormat);
     try {
-      const template = await reportGraphService.getRuleTemplate(ruleFormat);
+      const template = await reportGraphService.getRuleTemplate(ruleFormat, "no_agent");
       const blob = new Blob([template.content], {
         type: ruleFormat === "json" ? "application/json" : "application/yaml",
       });
@@ -526,7 +669,10 @@ export function ReportExtractionImportPanel({
   }
 
   const allStructuredRules = useMemo(
-    () => ruleCatalog?.user_profiles.filter((profile) => profile.no_agent_compatible) ?? [],
+    () =>
+      ruleCatalog?.user_profiles.filter((profile) =>
+        profile.rule_mode ? profile.rule_mode === "no_agent" : profile.no_agent_compatible,
+      ) ?? [],
     [ruleCatalog],
   );
   const structuredRules = useMemo(() => allStructuredRules, [allStructuredRules]);
@@ -536,6 +682,38 @@ export function ReportExtractionImportPanel({
   const mixedZipFiles = files.filter(
     (file) => zipAnalysis[zipAnalysisKey(file)]?.group === "mixed",
   );
+  const hasTabularFiles = files.some(
+    (file) =>
+      fileAdapterKind(file) === "tabular" ||
+      zipAnalysis[zipAnalysisKey(file)]?.group === "tabular_group",
+  );
+  const singleInspection = useMemo(
+    () => (files.length === 1 ? fileInspections[fileKey(files[0])] : undefined),
+    [fileInspections, files],
+  );
+  const currentColumns = useMemo(
+    () => (files.length === 1 ? inspectionColumns(files[0], fileInspections) : []),
+    [fileInspections, files],
+  );
+  const currentHeaderFingerprint = useMemo(
+    () => (files.length === 1 ? inspectionHeaderFingerprint(files[0], fileInspections) : ""),
+    [fileInspections, files],
+  );
+  const selectedRuleMatchesTableType =
+    !hasTabularFiles || !tableType || !selectedRuleAdapter || selectedRuleAdapter === tableType;
+  const needsGenericMapping =
+    hasTabularFiles &&
+    tableType === "spreadsheet_table" &&
+    (!selectedRule || selectedRuleAdapter !== "spreadsheet_table");
+  const selectedFileTypes = Array.from(
+    new Set(files.map((file) => fileSuffix(file).replace(/^\./, "")).filter(Boolean)),
+  );
+
+  useEffect(() => {
+    if (!hasTabularFiles) {
+      setTableType("");
+    }
+  }, [hasTabularFiles]);
 
   useEffect(() => {
     setRulePreview(null);
@@ -543,12 +721,13 @@ export function ReportExtractionImportPanel({
       ruleProfileId &&
       !structuredRules.some(
         (profile) =>
-          profile.id === ruleProfileId && profileCompatibleWithFiles(profile, files, zipAnalysis),
+          profile.id === ruleProfileId &&
+          profileCompatibleWithFiles(profile, files, zipAnalysis, tableType),
       )
     ) {
       setRuleProfileId("");
     }
-  }, [files, ruleProfileId, structuredRules, zipAnalysis]);
+  }, [files, ruleProfileId, structuredRules, tableType, zipAnalysis]);
 
   const ruleAdapterLabel = (profile: ReportGraphRuleProfile) => {
     const adapter = profileAdapter(profile);
@@ -586,10 +765,13 @@ export function ReportExtractionImportPanel({
         selectedRuleAdapter === "annotated_image" ||
         selectedRuleAdapter === "spreadsheet_table"
           ? selectedRuleAdapter
-          : kinds.length > 0 && kinds.every((kind) => kind === "annotated_image" || kind === "zip")
-            ? "annotated_image"
-            : "shooting_bulletin";
-      const template = await reportGraphService.getAdapterRuleTemplate(adapter, "yaml");
+          : tableType === "shooting_bulletin" || tableType === "spreadsheet_table"
+            ? tableType
+            : kinds.length > 0 &&
+                kinds.every((kind) => kind === "annotated_image" || kind === "zip")
+              ? "annotated_image"
+              : "shooting_bulletin";
+      const template = await reportGraphService.getAdapterRuleTemplate(adapter, "yaml", "no_agent");
       triggerDownload(template.filename, template.content, "application/yaml");
     } catch (cause) {
       setError(extractRequestErrorMessage(cause));
@@ -599,14 +781,14 @@ export function ReportExtractionImportPanel({
   }
 
   async function previewSelectedRule() {
-    if (!ruleProfileId || !selectedRuleAdapter || files.length !== 1) {
+    if (!ruleProfileId || !selectedRule || files.length !== 1) {
       message.warning(t("dataIngestion.reportExtractionModes.noAgent.previewNoAdapter"));
       return;
     }
     setPreviewingRule(true);
     setError("");
     try {
-      const preview = await reportGraphService.previewRule(files[0], ruleProfileId);
+      const preview = await reportGraphService.previewRule(files[0], ruleProfileId, "no_agent");
       setRulePreview(preview);
     } catch (cause) {
       setError(extractRequestErrorMessage(cause));
@@ -616,489 +798,1101 @@ export function ReportExtractionImportPanel({
     }
   }
 
+  const mappingSheetOptions = useMemo(() => {
+    const sheets = singleInspection?.inspection?.sheets ?? [];
+    return sheets
+      .filter((sheet) => sheet.state !== "hidden")
+      .map((sheet) => ({ label: sheet.name, value: sheet.name }));
+  }, [singleInspection]);
+
+  const mappingSheetColumns = useMemo(() => {
+    if (!mappingSheet) {
+      return currentColumns;
+    }
+    return (
+      singleInspection?.inspection?.sheets.find((sheet) => sheet.name === mappingSheet)?.columns ??
+      currentColumns
+    );
+  }, [currentColumns, mappingSheet, singleInspection]);
+
+  const lookupSheetColumns = useMemo(() => {
+    if (!mappingLookupSheet) {
+      return [];
+    }
+    return (
+      singleInspection?.inspection?.sheets.find((sheet) => sheet.name === mappingLookupSheet)
+        ?.columns ?? []
+    );
+  }, [mappingLookupSheet, singleInspection]);
+
+  function openMappingBuilder() {
+    if (files.length !== 1) {
+      message.warning(t("dataIngestion.reportExtractionModes.noAgent.mappingSingleFile"));
+      return;
+    }
+    if (!currentColumns.length) {
+      message.warning(t("dataIngestion.reportExtractionModes.noAgent.mappingHeadersPending"));
+      return;
+    }
+    const metadataSheet = singleInspection?.inspection?.metadata?.sheet_name;
+    const activeSheet =
+      singleInspection?.inspection?.sheets.find((sheet) => sheet.is_active)?.name ||
+      (typeof metadataSheet === "string" ? metadataSheet : "");
+    setMappingPattern("activity_record");
+    setMappingName(t("dataIngestion.reportExtractionModes.noAgent.mappingDefaultName"));
+    setMappingSheet(activeSheet);
+    setMappingHeaderRow(singleInspection?.inspection?.header_row ?? 1);
+    setMappingValues(suggestMappingColumns(currentColumns));
+    setMappingPredicate("位于");
+    setMappingLookupSheet("");
+    setMappingLookupColumns([]);
+    setMappingDraft(null);
+    setMappingPreview(null);
+    setMappingOpen(true);
+  }
+
+  async function generateMappingPreview() {
+    if (!files[0] || !currentColumns.length) {
+      return;
+    }
+    const mapping: Record<string, unknown> = {
+      ...mappingValues,
+      relation_predicate: mappingPredicate,
+      lookup_sheet: mappingLookupSheet,
+      lookup_columns: mappingLookupColumns,
+      lookup_headers:
+        mappingLookupSheet && lookupSheetColumns.length ? lookupSheetColumns : currentColumns,
+    };
+    setMappingBusy(true);
+    setError("");
+    try {
+      const draft = (await reportGraphService.createSpreadsheetMappingDraft({
+        name: mappingName,
+        pattern: mappingPattern,
+        sheets: mappingSheet ? [mappingSheet] : [],
+        header_row: mappingHeaderRow,
+        headers: mappingSheetColumns,
+        mapping,
+      })) as MappingDraftResult;
+      const preview = await reportGraphService.previewRuleDraft(
+        files[0],
+        draft.content,
+        "no_agent",
+      );
+      setMappingDraft(draft);
+      setMappingPreview(preview);
+    } catch (cause) {
+      setMappingDraft(null);
+      setMappingPreview(null);
+      setError(extractRequestErrorMessage(cause));
+    } finally {
+      setMappingBusy(false);
+    }
+  }
+
+  async function saveMappedRule() {
+    if (!mappingDraft) {
+      return;
+    }
+    setSavingMappedRule(true);
+    setError("");
+    try {
+      const file = new File([mappingDraft.content], `${mappingName}.yaml`, {
+        type: "application/yaml",
+      });
+      const uploaded = await reportGraphService.uploadRule(file, mappingName, {
+        ruleMode: "no_agent",
+        tableType: "spreadsheet_table",
+        headerFingerprint: mappingDraft.header_fingerprint,
+      });
+      await loadRules();
+      setRuleProfileId(uploaded.id);
+      setMappingOpen(false);
+      message.success(t("dataIngestion.reportExtractionModes.noAgent.mappingSaved"));
+    } catch (cause) {
+      setError(extractRequestErrorMessage(cause));
+    } finally {
+      setSavingMappedRule(false);
+    }
+  }
+
+  function mappingHeaderSelect(
+    label: string,
+    role: MappingRole,
+    columns: string[] = mappingSheetColumns,
+  ) {
+    return (
+      <Form.Item key={role} label={label} style={{ marginBottom: 10 }}>
+        <Select
+          allowClear
+          onChange={(value) => {
+            setMappingValues((current) => ({ ...current, [role]: value || "" }));
+            setMappingDraft(null);
+            setMappingPreview(null);
+          }}
+          options={columns.map((column) => ({ label: column, value: column }))}
+          placeholder={t("dataIngestion.reportExtractionModes.noAgent.mappingSelectHeader")}
+          showSearch
+          value={mappingValues[role] || undefined}
+        />
+      </Form.Item>
+    );
+  }
+
   return (
-    <Space direction="vertical" size={16} style={{ width: "100%" }}>
-      <ReportExtractionModeGuide currentMode={mode} onSelect={selectMode} selectable />
-      {mode === "agent" ? (
-        <Card
-          extra={
-            <Button
-              disabled={!canUseAgent}
-              icon={<RobotOutlined />}
-              onClick={onOpenAgent}
-              type="primary"
-            >
-              {t("dataIngestion.reportExtractionModes.agent.open")}
-            </Button>
-          }
-          title={t("dataIngestion.reportExtractionModes.agent.title")}
-        >
-          <Space direction="vertical" size={12}>
-            <Alert
-              description={t("dataIngestion.reportExtractionModes.agent.pageHint")}
-              message={t("dataIngestion.reportExtractionModes.agent.pageTitle")}
-              showIcon
-              type="info"
-            />
-            <Space direction="vertical" size={4}>
-              <Typography.Text>
-                {t("reportGraph.space.label")}：{spaceName || spaceId}
-              </Typography.Text>
-              <Typography.Text>
-                {t("reportGraph.graphCollection.label")}：
-                {t("dataIngestion.reportExtractionModes.agent.selectOnPage")}
-              </Typography.Text>
-              <Typography.Text>
-                {t("dataIngestion.reportExtractionModes.ruleLabel")}：
-                {t("dataIngestion.reportExtractionModes.agent.rules")}
-              </Typography.Text>
-            </Space>
-          </Space>
-        </Card>
-      ) : (
-        <Card
-          loading={loadingGraphs}
-          title={
-            <Space>
-              <ApartmentOutlined />
-              <span>{t("dataIngestion.reportExtractionModes.noAgent.formTitle")}</span>
-            </Space>
-          }
-        >
-          <Form layout="vertical">
-            <Form.Item label={t("reportGraph.space.label")}>
-              <Typography.Text>{spaceName || spaceId}</Typography.Text>
-            </Form.Item>
-            <Form.Item label={t("reportGraph.graphCollection.label")} required>
-              <Select
-                onChange={(value) => {
-                  setGraphId(value);
-                  setResult(null);
-                }}
-                options={graphs.map((graph) => ({
-                  label: t("reportGraph.graphCollection.option", {
-                    name: graph.name,
-                    count: graph.report_count,
-                  }),
-                  value: graph.id,
-                }))}
-                placeholder={t("reportGraph.graphCollection.placeholder")}
-                value={graphId || undefined}
-              />
-            </Form.Item>
-            <Form.Item label={t("dataIngestion.reportExtractionModes.noAgent.documentOperation")}>
-              <Select
-                onChange={(value: "new" | "update") => {
-                  setDocumentOperation(value);
-                  setTargetReportId("");
-                  setResult(null);
-                }}
-                options={[
-                  {
-                    label: t("dataIngestion.reportExtractionModes.noAgent.operationNew"),
-                    value: "new",
-                  },
-                  {
-                    label: t("dataIngestion.reportExtractionModes.noAgent.operationUpdate"),
-                    value: "update",
-                  },
-                ]}
-                value={documentOperation}
-              />
-            </Form.Item>
-            {documentOperation === "update" ? (
-              <Form.Item
-                extra={t("dataIngestion.reportExtractionModes.noAgent.updateTargetHint")}
-                label={t("dataIngestion.reportExtractionModes.noAgent.updateTarget")}
-                required
+    <>
+      <Space direction="vertical" size={16} style={{ width: "100%" }}>
+        <ReportExtractionModeGuide currentMode={mode} onSelect={selectMode} selectable />
+        {mode === "agent" ? (
+          <Card
+            extra={
+              <Button
+                disabled={!canUseAgent}
+                icon={<RobotOutlined />}
+                onClick={onOpenAgent}
+                type="primary"
               >
-                <Select
-                  onChange={setTargetReportId}
-                  optionFilterProp="label"
-                  options={reportOptions.map((report) => ({
-                    label: `${report.title} · ${report.id}`,
-                    value: report.id,
-                  }))}
-                  placeholder={t(
-                    "dataIngestion.reportExtractionModes.noAgent.updateTargetPlaceholder",
-                  )}
-                  showSearch
-                  value={targetReportId || undefined}
-                />
-              </Form.Item>
-            ) : null}
-            <Form.Item label={t("dataIngestion.reportExtractionModes.noAgent.rulePicker")}>
-              <Space direction="vertical" size={8} style={{ width: "100%" }}>
-                <Select
-                  allowClear
-                  loading={loadingRules}
-                  options={[
-                    {
-                      label: t("dataIngestion.reportExtractionModes.noAgent.defaultRuleOption"),
-                      value: "",
-                    },
-                    ...structuredRules.map((profile) => {
-                      const compatible = profileCompatibleWithFiles(profile, files, zipAnalysis);
-                      return {
-                        disabled: !compatible,
-                        label: `${profile.name} · ${ruleAdapterLabel(profile)} · ${
-                          profile.application_mode || "extend"
-                        }${compatible ? "" : ` · ${t("dataIngestion.reportExtractionModes.noAgent.incompatibleRule")}`}`,
-                        value: profile.id,
-                      };
-                    }),
-                  ]}
-                  placeholder={t("dataIngestion.reportExtractionModes.noAgent.defaultRuleOption")}
-                  style={{ width: "100%" }}
-                  value={ruleProfileId}
-                  onChange={(value) => {
-                    setRuleProfileId(value || "");
-                    setResult(null);
-                  }}
-                />
-                <Space wrap>
-                  <Upload
-                    accept=".json,.yaml,.yml"
-                    beforeUpload={(file) => uploadStructuredRule(file)}
-                    disabled={uploadingRule}
-                    maxCount={1}
-                    showUploadList={false}
-                  >
-                    <Button icon={<UploadOutlined />} loading={uploadingRule}>
-                      {t("dataIngestion.reportExtractionModes.noAgent.uploadRule")}
-                    </Button>
-                  </Upload>
-                  <Button
-                    loading={downloadingRule === "yaml"}
-                    onClick={() => void downloadRuleTemplate("yaml")}
-                  >
-                    {t("dataIngestion.reportExtractionModes.noAgent.downloadYamlRule")}
-                  </Button>
-                  <Button
-                    loading={downloadingRule === "json"}
-                    onClick={() => void downloadRuleTemplate("json")}
-                  >
-                    {t("dataIngestion.reportExtractionModes.noAgent.downloadJsonRule")}
-                  </Button>
-                  <Button
-                    loading={downloadingAdapterRule}
-                    onClick={() => void downloadAdapterRuleTemplate()}
-                  >
-                    {t("dataIngestion.reportExtractionModes.noAgent.downloadAdapterRule")}
-                  </Button>
-                  <Button
-                    disabled={!selectedRuleAdapter || files.length !== 1}
-                    loading={previewingRule}
-                    onClick={() => void previewSelectedRule()}
-                  >
-                    {previewingRule
-                      ? t("dataIngestion.reportExtractionModes.noAgent.previewingRule")
-                      : t("dataIngestion.reportExtractionModes.noAgent.previewRule")}
-                  </Button>
-                </Space>
-                <Typography.Text type="secondary">
-                  {t("dataIngestion.reportExtractionModes.noAgent.rulePickerHint")}
-                </Typography.Text>
-              </Space>
-            </Form.Item>
-            <Form.Item label={t("dataIngestion.reportExtractionModes.noAgent.file")}>
-              <Upload.Dragger
-                accept={REPORT_EXTRACTION_ACCEPTED_FILE_TYPES}
-                beforeUpload={(nextFile) => {
-                  setFiles((current) => {
-                    if (
-                      current.length >= MAX_BATCH_FILES ||
-                      current.some(
-                        (item) =>
-                          item.name === nextFile.name &&
-                          item.size === nextFile.size &&
-                          item.lastModified === nextFile.lastModified,
-                      )
-                    ) {
-                      return current;
-                    }
-                    return [...current, nextFile];
-                  });
-                  setResult(null);
-                  return Upload.LIST_IGNORE;
-                }}
-                disabled={submitting}
-                multiple
-                showUploadList={false}
-              >
-                <p className="ant-upload-drag-icon">
-                  <CloudUploadOutlined />
-                </p>
-                <p className="ant-upload-text">
-                  {t("dataIngestion.reportExtractionModes.noAgent.uploadHint")}
-                </p>
-                <p className="ant-upload-hint">
-                  {t("dataIngestion.reportExtractionModes.noAgent.batchHint", {
-                    count: MAX_BATCH_FILES,
-                  })}
-                </p>
-              </Upload.Dragger>
-              {files.length ? (
-                <Space direction="vertical" size={4} style={{ marginTop: 10, width: "100%" }}>
-                  {files.map((selected, index) => (
-                    <Space key={`${selected.name}-${selected.lastModified}-${index}`} wrap>
-                      <FileTextOutlined />
-                      <Typography.Text>{selected.name}</Typography.Text>
-                      <Typography.Text type="secondary">
-                        {(selected.size / 1024).toFixed(1)} KB
-                      </Typography.Text>
-                      <Button
-                        danger
-                        onClick={() =>
-                          setFiles((current) =>
-                            current.filter((_, currentIndex) => currentIndex !== index),
-                          )
-                        }
-                        size="small"
-                        type="link"
-                      >
-                        {t("dataIngestion.actions.remove")}
-                      </Button>
-                    </Space>
-                  ))}
-                </Space>
-              ) : null}
-            </Form.Item>
-            {mixedZipFiles.length ? (
+                {t("dataIngestion.reportExtractionModes.agent.open")}
+              </Button>
+            }
+            title={t("dataIngestion.reportExtractionModes.agent.title")}
+          >
+            <Space direction="vertical" size={12}>
               <Alert
-                description={t("dataIngestion.reportExtractionModes.noAgent.mixedZipDescription", {
-                  files: mixedZipFiles.map((file) => file.name).join("、"),
-                })}
-                message={t("dataIngestion.reportExtractionModes.noAgent.mixedZipTitle")}
+                description={t("dataIngestion.reportExtractionModes.agent.pageHint")}
+                message={t("dataIngestion.reportExtractionModes.agent.pageTitle")}
                 showIcon
-                style={{ marginBottom: 12 }}
-                type="error"
+                type="info"
               />
-            ) : null}
-            <Alert
-              description={t("dataIngestion.reportExtractionModes.noAgent.ruleNotice")}
-              message={t("dataIngestion.reportExtractionModes.noAgent.ruleNoticeTitle")}
-              showIcon
-              type="warning"
-            />
-            <Card
-              size="small"
-              style={{ marginTop: 12 }}
-              title={t("dataIngestion.reportExtractionModes.noAgent.ruleCardTitle")}
-            >
               <Space direction="vertical" size={4}>
                 <Typography.Text>
-                  {t("dataIngestion.reportExtractionModes.noAgent.ruleProfile")}：
-                  <Typography.Text code>
-                    {selectedRule?.name ||
-                      defaultRule?.name ||
-                      t("dataIngestion.reportExtractionModes.noAgent.ruleProfileValue")}
-                  </Typography.Text>
+                  {t("reportGraph.space.label")}：{spaceName || spaceId}
                 </Typography.Text>
                 <Typography.Text>
-                  {t("dataIngestion.reportExtractionModes.noAgent.ruleApplication")}：
-                  {selectedRule?.application_mode === "replace"
-                    ? t("dataIngestion.reportExtractionModes.noAgent.ruleApplicationReplace")
-                    : selectedRule
-                      ? t("dataIngestion.reportExtractionModes.noAgent.ruleApplicationExtend")
-                      : t("dataIngestion.reportExtractionModes.noAgent.ruleApplicationDefault")}
-                </Typography.Text>
-                {selectedRule ? (
-                  <Typography.Text>
-                    {t("dataIngestion.reportExtractionModes.noAgent.ruleChecksum")}：
-                    <Typography.Text code>{selectedRule.checksum.slice(0, 12)}</Typography.Text>
-                  </Typography.Text>
-                ) : null}
-                <Typography.Text>
-                  {t("dataIngestion.reportExtractionModes.noAgent.engineVersion")}：
-                  <Typography.Text code>
-                    {selectedRule
-                      ? `structured-rules-${selectedRule.schema_version || "1"}`
-                      : t("dataIngestion.reportExtractionModes.noAgent.engineVersionValue")}
-                  </Typography.Text>
+                  {t("reportGraph.graphCollection.label")}：
+                  {t("dataIngestion.reportExtractionModes.agent.selectOnPage")}
                 </Typography.Text>
                 <Typography.Text>
-                  {t("dataIngestion.reportExtractionModes.noAgent.supportedEntities")}：
-                  {t("dataIngestion.reportExtractionModes.noAgent.supportedEntitiesValue")}
-                </Typography.Text>
-                <Typography.Text>
-                  {t("dataIngestion.reportExtractionModes.noAgent.supportedRelations")}：
-                  {t("dataIngestion.reportExtractionModes.noAgent.supportedRelationsValue")}
-                </Typography.Text>
-                <Typography.Text>
-                  {t("dataIngestion.reportExtractionModes.noAgent.supportedEvents")}：
-                  {t("dataIngestion.reportExtractionModes.noAgent.supportedEventsValue")}
-                </Typography.Text>
-                <Typography.Text>
-                  {t("dataIngestion.reportExtractionModes.noAgent.ocr")}：
-                  {t("dataIngestion.reportExtractionModes.noAgent.ocrValue")}
+                  {t("dataIngestion.reportExtractionModes.ruleLabel")}：
+                  {t("dataIngestion.reportExtractionModes.agent.rules")}
                 </Typography.Text>
               </Space>
-            </Card>
-            {rulePreview ? (
+            </Space>
+          </Card>
+        ) : (
+          <Card
+            loading={loadingGraphs}
+            title={
+              <Space>
+                <ApartmentOutlined />
+                <span>{t("dataIngestion.reportExtractionModes.noAgent.formTitle")}</span>
+              </Space>
+            }
+          >
+            <Form layout="vertical">
+              <Form.Item label={t("reportGraph.space.label")}>
+                <Typography.Text>{spaceName || spaceId}</Typography.Text>
+              </Form.Item>
+              <Form.Item label={t("reportGraph.graphCollection.label")} required>
+                <Select
+                  onChange={(value) => {
+                    setGraphId(value);
+                    setResult(null);
+                  }}
+                  options={graphs.map((graph) => ({
+                    label: t("reportGraph.graphCollection.option", {
+                      name: graph.name,
+                      count: graph.report_count,
+                    }),
+                    value: graph.id,
+                  }))}
+                  placeholder={t("reportGraph.graphCollection.placeholder")}
+                  value={graphId || undefined}
+                />
+              </Form.Item>
+              <Form.Item label={t("dataIngestion.reportExtractionModes.noAgent.documentOperation")}>
+                <Select
+                  onChange={(value: "new" | "update") => {
+                    setDocumentOperation(value);
+                    setTargetReportId("");
+                    setResult(null);
+                  }}
+                  options={[
+                    {
+                      label: t("dataIngestion.reportExtractionModes.noAgent.operationNew"),
+                      value: "new",
+                    },
+                    {
+                      label: t("dataIngestion.reportExtractionModes.noAgent.operationUpdate"),
+                      value: "update",
+                    },
+                  ]}
+                  value={documentOperation}
+                />
+              </Form.Item>
+              {documentOperation === "update" ? (
+                <Form.Item
+                  extra={t("dataIngestion.reportExtractionModes.noAgent.updateTargetHint")}
+                  label={t("dataIngestion.reportExtractionModes.noAgent.updateTarget")}
+                  required
+                >
+                  <Select
+                    onChange={setTargetReportId}
+                    optionFilterProp="label"
+                    options={reportOptions.map((report) => ({
+                      label: `${report.title} · ${report.id}`,
+                      value: report.id,
+                    }))}
+                    placeholder={t(
+                      "dataIngestion.reportExtractionModes.noAgent.updateTargetPlaceholder",
+                    )}
+                    showSearch
+                    value={targetReportId || undefined}
+                  />
+                </Form.Item>
+              ) : null}
+              <Form.Item label={t("dataIngestion.reportExtractionModes.noAgent.rulePicker")}>
+                <Space direction="vertical" size={8} style={{ width: "100%" }}>
+                  <Select
+                    allowClear
+                    loading={loadingRules}
+                    options={[
+                      {
+                        disabled: hasTabularFiles && tableType === "spreadsheet_table",
+                        label:
+                          hasTabularFiles && tableType === "spreadsheet_table"
+                            ? t("dataIngestion.reportExtractionModes.noAgent.noDefaultMapping")
+                            : t("dataIngestion.reportExtractionModes.noAgent.defaultRuleOption"),
+                        value: "",
+                      },
+                      ...structuredRules.map((profile) => {
+                        const compatible = profileCompatibleWithFiles(
+                          profile,
+                          files,
+                          zipAnalysis,
+                          tableType,
+                        );
+                        const fingerprintMatches =
+                          Boolean(currentHeaderFingerprint) &&
+                          currentHeaderFingerprint === profile.header_fingerprint;
+                        return {
+                          disabled: !compatible,
+                          label: `${profile.name} · ${ruleAdapterLabel(profile)} · ${
+                            profile.application_mode || "extend"
+                          }${
+                            fingerprintMatches
+                              ? ` · ${t("dataIngestion.reportExtractionModes.noAgent.headerMatched")}`
+                              : ""
+                          }${compatible ? "" : ` · ${t("dataIngestion.reportExtractionModes.noAgent.incompatibleRule")}`}`,
+                          value: profile.id,
+                        };
+                      }),
+                    ]}
+                    placeholder={t("dataIngestion.reportExtractionModes.noAgent.defaultRuleOption")}
+                    style={{ width: "100%" }}
+                    value={ruleProfileId}
+                    onChange={(value) => {
+                      setRuleProfileId(value || "");
+                      setResult(null);
+                    }}
+                  />
+                  <Space wrap>
+                    <Upload
+                      accept=".json,.yaml,.yml"
+                      beforeUpload={(file) => uploadStructuredRule(file)}
+                      disabled={uploadingRule}
+                      maxCount={1}
+                      showUploadList={false}
+                    >
+                      <Button icon={<UploadOutlined />} loading={uploadingRule}>
+                        {t("dataIngestion.reportExtractionModes.noAgent.uploadRule")}
+                      </Button>
+                    </Upload>
+                    <Button
+                      loading={downloadingRule === "yaml"}
+                      onClick={() => void downloadRuleTemplate("yaml")}
+                    >
+                      {t("dataIngestion.reportExtractionModes.noAgent.downloadYamlRule")}
+                    </Button>
+                    <Button
+                      loading={downloadingRule === "json"}
+                      onClick={() => void downloadRuleTemplate("json")}
+                    >
+                      {t("dataIngestion.reportExtractionModes.noAgent.downloadJsonRule")}
+                    </Button>
+                    <Button
+                      loading={downloadingAdapterRule}
+                      onClick={() => void downloadAdapterRuleTemplate()}
+                    >
+                      {t("dataIngestion.reportExtractionModes.noAgent.downloadAdapterRule")}
+                    </Button>
+                    <Button
+                      disabled={!selectedRule || files.length !== 1}
+                      loading={previewingRule}
+                      onClick={() => void previewSelectedRule()}
+                    >
+                      {previewingRule
+                        ? t("dataIngestion.reportExtractionModes.noAgent.previewingRule")
+                        : t("dataIngestion.reportExtractionModes.noAgent.previewRule")}
+                    </Button>
+                    {tableType === "spreadsheet_table" ? (
+                      <Button
+                        disabled={files.length !== 1 || !currentColumns.length}
+                        icon={<ApartmentOutlined />}
+                        onClick={openMappingBuilder}
+                        type={needsGenericMapping ? "primary" : "default"}
+                      >
+                        {t("dataIngestion.reportExtractionModes.noAgent.openMappingBuilder")}
+                      </Button>
+                    ) : null}
+                    <Button onClick={() => setRulesDrawerOpen(true)}>
+                      {t("dataIngestion.reportExtractionModes.noAgent.manageRules")}
+                    </Button>
+                  </Space>
+                  <Typography.Text type="secondary">
+                    {t("dataIngestion.reportExtractionModes.noAgent.rulePickerHint")}
+                  </Typography.Text>
+                </Space>
+              </Form.Item>
+              <Form.Item label={t("dataIngestion.reportExtractionModes.noAgent.file")}>
+                <Upload.Dragger
+                  accept={REPORT_EXTRACTION_ACCEPTED_FILE_TYPES}
+                  beforeUpload={(nextFile) => {
+                    void inspectSelectedFile(nextFile);
+                    setFiles((current) => {
+                      if (
+                        current.length >= MAX_BATCH_FILES ||
+                        current.some(
+                          (item) =>
+                            item.name === nextFile.name &&
+                            item.size === nextFile.size &&
+                            item.lastModified === nextFile.lastModified,
+                        )
+                      ) {
+                        return current;
+                      }
+                      return [...current, nextFile];
+                    });
+                    setResult(null);
+                    return Upload.LIST_IGNORE;
+                  }}
+                  disabled={submitting}
+                  multiple
+                  showUploadList={false}
+                >
+                  <p className="ant-upload-drag-icon">
+                    <CloudUploadOutlined />
+                  </p>
+                  <p className="ant-upload-text">
+                    {t("dataIngestion.reportExtractionModes.noAgent.uploadHint")}
+                  </p>
+                  <p className="ant-upload-hint">
+                    {t("dataIngestion.reportExtractionModes.noAgent.batchHint", {
+                      count: MAX_BATCH_FILES,
+                    })}
+                  </p>
+                </Upload.Dragger>
+                {files.length ? (
+                  <Space direction="vertical" size={4} style={{ marginTop: 10, width: "100%" }}>
+                    {files.map((selected, index) => (
+                      <Space key={`${selected.name}-${selected.lastModified}-${index}`} wrap>
+                        <FileTextOutlined />
+                        <Typography.Text>{selected.name}</Typography.Text>
+                        <Typography.Text type="secondary">
+                          {(selected.size / 1024).toFixed(1)} KB
+                        </Typography.Text>
+                        <Button
+                          danger
+                          onClick={() => {
+                            const key = fileKey(selected);
+                            setFiles((current) =>
+                              current.filter((_, currentIndex) => currentIndex !== index),
+                            );
+                            setFileInspections((current) => {
+                              const next = { ...current };
+                              delete next[key];
+                              return next;
+                            });
+                            setRulePreview(null);
+                          }}
+                          size="small"
+                          type="link"
+                        >
+                          {t("dataIngestion.actions.remove")}
+                        </Button>
+                      </Space>
+                    ))}
+                  </Space>
+                ) : null}
+              </Form.Item>
+              {hasTabularFiles ? (
+                <Form.Item
+                  extra={t("dataIngestion.reportExtractionModes.noAgent.tableTypeHint")}
+                  label={t("dataIngestion.reportExtractionModes.noAgent.tableType")}
+                  required
+                >
+                  <Select<ReportExtractionTableType>
+                    data-testid="no-agent-table-type-select"
+                    onChange={(value) => {
+                      setTableType(value);
+                      setRulePreview(null);
+                      setResult(null);
+                    }}
+                    options={[
+                      {
+                        label: t("dataIngestion.reportExtractionModes.noAgent.tableTypeShooting"),
+                        value: "shooting_bulletin",
+                      },
+                      {
+                        label: t(
+                          "dataIngestion.reportExtractionModes.noAgent.tableTypeSpreadsheet",
+                        ),
+                        value: "spreadsheet_table",
+                      },
+                    ]}
+                    placeholder={t(
+                      "dataIngestion.reportExtractionModes.noAgent.tableTypePlaceholder",
+                    )}
+                    value={tableType || undefined}
+                  />
+                </Form.Item>
+              ) : null}
+              {files.length === 1 && singleInspection ? (
+                <Card
+                  size="small"
+                  style={{ marginBottom: 12 }}
+                  title={t("dataIngestion.reportExtractionModes.noAgent.fileInfoTitle")}
+                >
+                  {singleInspection.status === "ready" && singleInspection.inspection ? (
+                    <Space direction="vertical" size={4} style={{ width: "100%" }}>
+                      <Space wrap>
+                        <Tag>{singleInspection.inspection.file_type}</Tag>
+                        <Tag>
+                          {t("dataIngestion.reportExtractionModes.noAgent.previewType")}：
+                          {singleInspection.inspection.preview_type}
+                        </Tag>
+                        {singleInspection.inspection.sheets.length ? (
+                          <Tag>
+                            {t("dataIngestion.reportExtractionModes.noAgent.sheetCount", {
+                              count: singleInspection.inspection.sheets.length,
+                            })}
+                          </Tag>
+                        ) : null}
+                      </Space>
+                      {singleInspection.inspection.columns.length ? (
+                        <Typography.Text type="secondary">
+                          {t("dataIngestion.reportExtractionModes.noAgent.headers")}：
+                          {singleInspection.inspection.columns.join("、")}
+                        </Typography.Text>
+                      ) : null}
+                      {singleInspection.inspection.rows.length ? (
+                        <pre
+                          style={{
+                            margin: 0,
+                            maxHeight: 120,
+                            overflow: "auto",
+                            whiteSpace: "pre-wrap",
+                            fontSize: 12,
+                          }}
+                        >
+                          {JSON.stringify(singleInspection.inspection.rows.slice(0, 3), null, 2)}
+                        </pre>
+                      ) : null}
+                    </Space>
+                  ) : singleInspection.status === "failed" ? (
+                    <Typography.Text type="danger">{singleInspection.error}</Typography.Text>
+                  ) : (
+                    <Space size={6}>
+                      <Spin size="small" />
+                      <Typography.Text type="secondary">
+                        {t("dataIngestion.reportExtractionModes.noAgent.inspectingFile")}
+                      </Typography.Text>
+                    </Space>
+                  )}
+                </Card>
+              ) : null}
+              {mixedZipFiles.length ? (
+                <Alert
+                  description={t(
+                    "dataIngestion.reportExtractionModes.noAgent.mixedZipDescription",
+                    {
+                      files: mixedZipFiles.map((file) => file.name).join("、"),
+                    },
+                  )}
+                  message={t("dataIngestion.reportExtractionModes.noAgent.mixedZipTitle")}
+                  showIcon
+                  style={{ marginBottom: 12 }}
+                  type="error"
+                />
+              ) : null}
+              <Alert
+                description={t("dataIngestion.reportExtractionModes.noAgent.ruleNotice")}
+                message={t("dataIngestion.reportExtractionModes.noAgent.ruleNoticeTitle")}
+                showIcon
+                type="warning"
+              />
               <Card
                 size="small"
                 style={{ marginTop: 12 }}
-                title={t("dataIngestion.reportExtractionModes.noAgent.previewResult")}
+                title={t("dataIngestion.reportExtractionModes.noAgent.ruleCardTitle")}
               >
-                <Space direction="vertical" size={6} style={{ width: "100%" }}>
-                  <Space wrap>
-                    <Tag color="blue">
-                      {rulePreview.rule.adapter} · {rulePreview.rule.application_mode}
-                    </Tag>
-                    <Tag>
-                      {t("dataIngestion.reportExtractionModes.noAgent.previewEvents")}{" "}
-                      {rulePreview.counts.events}
-                    </Tag>
-                    {rulePreview.counts.entities !== undefined ? (
-                      <Tag>
-                        {t("dataIngestion.reportExtractionModes.noAgent.previewEntities")}{" "}
-                        {rulePreview.counts.entities}
-                      </Tag>
-                    ) : null}
-                    <Tag>
-                      {t("dataIngestion.reportExtractionModes.noAgent.previewMentions")}{" "}
-                      {rulePreview.counts.mentions}
-                    </Tag>
-                    <Tag>
-                      {t("dataIngestion.reportExtractionModes.noAgent.previewRelations")}{" "}
-                      {rulePreview.counts.relations}
-                    </Tag>
-                    {rulePreview.counts.dedup !== undefined ? (
-                      <Tag>
-                        {t("dataIngestion.reportExtractionModes.noAgent.previewDedup")}{" "}
-                        {rulePreview.counts.dedup}
-                      </Tag>
-                    ) : null}
-                    {rulePreview.counts.skipped_rows !== undefined ? (
-                      <Tag>
-                        {t("dataIngestion.reportExtractionModes.noAgent.previewSkippedRows")}{" "}
-                        {rulePreview.counts.skipped_rows}
-                      </Tag>
-                    ) : null}
-                    <Typography.Text code>{rulePreview.rule.checksum.slice(0, 12)}</Typography.Text>
-                  </Space>
-                  {previewHeaderSummary(rulePreview.metadata) ? (
-                    <Typography.Text type="secondary">
-                      {t("dataIngestion.reportExtractionModes.noAgent.previewRecognizedHeaders")}：
-                      {previewHeaderSummary(rulePreview.metadata)}
+                <Space direction="vertical" size={4}>
+                  <Typography.Text>
+                    {t("dataIngestion.reportExtractionModes.noAgent.ruleMode")}：{" "}
+                    {t("dataIngestion.reportExtractionModes.noAgent.ruleModeValue")}
+                  </Typography.Text>
+                  <Typography.Text>
+                    {t("dataIngestion.reportExtractionModes.noAgent.fileType")}：{" "}
+                    {selectedFileTypes.length ? selectedFileTypes.join(" / ") : "-"}
+                  </Typography.Text>
+                  <Typography.Text>
+                    {t("dataIngestion.reportExtractionModes.noAgent.adapter")}：{" "}
+                    {selectedRuleAdapter ||
+                      tableType ||
+                      (hasTabularFiles
+                        ? t("dataIngestion.reportExtractionModes.noAgent.tableTypePlaceholder")
+                        : "builtin_adapters")}
+                  </Typography.Text>
+                  <Typography.Text>
+                    {t("dataIngestion.reportExtractionModes.noAgent.ruleSource")}：{" "}
+                    {selectedRule
+                      ? t("dataIngestion.reportExtractionModes.noAgent.userRuleSource")
+                      : needsGenericMapping
+                        ? t("dataIngestion.reportExtractionModes.noAgent.mappingRuleRequired")
+                        : t("dataIngestion.reportExtractionModes.noAgent.defaultRuleSource")}
+                  </Typography.Text>
+                  <Typography.Text>
+                    {t("dataIngestion.reportExtractionModes.noAgent.ruleProfile")}：
+                    <Typography.Text code>
+                      {needsGenericMapping
+                        ? t("dataIngestion.reportExtractionModes.noAgent.noDefaultMapping")
+                        : selectedRule?.name ||
+                          defaultRule?.name ||
+                          t("dataIngestion.reportExtractionModes.noAgent.ruleProfileValue")}
+                    </Typography.Text>
+                  </Typography.Text>
+                  <Typography.Text>
+                    {t("dataIngestion.reportExtractionModes.noAgent.ruleApplication")}：
+                    {selectedRule?.application_mode === "replace"
+                      ? t("dataIngestion.reportExtractionModes.noAgent.ruleApplicationReplace")
+                      : selectedRule
+                        ? t("dataIngestion.reportExtractionModes.noAgent.ruleApplicationExtend")
+                        : t("dataIngestion.reportExtractionModes.noAgent.ruleApplicationDefault")}
+                  </Typography.Text>
+                  <Typography.Text>
+                    {t("dataIngestion.reportExtractionModes.noAgent.ruleVersion")}：
+                    <Typography.Text code>
+                      {selectedRule?.version || defaultRule?.version || "-"}
+                    </Typography.Text>
+                  </Typography.Text>
+                  {selectedRule ? (
+                    <Typography.Text>
+                      {t("dataIngestion.reportExtractionModes.noAgent.ruleChecksum")}：
+                      <Typography.Text code>{selectedRule.checksum.slice(0, 12)}</Typography.Text>
                     </Typography.Text>
                   ) : null}
-                  {previewMappedColumns(rulePreview.metadata) ? (
-                    <Typography.Text type="secondary">
-                      {t("dataIngestion.reportExtractionModes.noAgent.previewMappedColumns")}：
-                      {previewMappedColumns(rulePreview.metadata)}
+                  <Typography.Text>
+                    {t("dataIngestion.reportExtractionModes.noAgent.engineVersion")}：
+                    <Typography.Text code>
+                      {selectedRule
+                        ? `structured-rules-${selectedRule.schema_version || "1"}`
+                        : t("dataIngestion.reportExtractionModes.noAgent.engineVersionValue")}
                     </Typography.Text>
-                  ) : null}
-                  {previewMissingColumns(rulePreview.metadata) ? (
-                    <Typography.Text type="warning">
-                      {t("dataIngestion.reportExtractionModes.noAgent.previewMissingColumns")}：
-                      {previewMissingColumns(rulePreview.metadata)}
-                    </Typography.Text>
-                  ) : null}
-                  {rulePreview.warnings.slice(0, 5).map((warning, index) => (
-                    <Typography.Text key={`${warning.code || "warning"}-${index}`} type="warning">
-                      {warning.code || "warning"}：{warning.message || ""}
-                    </Typography.Text>
-                  ))}
-                  {rulePreview.samples.slice(0, 3).map((sample) => (
-                    <div key={sample.record_id}>
-                      <Typography.Text strong>{sample.title}</Typography.Text>
-                      {sample.location_key ? (
-                        <Tag style={{ marginLeft: 8 }} color="cyan">
-                          {sample.location_key}
-                        </Tag>
-                      ) : null}
-                      <Typography.Text type="secondary" style={{ marginLeft: 8 }}>
-                        {sample.mentions.map((item) => item.surface).join("、")}
-                      </Typography.Text>
-                    </div>
-                  ))}
+                  </Typography.Text>
+                  <Typography.Text>
+                    {t("dataIngestion.reportExtractionModes.noAgent.supportedEntities")}：
+                    {t("dataIngestion.reportExtractionModes.noAgent.supportedEntitiesValue")}
+                  </Typography.Text>
+                  <Typography.Text>
+                    {t("dataIngestion.reportExtractionModes.noAgent.supportedRelations")}：
+                    {t("dataIngestion.reportExtractionModes.noAgent.supportedRelationsValue")}
+                  </Typography.Text>
+                  <Typography.Text>
+                    {t("dataIngestion.reportExtractionModes.noAgent.supportedEvents")}：
+                    {t("dataIngestion.reportExtractionModes.noAgent.supportedEventsValue")}
+                  </Typography.Text>
+                  <Typography.Text>
+                    {t("dataIngestion.reportExtractionModes.noAgent.ocr")}：
+                    {t("dataIngestion.reportExtractionModes.noAgent.ocrValue")}
+                  </Typography.Text>
                 </Space>
               </Card>
-            ) : null}
-            {error ? (
-              <Alert
-                message={t("dataIngestion.reportExtractionModes.noAgent.failed")}
-                description={error}
-                showIcon
-                style={{ marginTop: 12 }}
-                type="error"
-              />
-            ) : null}
-            <Space style={{ marginTop: 16 }} wrap>
-              <Button
-                disabled={!files.length || !graphId || submitting || mixedZipFiles.length > 0}
-                loading={submitting}
-                onClick={() => void submitNoAgent()}
-                type="primary"
+              {rulePreview ? (
+                <Card
+                  size="small"
+                  style={{ marginTop: 12 }}
+                  title={t("dataIngestion.reportExtractionModes.noAgent.previewResult")}
+                >
+                  <Space direction="vertical" size={6} style={{ width: "100%" }}>
+                    <Space wrap>
+                      <Tag color="blue">
+                        {rulePreview.rule.adapter} · {rulePreview.rule.application_mode}
+                      </Tag>
+                      <Tag>
+                        {t("dataIngestion.reportExtractionModes.noAgent.previewEvents")}{" "}
+                        {rulePreview.counts.events}
+                      </Tag>
+                      {rulePreview.counts.entities !== undefined ? (
+                        <Tag>
+                          {t("dataIngestion.reportExtractionModes.noAgent.previewEntities")}{" "}
+                          {rulePreview.counts.entities}
+                        </Tag>
+                      ) : null}
+                      <Tag>
+                        {t("dataIngestion.reportExtractionModes.noAgent.previewMentions")}{" "}
+                        {rulePreview.counts.mentions}
+                      </Tag>
+                      <Tag>
+                        {t("dataIngestion.reportExtractionModes.noAgent.previewRelations")}{" "}
+                        {rulePreview.counts.relations}
+                      </Tag>
+                      {rulePreview.counts.dedup !== undefined ? (
+                        <Tag>
+                          {t("dataIngestion.reportExtractionModes.noAgent.previewDedup")}{" "}
+                          {rulePreview.counts.dedup}
+                        </Tag>
+                      ) : null}
+                      {rulePreview.counts.skipped_rows !== undefined ? (
+                        <Tag>
+                          {t("dataIngestion.reportExtractionModes.noAgent.previewSkippedRows")}{" "}
+                          {rulePreview.counts.skipped_rows}
+                        </Tag>
+                      ) : null}
+                      <Typography.Text code>
+                        {rulePreview.rule.checksum.slice(0, 12)}
+                      </Typography.Text>
+                    </Space>
+                    {previewHeaderSummary(rulePreview.metadata) ? (
+                      <Typography.Text type="secondary">
+                        {t("dataIngestion.reportExtractionModes.noAgent.previewRecognizedHeaders")}
+                        ：{previewHeaderSummary(rulePreview.metadata)}
+                      </Typography.Text>
+                    ) : null}
+                    {previewMappedColumns(rulePreview.metadata) ? (
+                      <Typography.Text type="secondary">
+                        {t("dataIngestion.reportExtractionModes.noAgent.previewMappedColumns")}：
+                        {previewMappedColumns(rulePreview.metadata)}
+                      </Typography.Text>
+                    ) : null}
+                    {previewMissingColumns(rulePreview.metadata) ? (
+                      <Typography.Text type="warning">
+                        {t("dataIngestion.reportExtractionModes.noAgent.previewMissingColumns")}：
+                        {previewMissingColumns(rulePreview.metadata)}
+                      </Typography.Text>
+                    ) : null}
+                    {rulePreview.warnings.slice(0, 5).map((warning, index) => (
+                      <Typography.Text key={`${warning.code || "warning"}-${index}`} type="warning">
+                        {warning.code || "warning"}：{warning.message || ""}
+                      </Typography.Text>
+                    ))}
+                    {rulePreview.samples.slice(0, 3).map((sample) => (
+                      <div key={sample.record_id}>
+                        <Typography.Text strong>{sample.title}</Typography.Text>
+                        {sample.location_key ? (
+                          <Tag style={{ marginLeft: 8 }} color="cyan">
+                            {sample.location_key}
+                          </Tag>
+                        ) : null}
+                        <Typography.Text type="secondary" style={{ marginLeft: 8 }}>
+                          {sample.mentions.map((item) => item.surface).join("、")}
+                        </Typography.Text>
+                      </div>
+                    ))}
+                  </Space>
+                </Card>
+              ) : null}
+              {error ? (
+                <Alert
+                  message={t("dataIngestion.reportExtractionModes.noAgent.failed")}
+                  description={error}
+                  showIcon
+                  style={{ marginTop: 12 }}
+                  type="error"
+                />
+              ) : null}
+              <Space style={{ marginTop: 16 }} wrap>
+                <Button
+                  disabled={
+                    !files.length ||
+                    !graphId ||
+                    submitting ||
+                    mixedZipFiles.length > 0 ||
+                    (hasTabularFiles && !tableType) ||
+                    (hasTabularFiles &&
+                      tableType === "spreadsheet_table" &&
+                      (!selectedRule || selectedRuleAdapter !== "spreadsheet_table")) ||
+                    !selectedRuleMatchesTableType
+                  }
+                  loading={submitting}
+                  onClick={() => void submitNoAgent()}
+                  type="primary"
+                >
+                  {t("dataIngestion.reportExtractionModes.noAgent.submit")}
+                </Button>
+                <Button icon={<ApartmentOutlined />} onClick={() => void loadGraphs()}>
+                  {t("reportGraph.graphCollection.refresh")}
+                </Button>
+              </Space>
+            </Form>
+            {result ? (
+              <Card
+                size="small"
+                style={{ marginTop: 16 }}
+                title={t("dataIngestion.reportExtractionModes.noAgent.taskTitle")}
               >
-                {t("dataIngestion.reportExtractionModes.noAgent.submit")}
-              </Button>
-              <Button icon={<ApartmentOutlined />} onClick={() => void loadGraphs()}>
-                {t("reportGraph.graphCollection.refresh")}
-              </Button>
+                <Space direction="vertical" size={4}>
+                  <Typography.Text>
+                    Batch ID：<Typography.Text code>{result.batch_id}</Typography.Text>
+                  </Typography.Text>
+                  <Typography.Text>
+                    {t("dataIngestion.reportExtractionModes.noAgent.queueBoundary", {
+                      files: result.max_files,
+                      concurrency: result.concurrency,
+                    })}
+                  </Typography.Text>
+                  {result.rule ? (
+                    <Typography.Text>
+                      {t("dataIngestion.reportExtractionModes.noAgent.resultRule")}：
+                      <Typography.Text code>{result.rule.version}</Typography.Text>
+                      {" · "}
+                      {result.rule.application_mode}
+                    </Typography.Text>
+                  ) : null}
+                  {result.items.map((item) => (
+                    <Space key={`${item.index}-${item.filename}`} wrap>
+                      <Tag color={item.status === "accepted" ? "green" : "red"}>{item.status}</Tag>
+                      <Typography.Text>{item.filename}</Typography.Text>
+                      {item.run_id ? <Typography.Text code>{item.run_id}</Typography.Text> : null}
+                      {item.error ? (
+                        <Typography.Text type="danger">{item.error}</Typography.Text>
+                      ) : null}
+                    </Space>
+                  ))}
+                </Space>
+                <Button
+                  icon={<ApartmentOutlined />}
+                  onClick={() => {
+                    const first = result.items.find((item) => item.status === "accepted");
+                    if (first) {
+                      onOpenReportGraph(graphId, first.report_id);
+                    }
+                  }}
+                  type="link"
+                >
+                  {t("dataIngestion.reportExtractionModes.noAgent.openResult")}
+                </Button>
+              </Card>
+            ) : null}
+          </Card>
+        )}
+        {mode === "no_agent" && loadingGraphs && !graphs.length ? (
+          <Space>
+            <Spin size="small" />
+            <Typography.Text type="secondary">
+              {t("dataIngestion.reportExtractionModes.noAgent.loadingGraphs")}
+            </Typography.Text>
+          </Space>
+        ) : null}
+      </Space>
+      <Drawer
+        destroyOnHidden
+        onClose={() => setRulesDrawerOpen(false)}
+        open={rulesDrawerOpen}
+        title={t("dataIngestion.reportExtractionModes.noAgent.manageRules")}
+        width={960}
+      >
+        <ReportExtractionRulesPanel
+          mode="no_agent"
+          onChanged={() => loadRules()}
+          spaceId={spaceId}
+        />
+      </Drawer>
+      <Modal
+        destroyOnHidden
+        footer={
+          <Space>
+            <Button onClick={() => setMappingOpen(false)}>{t("reportGraph.actions.cancel")}</Button>
+            <Button loading={mappingBusy} onClick={() => void generateMappingPreview()}>
+              {t("dataIngestion.reportExtractionModes.noAgent.mappingGeneratePreview")}
+            </Button>
+            <Button
+              disabled={!mappingDraft}
+              loading={savingMappedRule}
+              onClick={() => void saveMappedRule()}
+              type="primary"
+            >
+              {t("dataIngestion.reportExtractionModes.noAgent.mappingSaveRule")}
+            </Button>
+          </Space>
+        }
+        onCancel={() => setMappingOpen(false)}
+        open={mappingOpen}
+        title={t("dataIngestion.reportExtractionModes.noAgent.mappingBuilderTitle")}
+        width={900}
+      >
+        <Space direction="vertical" size={12} style={{ width: "100%" }}>
+          <Alert
+            description={t("dataIngestion.reportExtractionModes.noAgent.mappingRuleRequired")}
+            message={t("dataIngestion.reportExtractionModes.noAgent.mappingBuilderTitle")}
+            showIcon
+            type="info"
+          />
+          <Form layout="vertical">
+            <Form.Item label={t("dataIngestion.reportExtractionModes.noAgent.mappingName")}>
+              <Input
+                onChange={(event) => {
+                  setMappingName(event.target.value);
+                  setMappingDraft(null);
+                  setMappingPreview(null);
+                }}
+                value={mappingName}
+              />
+            </Form.Item>
+            <Space align="start" wrap>
+              <Form.Item
+                label={t("dataIngestion.reportExtractionModes.noAgent.mappingPattern")}
+                style={{ width: 260 }}
+              >
+                <Select<MappingPattern>
+                  onChange={(value) => {
+                    setMappingPattern(value);
+                    setMappingDraft(null);
+                    setMappingPreview(null);
+                  }}
+                  options={[
+                    {
+                      label: t(
+                        "dataIngestion.reportExtractionModes.noAgent.mappingPatternActivity",
+                      ),
+                      value: "activity_record",
+                    },
+                    {
+                      label: t("dataIngestion.reportExtractionModes.noAgent.mappingPatternEntity"),
+                      value: "entity_list",
+                    },
+                    {
+                      label: t(
+                        "dataIngestion.reportExtractionModes.noAgent.mappingPatternRelation",
+                      ),
+                      value: "relation_table",
+                    },
+                    {
+                      label: t("dataIngestion.reportExtractionModes.noAgent.mappingPatternCross"),
+                      value: "cross_table",
+                    },
+                  ]}
+                  value={mappingPattern}
+                />
+              </Form.Item>
+              {mappingSheetOptions.length > 1 ? (
+                <Form.Item
+                  label={t("dataIngestion.reportExtractionModes.noAgent.mappingSheet")}
+                  style={{ width: 260 }}
+                >
+                  <Select
+                    onChange={(value) => {
+                      setMappingSheet(value || "");
+                      setMappingDraft(null);
+                      setMappingPreview(null);
+                    }}
+                    options={mappingSheetOptions}
+                    value={mappingSheet || undefined}
+                  />
+                </Form.Item>
+              ) : null}
+              <Form.Item
+                label={t("dataIngestion.reportExtractionModes.noAgent.mappingHeaderRow")}
+                style={{ width: 140 }}
+              >
+                <InputNumber
+                  min={1}
+                  onChange={(value) => {
+                    setMappingHeaderRow(Number(value || 1));
+                    setMappingDraft(null);
+                    setMappingPreview(null);
+                  }}
+                  value={mappingHeaderRow}
+                />
+              </Form.Item>
+            </Space>
+            <Space align="start" wrap size={16}>
+              {mappingPattern === "activity_record" || mappingPattern === "cross_table" ? (
+                <>
+                  {mappingHeaderSelect(
+                    t("dataIngestion.reportExtractionModes.noAgent.mappingShip"),
+                    "ship",
+                  )}
+                  {mappingHeaderSelect(
+                    t("dataIngestion.reportExtractionModes.noAgent.mappingUnit"),
+                    "unit",
+                  )}
+                  {mappingHeaderSelect(
+                    t("dataIngestion.reportExtractionModes.noAgent.mappingLocation"),
+                    "location",
+                  )}
+                  {mappingHeaderSelect(
+                    t("dataIngestion.reportExtractionModes.noAgent.mappingStart"),
+                    "start",
+                  )}
+                  {mappingHeaderSelect(
+                    t("dataIngestion.reportExtractionModes.noAgent.mappingEnd"),
+                    "end",
+                  )}
+                  {mappingHeaderSelect(
+                    t("dataIngestion.reportExtractionModes.noAgent.mappingActivity"),
+                    "activity",
+                  )}
+                </>
+              ) : null}
+              {mappingPattern === "entity_list" ? (
+                <>
+                  {mappingHeaderSelect(
+                    t("dataIngestion.reportExtractionModes.noAgent.mappingEntityName"),
+                    "entity_name",
+                  )}
+                  {mappingHeaderSelect(
+                    t("dataIngestion.reportExtractionModes.noAgent.mappingUnit"),
+                    "unit",
+                  )}
+                  {mappingHeaderSelect(
+                    t("dataIngestion.reportExtractionModes.noAgent.mappingLocation"),
+                    "location",
+                  )}
+                </>
+              ) : null}
+              {mappingPattern === "relation_table" ? (
+                <>
+                  {mappingHeaderSelect(
+                    t("dataIngestion.reportExtractionModes.noAgent.mappingSubject"),
+                    "subject",
+                  )}
+                  {mappingHeaderSelect(
+                    t("dataIngestion.reportExtractionModes.noAgent.mappingObject"),
+                    "object",
+                  )}
+                  {mappingHeaderSelect(
+                    t("dataIngestion.reportExtractionModes.noAgent.mappingTime"),
+                    "time",
+                  )}
+                </>
+              ) : null}
+              {mappingPattern !== "entity_list" ? (
+                <Form.Item
+                  label={t("dataIngestion.reportExtractionModes.noAgent.mappingPredicate")}
+                  style={{ minWidth: 180 }}
+                >
+                  <Select
+                    onChange={(value) => {
+                      setMappingPredicate(value);
+                      setMappingDraft(null);
+                      setMappingPreview(null);
+                    }}
+                    options={["位于", "驻泊", "驶往", "隶属", "巡逻", "部署", "参与"].map(
+                      (value) => ({ label: value, value }),
+                    )}
+                    value={mappingPredicate}
+                  />
+                </Form.Item>
+              ) : null}
+              {mappingPattern === "cross_table" ? (
+                <>
+                  <Form.Item
+                    label={t("dataIngestion.reportExtractionModes.noAgent.mappingLookupSheet")}
+                    style={{ minWidth: 220 }}
+                  >
+                    <Select
+                      allowClear
+                      onChange={(value) => {
+                        setMappingLookupSheet(value || "");
+                        setMappingLookupColumns([]);
+                        setMappingDraft(null);
+                        setMappingPreview(null);
+                      }}
+                      options={mappingSheetOptions.filter(
+                        (option) => option.value !== mappingSheet,
+                      )}
+                      value={mappingLookupSheet || undefined}
+                    />
+                  </Form.Item>
+                  <Form.Item
+                    label={t("dataIngestion.reportExtractionModes.noAgent.mappingLookupColumns")}
+                    style={{ minWidth: 240 }}
+                  >
+                    <Select
+                      mode="multiple"
+                      onChange={(values) => {
+                        setMappingLookupColumns(values);
+                        setMappingDraft(null);
+                        setMappingPreview(null);
+                      }}
+                      options={lookupSheetColumns.map((column) => ({
+                        label: column,
+                        value: column,
+                      }))}
+                      value={mappingLookupColumns}
+                    />
+                  </Form.Item>
+                </>
+              ) : null}
             </Space>
           </Form>
-          {result ? (
+          {mappingPreview ? (
             <Card
               size="small"
-              style={{ marginTop: 16 }}
-              title={t("dataIngestion.reportExtractionModes.noAgent.taskTitle")}
+              title={t("dataIngestion.reportExtractionModes.noAgent.mappingRulePreview")}
             >
-              <Space direction="vertical" size={4}>
-                <Typography.Text>
-                  Batch ID：<Typography.Text code>{result.batch_id}</Typography.Text>
-                </Typography.Text>
-                <Typography.Text>
-                  {t("dataIngestion.reportExtractionModes.noAgent.queueBoundary", {
-                    files: result.max_files,
-                    concurrency: result.concurrency,
-                  })}
-                </Typography.Text>
-                {result.rule ? (
-                  <Typography.Text>
-                    {t("dataIngestion.reportExtractionModes.noAgent.resultRule")}：
-                    <Typography.Text code>{result.rule.version}</Typography.Text>
-                    {" · "}
-                    {result.rule.application_mode}
+              <Space direction="vertical" size={6} style={{ width: "100%" }}>
+                <Space wrap>
+                  <Tag color="blue">spreadsheet_table</Tag>
+                  <Tag>
+                    {t("dataIngestion.reportExtractionModes.noAgent.previewEvents")}{" "}
+                    {mappingPreview.counts.events}
+                  </Tag>
+                  <Tag>
+                    {t("dataIngestion.reportExtractionModes.noAgent.previewEntities")}{" "}
+                    {mappingPreview.counts.entities ?? mappingPreview.counts.mentions}
+                  </Tag>
+                  <Tag>
+                    {t("dataIngestion.reportExtractionModes.noAgent.previewRelations")}{" "}
+                    {mappingPreview.counts.relations}
+                  </Tag>
+                  <Tag>
+                    {t("dataIngestion.reportExtractionModes.noAgent.previewDedup")}{" "}
+                    {mappingPreview.counts.dedup ?? 0}
+                  </Tag>
+                  <Tag>
+                    {t("dataIngestion.reportExtractionModes.noAgent.previewSkippedRows")}{" "}
+                    {mappingPreview.counts.skipped_rows ?? 0}
+                  </Tag>
+                </Space>
+                {previewHeaderSummary(mappingPreview.metadata) ? (
+                  <Typography.Text type="secondary">
+                    {t("dataIngestion.reportExtractionModes.noAgent.previewRecognizedHeaders")}：
+                    {previewHeaderSummary(mappingPreview.metadata)}
                   </Typography.Text>
                 ) : null}
-                {result.items.map((item) => (
-                  <Space key={`${item.index}-${item.filename}`} wrap>
-                    <Tag color={item.status === "accepted" ? "green" : "red"}>{item.status}</Tag>
-                    <Typography.Text>{item.filename}</Typography.Text>
-                    {item.run_id ? <Typography.Text code>{item.run_id}</Typography.Text> : null}
-                    {item.error ? (
-                      <Typography.Text type="danger">{item.error}</Typography.Text>
-                    ) : null}
-                  </Space>
+                {previewMappedColumns(mappingPreview.metadata) ? (
+                  <Typography.Text type="secondary">
+                    {t("dataIngestion.reportExtractionModes.noAgent.previewMappedColumns")}：
+                    {previewMappedColumns(mappingPreview.metadata)}
+                  </Typography.Text>
+                ) : null}
+                {previewMissingColumns(mappingPreview.metadata) ? (
+                  <Typography.Text type="warning">
+                    {t("dataIngestion.reportExtractionModes.noAgent.previewMissingColumns")}：
+                    {previewMissingColumns(mappingPreview.metadata)}
+                  </Typography.Text>
+                ) : null}
+                {mappingDraft?.warnings.slice(0, 6).map((warning, index) => (
+                  <Typography.Text key={`${warning}-${index}`} type="warning">
+                    {warning}
+                  </Typography.Text>
                 ))}
               </Space>
-              <Button
-                icon={<ApartmentOutlined />}
-                onClick={() => {
-                  const first = result.items.find((item) => item.status === "accepted");
-                  if (first) {
-                    onOpenReportGraph(graphId, first.report_id);
-                  }
-                }}
-                type="link"
-              >
-                {t("dataIngestion.reportExtractionModes.noAgent.openResult")}
-              </Button>
             </Card>
           ) : null}
-        </Card>
-      )}
-      {mode === "no_agent" && loadingGraphs && !graphs.length ? (
-        <Space>
-          <Spin size="small" />
-          <Typography.Text type="secondary">
-            {t("dataIngestion.reportExtractionModes.noAgent.loadingGraphs")}
-          </Typography.Text>
         </Space>
-      ) : null}
-    </Space>
+      </Modal>
+    </>
   );
 }

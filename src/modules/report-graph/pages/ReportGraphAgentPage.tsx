@@ -97,10 +97,19 @@ export function ReportGraphAgentPage() {
 
   const handleRuleCatalogLoaded = useCallback(
     (catalog: Awaited<ReturnType<typeof reportGraphService.getRules>>) => {
+      if (catalog.mode && catalog.mode !== "agent") {
+        return;
+      }
       const agentProfiles = catalog.user_profiles.filter(
         (profile) =>
-          profile.rule_format === "adapter-v1" &&
-          profile.metadata?.confirmed_adapter_draft === true,
+          profile.rule_mode === "agent" ||
+          profile.rule_modes?.includes("agent") ||
+          (!profile.rule_mode &&
+            !profile.rule_modes &&
+            (profile.rule_format === "natural_language" ||
+              profile.rule_format === "agent-v1" ||
+              (profile.rule_format === "adapter-v1" &&
+                profile.metadata?.confirmed_adapter_draft === true))),
       );
       setAgentRuleProfiles(agentProfiles);
       setAgentDefaultRule(catalog.default);
@@ -174,6 +183,7 @@ export function ReportGraphAgentPage() {
         "[系统注入的本次入库规则]",
         `本次入库必须使用用户规则“${selectedAgentRule.name}”`,
         `rule_profile_id=${selectedAgentRule.id}`,
+        "rule_mode=agent",
         "不得改用平台默认规则或其他用户规则；规则不可用时直接报告失败。",
       ].join("\n")
     : "";
@@ -295,6 +305,7 @@ export function ReportGraphAgentPage() {
           {storageConfirmed ? (
             <ReportExtractionRulesPanel
               compact
+              mode="agent"
               spaceId={spaceId}
               onCatalogLoaded={handleRuleCatalogLoaded}
             />
@@ -306,6 +317,24 @@ export function ReportGraphAgentPage() {
                   <Typography.Text>
                     {t("dataIngestion.reportExtractionModes.agentRuleCard.mode")}：
                     {t("dataIngestion.reportExtractionModes.agent.title")}
+                  </Typography.Text>
+                  <Typography.Text>
+                    {t("dataIngestion.reportExtractionModes.agentRuleCard.ruleMode")}：
+                    {t("dataIngestion.reportExtractionModes.agentRuleCard.ruleModeValue")}
+                  </Typography.Text>
+                  <Typography.Text>
+                    {t("dataIngestion.reportExtractionModes.agentRuleCard.fileTypes")}：
+                    {selectedAgentRule?.applicable_file_types?.join(" / ") ||
+                      (Array.isArray(agentDefaultRule?.metadata?.applicable_file_types)
+                        ? (agentDefaultRule.metadata.applicable_file_types as string[]).join(" / ")
+                        : "txt / md / docx / pdf / zip")}
+                  </Typography.Text>
+                  <Typography.Text>
+                    {t("dataIngestion.reportExtractionModes.agentRuleCard.adapter")}：
+                    {selectedAgentRule?.adapter ||
+                      (typeof agentDefaultRule?.metadata?.adapter === "string"
+                        ? agentDefaultRule.metadata.adapter
+                        : "document_text")}
                   </Typography.Text>
                   <Typography.Text>
                     {t("dataIngestion.reportExtractionModes.agentRuleCard.source")}：
