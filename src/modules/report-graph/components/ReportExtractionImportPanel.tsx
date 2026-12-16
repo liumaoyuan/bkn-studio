@@ -19,6 +19,7 @@ import { useTranslation } from "react-i18next";
 import { useAppServices } from "@/framework/context/use-app-services";
 import { extractRequestErrorMessage } from "@/framework/request/error-message";
 import { REPORT_EXTRACTION_ACCEPTED_FILE_TYPES } from "@/modules/data-ingestion/lib/report-input-types";
+import { UniformZipError, expandUniformZip } from "@/modules/data-ingestion/lib/uniform-zip";
 import {
   ReportExtractionModeGuide,
   type ReportExtractionExecutionMode,
@@ -37,8 +38,15 @@ import type {
 const MAX_BATCH_FILES = 20;
 const IMAGE_SUFFIXES = new Set([".jpg", ".jpeg", ".png", ".webp", ".bmp", ".tif", ".tiff"]);
 const SHOOTING_SUFFIXES = new Set([".csv", ".xlsx", ".xlsm"]);
+const DOCUMENT_SUFFIXES = new Set([".txt", ".md", ".docx", ".pdf"]);
 
-type AdapterKey = "shooting_bulletin" | "annotated_image" | "general" | "zip";
+type AdapterKey = "tabular" | "annotated_image" | "general" | "zip";
+type ZipGroup = "document_group" | "tabular_group" | "media_group" | "mixed" | "unknown";
+type ZipAnalysis = {
+  group: ZipGroup;
+  detail: string;
+  fileTypes: readonly string[];
+};
 
 function fileAdapterKind(file: File): AdapterKey {
   const name = file.name.toLowerCase();
@@ -47,7 +55,7 @@ function fileAdapterKind(file: File): AdapterKey {
     return "zip";
   }
   if (SHOOTING_SUFFIXES.has(suffix)) {
-    return "shooting_bulletin";
+    return "tabular";
   }
   if (IMAGE_SUFFIXES.has(suffix)) {
     return "annotated_image";
@@ -55,27 +63,162 @@ function fileAdapterKind(file: File): AdapterKey {
   return "general";
 }
 
+function fileKey(file: File) {
+  return `${file.name}:${file.size}:${file.lastModified}`;
+}
+
+function fileSuffix(file: File) {
+  const name = file.name.toLowerCase();
+  const index = name.lastIndexOf(".");
+  return index >= 0 ? name.slice(index) : "";
+}
+
+function zipGroupFromMembers(members: File[]): ZipGroup {
+  const groups = new Set<ZipGroup>();
+  for (const member of members) {
+    const suffix = fileSuffix(member);
+    if (SHOOTING_SUFFIXES.has(suffix)) {
+      groups.add("tabular_group");
+    } else if (IMAGE_SUFFIXES.has(suffix)) {
+      groups.add("media_group");
+    } else if (DOCUMENT_SUFFIXES.has(suffix)) {
+      groups.add("document_group");
+    }
+  }
+  return groups.size === 1 ? [...groups][0] : "mixed";
+}
+
+function zipAnalysisKey(file: File) {
+  return fileKey(file);
+}
+
+function profileApplicableFileTypes(profile: ReportGraphRuleProfile): Set<string> {
+  const raw = profile.applicable_file_types ?? profile.metadata?.applicable_file_types;
+  if (Array.isArray(raw) && raw.length) {
+    return new Set(
+      raw
+        .filter((item): item is string => typeof item === "string")
+        .map((item) => {
+          const normalized = item.toLowerCase();
+          return normalized.startsWith(".") ? normalized : `.${normalized}`;
+        })
+        .filter((item) => item !== ".zip"),
+    );
+  }
+  const adapter = profileAdapter(profile);
+  if (adapter === "annotated_image") {
+    return IMAGE_SUFFIXES;
+  }
+  if (adapter === "shooting_bulletin" || adapter === "spreadsheet_table") {
+    return SHOOTING_SUFFIXES;
+  }
+  return DOCUMENT_SUFFIXES;
+}
+
+function metadataRecord(value: unknown): Record<string, unknown> {
+  return value && typeof value === "object" && !Array.isArray(value)
+    ? (value as Record<string, unknown>)
+    : {};
+}
+
+function previewHeaderSummary(metadata: Record<string, unknown>) {
+  const entries = metadata.recognized_headers;
+  if (!Array.isArray(entries)) {
+    return "";
+  }
+  return entries
+    .map((entry) => {
+      const record = metadataRecord(entry);
+      const headers = Array.isArray(record.headers)
+        ? record.headers.filter((item): item is string => typeof item === "string")
+        : [];
+      const prefix = [record.file, record.sheet].filter(Boolean).join("#");
+      return headers.length ? `${prefix ? `${prefix}: ` : ""}${headers.join("、")}` : "";
+    })
+    .filter(Boolean)
+    .join("；");
+}
+
+function previewMappedColumns(metadata: Record<string, unknown>) {
+  const mapped = metadataRecord(metadata.mapped_columns);
+  return Object.entries(mapped)
+    .filter((entry): entry is [string, string] => typeof entry[1] === "string")
+    .map(([key, value]) => `${key}→${value}`)
+    .join("、");
+}
+
+function previewMissingColumns(metadata: Record<string, unknown>) {
+  return Array.isArray(metadata.missing_columns)
+    ? metadata.missing_columns.filter((item): item is string => typeof item === "string").join("、")
+    : "";
+}
+
 function profileAdapter(profile: ReportGraphRuleProfile): string {
-  const value = profile.metadata?.adapter;
+  const value = profile.adapter ?? profile.metadata?.adapter;
   return typeof value === "string" ? value : "";
 }
 
-function profileCompatibleWithFiles(profile: ReportGraphRuleProfile, files: File[]): boolean {
+function profileCompatibleWithFiles(
+  profile: ReportGraphRuleProfile,
+  files: File[],
+  zipAnalysis: Record<string, ZipAnalysis> = {},
+): boolean {
   if (!files.length) {
     return true;
   }
-  const kinds = files.map(fileAdapterKind);
   const adapter = profileAdapter(profile);
-  if (!adapter) {
-    return kinds.every((kind) => kind === "general");
+  const applicableFileTypes = profileApplicableFileTypes(profile);
+  for (const file of files) {
+    const kind = fileAdapterKind(file);
+    if (kind === "zip") {
+      const analysis = zipAnalysis[zipAnalysisKey(file)];
+      if (!analysis || analysis.group === "unknown") {
+        continue;
+      }
+      if (analysis.group === "mixed") {
+        return false;
+      }
+      if (analysis.group === "tabular_group") {
+        if (adapter !== "shooting_bulletin" && adapter !== "spreadsheet_table") {
+          return false;
+        }
+      } else if (analysis.group === "media_group") {
+        if (adapter !== "annotated_image") {
+          return false;
+        }
+      } else if (analysis.group === "document_group") {
+        if (adapter) {
+          return false;
+        }
+      }
+      if (
+        analysis.fileTypes.length &&
+        analysis.fileTypes.some((suffix) => !applicableFileTypes.has(suffix))
+      ) {
+        return false;
+      }
+      continue;
+    }
+    if (!applicableFileTypes.has(fileSuffix(file))) {
+      return false;
+    }
+    if (!adapter) {
+      if (kind !== "general") {
+        return false;
+      }
+    } else if (adapter === "shooting_bulletin" || adapter === "spreadsheet_table") {
+      if (kind !== "tabular") {
+        return false;
+      }
+    } else if (adapter === "annotated_image") {
+      if (kind !== "annotated_image") {
+        return false;
+      }
+    } else {
+      return false;
+    }
   }
-  if (adapter === "shooting_bulletin") {
-    return kinds.every((kind) => kind === "shooting_bulletin" || kind === "zip");
-  }
-  if (adapter === "annotated_image") {
-    return kinds.every((kind) => kind === "annotated_image" || kind === "zip");
-  }
-  return false;
+  return true;
 }
 
 export function ReportExtractionImportPanel({
@@ -117,6 +260,7 @@ export function ReportExtractionImportPanel({
   const [previewingRule, setPreviewingRule] = useState(false);
   const [rulePreview, setRulePreview] = useState<ReportRulePreview | null>(null);
   const [files, setFiles] = useState<File[]>([]);
+  const [zipAnalysis, setZipAnalysis] = useState<Record<string, ZipAnalysis>>({});
   const [documentOperation, setDocumentOperation] = useState<"new" | "update">("new");
   const [targetReportId, setTargetReportId] = useState("");
   const [reportOptions, setReportOptions] = useState<ReportSummary[]>([]);
@@ -211,6 +355,51 @@ export function ReportExtractionImportPanel({
   }, [loadRules]);
 
   useEffect(() => {
+    const zipFiles = files.filter((file) => fileAdapterKind(file) === "zip");
+    if (!zipFiles.length) {
+      setZipAnalysis({});
+      return;
+    }
+    let cancelled = false;
+    void Promise.all(
+      zipFiles.map(async (file) => {
+        try {
+          const members = await expandUniformZip(file);
+          return [
+            zipAnalysisKey(file),
+            {
+              group: zipGroupFromMembers(members),
+              detail: "",
+              fileTypes: members.map(fileSuffix),
+            },
+          ] as const;
+        } catch (cause) {
+          const code = cause instanceof UniformZipError ? cause.code : "";
+          return [
+            zipAnalysisKey(file),
+            {
+              group: code === "mixed_types" ? "mixed" : "unknown",
+              detail: cause instanceof Error ? cause.message : String(cause),
+              fileTypes: [],
+            },
+          ] as const;
+        }
+      }),
+    ).then((entries) => {
+      if (!cancelled) {
+        const next: Record<string, ZipAnalysis> = {};
+        for (const [key, value] of entries) {
+          next[key] = value;
+        }
+        setZipAnalysis(next);
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [files]);
+
+  useEffect(() => {
     if (!spaceId || !graphId || documentOperation !== "update") {
       setReportOptions([]);
       setTargetReportId("");
@@ -258,6 +447,10 @@ export function ReportExtractionImportPanel({
     }
     if (!graphId) {
       message.warning(t("dataIngestion.reportExtractionModes.noAgent.graphRequired"));
+      return;
+    }
+    if (files.some((file) => zipAnalysis[zipAnalysisKey(file)]?.group === "mixed")) {
+      message.warning(t("dataIngestion.reportExtractionModes.noAgent.mixedZipNotSupported"));
       return;
     }
     if (documentOperation === "update" && files.length !== 1) {
@@ -340,18 +533,22 @@ export function ReportExtractionImportPanel({
   const selectedRule = structuredRules.find((profile) => profile.id === ruleProfileId);
   const defaultRule = ruleCatalog?.default;
   const selectedRuleAdapter = selectedRule ? profileAdapter(selectedRule) : "";
+  const mixedZipFiles = files.filter(
+    (file) => zipAnalysis[zipAnalysisKey(file)]?.group === "mixed",
+  );
 
   useEffect(() => {
     setRulePreview(null);
     if (
       ruleProfileId &&
       !structuredRules.some(
-        (profile) => profile.id === ruleProfileId && profileCompatibleWithFiles(profile, files),
+        (profile) =>
+          profile.id === ruleProfileId && profileCompatibleWithFiles(profile, files, zipAnalysis),
       )
     ) {
       setRuleProfileId("");
     }
-  }, [files, ruleProfileId, structuredRules]);
+  }, [files, ruleProfileId, structuredRules, zipAnalysis]);
 
   const ruleAdapterLabel = (profile: ReportGraphRuleProfile) => {
     const adapter = profileAdapter(profile);
@@ -360,6 +557,9 @@ export function ReportExtractionImportPanel({
     }
     if (adapter === "annotated_image") {
       return t("dataIngestion.reportExtractionModes.noAgent.adapterAnnotatedImage");
+    }
+    if (adapter === "spreadsheet_table") {
+      return t("dataIngestion.reportExtractionModes.noAgent.adapterSpreadsheetTable");
     }
     return t("dataIngestion.reportExtractionModes.noAgent.adapterGeneral");
   };
@@ -382,7 +582,9 @@ export function ReportExtractionImportPanel({
     try {
       const kinds = files.map(fileAdapterKind);
       const adapter =
-        selectedRuleAdapter === "shooting_bulletin" || selectedRuleAdapter === "annotated_image"
+        selectedRuleAdapter === "shooting_bulletin" ||
+        selectedRuleAdapter === "annotated_image" ||
+        selectedRuleAdapter === "spreadsheet_table"
           ? selectedRuleAdapter
           : kinds.length > 0 && kinds.every((kind) => kind === "annotated_image" || kind === "zip")
             ? "annotated_image"
@@ -536,7 +738,7 @@ export function ReportExtractionImportPanel({
                       value: "",
                     },
                     ...structuredRules.map((profile) => {
-                      const compatible = profileCompatibleWithFiles(profile, files);
+                      const compatible = profileCompatibleWithFiles(profile, files, zipAnalysis);
                       return {
                         disabled: !compatible,
                         label: `${profile.name} · ${ruleAdapterLabel(profile)} · ${
@@ -662,6 +864,17 @@ export function ReportExtractionImportPanel({
                 </Space>
               ) : null}
             </Form.Item>
+            {mixedZipFiles.length ? (
+              <Alert
+                description={t("dataIngestion.reportExtractionModes.noAgent.mixedZipDescription", {
+                  files: mixedZipFiles.map((file) => file.name).join("、"),
+                })}
+                message={t("dataIngestion.reportExtractionModes.noAgent.mixedZipTitle")}
+                showIcon
+                style={{ marginBottom: 12 }}
+                type="error"
+              />
+            ) : null}
             <Alert
               description={t("dataIngestion.reportExtractionModes.noAgent.ruleNotice")}
               message={t("dataIngestion.reportExtractionModes.noAgent.ruleNoticeTitle")}
@@ -733,11 +946,56 @@ export function ReportExtractionImportPanel({
                     <Tag color="blue">
                       {rulePreview.rule.adapter} · {rulePreview.rule.application_mode}
                     </Tag>
-                    <Tag>事件 {rulePreview.counts.events}</Tag>
-                    <Tag>实体提及 {rulePreview.counts.mentions}</Tag>
-                    <Tag>关系 {rulePreview.counts.relations}</Tag>
+                    <Tag>
+                      {t("dataIngestion.reportExtractionModes.noAgent.previewEvents")}{" "}
+                      {rulePreview.counts.events}
+                    </Tag>
+                    {rulePreview.counts.entities !== undefined ? (
+                      <Tag>
+                        {t("dataIngestion.reportExtractionModes.noAgent.previewEntities")}{" "}
+                        {rulePreview.counts.entities}
+                      </Tag>
+                    ) : null}
+                    <Tag>
+                      {t("dataIngestion.reportExtractionModes.noAgent.previewMentions")}{" "}
+                      {rulePreview.counts.mentions}
+                    </Tag>
+                    <Tag>
+                      {t("dataIngestion.reportExtractionModes.noAgent.previewRelations")}{" "}
+                      {rulePreview.counts.relations}
+                    </Tag>
+                    {rulePreview.counts.dedup !== undefined ? (
+                      <Tag>
+                        {t("dataIngestion.reportExtractionModes.noAgent.previewDedup")}{" "}
+                        {rulePreview.counts.dedup}
+                      </Tag>
+                    ) : null}
+                    {rulePreview.counts.skipped_rows !== undefined ? (
+                      <Tag>
+                        {t("dataIngestion.reportExtractionModes.noAgent.previewSkippedRows")}{" "}
+                        {rulePreview.counts.skipped_rows}
+                      </Tag>
+                    ) : null}
                     <Typography.Text code>{rulePreview.rule.checksum.slice(0, 12)}</Typography.Text>
                   </Space>
+                  {previewHeaderSummary(rulePreview.metadata) ? (
+                    <Typography.Text type="secondary">
+                      {t("dataIngestion.reportExtractionModes.noAgent.previewRecognizedHeaders")}：
+                      {previewHeaderSummary(rulePreview.metadata)}
+                    </Typography.Text>
+                  ) : null}
+                  {previewMappedColumns(rulePreview.metadata) ? (
+                    <Typography.Text type="secondary">
+                      {t("dataIngestion.reportExtractionModes.noAgent.previewMappedColumns")}：
+                      {previewMappedColumns(rulePreview.metadata)}
+                    </Typography.Text>
+                  ) : null}
+                  {previewMissingColumns(rulePreview.metadata) ? (
+                    <Typography.Text type="warning">
+                      {t("dataIngestion.reportExtractionModes.noAgent.previewMissingColumns")}：
+                      {previewMissingColumns(rulePreview.metadata)}
+                    </Typography.Text>
+                  ) : null}
                   {rulePreview.warnings.slice(0, 5).map((warning, index) => (
                     <Typography.Text key={`${warning.code || "warning"}-${index}`} type="warning">
                       {warning.code || "warning"}：{warning.message || ""}
@@ -770,7 +1028,7 @@ export function ReportExtractionImportPanel({
             ) : null}
             <Space style={{ marginTop: 16 }} wrap>
               <Button
-                disabled={!files.length || !graphId || submitting}
+                disabled={!files.length || !graphId || submitting || mixedZipFiles.length > 0}
                 loading={submitting}
                 onClick={() => void submitNoAgent()}
                 type="primary"

@@ -5,7 +5,7 @@
  * Conditions. See LICENSE for the full text.
  */
 
-import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { ReportGraphRuleCatalog } from "@/modules/report-graph/types/report-graph";
@@ -14,6 +14,10 @@ const mocks = vi.hoisted(() => ({
   getRules: vi.fn(),
   compileAdapterRuleDraft: vi.fn(),
   uploadRule: vi.fn(),
+  getRuleTemplate: vi.fn(),
+  getAdapterRuleTemplate: vi.fn(),
+  previewRule: vi.fn(),
+  deleteRule: vi.fn(),
   messageError: vi.fn(),
   messageSuccess: vi.fn(),
 }));
@@ -33,6 +37,10 @@ vi.mock("@/modules/report-graph/services/report-graph.service", () => ({
     getRules: mocks.getRules,
     compileAdapterRuleDraft: mocks.compileAdapterRuleDraft,
     uploadRule: mocks.uploadRule,
+    getRuleTemplate: mocks.getRuleTemplate,
+    getAdapterRuleTemplate: mocks.getAdapterRuleTemplate,
+    previewRule: mocks.previewRule,
+    deleteRule: mocks.deleteRule,
   },
 }));
 
@@ -155,5 +163,113 @@ describe("ReportExtractionRulesPanel", () => {
     await waitFor(() => expect(mocks.uploadRule).toHaveBeenCalledTimes(1));
     const uploaded = mocks.uploadRule.mock.calls[0][0] as File;
     expect(uploaded.name).toContain("adapter-rule.yaml");
+  });
+
+  it("shows categorized built-in templates and saves an editable spreadsheet mapping draft", async () => {
+    mocks.getRules.mockResolvedValue(catalog("default rules"));
+    mocks.getAdapterRuleTemplate.mockResolvedValue({
+      filename: "spreadsheet-table-adapter-rules.yaml",
+      content: "schema_version: '1'\nkind: adapter_rule\nadapter: spreadsheet_table\n",
+    });
+    mocks.uploadRule.mockResolvedValue({ id: "uploaded-spreadsheet-rule" });
+
+    render(<ReportExtractionRulesPanel spaceId="space-a" />);
+    fireEvent.click(await screen.findByText("reportGraph.rules.templatesAndCategories"));
+    expect(await screen.findByText("reportGraph.rules.categorySpreadsheet")).toBeInTheDocument();
+    expect(screen.getAllByText("reportGraph.rules.builtinTemplate").length).toBeGreaterThan(0);
+
+    fireEvent.click(screen.getByText("reportGraph.rules.newMappingDraft"));
+    expect(await screen.findByText("reportGraph.rules.mappingDraftTitle")).toBeInTheDocument();
+    await waitFor(() =>
+      expect(mocks.getAdapterRuleTemplate).toHaveBeenCalledWith("spreadsheet_table", "yaml"),
+    );
+    const editor = screen.getByLabelText("reportGraph.rules.mappingContent");
+    fireEvent.change(editor, {
+      target: { value: "schema_version: '1'\nname: custom-table-rule\n" },
+    });
+    fireEvent.click(screen.getByText("reportGraph.rules.saveMappingDraft"));
+    await waitFor(() => expect(mocks.uploadRule).toHaveBeenCalledTimes(1));
+    const uploaded = mocks.uploadRule.mock.calls[0][0] as File;
+    expect(uploaded.name).toBe("spreadsheet-table-adapter-rules.yaml");
+    expect(mocks.uploadRule.mock.calls[0][1]).toBe("reportGraph.rules.spreadsheetDraftDefaultName");
+  });
+
+  it("previews a sample file against a selected adapter rule", async () => {
+    mocks.getRules.mockResolvedValue({
+      ...catalog("default rules"),
+      user_profiles: [
+        {
+          id: "sheet-rule",
+          name: "舰艇活动通用表规则",
+          file_name: "table.yaml",
+          media_type: "application/yaml",
+          checksum: "sheet-checksum",
+          version: "user-rule-sheet-rule-v1",
+          active: true,
+          priority: 0,
+          created_by: "analyst",
+          created_at: "2026-12-10T00:00:00Z",
+          updated_at: "2026-12-10T00:00:00Z",
+          content: "{}",
+          rule_format: "adapter-v1",
+          adapter: "spreadsheet_table",
+          preview_supported: true,
+          no_agent_compatible: true,
+        },
+      ],
+    });
+    mocks.previewRule.mockResolvedValue({
+      filename: "sample.csv",
+      rule: {
+        profile_id: "sheet-rule",
+        version: "user-rule-sheet-rule-v1",
+        checksum: "sheet-checksum",
+        adapter: "spreadsheet_table",
+        application_mode: "extend",
+        applicable_file_types: ["csv"],
+      },
+      metadata: {
+        recognized_headers: [{ file: "sample.csv", sheet: "", headers: ["舰号", "地点"] }],
+        mapped_columns: { ship_no: "舰号", location: "地点" },
+      },
+      warnings: [],
+      counts: {
+        records: 1,
+        mentions: 2,
+        entities: 2,
+        relations: 1,
+        events: 1,
+        dedup: 0,
+        skipped_rows: 0,
+      },
+      samples: [
+        {
+          record_id: "table-1",
+          title: "101靠泊",
+          location_key: "location",
+          mentions: [
+            { surface: "101", entity_type: "Equipment", attributes: {} },
+            { surface: "左营港", entity_type: "Location", attributes: {} },
+          ],
+          relations: [{ predicate: "位于", subject_key: "ship", object_key: "location" }],
+        },
+      ],
+    });
+
+    render(<ReportExtractionRulesPanel spaceId="space-a" />);
+    fireEvent.click(await screen.findByText("reportGraph.rules.userProfiles"));
+    fireEvent.click(screen.getByRole("button", { name: /reportGraph.rules.previewRule/ }));
+    expect(
+      screen.getByText(/reportGraph.rules.previewRule · 舰艇活动通用表规则/),
+    ).toBeInTheDocument();
+    const dialog = screen.getByRole("dialog");
+    const fileInput = dialog.querySelector<HTMLInputElement>('input[type="file"]');
+    const sample = new File(["舰号,地点\n101,左营港\n"], "sample.csv", {
+      type: "text/csv",
+    });
+    fireEvent.change(fileInput!, { target: { files: [sample] } });
+    fireEvent.click(within(dialog).getByRole("button", { name: "reportGraph.rules.previewRule" }));
+    await waitFor(() => expect(mocks.previewRule).toHaveBeenCalledWith(sample, "sheet-rule"));
+    expect(await screen.findByText(/reportGraph.rules.previewEvents/)).toBeInTheDocument();
   });
 });

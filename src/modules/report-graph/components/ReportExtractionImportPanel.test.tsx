@@ -6,6 +6,7 @@
  */
 
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { strToU8, zipSync } from "fflate";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import "@/app/locales/i18n";
@@ -275,5 +276,113 @@ describe("ReportExtractionImportPanel", () => {
     await waitFor(() => {
       expect(mocks.uploadRule).toHaveBeenCalledWith(ruleFile);
     });
+  });
+
+  it("allows a spreadsheet-table rule for CSV files and submits its profile id", async () => {
+    mocks.getRules.mockResolvedValue({
+      precedence: ["explicit_user", "default", "builtin_fallback"],
+      effective: {
+        source: "default",
+        rule_profile_id: "",
+        version: "report-graph-default-rules-v5",
+        checksum: "default-checksum",
+        name: "平台默认抽取方案",
+        content: "# 默认规则",
+        rule_format: "default",
+      },
+      default: {
+        source: "default",
+        rule_profile_id: "",
+        version: "report-graph-default-rules-v5",
+        checksum: "default-checksum",
+        name: "平台默认抽取方案",
+        content: "# 默认规则",
+        rule_format: "default",
+      },
+      user_profiles: [
+        {
+          id: "sheet-rule-1",
+          name: "舰艇活动通用表规则",
+          file_name: "table.yaml",
+          media_type: "application/yaml",
+          checksum: "sheet-checksum",
+          version: "user-rule-sheet-rule-1-v1",
+          active: true,
+          priority: 0,
+          created_by: "analyst",
+          created_at: "2026-12-10T00:00:00Z",
+          updated_at: "2026-12-10T00:00:00Z",
+          content: "{}",
+          rule_format: "adapter-v1",
+          adapter: "spreadsheet_table",
+          applicable_file_types: ["csv", "xlsx", "xlsm", "zip"],
+          application_mode: "extend",
+          no_agent_compatible: true,
+        },
+      ],
+    });
+    const { container } = render(
+      <ReportExtractionImportPanel
+        canUseAgent
+        onOpenAgent={vi.fn()}
+        onOpenReportGraph={vi.fn()}
+        spaceId="space-1"
+        spaceName="测试空间"
+      />,
+    );
+    await waitFor(() => expect(mocks.getRules).toHaveBeenCalled());
+    fireEvent.click(
+      within(screen.getByTestId("report-extraction-mode-entry")).getByText("无 Agent 基础抽取"),
+    );
+    await screen.findByText("当前规则详情");
+    const comboboxes = screen.getAllByRole("combobox");
+    fireEvent.mouseDown(comboboxes[comboboxes.length - 1]);
+    fireEvent.click(await screen.findByText(/舰艇活动通用表规则/));
+
+    const inputs = container.querySelectorAll<HTMLInputElement>('input[type="file"]');
+    const reportInput = inputs[inputs.length - 1];
+    const reportFile = new File(
+      ["舰号,地点,开始时间,结束时间,活动\n101,左营港,2026-12-01 08:00,2026-12-01 17:00,靠泊\n"],
+      "activity.csv",
+      { type: "text/csv" },
+    );
+    fireEvent.change(reportInput, { target: { files: [reportFile] } });
+    fireEvent.click(screen.getByRole("button", { name: "开始无 Agent 抽取" }));
+    await waitFor(() => {
+      expect(mocks.submitBatch).toHaveBeenCalledWith([reportFile], "graph-1", "sheet-rule-1", "");
+    });
+  });
+
+  it("blocks mixed-type ZIP archives with an explicit split warning", async () => {
+    const zipBytes = zipSync({
+      "activity.csv": strToU8("ship,location\n101,port\n"),
+      "photo.png": strToU8("not-a-real-image"),
+    });
+    const buffer = new Uint8Array(zipBytes);
+    const mixedZip = new File([buffer], "mixed.zip", { type: "application/zip" });
+    Object.defineProperty(mixedZip, "arrayBuffer", {
+      configurable: true,
+      value: () =>
+        Promise.resolve(
+          buffer.buffer.slice(buffer.byteOffset, buffer.byteOffset + buffer.byteLength),
+        ),
+    });
+    const { container } = render(
+      <ReportExtractionImportPanel
+        canUseAgent
+        onOpenAgent={vi.fn()}
+        onOpenReportGraph={vi.fn()}
+        spaceId="space-1"
+        spaceName="测试空间"
+      />,
+    );
+    await waitFor(() => expect(mocks.getRules).toHaveBeenCalled());
+    fireEvent.click(
+      within(screen.getByTestId("report-extraction-mode-entry")).getByText("无 Agent 基础抽取"),
+    );
+    const inputs = container.querySelectorAll<HTMLInputElement>('input[type="file"]');
+    fireEvent.change(inputs[inputs.length - 1], { target: { files: [mixedZip] } });
+    expect(await screen.findByText("混合类型 ZIP 不受支持")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "开始无 Agent 抽取" })).toBeDisabled();
   });
 });

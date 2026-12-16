@@ -62,8 +62,26 @@ export type ReportGraphRuleProfile = {
   rule_format?: string;
   schema_version?: string;
   application_mode?: string;
+  adapter?: string;
+  applicable_file_types?: string[];
+  builtin?: boolean;
+  preview_supported?: boolean;
+  referenced_run_count?: number;
   no_agent_compatible?: boolean;
   metadata?: Record<string, unknown>;
+};
+
+export type ReportGraphRuleTemplate = {
+  key:
+    "document_text" | "shooting_bulletin" | "annotated_image" | "spreadsheet_table" | "derivation";
+  category:
+    "document" | "shooting_bulletin" | "annotated_image" | "spreadsheet_table" | "derivation";
+  adapter: string;
+  name: string;
+  description: string;
+  rule_format: string;
+  file_types: string[];
+  builtin: boolean;
 };
 
 export type ReportGraphRuleCatalog = {
@@ -71,6 +89,7 @@ export type ReportGraphRuleCatalog = {
   effective: ReportGraphRuleSelection;
   default: ReportGraphRuleSelection;
   user_profiles: ReportGraphRuleProfile[];
+  templates?: ReportGraphRuleTemplate[];
 };
 
 export type ReportGraphStatus = {
@@ -118,14 +137,18 @@ export type ReportRulePreview = {
     checksum: string;
     adapter: string;
     application_mode: string;
+    applicable_file_types?: string[];
   };
   metadata: Record<string, unknown>;
   warnings: ReportGraphWarning[];
   counts: {
     records: number;
     mentions: number;
+    entities?: number;
     relations: number;
     events: number;
+    dedup?: number;
+    skipped_rows?: number;
   };
   samples: Array<{
     record_id: string;
@@ -145,7 +168,7 @@ export type ReportRulePreview = {
 };
 
 export type ReportAdapterRuleDraft = {
-  adapter: "shooting_bulletin" | "annotated_image";
+  adapter: "shooting_bulletin" | "annotated_image" | "spreadsheet_table";
   application_mode: string;
   document: Record<string, unknown>;
   content: string;

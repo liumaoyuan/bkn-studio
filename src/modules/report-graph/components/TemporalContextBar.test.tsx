@@ -9,11 +9,14 @@ import { fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 
 import { TemporalContextBar } from "@/modules/report-graph/components/TemporalContextBar";
-import { DEFAULT_TEMPORAL_CONTEXT } from "@/modules/report-graph/scenes/temporal";
+import {
+  DEFAULT_TEMPORAL_CONTEXT,
+  type SharedTemporalContext,
+} from "@/modules/report-graph/scenes/temporal";
 
 describe("TemporalContextBar", () => {
   it("steps playback without rebuilding the surrounding graph state", () => {
-    const onChange = vi.fn();
+    const onChange = vi.fn<(value: SharedTemporalContext) => void>();
     render(
       <TemporalContextBar
         compact
@@ -29,13 +32,10 @@ describe("TemporalContextBar", () => {
 
     fireEvent.click(screen.getByLabelText("reportGraph.temporal.nextFrame"));
     expect(onChange).toHaveBeenCalledTimes(1);
-    expect(onChange.mock.calls[0][0]).toEqual(
-      expect.objectContaining({
-        mode: "range",
-        at: null,
-        playheadAt: expect.any(String),
-      }),
-    );
+    const changed = onChange.mock.calls[0][0];
+    expect(changed.mode).toBe("range");
+    expect(changed.at).toBeNull();
+    expect(changed.playheadAt).toEqual(expect.any(String));
     expect(screen.queryByText("reportGraph.temporal.advancedSettings")).not.toBeInTheDocument();
     expect(screen.getByText("reportGraph.temporal.current")).toBeInTheDocument();
     expect(screen.getByText("reportGraph.temporal.history")).toBeInTheDocument();

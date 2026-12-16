@@ -244,7 +244,7 @@ export const reportGraphService = {
       .then((response) => response.data),
 
   getAdapterRuleTemplate: (
-    adapter: "shooting_bulletin" | "annotated_image",
+    adapter: "shooting_bulletin" | "annotated_image" | "spreadsheet_table",
     ruleFormat: "yaml" | "json" = "yaml",
   ) =>
     scopedHttp
@@ -253,9 +253,16 @@ export const reportGraphService = {
       })
       .then((response) => response.data),
 
+  getDerivationRuleTemplate: (ruleFormat: "yaml" | "json" = "yaml") =>
+    scopedHttp
+      .get<{ filename: string; content: string }>(`${PREFIX}/derivation-rules/template`, {
+        params: { rule_format: ruleFormat },
+      })
+      .then((response) => response.data),
+
   compileAdapterRuleDraft: (
     ruleProfileId: string,
-    adapter: "shooting_bulletin" | "annotated_image",
+    adapter: "shooting_bulletin" | "annotated_image" | "spreadsheet_table",
     name = "",
   ) =>
     scopedHttp
