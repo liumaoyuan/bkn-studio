@@ -168,6 +168,10 @@ export const reportGraphEnUS = {
       templateNoMappingPlaceholder: "Select a general military-table mapping rule",
       templateUserSource: "User rule",
       templateScope: "Applies only to this type",
+      defaultAndTemplates: "Platform default and reference templates",
+      referenceTemplatesHint:
+        "The templates below are for download or reference only and do not apply automatically.",
+      referenceTemplate: "Reference template",
       templatesAndCategories: "Built-in templates and rule categories",
       builtinTemplate: "Built-in template",
       applicableTypes: "Applies to: {{types}}",

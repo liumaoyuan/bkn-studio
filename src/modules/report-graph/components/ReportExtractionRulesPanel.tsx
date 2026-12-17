@@ -723,32 +723,36 @@ export function ReportExtractionRulesPanel({
           <Collapse
             items={[
               {
-                key: "effective",
-                label: t("reportGraph.rules.effectiveRules"),
-                children: effective ? (
-                  <div className="report-extraction-rules__content">
-                    {ruleContent(effective.content, effective.rule_format === "structured-v1")}
-                  </div>
-                ) : null,
-              },
-              ...(catalog?.default && catalog.default.checksum !== catalog.effective.checksum
-                ? [
-                    {
-                      key: "default",
-                      label: t("reportGraph.rules.defaultRules"),
-                      children: (
+                key: "defaults",
+                label: t("reportGraph.rules.defaultAndTemplates"),
+                children: (
+                  <Space direction="vertical" size={12} style={{ width: "100%" }}>
+                    {effective ? (
+                      <details>
+                        <summary style={{ cursor: "pointer", marginBottom: 8 }}>
+                          {t("reportGraph.rules.effectiveRules")}
+                        </summary>
+                        <div className="report-extraction-rules__content">
+                          {ruleContent(
+                            effective.content,
+                            effective.rule_format === "structured-v1",
+                          )}
+                        </div>
+                      </details>
+                    ) : null}
+                    {catalog?.default && catalog.default.checksum !== catalog.effective.checksum ? (
+                      <details>
+                        <summary style={{ cursor: "pointer", marginBottom: 8 }}>
+                          {t("reportGraph.rules.defaultRules")}
+                        </summary>
                         <div className="report-extraction-rules__content">
                           {ruleContent(catalog.default.content, false)}
                         </div>
-                      ),
-                    },
-                  ]
-                : []),
-              {
-                key: "templates",
-                label: t("reportGraph.rules.templatesAndCategories"),
-                children: (
-                  <Space direction="vertical" size={10} style={{ width: "100%" }}>
+                      </details>
+                    ) : null}
+                    <Typography.Text type="secondary">
+                      {t("reportGraph.rules.referenceTemplatesHint")}
+                    </Typography.Text>
                     {templateCategories.map((template) => {
                       const category =
                         RULE_CATEGORIES.find((item) => item.key === template.category) ??
@@ -768,7 +772,7 @@ export function ReportExtractionRulesPanel({
                             <Space direction="vertical" size={2}>
                               <Space wrap>
                                 <Typography.Text strong>{t(category.labelKey)}</Typography.Text>
-                                <Tag color="blue">{t("reportGraph.rules.builtinTemplate")}</Tag>
+                                <Tag color="blue">{t("reportGraph.rules.referenceTemplate")}</Tag>
                                 <Tag>
                                   {activeMode === "agent"
                                     ? t("reportGraph.rules.agentRulesTab")

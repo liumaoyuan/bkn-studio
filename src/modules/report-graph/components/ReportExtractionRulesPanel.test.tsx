@@ -111,7 +111,9 @@ describe("ReportExtractionRulesPanel", () => {
     expect(screen.getByText("space-b rules")).toBeInTheDocument();
     expect(screen.queryByText("content-space-b rules")).not.toBeInTheDocument();
 
-    fireEvent.click(screen.getByText("reportGraph.rules.effectiveRules"));
+    fireEvent.click(screen.getByText("reportGraph.rules.defaultAndTemplates"));
+    expect(screen.getByText("reportGraph.rules.referenceTemplatesHint")).toBeInTheDocument();
+    expect(screen.getByText("reportGraph.rules.effectiveRules")).toBeInTheDocument();
     expect(await screen.findByText("content-space-b rules")).toBeInTheDocument();
   });
 
@@ -178,9 +180,9 @@ describe("ReportExtractionRulesPanel", () => {
     mocks.uploadRule.mockResolvedValue({ id: "uploaded-spreadsheet-rule" });
 
     render(<ReportExtractionRulesPanel spaceId="space-a" />);
-    fireEvent.click(await screen.findByText("reportGraph.rules.templatesAndCategories"));
+    fireEvent.click(await screen.findByText("reportGraph.rules.defaultAndTemplates"));
     expect(await screen.findByText("reportGraph.rules.categorySpreadsheet")).toBeInTheDocument();
-    expect(screen.getAllByText("reportGraph.rules.builtinTemplate").length).toBeGreaterThan(0);
+    expect(screen.getAllByText("reportGraph.rules.referenceTemplate").length).toBeGreaterThan(0);
 
     fireEvent.click(screen.getByText("reportGraph.rules.newMappingDraft"));
     expect(await screen.findByText("reportGraph.rules.mappingDraftTitle")).toBeInTheDocument();
@@ -374,7 +376,7 @@ describe("ReportExtractionRulesPanel", () => {
     });
 
     render(<ReportExtractionRulesPanel mode="no_agent" spaceId="space-a" />);
-    fireEvent.click(await screen.findByText("reportGraph.rules.templatesAndCategories"));
+    fireEvent.click(await screen.findByText("reportGraph.rules.defaultAndTemplates"));
     fireEvent.click(screen.getByRole("button", { name: "reportGraph.rules.viewTemplatePackage" }));
     await waitFor(() =>
       expect(mocks.getRulePackage).toHaveBeenCalledWith("document", "no_agent", "yaml"),
