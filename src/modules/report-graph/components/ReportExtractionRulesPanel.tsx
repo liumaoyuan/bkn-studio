@@ -219,6 +219,7 @@ export function ReportExtractionRulesPanel({
   const [previewing, setPreviewing] = useState(false);
   const [packagePreview, setPackagePreview] = useState<ReportGraphRulePackage | null>(null);
   const [loadingPackage, setLoadingPackage] = useState("");
+  const [recomputingDerivation, setRecomputingDerivation] = useState(false);
   const requestSequence = useRef(0);
 
   useEffect(() => {
@@ -376,6 +377,26 @@ export function ReportExtractionRulesPanel({
     }
   }
 
+  async function recomputeDerivation() {
+    if (recomputingDerivation) {
+      return;
+    }
+    setRecomputingDerivation(true);
+    try {
+      const result = await reportGraphService.recomputeDerivedStates();
+      message.success(
+        t("reportGraph.rules.derivationRecomputed", {
+          count: result.items?.length ?? 0,
+        }),
+      );
+      await onChanged?.();
+    } catch (error) {
+      message.error(error instanceof Error ? error.message : String(error));
+    } finally {
+      setRecomputingDerivation(false);
+    }
+  }
+
   async function openTemplateDraft() {
     setDownloadingTemplate("spreadsheet_draft");
     try {
@@ -485,6 +506,27 @@ export function ReportExtractionRulesPanel({
             ]
           : [],
       );
+  const referenceTemplates = templateCategories.filter(
+    (template) => template.category !== "derivation",
+  );
+  const defaultBehaviorRows = [
+    {
+      behaviorKey: "reportGraph.rules.defaultBehaviorDocument",
+      labelKey: "reportGraph.rules.categoryDocument",
+    },
+    {
+      behaviorKey: "reportGraph.rules.defaultBehaviorImage",
+      labelKey: "reportGraph.rules.categoryImage",
+    },
+    {
+      behaviorKey: "reportGraph.rules.defaultBehaviorShooting",
+      labelKey: "reportGraph.rules.categoryShooting",
+    },
+    {
+      behaviorKey: "reportGraph.rules.defaultBehaviorSpreadsheet",
+      labelKey: "reportGraph.rules.categorySpreadsheet",
+    },
+  ];
   const extra = (
     <Upload {...uploadProps}>
       <Button icon={<UploadOutlined />} loading={uploading}>
@@ -726,11 +768,28 @@ export function ReportExtractionRulesPanel({
                 key: "defaults",
                 label: t("reportGraph.rules.defaultAndTemplates"),
                 children: (
-                  <Space direction="vertical" size={12} style={{ width: "100%" }}>
+                  <Space direction="vertical" size={14} style={{ width: "100%" }}>
+                    <Alert
+                      description={t("reportGraph.rules.sharedDefaultDescription")}
+                      message={t("reportGraph.rules.sharedDefaultTitle")}
+                      showIcon
+                      type="info"
+                    />
+                    <Space direction="vertical" size={6} style={{ width: "100%" }}>
+                      <Typography.Text strong>
+                        {t("reportGraph.rules.builtinBehaviorTitle")}
+                      </Typography.Text>
+                      {defaultBehaviorRows.map((row) => (
+                        <Space key={row.labelKey} size={8} wrap>
+                          <Tag color="blue">{t(row.labelKey)}</Tag>
+                          <Typography.Text type="secondary">{t(row.behaviorKey)}</Typography.Text>
+                        </Space>
+                      ))}
+                    </Space>
                     {effective ? (
                       <details>
                         <summary style={{ cursor: "pointer", marginBottom: 8 }}>
-                          {t("reportGraph.rules.effectiveRules")}
+                          {t("reportGraph.rules.viewSystemDefaultContent")}
                         </summary>
                         <div className="report-extraction-rules__content">
                           {ruleContent(
@@ -750,82 +809,121 @@ export function ReportExtractionRulesPanel({
                         </div>
                       </details>
                     ) : null}
-                    <Typography.Text type="secondary">
-                      {t("reportGraph.rules.referenceTemplatesHint")}
-                    </Typography.Text>
-                    {templateCategories.map((template) => {
-                      const category =
-                        RULE_CATEGORIES.find((item) => item.key === template.category) ??
-                        RULE_CATEGORIES[0];
-                      const templateKey = template.key;
-                      return (
-                        <Card key={`${template.mode}-${template.category}`} size="small">
-                          <div
-                            style={{
-                              display: "flex",
-                              alignItems: "center",
-                              justifyContent: "space-between",
-                              flexWrap: "wrap",
-                              gap: 12,
-                            }}
-                          >
-                            <Space direction="vertical" size={2}>
-                              <Space wrap>
-                                <Typography.Text strong>{t(category.labelKey)}</Typography.Text>
-                                <Tag color="blue">{t("reportGraph.rules.referenceTemplate")}</Tag>
-                                <Tag>
-                                  {activeMode === "agent"
-                                    ? t("reportGraph.rules.agentRulesTab")
-                                    : t("reportGraph.rules.noAgentRulesTab")}
-                                </Tag>
+                    <Space direction="vertical" size={8} style={{ width: "100%" }}>
+                      <Typography.Text strong>
+                        {t("reportGraph.rules.referenceTemplatesTitle")}
+                      </Typography.Text>
+                      <Typography.Text type="secondary">
+                        {t("reportGraph.rules.referenceTemplatesHint")}
+                      </Typography.Text>
+                      {referenceTemplates.map((template) => {
+                        const category =
+                          RULE_CATEGORIES.find((item) => item.key === template.category) ??
+                          RULE_CATEGORIES[0];
+                        const templateKey = template.key;
+                        return (
+                          <Card key={`${template.mode}-${template.category}`} size="small">
+                            <div
+                              style={{
+                                display: "flex",
+                                alignItems: "center",
+                                justifyContent: "space-between",
+                                flexWrap: "wrap",
+                                gap: 12,
+                              }}
+                            >
+                              <Space direction="vertical" size={2}>
+                                <Space wrap>
+                                  <Typography.Text strong>{t(category.labelKey)}</Typography.Text>
+                                  <Tag color="blue">{t("reportGraph.rules.referenceTemplate")}</Tag>
+                                  <Tag>
+                                    {activeMode === "agent"
+                                      ? t("reportGraph.rules.agentRulesTab")
+                                      : t("reportGraph.rules.noAgentRulesTab")}
+                                  </Tag>
+                                </Space>
+                                {template.file_types.length ? (
+                                  <Typography.Text type="secondary">
+                                    {t("reportGraph.rules.applicableTypes", {
+                                      types: template.file_types.join(" / "),
+                                    })}
+                                  </Typography.Text>
+                                ) : null}
                               </Space>
-                              {template.file_types.length ? (
-                                <Typography.Text type="secondary">
-                                  {t("reportGraph.rules.applicableTypes", {
-                                    types: template.file_types.join(" / "),
-                                  })}
-                                </Typography.Text>
-                              ) : null}
-                              {template.category === "derivation" ? (
-                                <Typography.Text type="secondary">
-                                  {t("reportGraph.rules.derivationTemplateHint")}
-                                </Typography.Text>
-                              ) : null}
-                            </Space>
-                            <Space wrap>
-                              {templateKey ? (
+                              <Space wrap>
+                                {templateKey ? (
+                                  <Button
+                                    icon={<DownloadOutlined />}
+                                    loading={downloadingTemplate === templateKey}
+                                    onClick={() => void downloadTemplate(templateKey)}
+                                    size="small"
+                                  >
+                                    {t("reportGraph.rules.downloadTemplate")}
+                                  </Button>
+                                ) : null}
                                 <Button
-                                  icon={<DownloadOutlined />}
-                                  loading={downloadingTemplate === templateKey}
-                                  onClick={() => void downloadTemplate(templateKey)}
+                                  loading={loadingPackage === template.category}
+                                  onClick={() => void showRulePackage(template.category)}
                                   size="small"
                                 >
-                                  {t("reportGraph.rules.downloadTemplate")}
+                                  {t("reportGraph.rules.viewTemplatePackage")}
                                 </Button>
-                              ) : null}
-                              <Button
-                                loading={loadingPackage === template.category}
-                                onClick={() => void showRulePackage(template.category)}
-                                size="small"
-                              >
-                                {t("reportGraph.rules.viewTemplatePackage")}
-                              </Button>
-                              {template.category === "spreadsheet_table" ? (
-                                <Button
-                                  icon={<PlusOutlined />}
-                                  loading={downloadingTemplate === "spreadsheet_draft"}
-                                  onClick={() => void openTemplateDraft()}
-                                  size="small"
-                                  type="primary"
-                                >
-                                  {t("reportGraph.rules.newMappingDraft")}
-                                </Button>
-                              ) : null}
-                            </Space>
-                          </div>
-                        </Card>
-                      );
-                    })}
+                                {template.category === "spreadsheet_table" ? (
+                                  <Button
+                                    icon={<PlusOutlined />}
+                                    loading={downloadingTemplate === "spreadsheet_draft"}
+                                    onClick={() => void openTemplateDraft()}
+                                    size="small"
+                                    type="primary"
+                                  >
+                                    {t("reportGraph.rules.newMappingDraft")}
+                                  </Button>
+                                ) : null}
+                              </Space>
+                            </div>
+                          </Card>
+                        );
+                      })}
+                    </Space>
+                  </Space>
+                ),
+              },
+              {
+                key: "derivation",
+                label: t("reportGraph.rules.derivationManagementTitle"),
+                children: (
+                  <Space direction="vertical" size={12} style={{ width: "100%" }}>
+                    <Typography.Text type="secondary">
+                      {t("reportGraph.rules.derivationManagementDescription")}
+                    </Typography.Text>
+                    <Space direction="vertical" size={4}>
+                      <Typography.Text strong>
+                        {t("reportGraph.rules.derivationHowToTitle")}
+                      </Typography.Text>
+                      <ol style={{ lineHeight: 1.8, margin: 0, paddingInlineStart: 20 }}>
+                        <li>{t("reportGraph.rules.derivationStep1")}</li>
+                        <li>{t("reportGraph.rules.derivationStep2")}</li>
+                        <li>{t("reportGraph.rules.derivationStep3")}</li>
+                      </ol>
+                    </Space>
+                    <Space wrap>
+                      <Button
+                        icon={<DownloadOutlined />}
+                        loading={downloadingTemplate === "derivation"}
+                        onClick={() => void downloadTemplate("derivation")}
+                        size="small"
+                      >
+                        {t("reportGraph.rules.downloadDerivationTemplate")}
+                      </Button>
+                      <Button
+                        loading={recomputingDerivation}
+                        onClick={() => void recomputeDerivation()}
+                        size="small"
+                        type="primary"
+                      >
+                        {t("reportGraph.rules.recomputeDerivation")}
+                      </Button>
+                    </Space>
                   </Space>
                 ),
               },
