@@ -158,6 +158,16 @@ export const reportGraphEnUS = {
       categoryImage: "Annotated-image rules",
       categorySpreadsheet: "General military-table rules",
       categoryDerivation: "Derived-state rules",
+      templateConfigTitle: "Extraction template configuration",
+      templateConfigHint:
+        "Choose independently per file type; when empty, the current mode platform default is used.",
+      templateLockedModeHint:
+        "This page only shows {{mode}}; each file type can select its own template.",
+      templateDefaultOption: "Platform default",
+      templateDefaultNoMappingOption: "No default mapping; select a mapping rule",
+      templateNoMappingPlaceholder: "Select a general military-table mapping rule",
+      templateUserSource: "User rule",
+      templateScope: "Applies only to this type",
       templatesAndCategories: "Built-in templates and rule categories",
       builtinTemplate: "Built-in template",
       applicableTypes: "Applies to: {{types}}",

@@ -54,6 +54,11 @@ import { formatDateTimeYmdHms } from "@/framework/i18n/format";
 import { extractRequestErrorMessage } from "@/framework/request/error-message";
 import { MarkdownText } from "@/framework/ui/common/MarkdownText";
 import { DATA_INGESTION_AGENT_ACCEPTED_FILE_TYPES } from "@/modules/data-ingestion/lib/report-input-types";
+import {
+  UniformZipError,
+  expandUniformZip,
+  isZipFile,
+} from "@/modules/data-ingestion/lib/uniform-zip";
 import { dataIngestionService } from "@/modules/data-ingestion/services/data-ingestion.service";
 import type {
   DataIngestionAgentManifest,
@@ -68,6 +73,10 @@ import type {
   DataIngestionBatchPlan,
   DataIngestionDataset,
 } from "@/modules/data-ingestion/types/data-ingestion";
+import type {
+  ReportRuleAssignment,
+  ReportRuleCategory,
+} from "@/modules/report-graph/lib/report-rule-categories";
 import { CustomMcpToolManager, CustomSkillManager } from "./CapabilityManager";
 import styles from "./IngestionAgentPanel.module.css";
 import {
@@ -91,6 +100,7 @@ type IngestionAgentPanelProps = {
   canManage?: boolean;
   interactionDisabled?: boolean;
   messageContext?: string;
+  ruleAssignments?: Partial<Record<ReportRuleCategory, ReportRuleAssignment>>;
   sessionScopeKey?: string;
   onDataChanged?: () => void | Promise<void>;
   showBatchPlans?: boolean;
@@ -109,9 +119,105 @@ type PendingAttachmentInspection = {
 };
 
 type ReportTableType = "" | "shooting_bulletin" | "spreadsheet_table";
+type PendingZipGroup = "document_group" | "tabular_group" | "media_group" | "mixed" | "unknown";
+type PendingZipAnalysis = {
+  group: PendingZipGroup;
+  fileTypes: string[];
+};
+
+const IMAGE_ATTACHMENT_SUFFIXES = new Set([
+  ".jpg",
+  ".jpeg",
+  ".png",
+  ".webp",
+  ".bmp",
+  ".tif",
+  ".tiff",
+]);
+const TABLE_ATTACHMENT_SUFFIXES = new Set([".csv", ".xlsx", ".xlsm"]);
+const DOCUMENT_ATTACHMENT_SUFFIXES = new Set([".txt", ".md", ".docx", ".pdf"]);
 
 function attachmentKey(file: File) {
   return `${file.name}:${file.size}:${file.lastModified}`;
+}
+
+function attachmentSuffix(file: File) {
+  const name = file.name.toLowerCase();
+  const index = name.lastIndexOf(".");
+  return index >= 0 ? name.slice(index) : "";
+}
+
+function zipGroupFromMembers(members: File[]): PendingZipGroup {
+  const groups = new Set<PendingZipGroup>();
+  for (const member of members) {
+    const suffix = attachmentSuffix(member);
+    if (TABLE_ATTACHMENT_SUFFIXES.has(suffix)) {
+      groups.add("tabular_group");
+    } else if (IMAGE_ATTACHMENT_SUFFIXES.has(suffix)) {
+      groups.add("media_group");
+    } else if (DOCUMENT_ATTACHMENT_SUFFIXES.has(suffix)) {
+      groups.add("document_group");
+    }
+  }
+  return groups.size === 1 ? [...groups][0] : "mixed";
+}
+
+function isTableAttachment(
+  file: File,
+  inspection?: PendingAttachmentInspection,
+  zipAnalysis?: PendingZipAnalysis,
+) {
+  return (
+    TABLE_ATTACHMENT_SUFFIXES.has(attachmentSuffix(file)) ||
+    inspection?.previewType === "table" ||
+    zipAnalysis?.group === "tabular_group"
+  );
+}
+
+function attachmentCategory(
+  file: File,
+  inspection: PendingAttachmentInspection | undefined,
+  zipAnalysis: PendingZipAnalysis | undefined,
+  tableType: ReportTableType,
+): ReportRuleCategory | "" {
+  const suffix = attachmentSuffix(file);
+  if (suffix === ".zip") {
+    if (zipAnalysis?.group === "tabular_group") {
+      if (tableType === "spreadsheet_table") {
+        return "spreadsheet_table";
+      }
+      if (tableType === "shooting_bulletin") {
+        return "shooting_bulletin";
+      }
+      return "";
+    }
+    if (zipAnalysis?.group === "media_group") {
+      return "annotated_image";
+    }
+    if (zipAnalysis?.group === "document_group") {
+      return "document";
+    }
+    if (zipAnalysis?.group === "mixed") {
+      return "";
+    }
+  }
+  if (isTableAttachment(file, inspection, zipAnalysis)) {
+    if (tableType === "spreadsheet_table") {
+      return "spreadsheet_table";
+    }
+    return tableType === "shooting_bulletin" ? "shooting_bulletin" : "";
+  }
+  if (IMAGE_ATTACHMENT_SUFFIXES.has(suffix) || inspection?.fileType === "image") {
+    return "annotated_image";
+  }
+  if (
+    DOCUMENT_ATTACHMENT_SUFFIXES.has(suffix) ||
+    inspection?.previewType === "document" ||
+    ["txt", "pdf", "document"].includes(inspection?.fileType || "")
+  ) {
+    return "document";
+  }
+  return "";
 }
 
 function safeText(value: unknown) {
@@ -255,6 +361,7 @@ export function IngestionAgentPanel({
   canManage = true,
   interactionDisabled = false,
   messageContext = "",
+  ruleAssignments = {},
   sessionScopeKey = "",
   onDataChanged,
   showBatchPlans = true,
@@ -279,7 +386,10 @@ export function IngestionAgentPanel({
   const [pendingAttachmentInspections, setPendingAttachmentInspections] = useState<
     Record<string, PendingAttachmentInspection>
   >({});
-  const [reportTableType, setReportTableType] = useState<ReportTableType>("");
+  const [pendingZipAnalysis, setPendingZipAnalysis] = useState<Record<string, PendingZipAnalysis>>(
+    {},
+  );
+  const [reportTableTypes, setReportTableTypes] = useState<Record<string, ReportTableType>>({});
   const [datasets, setDatasets] = useState<DataIngestionDataset[]>([]);
   const [batchPlans, setBatchPlans] = useState<DataIngestionBatchPlan[]>([]);
   const [selectedBatchPlanId, setSelectedBatchPlanId] = useState<string>();
@@ -321,7 +431,8 @@ export function IngestionAgentPanel({
     setInput("");
     setPendingAttachments([]);
     setPendingAttachmentInspections({});
-    setReportTableType("");
+    setPendingZipAnalysis({});
+    setReportTableTypes({});
     setSending(false);
     setResolvingApprovalId(undefined);
     setStreamActivity("");
@@ -564,6 +675,8 @@ export function IngestionAgentPanel({
     setInput("");
     setPendingAttachments([]);
     setPendingAttachmentInspections({});
+    setPendingZipAnalysis({});
+    setReportTableTypes({});
     try {
       await loadSession(sessionId);
     } catch (error) {
@@ -623,33 +736,84 @@ export function IngestionAgentPanel({
   async function send() {
     const content = input.trim();
     const attachments = pendingAttachments;
-    const hasTableAttachment =
+    const tableAttachments = isMessageGraphAgent
+      ? attachments.filter((attachment) =>
+          isTableAttachment(
+            attachment,
+            pendingAttachmentInspections[attachmentKey(attachment)],
+            pendingZipAnalysis[attachmentKey(attachment)],
+          ),
+        )
+      : [];
+    const mixedZipAttachment = attachments.find(
+      (attachment) => pendingZipAnalysis[attachmentKey(attachment)]?.group === "mixed",
+    );
+    if (isMessageGraphAgent && mixedZipAttachment) {
+      message.warning(t("dataIngestion.reportExtractionModes.noAgent.mixedZipNotSupported"));
+      return;
+    }
+    if (
       isMessageGraphAgent &&
-      attachments.some((attachment) => {
-        const name = attachment.name.toLowerCase();
-        const inspection = pendingAttachmentInspections[attachmentKey(attachment)];
-        return (
-          [".csv", ".xlsx", ".xlsm"].some((suffix) => name.endsWith(suffix)) ||
-          inspection?.previewType === "table"
-        );
-      });
-    if (hasTableAttachment && !reportTableType) {
+      attachments.some(
+        (attachment) =>
+          pendingAttachmentInspections[attachmentKey(attachment)]?.status === "checking",
+      )
+    ) {
+      message.warning(t("dataIngestion.import.waitForPreview"));
+      return;
+    }
+    if (
+      isMessageGraphAgent &&
+      tableAttachments.some((attachment) => !reportTableTypes[attachmentKey(attachment)])
+    ) {
       message.warning(t("dataIngestion.agent.tableTypeRequired"));
+      return;
+    }
+    let mappingRuleMissing = false;
+    const manifestLines = ["[本次附件处理清单]", "mode=agent"];
+    if (isMessageGraphAgent && attachments.length) {
+      manifestLines.push(`batch_id=agent-batch-${Date.now()}`);
+      for (const attachment of attachments) {
+        const key = attachmentKey(attachment);
+        const inspection = pendingAttachmentInspections[key];
+        const tableType = tableAttachments.includes(attachment) ? reportTableTypes[key] || "" : "";
+        const category = attachmentCategory(
+          attachment,
+          inspection,
+          pendingZipAnalysis[key],
+          tableType,
+        );
+        const assignment = category ? ruleAssignments[category] : undefined;
+        if (category === "spreadsheet_table" && !assignment?.profileId) {
+          mappingRuleMissing = true;
+        }
+        manifestLines.push(
+          [
+            `- file_name=${attachment.name}`,
+            `file_type=${inspection?.fileType || attachmentSuffix(attachment).replace(/^\./, "")}`,
+            `category=${category || "unknown"}`,
+            `table_type=${tableType}`,
+            `rule_profile_id=${assignment?.profileId || ""}`,
+            `rule_source=${assignment ? "user" : "default"}`,
+          ].join("; "),
+        );
+      }
+    }
+    if (isMessageGraphAgent && mappingRuleMissing) {
+      message.warning(t("dataIngestion.agent.mappingRuleRequired"));
       return;
     }
     const contextApplies = Boolean(
       messageContext.trim() &&
       (attachments.length > 0 || /入库|抽取|提交|导入|ingest|extract/i.test(content)),
     );
-    const tableContext =
-      hasTableAttachment && reportTableType
-        ? [
-            "[用户已明确选择的表格类型]",
-            `table_type=${reportTableType}`,
-            "调用 ingest_report_file 时必须原样传该 table_type，不得自行分类或改用另一类型。",
-          ].join("\n")
-        : "";
-    const contentWithContext = [contextApplies ? messageContext.trim() : "", tableContext, content]
+    const manifestContext =
+      isMessageGraphAgent && attachments.length ? manifestLines.join("\n") : "";
+    const contentWithContext = [
+      contextApplies ? messageContext.trim() : "",
+      manifestContext,
+      content,
+    ]
       .filter(Boolean)
       .join("\n\n");
     if (
@@ -689,7 +853,8 @@ export function IngestionAgentPanel({
     setStreamReasoning("");
     setInput("");
     setPendingAttachments([]);
-    setReportTableType("");
+    setPendingZipAnalysis({});
+    setReportTableTypes({});
     setDetail((current) =>
       current?.id === sessionId
         ? {
@@ -1011,6 +1176,26 @@ export function IngestionAgentPanel({
       ...current,
       [key]: { status: "checking" },
     }));
+    if (isZipFile(file)) {
+      let zipAnalysis: PendingZipAnalysis;
+      try {
+        const members = await expandUniformZip(file);
+        zipAnalysis = {
+          group: zipGroupFromMembers(members),
+          fileTypes: members.map(attachmentSuffix),
+        };
+      } catch (error) {
+        zipAnalysis = {
+          group:
+            error instanceof UniformZipError && error.code === "mixed_types" ? "mixed" : "unknown",
+          fileTypes: [],
+        };
+      }
+      setPendingZipAnalysis((current) => ({
+        ...current,
+        [key]: zipAnalysis,
+      }));
+    }
     try {
       const inspection = await dataIngestionService.inspectUpload(file);
       setPendingAttachmentInspections((current) => ({
@@ -1425,6 +1610,20 @@ export function IngestionAgentPanel({
 
   const pendingApprovals =
     detail?.approvals.filter((approval) => approval.status === "pending") ?? [];
+  const pendingTableAttachments = isMessageGraphAgent
+    ? pendingAttachments.filter((attachment) =>
+        isTableAttachment(
+          attachment,
+          pendingAttachmentInspections[attachmentKey(attachment)],
+          pendingZipAnalysis[attachmentKey(attachment)],
+        ),
+      )
+    : [];
+  const hasMixedZipAttachment =
+    isMessageGraphAgent &&
+    pendingAttachments.some(
+      (attachment) => pendingZipAnalysis[attachmentKey(attachment)]?.group === "mixed",
+    );
   const visibleMessages =
     detail?.messages.filter(
       (entry) =>
@@ -2254,8 +2453,33 @@ export function IngestionAgentPanel({
                     {pendingAttachments.length ? (
                       <Space size={[4, 4]} wrap>
                         {pendingAttachments.map((attachment, index) => {
-                          const inspection =
-                            pendingAttachmentInspections[attachmentKey(attachment)];
+                          const key = attachmentKey(attachment);
+                          const inspection = pendingAttachmentInspections[key];
+                          const zipAnalysis = pendingZipAnalysis[key];
+                          const tableType = pendingTableAttachments.includes(attachment)
+                            ? reportTableTypes[key] || ""
+                            : "";
+                          const category = attachmentCategory(
+                            attachment,
+                            inspection,
+                            zipAnalysis,
+                            tableType,
+                          );
+                          const assignment = category ? ruleAssignments[category] : undefined;
+                          const displayPipeline = isMessageGraphAgent
+                            ? "report_graph_standard"
+                            : inspection?.pipeline || "";
+                          const configuredRule = category
+                            ? assignment?.name ||
+                              (category === "spreadsheet_table"
+                                ? t("reportGraph.rules.templateDefaultNoMappingOption")
+                                : t("dataIngestion.agent.defaultRuleShort"))
+                            : "";
+                          const ruleLabel = configuredRule
+                            ? t("dataIngestion.agent.ruleConfiguredLabel", {
+                                rule: configuredRule,
+                              })
+                            : "";
                           return (
                             <Tag
                               closable
@@ -2274,12 +2498,23 @@ export function IngestionAgentPanel({
                                 );
                                 setPendingAttachmentInspections((current) => {
                                   const next = { ...current };
-                                  delete next[attachmentKey(attachment)];
+                                  delete next[key];
+                                  return next;
+                                });
+                                setPendingZipAnalysis((current) => {
+                                  const next = { ...current };
+                                  delete next[key];
+                                  return next;
+                                });
+                                setReportTableTypes((current) => {
+                                  const next = { ...current };
+                                  delete next[key];
                                   return next;
                                 });
                               }}
                               title={
                                 [
+                                  ruleLabel,
                                   inspection?.error,
                                   inspection?.sheetNames?.length
                                     ? `${t("dataIngestion.agent.sheetCount", {
@@ -2306,42 +2541,59 @@ export function IngestionAgentPanel({
                                     : "dataIngestion.agent.attachmentInspectPending",
                                 {
                                   type: inspection?.fileType || "",
-                                  pipeline: inspection?.pipeline || "",
+                                  pipeline: displayPipeline,
                                 },
                               )}
                             </Tag>
                           );
                         })}
-                        {isMessageGraphAgent &&
-                        pendingAttachments.some((attachment) => {
-                          const name = attachment.name.toLowerCase();
-                          const inspection =
-                            pendingAttachmentInspections[attachmentKey(attachment)];
-                          return (
-                            [".csv", ".xlsx", ".xlsm"].some((suffix) => name.endsWith(suffix)) ||
-                            inspection?.previewType === "table"
-                          );
-                        }) ? (
-                          <Space size={6}>
-                            <Text type="secondary">{t("dataIngestion.agent.tableTypeLabel")}</Text>
-                            <Select<ReportTableType>
-                              data-testid="agent-table-type-select"
-                              onChange={setReportTableType}
-                              options={[
-                                {
-                                  label: t("dataIngestion.agent.tableTypeShooting"),
-                                  value: "shooting_bulletin",
-                                },
-                                {
-                                  label: t("dataIngestion.agent.tableTypeSpreadsheet"),
-                                  value: "spreadsheet_table",
-                                },
-                              ]}
-                              placeholder={t("dataIngestion.agent.tableTypePlaceholder")}
-                              size="small"
-                              style={{ minWidth: 190 }}
-                              value={reportTableType || undefined}
-                            />
+                        {hasMixedZipAttachment ? (
+                          <Text type="danger">
+                            {t("dataIngestion.reportExtractionModes.noAgent.mixedZipNotSupported")}
+                          </Text>
+                        ) : null}
+                        {pendingTableAttachments.length ? (
+                          <Space direction="vertical" size={6} style={{ width: "100%" }}>
+                            <Text type="secondary">
+                              {t("dataIngestion.agent.tableTypePerFileHint")}
+                            </Text>
+                            {pendingTableAttachments.map((attachment, tableIndex) => {
+                              const key = attachmentKey(attachment);
+                              return (
+                                <Space key={`${key}-table-type`} size={6} wrap>
+                                  {pendingTableAttachments.length > 1 ? (
+                                    <Text>{attachment.name}</Text>
+                                  ) : null}
+                                  <Select<ReportTableType>
+                                    data-testid={
+                                      tableIndex === 0
+                                        ? "agent-table-type-select"
+                                        : `agent-table-type-select-${tableIndex}`
+                                    }
+                                    onChange={(value) =>
+                                      setReportTableTypes((current) => ({
+                                        ...current,
+                                        [key]: value,
+                                      }))
+                                    }
+                                    options={[
+                                      {
+                                        label: t("dataIngestion.agent.tableTypeShooting"),
+                                        value: "shooting_bulletin",
+                                      },
+                                      {
+                                        label: t("dataIngestion.agent.tableTypeSpreadsheet"),
+                                        value: "spreadsheet_table",
+                                      },
+                                    ]}
+                                    placeholder={t("dataIngestion.agent.tableTypePlaceholder")}
+                                    size="small"
+                                    style={{ minWidth: 190 }}
+                                    value={reportTableTypes[key] || undefined}
+                                  />
+                                </Space>
+                              );
+                            })}
                           </Space>
                         ) : null}
                         <Text type="secondary">

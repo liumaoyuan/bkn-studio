@@ -6,7 +6,10 @@
  */
 
 import { http } from "@/framework/request/http";
-import type { ReportExtractionBatchResult } from "@/modules/report-graph/types/report-extraction-batch";
+import type {
+  ReportExtractionBatchItemAssignment,
+  ReportExtractionBatchResult,
+} from "@/modules/report-graph/types/report-extraction-batch";
 import type { ReportExtractionTableType } from "@/modules/report-graph/types/report-graph";
 
 const PREFIX = "/data-ingestion/data-assets";
@@ -28,6 +31,7 @@ export const reportExtractionBatchService = {
     ruleProfileId = "",
     targetReportId = "",
     tableType: ReportExtractionTableType | "" = "",
+    itemAssignments: ReportExtractionBatchItemAssignment[] = [],
   ) => {
     const body = new FormData();
     files.forEach((file) => body.append("files", file));
@@ -36,6 +40,9 @@ export const reportExtractionBatchService = {
     body.append("target_report_id", targetReportId);
     if (tableType) {
       body.append("table_type", tableType);
+    }
+    if (itemAssignments.length) {
+      body.append("item_assignments", JSON.stringify(itemAssignments));
     }
     return http
       .post<ReportExtractionBatchResult>(`${PREFIX}/report-extraction-batches`, body, {

@@ -382,4 +382,15 @@ describe("ReportExtractionRulesPanel", () => {
     expect(await screen.findByText("字段说明内容")).toBeInTheDocument();
     expect(screen.getByText(/"type": "object"/)).toBeInTheDocument();
   });
+
+  it("locks execution pages to the current mode without showing the other mode tab", async () => {
+    mocks.getRules.mockResolvedValue(catalog("agent default"));
+
+    render(<ReportExtractionRulesPanel mode="agent" showModeTabs={false} spaceId="space-a" />);
+
+    expect(await screen.findByText("agent default")).toBeInTheDocument();
+    expect(mocks.getRules).toHaveBeenCalledWith("agent");
+    expect(screen.queryByRole("tab")).not.toBeInTheDocument();
+    expect(screen.getByText("reportGraph.rules.templateLockedModeHint")).toBeInTheDocument();
+  });
 });

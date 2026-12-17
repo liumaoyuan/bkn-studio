@@ -57,6 +57,24 @@ describe("report extraction batch service", () => {
     expect(config.headers).toEqual({ "x-data-ingestion-space": "space-1" });
   });
 
+  it("sends per-item rules and table types when assignments are provided", async () => {
+    const first = new File(["one"], "one.txt", { type: "text/plain" });
+    const second = new File(["two"], "two.csv", { type: "text/csv" });
+    const assignments = [
+      { index: 1, rule_profile_id: "doc-rule", table_type: "" as const },
+      {
+        index: 2,
+        rule_profile_id: "sheet-rule",
+        table_type: "spreadsheet_table" as const,
+      },
+    ];
+
+    await reportExtractionBatchService.submit([first, second], "graph-1", "", "", "", assignments);
+
+    const [, body] = http.post.mock.calls[0] as [string, FormData];
+    expect(body.get("item_assignments")).toBe(JSON.stringify(assignments));
+  });
+
   it("uses dedicated cancel and resume endpoints", async () => {
     await reportExtractionBatchService.cancel("run/1");
     await reportExtractionBatchService.resume("run/1");

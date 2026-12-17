@@ -842,6 +842,185 @@ describe("IngestionAgentPanel", () => {
     );
   });
 
+  it("builds a per-file manifest with independent rules and table types", async () => {
+    inspectUploadMock.mockImplementation((file: File) => {
+      const name = file.name.toLowerCase();
+      if (name.endsWith(".png")) {
+        return Promise.resolve({
+          columns: [],
+          file_type: "image",
+          filename: file.name,
+          media_type: "image/png",
+          metadata: {},
+          preview_type: "media",
+          recommended_pipeline: "media_standard",
+          rows: [],
+          sheets: [],
+          size: file.size,
+          warnings: [],
+        });
+      }
+      if (name.endsWith(".csv")) {
+        return Promise.resolve({
+          columns: [],
+          file_type: "csv",
+          filename: file.name,
+          media_type: "text/csv",
+          metadata: {},
+          preview_type: "table",
+          recommended_pipeline: "tabular_standard",
+          rows: [],
+          sheets: [],
+          size: file.size,
+          warnings: [],
+        });
+      }
+      return Promise.resolve({
+        columns: [],
+        file_type: "txt",
+        filename: file.name,
+        media_type: "text/plain",
+        metadata: {},
+        preview_type: "document",
+        recommended_pipeline: "document_standard",
+        rows: [],
+        sheets: [],
+        size: file.size,
+        warnings: [],
+      });
+    });
+    getAgentSessionMock.mockResolvedValue({
+      ...sessionDetail,
+      approvals: [],
+      status: "idle",
+    });
+    streamAgentMessageWithAttachmentsMock.mockResolvedValue({
+      error: "",
+      session: {
+        ...sessionDetail,
+        approvals: [],
+        status: "idle",
+      },
+    });
+    const ruleAssignments = {
+      document: {
+        profileId: "doc-rule",
+        name: "文档规则",
+        version: "doc-v1",
+        checksum: "doc-checksum",
+      },
+      annotated_image: {
+        profileId: "image-rule",
+        name: "图片规则",
+        version: "image-v1",
+        checksum: "image-checksum",
+      },
+      shooting_bulletin: {
+        profileId: "shoot-rule",
+        name: "射击公告规则",
+        version: "shoot-v1",
+        checksum: "shoot-checksum",
+      },
+      spreadsheet_table: {
+        profileId: "sheet-rule",
+        name: "通用表格映射",
+        version: "sheet-v1",
+        checksum: "sheet-checksum",
+      },
+    };
+    const { container } = render(
+      <MemoryRouter initialEntries={["/report-graph/agent"]}>
+        <IngestionAgentPanel
+          agentKey="marine-message-graph-agent"
+          messageContext="[系统注入的本次抽取模板配置]"
+          ruleAssignments={ruleAssignments}
+          showBatchPlans={false}
+          showCapabilityManagers={false}
+        />
+      </MemoryRouter>,
+    );
+    await screen.findAllByText("三管线入库验证");
+    const fileInput = container.querySelector<HTMLInputElement>('input[type="file"]');
+    const files = [
+      new File(["doc"], "report.txt", { type: "text/plain" }),
+      new File(["img"], "annotated.png", { type: "image/png" }),
+      new File(["shoot"], "shooting.csv", { type: "text/csv" }),
+      new File(["generic"], "generic.csv", { type: "text/csv" }),
+    ];
+    fireEvent.change(fileInput!, { target: { files } });
+
+    const firstTableType = await screen.findByTestId("agent-table-type-select");
+    fireEvent.mouseDown(firstTableType.querySelector("input[role='combobox']") ?? firstTableType);
+    fireEvent.click(await screen.findByText("射击公告"));
+    const secondTableType = screen.getByTestId("agent-table-type-select-1");
+    fireEvent.mouseDown(secondTableType.querySelector("input[role='combobox']") ?? secondTableType);
+    fireEvent.click((await screen.findAllByText("通用军事表格")).at(-1)!);
+    fireEvent.click(screen.getByRole("button", { name: /发送$/ }));
+
+    await waitFor(() =>
+      expect(streamAgentMessageWithAttachmentsMock).toHaveBeenCalledWith(
+        "session-1",
+        expect.stringContaining(
+          "file_name=report.txt; file_type=txt; category=document; table_type=; rule_profile_id=doc-rule; rule_source=user",
+        ),
+        files,
+        expect.any(Function),
+        expect.any(AbortSignal),
+      ),
+    );
+    const content = streamAgentMessageWithAttachmentsMock.mock.calls[0][1] as string;
+    expect(content).toContain(
+      "file_name=annotated.png; file_type=image; category=annotated_image; table_type=; rule_profile_id=image-rule; rule_source=user",
+    );
+    expect(content).toContain(
+      "file_name=shooting.csv; file_type=csv; category=shooting_bulletin; table_type=shooting_bulletin; rule_profile_id=shoot-rule; rule_source=user",
+    );
+    expect(content).toContain(
+      "file_name=generic.csv; file_type=csv; category=spreadsheet_table; table_type=spreadsheet_table; rule_profile_id=sheet-rule; rule_source=user",
+    );
+    expect(content).toContain("[本次附件处理清单]");
+    expect(content).toContain("batch_id=agent-batch-");
+  });
+
+  it("blocks generic military-table attachments without a mapping rule", async () => {
+    getAgentSessionMock.mockResolvedValue({
+      ...sessionDetail,
+      approvals: [],
+      status: "idle",
+    });
+    streamAgentMessageWithAttachmentMock.mockResolvedValue({
+      error: "",
+      session: {
+        ...sessionDetail,
+        approvals: [],
+        status: "idle",
+      },
+    });
+    const { container } = render(
+      <MemoryRouter initialEntries={["/report-graph/agent"]}>
+        <IngestionAgentPanel
+          agentKey="marine-message-graph-agent"
+          showBatchPlans={false}
+          showCapabilityManagers={false}
+        />
+      </MemoryRouter>,
+    );
+    await screen.findAllByText("三管线入库验证");
+    const fileInput = container.querySelector<HTMLInputElement>('input[type="file"]');
+    const csv = new File(["舰号,地点\n101,左营港\n"], "activity.csv", {
+      type: "text/csv",
+    });
+    fireEvent.change(fileInput!, { target: { files: [csv] } });
+    const tableType = await screen.findByTestId("agent-table-type-select");
+    fireEvent.mouseDown(tableType.querySelector("input[role='combobox']") ?? tableType);
+    fireEvent.click((await screen.findAllByText("通用军事表格")).at(-1)!);
+    fireEvent.click(screen.getByRole("button", { name: /发送$/ }));
+    await waitFor(() =>
+      expect(messageMock.warning).toHaveBeenCalledWith("通用军事表格必须选择映射规则后再发送"),
+    );
+    expect(streamAgentMessageWithAttachmentMock).not.toHaveBeenCalled();
+  });
+
   it("includes the selected rule context in plain Agent messages", async () => {
     getAgentSessionMock.mockResolvedValue({
       ...sessionDetail,

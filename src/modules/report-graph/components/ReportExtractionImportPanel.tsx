@@ -42,6 +42,13 @@ import {
   type ReportExtractionExecutionMode,
 } from "@/modules/report-graph/components/ReportExtractionModeGuide";
 import { ReportExtractionRulesPanel } from "@/modules/report-graph/components/ReportExtractionRulesPanel";
+import {
+  REPORT_RULE_CATEGORIES,
+  reportRuleCategory,
+  reportRuleCategoryLabelKey,
+  reportRuleProfilesForCategory,
+  type ReportRuleCategory,
+} from "@/modules/report-graph/lib/report-rule-categories";
 import { reportExtractionBatchService } from "@/modules/report-graph/services/report-extraction-batch.service";
 import { reportGraphService } from "@/modules/report-graph/services/report-graph.service";
 import type { ReportExtractionBatchResult } from "@/modules/report-graph/types/report-extraction-batch";
@@ -335,7 +342,9 @@ export function ReportExtractionImportPanel({
   const [graphs, setGraphs] = useState<ReportGraphCollection[]>([]);
   const [graphId, setGraphId] = useState("");
   const [ruleCatalog, setRuleCatalog] = useState<ReportGraphRuleCatalog | null>(null);
-  const [ruleProfileId, setRuleProfileId] = useState("");
+  const [ruleAssignments, setRuleAssignments] = useState<
+    Partial<Record<ReportRuleCategory, string>>
+  >({});
   const [loadingRules, setLoadingRules] = useState(false);
   const [uploadingRule, setUploadingRule] = useState(false);
   const [downloadingRule, setDownloadingRule] = useState<"" | "yaml" | "json">("");
@@ -345,7 +354,9 @@ export function ReportExtractionImportPanel({
   const [files, setFiles] = useState<File[]>([]);
   const [zipAnalysis, setZipAnalysis] = useState<Record<string, ZipAnalysis>>({});
   const [fileInspections, setFileInspections] = useState<Record<string, FileInspectionState>>({});
-  const [tableType, setTableType] = useState<ReportExtractionTableType | "">("");
+  const [reportTableTypes, setReportTableTypes] = useState<
+    Record<string, ReportExtractionTableType | "">
+  >({});
   const [rulesDrawerOpen, setRulesDrawerOpen] = useState(false);
   const [mappingOpen, setMappingOpen] = useState(false);
   const [mappingPattern, setMappingPattern] = useState<MappingPattern>("activity_record");
@@ -420,7 +431,7 @@ export function ReportExtractionImportPanel({
     const requestId = ++ruleRequestIdRef.current;
     if (!spaceId) {
       setRuleCatalog(null);
-      setRuleProfileId("");
+      setRuleAssignments({});
       return;
     }
     setLoadingRules(true);
@@ -431,13 +442,24 @@ export function ReportExtractionImportPanel({
         return;
       }
       setRuleCatalog(catalog);
-      setRuleProfileId((current) =>
-        catalog.user_profiles.some(
-          (profile) => profile.id === current && profile.no_agent_compatible,
-        )
-          ? current
-          : "",
-      );
+      setRuleAssignments((current) => {
+        const next = { ...current };
+        for (const category of REPORT_RULE_CATEGORIES) {
+          const profileId = next[category];
+          if (
+            profileId &&
+            !catalog.user_profiles.some(
+              (profile) =>
+                profile.id === profileId &&
+                profile.no_agent_compatible !== false &&
+                reportRuleCategory(profile) === category,
+            )
+          ) {
+            delete next[category];
+          }
+        }
+        return next;
+      });
     } catch (cause) {
       if (requestId === ruleRequestIdRef.current) {
         setError(extractRequestErrorMessage(cause));
@@ -573,20 +595,24 @@ export function ReportExtractionImportPanel({
       message.warning(t("dataIngestion.reportExtractionModes.noAgent.graphRequired"));
       return;
     }
-    if (hasTabularFiles && !tableType) {
+    if (missingTableTypeFiles.length) {
       message.warning(t("dataIngestion.reportExtractionModes.noAgent.tableTypeRequired"));
       return;
     }
-    if (
-      hasTabularFiles &&
-      tableType === "spreadsheet_table" &&
-      (!ruleProfileId || selectedRuleAdapter !== "spreadsheet_table")
-    ) {
+    if (needsGenericMapping) {
       message.warning(t("dataIngestion.reportExtractionModes.noAgent.mappingRuleRequired"));
       return;
     }
-    if (files.some((file) => zipAnalysis[zipAnalysisKey(file)]?.group === "mixed")) {
+    if (mixedZipFiles.length) {
       message.warning(t("dataIngestion.reportExtractionModes.noAgent.mixedZipNotSupported"));
+      return;
+    }
+    if (invalidRuleFiles.length) {
+      message.warning(
+        t("dataIngestion.reportExtractionModes.noAgent.ruleIncompatibleWithFiles", {
+          files: invalidRuleFiles.map((file) => file.name).join("、"),
+        }),
+      );
       return;
     }
     if (documentOperation === "update" && files.length !== 1) {
@@ -602,20 +628,44 @@ export function ReportExtractionImportPanel({
     const submittedSpaceId = spaceId;
     const submittedGraphId = graphId;
     try {
-      const response = await reportExtractionBatchService.submit(
-        files,
-        submittedGraphId,
-        ruleProfileId,
-        documentOperation === "update" ? targetReportId : "",
-        tableType,
+      const assignments = files.map((file, index) => {
+        const category = fileCategory(file);
+        return {
+          index: index + 1,
+          rule_profile_id: category ? ruleAssignments[category] || "" : "",
+          table_type: tableFiles.includes(file) ? tableTypeForFile(file) : "",
+        };
+      });
+      const firstAssignment = assignments[0];
+      const uniform = assignments.every(
+        (item) =>
+          item.rule_profile_id === firstAssignment.rule_profile_id &&
+          item.table_type === firstAssignment.table_type,
       );
+      const response = uniform
+        ? await reportExtractionBatchService.submit(
+            files,
+            submittedGraphId,
+            firstAssignment.rule_profile_id,
+            documentOperation === "update" ? targetReportId : "",
+            firstAssignment.table_type,
+          )
+        : await reportExtractionBatchService.submit(
+            files,
+            submittedGraphId,
+            "",
+            documentOperation === "update" ? targetReportId : "",
+            "",
+            assignments,
+          );
       if (spaceIdRef.current !== submittedSpaceId) {
         return;
       }
       setResult(response);
       setFiles([]);
       setFileInspections({});
-      setTableType("");
+      setZipAnalysis({});
+      setReportTableTypes({});
       message.success(t("dataIngestion.reportExtractionModes.noAgent.submitted"));
     } catch (cause) {
       setError(extractRequestErrorMessage(cause));
@@ -630,12 +680,15 @@ export function ReportExtractionImportPanel({
     try {
       const uploaded = await reportGraphService.uploadRule(file, file.name, {
         ruleMode: "no_agent",
-        tableType: hasTabularFiles ? tableType : "",
-        headerFingerprint: files[0] ? inspectionHeaderFingerprint(files[0], fileInspections) : "",
+        headerFingerprint:
+          files.length === 1 ? inspectionHeaderFingerprint(files[0], fileInspections) : "",
       });
       await loadRules();
       if (uploaded.no_agent_compatible) {
-        setRuleProfileId(uploaded.id);
+        const category = reportRuleCategory(uploaded);
+        if (category) {
+          setRuleAssignments((current) => ({ ...current, [category]: uploaded.id }));
+        }
       }
       message.success(t("dataIngestion.reportExtractionModes.noAgent.ruleUploaded"));
     } catch (cause) {
@@ -676,17 +729,106 @@ export function ReportExtractionImportPanel({
     [ruleCatalog],
   );
   const structuredRules = useMemo(() => allStructuredRules, [allStructuredRules]);
-  const selectedRule = structuredRules.find((profile) => profile.id === ruleProfileId);
   const defaultRule = ruleCatalog?.default;
-  const selectedRuleAdapter = selectedRule ? profileAdapter(selectedRule) : "";
+  const profilesByCategory = useMemo(
+    () =>
+      Object.fromEntries(
+        REPORT_RULE_CATEGORIES.map((category) => [
+          category,
+          reportRuleProfilesForCategory(structuredRules, category),
+        ]),
+      ) as Record<ReportRuleCategory, ReportGraphRuleProfile[]>,
+    [structuredRules],
+  );
+  const selectedRulesByCategory = useMemo(() => {
+    const selected: Partial<Record<ReportRuleCategory, ReportGraphRuleProfile>> = {};
+    for (const category of REPORT_RULE_CATEGORIES) {
+      const selectedId = ruleAssignments[category];
+      const profile = profilesByCategory[category].find((item) => item.id === selectedId);
+      if (profile) {
+        selected[category] = profile;
+      }
+    }
+    return selected;
+  }, [profilesByCategory, ruleAssignments]);
   const mixedZipFiles = files.filter(
     (file) => zipAnalysis[zipAnalysisKey(file)]?.group === "mixed",
   );
-  const hasTabularFiles = files.some(
+  const tableFiles = files.filter(
     (file) =>
       fileAdapterKind(file) === "tabular" ||
       zipAnalysis[zipAnalysisKey(file)]?.group === "tabular_group",
   );
+  const tableTypeForFile = (file: File): ReportExtractionTableType | "" =>
+    reportTableTypes[fileKey(file)] || "";
+  const fileCategory = (file: File): ReportRuleCategory | "" => {
+    const kind = fileAdapterKind(file);
+    if (kind === "tabular") {
+      const selectedType = tableTypeForFile(file);
+      if (selectedType === "spreadsheet_table") {
+        return "spreadsheet_table";
+      }
+      return selectedType === "shooting_bulletin" ? "shooting_bulletin" : "";
+    }
+    if (kind === "annotated_image") {
+      return "annotated_image";
+    }
+    if (kind === "general") {
+      return "document";
+    }
+    const group = zipAnalysis[zipAnalysisKey(file)]?.group;
+    if (group === "tabular_group") {
+      const selectedType = tableTypeForFile(file);
+      if (selectedType === "spreadsheet_table") {
+        return "spreadsheet_table";
+      }
+      return selectedType === "shooting_bulletin" ? "shooting_bulletin" : "";
+    }
+    if (group === "media_group") {
+      return "annotated_image";
+    }
+    if (group === "document_group") {
+      return "document";
+    }
+    return "";
+  };
+  const missingTableTypeFiles = tableFiles.filter((file) => !tableTypeForFile(file));
+  const genericTableFiles = tableFiles.filter(
+    (file) => tableTypeForFile(file) === "spreadsheet_table",
+  );
+  const selectedSpreadsheetRule = selectedRulesByCategory.spreadsheet_table;
+  const needsGenericMapping =
+    genericTableFiles.length > 0 &&
+    (!selectedSpreadsheetRule || profileAdapter(selectedSpreadsheetRule) !== "spreadsheet_table");
+  const invalidRuleFiles = files.filter((file) => {
+    const category = fileCategory(file);
+    if (!category) {
+      return false;
+    }
+    if (category === "spreadsheet_table" && !selectedSpreadsheetRule) {
+      return true;
+    }
+    const rule = selectedRulesByCategory[category];
+    if (!rule) {
+      return false;
+    }
+    if (category === "spreadsheet_table" && rule.header_fingerprint) {
+      const fingerprint = inspectionHeaderFingerprint(file, fileInspections);
+      if (fingerprint && fingerprint !== rule.header_fingerprint) {
+        return true;
+      }
+    }
+    return !profileCompatibleWithFiles(
+      rule,
+      [file],
+      zipAnalysis,
+      tableFiles.includes(file) ? tableTypeForFile(file) : "",
+    );
+  });
+  const singleFileCategory = files.length === 1 ? fileCategory(files[0]) : "";
+  const previewRuleForSingleFile = singleFileCategory
+    ? selectedRulesByCategory[singleFileCategory]
+    : undefined;
   const singleInspection = useMemo(
     () => (files.length === 1 ? fileInspections[fileKey(files[0])] : undefined),
     [fileInspections, files],
@@ -695,39 +837,24 @@ export function ReportExtractionImportPanel({
     () => (files.length === 1 ? inspectionColumns(files[0], fileInspections) : []),
     [fileInspections, files],
   );
-  const currentHeaderFingerprint = useMemo(
-    () => (files.length === 1 ? inspectionHeaderFingerprint(files[0], fileInspections) : ""),
-    [fileInspections, files],
-  );
-  const selectedRuleMatchesTableType =
-    !hasTabularFiles || !tableType || !selectedRuleAdapter || selectedRuleAdapter === tableType;
-  const needsGenericMapping =
-    hasTabularFiles &&
-    tableType === "spreadsheet_table" &&
-    (!selectedRule || selectedRuleAdapter !== "spreadsheet_table");
   const selectedFileTypes = Array.from(
     new Set(files.map((file) => fileSuffix(file).replace(/^\./, "")).filter(Boolean)),
   );
 
   useEffect(() => {
-    if (!hasTabularFiles) {
-      setTableType("");
-    }
-  }, [hasTabularFiles]);
+    const activeKeys = new Set(files.map(fileKey));
+    setReportTableTypes((current) => {
+      const entries = Object.entries(current).filter(([key]) => activeKeys.has(key));
+      if (entries.length === Object.keys(current).length) {
+        return current;
+      }
+      return Object.fromEntries(entries);
+    });
+  }, [files]);
 
   useEffect(() => {
     setRulePreview(null);
-    if (
-      ruleProfileId &&
-      !structuredRules.some(
-        (profile) =>
-          profile.id === ruleProfileId &&
-          profileCompatibleWithFiles(profile, files, zipAnalysis, tableType),
-      )
-    ) {
-      setRuleProfileId("");
-    }
-  }, [files, ruleProfileId, structuredRules, tableType, zipAnalysis]);
+  }, [files, ruleAssignments, zipAnalysis]);
 
   const ruleAdapterLabel = (profile: ReportGraphRuleProfile) => {
     const adapter = profileAdapter(profile);
@@ -760,17 +887,23 @@ export function ReportExtractionImportPanel({
     setError("");
     try {
       const kinds = files.map(fileAdapterKind);
+      const selectedAdapter = Object.values(selectedRulesByCategory)
+        .map((profile) => (profile ? profileAdapter(profile) : ""))
+        .find(
+          (adapter) =>
+            adapter === "shooting_bulletin" ||
+            adapter === "annotated_image" ||
+            adapter === "spreadsheet_table",
+        );
+      const selectedTableType = tableFiles
+        .map((file) => tableTypeForFile(file))
+        .find((value) => value === "shooting_bulletin" || value === "spreadsheet_table");
       const adapter =
-        selectedRuleAdapter === "shooting_bulletin" ||
-        selectedRuleAdapter === "annotated_image" ||
-        selectedRuleAdapter === "spreadsheet_table"
-          ? selectedRuleAdapter
-          : tableType === "shooting_bulletin" || tableType === "spreadsheet_table"
-            ? tableType
-            : kinds.length > 0 &&
-                kinds.every((kind) => kind === "annotated_image" || kind === "zip")
-              ? "annotated_image"
-              : "shooting_bulletin";
+        selectedAdapter ||
+        selectedTableType ||
+        (kinds.length > 0 && kinds.every((kind) => kind === "annotated_image" || kind === "zip")
+          ? "annotated_image"
+          : "shooting_bulletin");
       const template = await reportGraphService.getAdapterRuleTemplate(adapter, "yaml", "no_agent");
       triggerDownload(template.filename, template.content, "application/yaml");
     } catch (cause) {
@@ -781,14 +914,18 @@ export function ReportExtractionImportPanel({
   }
 
   async function previewSelectedRule() {
-    if (!ruleProfileId || !selectedRule || files.length !== 1) {
+    if (!previewRuleForSingleFile || files.length !== 1) {
       message.warning(t("dataIngestion.reportExtractionModes.noAgent.previewNoAdapter"));
       return;
     }
     setPreviewingRule(true);
     setError("");
     try {
-      const preview = await reportGraphService.previewRule(files[0], ruleProfileId, "no_agent");
+      const preview = await reportGraphService.previewRule(
+        files[0],
+        previewRuleForSingleFile.id,
+        "no_agent",
+      );
       setRulePreview(preview);
     } catch (cause) {
       setError(extractRequestErrorMessage(cause));
@@ -906,7 +1043,10 @@ export function ReportExtractionImportPanel({
         headerFingerprint: mappingDraft.header_fingerprint,
       });
       await loadRules();
-      setRuleProfileId(uploaded.id);
+      setRuleAssignments((current) => ({
+        ...current,
+        spreadsheet_table: uploaded.id,
+      }));
       setMappingOpen(false);
       message.success(t("dataIngestion.reportExtractionModes.noAgent.mappingSaved"));
     } catch (cause) {
@@ -1051,51 +1191,136 @@ export function ReportExtractionImportPanel({
                   />
                 </Form.Item>
               ) : null}
-              <Form.Item label={t("dataIngestion.reportExtractionModes.noAgent.rulePicker")}>
+              <Form.Item label={t("reportGraph.rules.templateConfigTitle")}>
                 <Space direction="vertical" size={8} style={{ width: "100%" }}>
-                  <Select
-                    allowClear
-                    loading={loadingRules}
-                    options={[
-                      {
-                        disabled: hasTabularFiles && tableType === "spreadsheet_table",
-                        label:
-                          hasTabularFiles && tableType === "spreadsheet_table"
-                            ? t("dataIngestion.reportExtractionModes.noAgent.noDefaultMapping")
-                            : t("dataIngestion.reportExtractionModes.noAgent.defaultRuleOption"),
-                        value: "",
-                      },
-                      ...structuredRules.map((profile) => {
-                        const compatible = profileCompatibleWithFiles(
-                          profile,
-                          files,
-                          zipAnalysis,
-                          tableType,
-                        );
-                        const fingerprintMatches =
-                          Boolean(currentHeaderFingerprint) &&
-                          currentHeaderFingerprint === profile.header_fingerprint;
-                        return {
-                          disabled: !compatible,
-                          label: `${profile.name} · ${ruleAdapterLabel(profile)} · ${
-                            profile.application_mode || "extend"
-                          }${
-                            fingerprintMatches
-                              ? ` · ${t("dataIngestion.reportExtractionModes.noAgent.headerMatched")}`
-                              : ""
-                          }${compatible ? "" : ` · ${t("dataIngestion.reportExtractionModes.noAgent.incompatibleRule")}`}`,
-                          value: profile.id,
-                        };
-                      }),
-                    ]}
-                    placeholder={t("dataIngestion.reportExtractionModes.noAgent.defaultRuleOption")}
-                    style={{ width: "100%" }}
-                    value={ruleProfileId}
-                    onChange={(value) => {
-                      setRuleProfileId(value || "");
-                      setResult(null);
-                    }}
-                  />
+                  <Typography.Text type="secondary">
+                    {t("reportGraph.rules.templateConfigHint")}
+                  </Typography.Text>
+                  {REPORT_RULE_CATEGORIES.map((category) => {
+                    const isSpreadsheet = category === "spreadsheet_table";
+                    const categoryFiles = files.filter((file) => fileCategory(file) === category);
+                    const selected = selectedRulesByCategory[category];
+                    return (
+                      <div
+                        key={category}
+                        style={{
+                          alignItems: "center",
+                          display: "flex",
+                          flexWrap: "wrap",
+                          gap: 12,
+                          width: "100%",
+                        }}
+                      >
+                        <div style={{ minWidth: 190 }}>
+                          <Typography.Text strong>
+                            {t(reportRuleCategoryLabelKey(category))}
+                          </Typography.Text>
+                          <br />
+                          <Typography.Text style={{ fontSize: 12 }} type="secondary">
+                            {categoryFiles.length
+                              ? categoryFiles.map((file) => file.name).join("、")
+                              : t("reportGraph.rules.applicableTypes", {
+                                  types:
+                                    category === "document"
+                                      ? "txt / md / docx / pdf"
+                                      : category === "annotated_image"
+                                        ? "jpg / png / webp / bmp / tiff"
+                                        : "csv / xlsx / xlsm",
+                                })}
+                          </Typography.Text>
+                        </div>
+                        <Select
+                          allowClear
+                          data-testid={`no-agent-rule-select-${category}`}
+                          loading={loadingRules}
+                          options={[
+                            {
+                              disabled: isSpreadsheet,
+                              label: isSpreadsheet
+                                ? t("dataIngestion.reportExtractionModes.noAgent.noDefaultMapping")
+                                : t(
+                                    "dataIngestion.reportExtractionModes.noAgent.defaultRuleOption",
+                                  ),
+                              value: "",
+                            },
+                            ...profilesByCategory[category].map((profile) => {
+                              const compatible =
+                                categoryFiles.length === 0 ||
+                                categoryFiles.every((file) =>
+                                  profileCompatibleWithFiles(
+                                    profile,
+                                    [file],
+                                    zipAnalysis,
+                                    tableFiles.includes(file) ? tableTypeForFile(file) : "",
+                                  ),
+                                );
+                              const fingerprintMatches = categoryFiles.some((file) => {
+                                const fingerprint = inspectionHeaderFingerprint(
+                                  file,
+                                  fileInspections,
+                                );
+                                return Boolean(
+                                  fingerprint && fingerprint === profile.header_fingerprint,
+                                );
+                              });
+                              return {
+                                disabled: !compatible,
+                                label: `${profile.name} · ${ruleAdapterLabel(profile)} · ${
+                                  profile.application_mode || "extend"
+                                }${
+                                  fingerprintMatches
+                                    ? ` · ${t("dataIngestion.reportExtractionModes.noAgent.headerMatched")}`
+                                    : ""
+                                }${
+                                  compatible
+                                    ? ""
+                                    : ` · ${t("dataIngestion.reportExtractionModes.noAgent.incompatibleRule")}`
+                                }`,
+                                value: profile.id,
+                              };
+                            }),
+                          ]}
+                          placeholder={
+                            isSpreadsheet
+                              ? t("reportGraph.rules.templateNoMappingPlaceholder")
+                              : t("reportGraph.rules.templateDefaultOption")
+                          }
+                          style={{ flex: 1, minWidth: 260 }}
+                          value={selected ? selected.id : isSpreadsheet ? undefined : ""}
+                          onChange={(value) => {
+                            setRuleAssignments((current) => {
+                              const next = { ...current };
+                              if (value) {
+                                next[category] = value;
+                              } else {
+                                delete next[category];
+                              }
+                              return next;
+                            });
+                            setResult(null);
+                          }}
+                        />
+                        <Space size={6} wrap>
+                          {selected ? (
+                            <Tag color="green">{t("reportGraph.rules.templateUserSource")}</Tag>
+                          ) : isSpreadsheet ? (
+                            <Tag color="orange">
+                              {t("reportGraph.rules.templateDefaultNoMappingOption")}
+                            </Tag>
+                          ) : (
+                            <Tag color="blue">{t("reportGraph.rules.templateDefaultOption")}</Tag>
+                          )}
+                          <Typography.Text type="secondary">
+                            {selected
+                              ? selected.version || "-"
+                              : isSpreadsheet
+                                ? t("reportGraph.rules.templateScope")
+                                : defaultRule?.version || "-"}
+                          </Typography.Text>
+                        </Space>
+                      </div>
+                    );
+                  })}
                   <Space wrap>
                     <Upload
                       accept=".json,.yaml,.yml"
@@ -1127,7 +1352,7 @@ export function ReportExtractionImportPanel({
                       {t("dataIngestion.reportExtractionModes.noAgent.downloadAdapterRule")}
                     </Button>
                     <Button
-                      disabled={!selectedRule || files.length !== 1}
+                      disabled={!previewRuleForSingleFile || files.length !== 1}
                       loading={previewingRule}
                       onClick={() => void previewSelectedRule()}
                     >
@@ -1135,7 +1360,7 @@ export function ReportExtractionImportPanel({
                         ? t("dataIngestion.reportExtractionModes.noAgent.previewingRule")
                         : t("dataIngestion.reportExtractionModes.noAgent.previewRule")}
                     </Button>
-                    {tableType === "spreadsheet_table" ? (
+                    {genericTableFiles.length > 0 ? (
                       <Button
                         disabled={files.length !== 1 || !currentColumns.length}
                         icon={<ApartmentOutlined />}
@@ -1149,6 +1374,11 @@ export function ReportExtractionImportPanel({
                       {t("dataIngestion.reportExtractionModes.noAgent.manageRules")}
                     </Button>
                   </Space>
+                  {genericTableFiles.length > 0 && files.length !== 1 && needsGenericMapping ? (
+                    <Typography.Text type="warning">
+                      {t("dataIngestion.reportExtractionModes.noAgent.mappingSingleFile")}
+                    </Typography.Text>
+                  ) : null}
                   <Typography.Text type="secondary">
                     {t("dataIngestion.reportExtractionModes.noAgent.rulePickerHint")}
                   </Typography.Text>
@@ -1225,36 +1455,63 @@ export function ReportExtractionImportPanel({
                   </Space>
                 ) : null}
               </Form.Item>
-              {hasTabularFiles ? (
+              {tableFiles.length ? (
                 <Form.Item
                   extra={t("dataIngestion.reportExtractionModes.noAgent.tableTypeHint")}
                   label={t("dataIngestion.reportExtractionModes.noAgent.tableType")}
                   required
                 >
-                  <Select<ReportExtractionTableType>
-                    data-testid="no-agent-table-type-select"
-                    onChange={(value) => {
-                      setTableType(value);
-                      setRulePreview(null);
-                      setResult(null);
-                    }}
-                    options={[
-                      {
-                        label: t("dataIngestion.reportExtractionModes.noAgent.tableTypeShooting"),
-                        value: "shooting_bulletin",
-                      },
-                      {
-                        label: t(
-                          "dataIngestion.reportExtractionModes.noAgent.tableTypeSpreadsheet",
-                        ),
-                        value: "spreadsheet_table",
-                      },
-                    ]}
-                    placeholder={t(
-                      "dataIngestion.reportExtractionModes.noAgent.tableTypePlaceholder",
-                    )}
-                    value={tableType || undefined}
-                  />
+                  <Space direction="vertical" size={8} style={{ width: "100%" }}>
+                    {tableFiles.length > 1 ? (
+                      <Typography.Text type="secondary">
+                        {t("dataIngestion.agent.tableTypePerFileHint")}
+                      </Typography.Text>
+                    ) : null}
+                    {tableFiles.map((file, index) => {
+                      const key = fileKey(file);
+                      return (
+                        <Space key={`${key}-table-type`} size={8} wrap>
+                          {tableFiles.length > 1 ? (
+                            <Typography.Text>{file.name}</Typography.Text>
+                          ) : null}
+                          <Select<ReportExtractionTableType>
+                            data-testid={
+                              index === 0
+                                ? "no-agent-table-type-select"
+                                : `no-agent-table-type-select-${index}`
+                            }
+                            onChange={(value) => {
+                              setReportTableTypes((current) => ({
+                                ...current,
+                                [key]: value,
+                              }));
+                              setRulePreview(null);
+                              setResult(null);
+                            }}
+                            options={[
+                              {
+                                label: t(
+                                  "dataIngestion.reportExtractionModes.noAgent.tableTypeShooting",
+                                ),
+                                value: "shooting_bulletin",
+                              },
+                              {
+                                label: t(
+                                  "dataIngestion.reportExtractionModes.noAgent.tableTypeSpreadsheet",
+                                ),
+                                value: "spreadsheet_table",
+                              },
+                            ]}
+                            placeholder={t(
+                              "dataIngestion.reportExtractionModes.noAgent.tableTypePlaceholder",
+                            )}
+                            style={{ minWidth: 240 }}
+                            value={tableTypeForFile(file) || undefined}
+                          />
+                        </Space>
+                      );
+                    })}
+                  </Space>
                 </Form.Item>
               ) : null}
               {files.length === 1 && singleInspection ? (
@@ -1336,7 +1593,7 @@ export function ReportExtractionImportPanel({
                 style={{ marginTop: 12 }}
                 title={t("dataIngestion.reportExtractionModes.noAgent.ruleCardTitle")}
               >
-                <Space direction="vertical" size={4}>
+                <Space direction="vertical" size={6} style={{ width: "100%" }}>
                   <Typography.Text>
                     {t("dataIngestion.reportExtractionModes.noAgent.ruleMode")}：{" "}
                     {t("dataIngestion.reportExtractionModes.noAgent.ruleModeValue")}
@@ -1345,58 +1602,50 @@ export function ReportExtractionImportPanel({
                     {t("dataIngestion.reportExtractionModes.noAgent.fileType")}：{" "}
                     {selectedFileTypes.length ? selectedFileTypes.join(" / ") : "-"}
                   </Typography.Text>
+                  {REPORT_RULE_CATEGORIES.map((category) => {
+                    const selected = selectedRulesByCategory[category];
+                    const isSpreadsheet = category === "spreadsheet_table";
+                    return (
+                      <Space key={`${category}-summary`} size={6} wrap>
+                        <Typography.Text strong>
+                          {t(reportRuleCategoryLabelKey(category))}：
+                        </Typography.Text>
+                        {selected ? (
+                          <>
+                            <Tag color="green">
+                              {t("dataIngestion.reportExtractionModes.noAgent.userRuleSource")}
+                            </Tag>
+                            <Typography.Text>{selected.name}</Typography.Text>
+                            <Typography.Text code>{selected.version || "-"}</Typography.Text>
+                            <Typography.Text code>
+                              {(selected.checksum || "").slice(0, 12) || "-"}
+                            </Typography.Text>
+                          </>
+                        ) : isSpreadsheet ? (
+                          <Tag color="orange">
+                            {t("dataIngestion.reportExtractionModes.noAgent.noDefaultMapping")}
+                          </Tag>
+                        ) : (
+                          <Tag color="blue">
+                            {t("dataIngestion.reportExtractionModes.noAgent.defaultRuleSource")}
+                          </Tag>
+                        )}
+                      </Space>
+                    );
+                  })}
                   <Typography.Text>
-                    {t("dataIngestion.reportExtractionModes.noAgent.adapter")}：{" "}
-                    {selectedRuleAdapter ||
-                      tableType ||
-                      (hasTabularFiles
-                        ? t("dataIngestion.reportExtractionModes.noAgent.tableTypePlaceholder")
-                        : "builtin_adapters")}
-                  </Typography.Text>
-                  <Typography.Text>
-                    {t("dataIngestion.reportExtractionModes.noAgent.ruleSource")}：{" "}
-                    {selectedRule
-                      ? t("dataIngestion.reportExtractionModes.noAgent.userRuleSource")
-                      : needsGenericMapping
-                        ? t("dataIngestion.reportExtractionModes.noAgent.mappingRuleRequired")
-                        : t("dataIngestion.reportExtractionModes.noAgent.defaultRuleSource")}
-                  </Typography.Text>
-                  <Typography.Text>
-                    {t("dataIngestion.reportExtractionModes.noAgent.ruleProfile")}：
+                    {t("dataIngestion.reportExtractionModes.noAgent.defaultRuleSource")}：
                     <Typography.Text code>
-                      {needsGenericMapping
-                        ? t("dataIngestion.reportExtractionModes.noAgent.noDefaultMapping")
-                        : selectedRule?.name ||
-                          defaultRule?.name ||
-                          t("dataIngestion.reportExtractionModes.noAgent.ruleProfileValue")}
+                      {defaultRule?.name ||
+                        t("dataIngestion.reportExtractionModes.noAgent.ruleProfileValue")}
                     </Typography.Text>
+                    {" · "}
+                    <Typography.Text code>{defaultRule?.version || "-"}</Typography.Text>
                   </Typography.Text>
-                  <Typography.Text>
-                    {t("dataIngestion.reportExtractionModes.noAgent.ruleApplication")}：
-                    {selectedRule?.application_mode === "replace"
-                      ? t("dataIngestion.reportExtractionModes.noAgent.ruleApplicationReplace")
-                      : selectedRule
-                        ? t("dataIngestion.reportExtractionModes.noAgent.ruleApplicationExtend")
-                        : t("dataIngestion.reportExtractionModes.noAgent.ruleApplicationDefault")}
-                  </Typography.Text>
-                  <Typography.Text>
-                    {t("dataIngestion.reportExtractionModes.noAgent.ruleVersion")}：
-                    <Typography.Text code>
-                      {selectedRule?.version || defaultRule?.version || "-"}
-                    </Typography.Text>
-                  </Typography.Text>
-                  {selectedRule ? (
-                    <Typography.Text>
-                      {t("dataIngestion.reportExtractionModes.noAgent.ruleChecksum")}：
-                      <Typography.Text code>{selectedRule.checksum.slice(0, 12)}</Typography.Text>
-                    </Typography.Text>
-                  ) : null}
                   <Typography.Text>
                     {t("dataIngestion.reportExtractionModes.noAgent.engineVersion")}：
                     <Typography.Text code>
-                      {selectedRule
-                        ? `structured-rules-${selectedRule.schema_version || "1"}`
-                        : t("dataIngestion.reportExtractionModes.noAgent.engineVersionValue")}
+                      {t("dataIngestion.reportExtractionModes.noAgent.engineVersionValue")}
                     </Typography.Text>
                   </Typography.Text>
                   <Typography.Text>
@@ -1517,11 +1766,9 @@ export function ReportExtractionImportPanel({
                     !graphId ||
                     submitting ||
                     mixedZipFiles.length > 0 ||
-                    (hasTabularFiles && !tableType) ||
-                    (hasTabularFiles &&
-                      tableType === "spreadsheet_table" &&
-                      (!selectedRule || selectedRuleAdapter !== "spreadsheet_table")) ||
-                    !selectedRuleMatchesTableType
+                    missingTableTypeFiles.length > 0 ||
+                    needsGenericMapping ||
+                    invalidRuleFiles.length > 0
                   }
                   loading={submitting}
                   onClick={() => void submitNoAgent()}
@@ -1563,6 +1810,15 @@ export function ReportExtractionImportPanel({
                       <Tag color={item.status === "accepted" ? "green" : "red"}>{item.status}</Tag>
                       <Typography.Text>{item.filename}</Typography.Text>
                       {item.run_id ? <Typography.Text code>{item.run_id}</Typography.Text> : null}
+                      {item.rule ? (
+                        <Typography.Text type="secondary">
+                          {item.rule.source === "user"
+                            ? item.rule.version
+                            : `${t(
+                                "dataIngestion.reportExtractionModes.noAgent.defaultRuleSource",
+                              )} · ${item.rule.version}`}
+                        </Typography.Text>
+                      ) : null}
                       {item.error ? (
                         <Typography.Text type="danger">{item.error}</Typography.Text>
                       ) : null}

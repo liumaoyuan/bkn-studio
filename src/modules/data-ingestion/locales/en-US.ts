@@ -513,7 +513,9 @@ export const dataIngestionEnUS = {
         rulePicker: "Rule plan",
         defaultRuleOption: "Platform default rules (no user rule)",
         rulePickerHint:
-          "Rules are validated before submission for mode, adapter, table type, and checksum. Uploaded templates never apply automatically and must be explicitly selected for this import.",
+          "Choose a template per file type. When empty, the current mode platform default for that type is used. Mode, adapter, table type, and checksum are validated before submission.",
+        ruleIncompatibleWithFiles:
+          "The selected template does not apply to: {{files}}. Select a compatible template or split the batch.",
         ruleMode: "Rule mode",
         ruleModeValue: "No-Agent",
         ruleSource: "Rule source",
@@ -535,7 +537,8 @@ export const dataIngestionEnUS = {
         openMappingBuilder: "Generate visual mapping draft",
         mappingRuleRequired:
           "Select or generate a column mapping rule for a general military table",
-        mappingSingleFile: "Select one sample table file before building a visual mapping",
+        mappingSingleFile:
+          "Visual mapping requires a single sample table file. For batches, select an existing mapping rule first.",
         mappingHeadersPending: "Headers are still loading; try again shortly",
         mappingDefaultName: "General military-table mapping rule",
         mappingSaved: "Mapping rule validated, saved, and selected",
@@ -1006,6 +1009,20 @@ export const dataIngestionEnUS = {
         "{{count}} dataset publications failed automatically. Retry them from Dataset Management.",
       excelDatasetBasis: "Template dataset",
       template: "Pipeline",
+      pipelineTypeDisabled: "type incompatible",
+      recommendedPipeline: "Recommended pipeline: {{pipeline}}",
+      batchRoutingTitle: "Routing for this batch",
+      applyRecommendedRouting: "Reset to recommendations",
+      routingIssues: "The following files do not have a compatible dataset or pipeline",
+      fileGroups: {
+        tabular_group: "Table group",
+        document_group: "Document group",
+        media_group: "Image/media group",
+        unknown_group: "Unknown type",
+      },
+      uploadIssues: {
+        notInspected: "The file has not finished inspection",
+      },
       source: "Data Source",
       preview: "Data Preview",
       noPreview: "Select a file to inspect its structure and sample rows.",
@@ -1560,6 +1577,11 @@ export const dataIngestionEnUS = {
       tableTypePlaceholder: "Select table type",
       tableTypeShooting: "Shooting bulletin",
       tableTypeSpreadsheet: "General military table",
+      tableTypePerFileHint: "Select a table type for each table attachment",
+      mappingRuleRequired:
+        "Select a mapping rule before sending a general military-table attachment",
+      ruleConfiguredLabel: "Template: {{rule}}",
+      defaultRuleShort: "Platform default",
       sheetCount: "{{count}} worksheets",
       headerColumns: "Recognized headers",
       batchPlan: "Batch Ingestion Plan",

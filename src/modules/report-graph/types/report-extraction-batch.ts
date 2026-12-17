@@ -13,6 +13,26 @@ export type ReportExtractionBatchItem = {
   run_id: string;
   reused: boolean;
   error: string;
+  rule?: ReportExtractionBatchRule | null;
+};
+
+export type ReportExtractionBatchRule = {
+  source: string;
+  profile_id: string;
+  rule_mode?: string;
+  table_type?: string;
+  version: string;
+  checksum: string;
+  rule_format: string;
+  adapter?: string;
+  applicable_file_types?: string[];
+  application_mode: string;
+};
+
+export type ReportExtractionBatchItemAssignment = {
+  index: number;
+  rule_profile_id?: string;
+  table_type?: "shooting_bulletin" | "spreadsheet_table" | "";
 };
 
 export type ReportExtractionBatchResult = {
@@ -20,13 +40,6 @@ export type ReportExtractionBatchResult = {
   status: "accepted" | "partial";
   max_files: number;
   concurrency: number;
-  rule?: {
-    source: string;
-    profile_id: string;
-    version: string;
-    checksum: string;
-    rule_format: string;
-    application_mode: string;
-  };
+  rule?: ReportExtractionBatchRule;
   items: ReportExtractionBatchItem[];
 };

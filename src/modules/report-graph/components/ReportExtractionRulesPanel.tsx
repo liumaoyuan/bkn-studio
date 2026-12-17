@@ -94,6 +94,7 @@ export type ReportExtractionRulesPanelProps = {
   canManage?: boolean;
   compact?: boolean;
   mode?: ReportExtractionRuleMode;
+  showModeTabs?: boolean;
   spaceId?: string;
   onChanged?: () => void | Promise<void>;
   onCatalogLoaded?: (catalog: ReportGraphRuleCatalog) => void;
@@ -185,6 +186,7 @@ function previewMetadata(metadata: Record<string, unknown>) {
 export function ReportExtractionRulesPanel({
   canManage = true,
   mode = "agent",
+  showModeTabs = true,
   spaceId = "",
   onChanged,
   onCatalogLoaded,
@@ -670,23 +672,36 @@ export function ReportExtractionRulesPanel({
         title={t("reportGraph.rules.title")}
       >
         <Space direction="vertical" size={14} style={{ width: "100%" }}>
-          <Tabs
-            activeKey={activeMode}
-            items={[
-              {
-                key: "agent",
-                label: t("reportGraph.rules.agentRulesTab"),
-              },
-              {
-                key: "no_agent",
-                label: t("reportGraph.rules.noAgentRulesTab"),
-              },
-            ]}
-            onChange={(value) => {
-              setActiveMode(value as ReportExtractionRuleMode);
-              setCatalog(null);
-            }}
-          />
+          {showModeTabs ? (
+            <Tabs
+              activeKey={activeMode}
+              items={[
+                {
+                  key: "agent",
+                  label: t("reportGraph.rules.agentRulesTab"),
+                },
+                {
+                  key: "no_agent",
+                  label: t("reportGraph.rules.noAgentRulesTab"),
+                },
+              ]}
+              onChange={(value) => {
+                setActiveMode(value as ReportExtractionRuleMode);
+                setCatalog(null);
+              }}
+            />
+          ) : (
+            <Alert
+              message={t("reportGraph.rules.templateLockedModeHint", {
+                mode:
+                  activeMode === "agent"
+                    ? t("reportGraph.rules.agentRulesTab")
+                    : t("reportGraph.rules.noAgentRulesTab"),
+              })}
+              showIcon
+              type="info"
+            />
+          )}
           <Alert
             description={t("reportGraph.rules.priorityHint")}
             message={t("reportGraph.rules.priorityTitle")}

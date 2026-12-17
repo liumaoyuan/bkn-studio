@@ -41,17 +41,20 @@ vi.mock("@/modules/data-ingestion", () => ({
     acceptedFileTypes,
     interactionDisabled,
     messageContext,
+    ruleAssignments,
     sessionScopeKey,
   }: {
     acceptedFileTypes?: string;
     interactionDisabled?: boolean;
     messageContext?: string;
+    ruleAssignments?: Record<string, unknown>;
     sessionScopeKey?: string;
   }) => (
     <div
       data-accepted-file-types={acceptedFileTypes}
       data-interaction-disabled={interactionDisabled ? "true" : "false"}
       data-message-context={messageContext}
+      data-rule-assignments={JSON.stringify(ruleAssignments)}
       data-session-scope={sessionScopeKey}
       data-testid="agent-workbench"
     />
@@ -106,6 +109,26 @@ vi.mock("@/modules/report-graph/components/ReportExtractionRulesPanel", async ()
               name: "Agent 指令规则",
               file_name: "agent.yaml",
               rule_format: "agent-v1",
+              rule_mode: "agent",
+            },
+            {
+              id: "image-rule-1",
+              name: "图片规则",
+              file_name: "image.yaml",
+              checksum: "image-checksum-1234",
+              version: "user-rule-image-rule-1-v1",
+              rule_format: "agent-v1",
+              rule_mode: "agent",
+              metadata: { target_category: "annotated_image" },
+            },
+            {
+              id: "sheet-agent-rule-1",
+              name: "通用表格映射规则",
+              file_name: "sheet.yaml",
+              checksum: "sheet-checksum-1234",
+              version: "user-rule-sheet-agent-rule-1-v1",
+              rule_format: "adapter-v1",
+              adapter: "spreadsheet_table",
               rule_mode: "agent",
             },
           ],
@@ -218,7 +241,32 @@ describe("ReportGraphAgentPage", () => {
       "false",
     );
     expect(screen.getByTestId("extraction-rules")).toBeInTheDocument();
-    expect(screen.getByText("abcdef123456")).toBeInTheDocument();
+    expect(screen.getAllByText("abcdef123456").length).toBeGreaterThan(0);
+  });
+
+  it("configures Agent templates independently per file category", async () => {
+    window.localStorage.setItem(
+      "report-graph.storage-confirmation:space-test:graph-test",
+      "confirmed",
+    );
+
+    renderPage();
+
+    await screen.findAllByText("abcdef123456");
+    const imageSelect = screen.getByTestId("agent-rule-select-annotated_image");
+    fireEvent.mouseDown(imageSelect.querySelector(".ant-select-selector") ?? imageSelect);
+    fireEvent.click(await screen.findByText("图片规则 · image.yaml"));
+
+    await waitFor(() => {
+      const context =
+        screen.getByTestId("agent-workbench").getAttribute("data-message-context") || "";
+      const assignments =
+        screen.getByTestId("agent-workbench").getAttribute("data-rule-assignments") || "";
+      expect(context).toContain("rule_profile_id=image-rule-1");
+      expect(context).toContain("reportGraph.rules.categoryImage");
+      expect(assignments).toContain('"annotated_image"');
+      expect(assignments).not.toContain('"document"');
+    });
   });
 
   it("reloads extraction rules when the data space changes", async () => {

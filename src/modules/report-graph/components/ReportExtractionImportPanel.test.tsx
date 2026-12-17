@@ -332,8 +332,8 @@ describe("ReportExtractionImportPanel", () => {
     fireEvent.click(within(modeEntry).getByText("无 Agent 基础抽取"));
     await screen.findByText("当前规则详情");
 
-    const comboboxes = screen.getAllByRole("combobox");
-    fireEvent.mouseDown(comboboxes[comboboxes.length - 1]);
+    const ruleSelect = screen.getByTestId("no-agent-rule-select-document");
+    fireEvent.mouseDown(ruleSelect.querySelector("input[role='combobox']") ?? ruleSelect);
     fireEvent.click(await screen.findByText(/舰艇结构化规则/));
 
     const inputs = container.querySelectorAll<HTMLInputElement>('input[type="file"]');
@@ -445,8 +445,8 @@ describe("ReportExtractionImportPanel", () => {
       within(screen.getByTestId("report-extraction-mode-entry")).getByText("无 Agent 基础抽取"),
     );
     await screen.findByText("当前规则详情");
-    const comboboxes = screen.getAllByRole("combobox");
-    fireEvent.mouseDown(comboboxes[comboboxes.length - 1]);
+    const ruleSelect = screen.getByTestId("no-agent-rule-select-spreadsheet_table");
+    fireEvent.mouseDown(ruleSelect.querySelector("input[role='combobox']") ?? ruleSelect);
     fireEvent.click(await screen.findByText(/舰艇活动通用表规则/));
 
     const inputs = container.querySelectorAll<HTMLInputElement>('input[type="file"]');
@@ -584,6 +584,162 @@ describe("ReportExtractionImportPanel", () => {
       }),
     );
   }, 20_000);
+
+  it("submits mixed file types with independent rules and table types", async () => {
+    mocks.getRules.mockResolvedValue({
+      mode: "no_agent",
+      precedence: ["explicit_user", "mode_default", "builtin_fallback"],
+      effective: {
+        source: "default",
+        rule_profile_id: "",
+        version: "report-graph-no-agent-default-rules-v1",
+        checksum: "no-agent-default",
+        name: "无 Agent 平台默认抽取规则",
+        content: "# 默认规则",
+        rule_format: "no_agent_default",
+        rule_mode: "no_agent",
+      },
+      default: {
+        source: "default",
+        rule_profile_id: "",
+        version: "report-graph-no-agent-default-rules-v1",
+        checksum: "no-agent-default",
+        name: "无 Agent 平台默认抽取规则",
+        content: "# 默认规则",
+        rule_format: "no_agent_default",
+        rule_mode: "no_agent",
+      },
+      user_profiles: [
+        {
+          id: "doc-rule-1",
+          name: "文档结构化规则",
+          file_name: "doc.yaml",
+          rule_format: "structured-v1",
+          application_mode: "extend",
+          applicable_file_types: ["txt", "md", "docx", "pdf", "zip"],
+          rule_mode: "no_agent",
+          no_agent_compatible: true,
+        },
+        {
+          id: "image-rule-1",
+          name: "图片标注规则",
+          file_name: "image.yaml",
+          rule_format: "adapter-v1",
+          adapter: "annotated_image",
+          application_mode: "extend",
+          applicable_file_types: ["jpg", "jpeg", "png", "webp", "bmp", "tif", "tiff", "zip"],
+          rule_mode: "no_agent",
+          no_agent_compatible: true,
+        },
+        {
+          id: "shooting-rule-1",
+          name: "射击公告自定义规则",
+          file_name: "shooting.yaml",
+          rule_format: "adapter-v1",
+          adapter: "shooting_bulletin",
+          application_mode: "extend",
+          applicable_file_types: ["csv", "xlsx", "xlsm", "zip"],
+          rule_mode: "no_agent",
+          no_agent_compatible: true,
+        },
+        {
+          id: "sheet-rule-1",
+          name: "通用表映射规则",
+          file_name: "sheet.yaml",
+          rule_format: "adapter-v1",
+          adapter: "spreadsheet_table",
+          application_mode: "extend",
+          applicable_file_types: ["csv", "xlsx", "xlsm", "zip"],
+          rule_mode: "no_agent",
+          no_agent_compatible: true,
+        },
+      ],
+    });
+    mocks.submitBatch.mockResolvedValue({
+      batch_id: "mixed-batch-1",
+      status: "accepted",
+      max_files: 20,
+      concurrency: 2,
+      items: [
+        {
+          index: 1,
+          filename: "report.txt",
+          status: "accepted",
+          report_id: "report-1",
+          run_id: "run-1",
+          reused: false,
+          error: "",
+        },
+      ],
+    });
+
+    const { container } = render(
+      <ReportExtractionImportPanel
+        canUseAgent
+        onOpenAgent={vi.fn()}
+        onOpenReportGraph={vi.fn()}
+        spaceId="space-1"
+        spaceName="测试空间"
+      />,
+    );
+    await waitFor(() => expect(mocks.getRules).toHaveBeenCalledWith("no_agent"));
+    fireEvent.click(
+      within(screen.getByTestId("report-extraction-mode-entry")).getByText("无 Agent 基础抽取"),
+    );
+    await screen.findByText("当前规则详情");
+
+    const selectRule = async (testId: string, label: RegExp) => {
+      const select = screen.getByTestId(testId);
+      fireEvent.mouseDown(select.querySelector("input[role='combobox']") ?? select);
+      fireEvent.click(await screen.findByText(label));
+    };
+    await selectRule("no-agent-rule-select-document", /^文档结构化规则/);
+    await selectRule("no-agent-rule-select-annotated_image", /^图片标注规则/);
+    await selectRule("no-agent-rule-select-shooting_bulletin", /^射击公告自定义规则/);
+    await selectRule("no-agent-rule-select-spreadsheet_table", /^通用表映射规则/);
+
+    const reportFile = new File(["doc"], "report.txt", { type: "text/plain" });
+    const imageFile = new File(["img"], "annotated.png", { type: "image/png" });
+    const shootingFile = new File(["a"], "shooting.csv", { type: "text/csv" });
+    const genericFile = new File(["b"], "generic.csv", { type: "text/csv" });
+    const inputs = container.querySelectorAll<HTMLInputElement>('input[type="file"]');
+    fireEvent.change(inputs[inputs.length - 1], {
+      target: { files: [reportFile, imageFile, shootingFile, genericFile] },
+    });
+
+    const firstTableType = await screen.findByTestId("no-agent-table-type-select");
+    fireEvent.mouseDown(firstTableType.querySelector("input[role='combobox']") ?? firstTableType);
+    fireEvent.click(await screen.findByText("射击公告"));
+
+    const secondTableType = screen.getByTestId("no-agent-table-type-select-1");
+    fireEvent.mouseDown(secondTableType.querySelector("input[role='combobox']") ?? secondTableType);
+    fireEvent.click((await screen.findAllByText("通用军事表格")).at(-1)!);
+
+    fireEvent.click(screen.getByRole("button", { name: "开始无 Agent 抽取" }));
+    await waitFor(() =>
+      expect(mocks.submitBatch).toHaveBeenCalledWith(
+        [reportFile, imageFile, shootingFile, genericFile],
+        "graph-1",
+        "",
+        "",
+        "",
+        [
+          { index: 1, rule_profile_id: "doc-rule-1", table_type: "" },
+          { index: 2, rule_profile_id: "image-rule-1", table_type: "" },
+          {
+            index: 3,
+            rule_profile_id: "shooting-rule-1",
+            table_type: "shooting_bulletin",
+          },
+          {
+            index: 4,
+            rule_profile_id: "sheet-rule-1",
+            table_type: "spreadsheet_table",
+          },
+        ],
+      ),
+    );
+  });
 
   it("blocks mixed-type ZIP archives with an explicit split warning", async () => {
     const zipBytes = zipSync({

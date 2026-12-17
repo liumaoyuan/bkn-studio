@@ -6,6 +6,10 @@
  */
 
 import { IngestionAgentPanel } from "@/modules/data-ingestion/components/IngestionAgentPanel";
+import type {
+  ReportRuleAssignment,
+  ReportRuleCategory,
+} from "@/modules/report-graph/lib/report-rule-categories";
 
 export type AgentWorkbenchSceneProps = {
   acceptedFileTypes?: string;
@@ -14,6 +18,7 @@ export type AgentWorkbenchSceneProps = {
   canManage?: boolean;
   interactionDisabled?: boolean;
   messageContext?: string;
+  ruleAssignments?: Partial<Record<ReportRuleCategory, ReportRuleAssignment>>;
   sessionScopeKey?: string;
   onDataChanged?: () => void | Promise<void>;
   showBatchPlans?: boolean;
