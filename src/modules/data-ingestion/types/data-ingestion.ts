@@ -6,7 +6,7 @@
  */
 
 export type DataIngestionView =
-  "overview" | "import" | "pipelines" | "sources" | "catalog" | "auto-scan" | "agent";
+  "overview" | "import" | "pipelines" | "sources" | "catalog" | "versions" | "auto-scan" | "agent";
 
 export type JsonObject = Record<string, unknown>;
 
@@ -60,6 +60,9 @@ export interface DataIngestionSourceRoute {
   target_dataset_id: string;
   target_dataset_name: string;
   target_dataset_type?: string;
+  target_table_id?: string;
+  target_table_name?: string;
+  matching_strategy?: "fixed" | "schema_match";
   template_code: string;
   template_name?: string;
   supported_types?: string[];
@@ -76,6 +79,8 @@ export interface DataIngestionSourceRouteSpec {
   match: JsonObject;
   target_dataset_id?: string;
   target_dataset_ref?: string;
+  target_table_id?: string;
+  matching_strategy?: "fixed" | "schema_match";
   template_code?: string;
   enabled?: boolean;
 }
@@ -89,6 +94,9 @@ export interface DataIngestionSourceRoutePlan {
     target_dataset_id: string;
     target_dataset_name: string;
     target_dataset_type?: string;
+    target_table_id?: string;
+    target_table_name?: string;
+    matching_strategy?: "fixed" | "schema_match";
     template_code: string;
     template_name?: string;
     supported_types?: string[];
@@ -141,9 +149,69 @@ export interface DataIngestionDataset {
   partition_mode?: string;
   record_count: number;
   current_run_id?: string;
+  lifecycle_status?: string;
+  table_count?: number;
+  default_table_id?: string;
+  tables?: DataIngestionDatasetTable[];
   publication_status?: string;
   last_ingested_at: string | null;
   created_at: string;
+}
+
+export interface DataIngestionDatasetTable {
+  id: string;
+  dataset_id: string;
+  display_name: string;
+  slug: string;
+  is_default: boolean;
+  table_type: string;
+  schema_signature: string;
+  field_schema: Array<Record<string, unknown>>;
+  physical_table: string;
+  storage_mode: string;
+  partition_mode: string;
+  upsert_keys: string[];
+  record_count: number;
+  current_run_id: string;
+  current_version_number: number;
+  table_revision: number;
+  source_metadata?: JsonObject | null;
+  quality_status: string;
+  publication_status: string;
+  legacy_dataset_id?: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface DataIngestionDatasetVersion {
+  id: string;
+  run_id: string;
+  dataset_id: string;
+  table_id: string;
+  table_name: string;
+  status: string;
+  version_number: number;
+  is_current: boolean;
+  resource_key: string;
+  member_key: string;
+  template_code: string;
+  pipeline_signature?: string;
+  original_name: string;
+  source_object: string;
+  inserted_count: number;
+  updated_count: number;
+  duplicate_count: number;
+  error_count: number;
+  snapshot_record_count?: number;
+  can_restore?: boolean;
+  restored_from_run_id?: string;
+  restore_mode?: string;
+  created_at: string;
+  started_at: string | null;
+  finished_at: string | null;
+  error_message: string;
+  raw_snapshot_path?: string;
+  raw_snapshot_status?: string;
 }
 
 export interface DataIngestionAssetMetrics {
@@ -224,6 +292,11 @@ export interface DataIngestionStage {
   status: string;
   input_count: number;
   output_count: number;
+  changed_count?: number;
+  warning_count?: number;
+  rejected_count?: number;
+  rule_version?: string;
+  error_message?: string;
   duration_ms: number;
   summary: JsonObject;
   logs: string[];
@@ -318,6 +391,9 @@ export interface DataIngestionRun {
   id: string;
   duplicate?: boolean;
   dataset_id: string;
+  table_id?: string;
+  table_name?: string;
+  batch_id?: string;
   source_id: string | null;
   template_code: string;
   status: string;
@@ -333,6 +409,9 @@ export interface DataIngestionRun {
   version_number?: number;
   is_current?: boolean;
   activated_at?: string | null;
+  restored_from_run_id?: string;
+  restore_mode?: string;
+  pipeline_signature?: string;
   fetched_count: number;
   inserted_count: number;
   updated_count: number;
@@ -349,6 +428,40 @@ export interface DataIngestionRun {
   extraction_status?: string;
   quality_metadata?: JsonObject | null;
   assets?: DataIngestionRunAsset[];
+}
+
+export interface DataIngestionTableMatchPreview {
+  dataset_id: string;
+  filename: string;
+  sheet_name: string;
+  table_id: string;
+  display_name: string;
+  table_action: "reuse" | "create" | "invalid";
+  reason: string;
+}
+
+export interface DataIngestionExportTask {
+  id: string;
+  dataset_id: string;
+  table_ids: string[];
+  format: "csv" | "xlsx" | "json" | "jsonl" | "zip";
+  status: "queued" | "running" | "completed" | "failed" | "cancelled" | "expired";
+  progress: number;
+  total_records: number;
+  exported_records: number;
+  include_history: boolean;
+  include_raw: boolean;
+  filters: Record<string, unknown>;
+  file_name: string;
+  file_size: number;
+  error_message: string;
+  cancel_requested: boolean;
+  retry_count: number;
+  created_by: string;
+  created_at: string | null;
+  started_at: string | null;
+  finished_at: string | null;
+  expires_at: string | null;
 }
 
 export interface DataIngestionRunAsset {
@@ -373,6 +486,8 @@ export type DataIngestionRunListItem = Omit<
 export interface DataIngestionDatasetRecord {
   id: string;
   dataset_id: string;
+  table_id?: string | null;
+  table_name?: string;
   run_id: string;
   record_key?: string;
   data_type: string;
@@ -381,6 +496,10 @@ export interface DataIngestionDatasetRecord {
   source_id: string | null;
   source_object: string;
   source_locator?: JsonObject | null;
+  raw_locator?: JsonObject | null;
+  revisions?: Array<Record<string, unknown>>;
+  run?: Record<string, unknown>;
+  table?: DataIngestionDatasetTable;
   stable_record_id: string;
   created_at: string;
 }
@@ -428,6 +547,7 @@ export interface DataIngestionQualityReport {
 export interface DataIngestionQualityCheck {
   id: string;
   dataset_id: string;
+  table_id?: string;
   status: "not_started" | "queued" | "running" | "completed" | "failed";
   scope: "full";
   total_records: number;
@@ -440,16 +560,19 @@ export interface DataIngestionQualityCheck {
 
 export interface DataIngestionDatasetPublication {
   dataset_id: string;
+  table_id?: string;
+  table_name?: string;
   catalog_id: string;
   resource_id: string;
   status: string;
-  discovery_started: boolean;
+  discovery_started?: boolean;
   last_error: string;
   last_published_at: string | null;
 }
 
 export interface DataIngestionDatasetContract {
   dataset: DataIngestionDataset;
+  table?: DataIngestionDatasetTable;
   schema: DataIngestionDatasetSchema;
   quality: DataIngestionQualityReport;
   publication: DataIngestionDatasetPublication;
@@ -556,6 +679,8 @@ export interface DataIngestionAutoScanJob {
   source_type: string;
   dataset_id: string | null;
   dataset_name: string;
+  target_table_id?: string | null;
+  target_table_name?: string;
   routing_mode: "single" | "routes";
   template_code: string;
   scan_type: string;
@@ -593,6 +718,9 @@ export interface DataIngestionScanEvent {
   scan_run_id?: string;
   item_type: string;
   item_name: string;
+  table_id?: string;
+  table_name?: string;
+  table_action?: string;
   source_identity: string;
   previous_source_identity: string;
   change_type:
@@ -813,6 +941,8 @@ export interface DataIngestionBatchRun {
   id: string;
   run_id: string;
   dataset_id: string;
+  table_id?: string;
+  table_name?: string;
   sheet_name: string;
   status: string;
   inserted_count: number;
@@ -830,6 +960,9 @@ export interface DataIngestionBatchGroup {
   template_code: string;
   target_dataset_id: string | null;
   target_dataset_name: string;
+  target_table_id?: string | null;
+  target_table_name?: string;
+  table_intent?: JsonObject | null;
   dataset_action: string;
   dataset_create_spec: JsonObject;
   dataset_confirmation?: {
@@ -855,6 +988,9 @@ export interface DataIngestionBatchItem {
   template_code: string;
   target_dataset_id: string | null;
   target_dataset_name: string;
+  target_table_id?: string | null;
+  target_table_name?: string;
+  table_intent?: JsonObject | null;
   target_source: string;
   dataset_action: string;
   dataset_create_spec: JsonObject;

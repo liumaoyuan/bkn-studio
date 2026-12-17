@@ -21,7 +21,8 @@ import { dataIngestionService } from "@/modules/data-ingestion/services/data-ing
 import { getCatalog, listCatalogs, type CatalogRecord } from "@/shared/catalog";
 
 export const DATA_INGESTION_CATALOG_ID = "data-ingestion";
-const RESOURCE_PREFIX = "data-ingestion:dataset:";
+const DATASET_RESOURCE_PREFIX = "data-ingestion:dataset:";
+const TABLE_RESOURCE_PREFIX = "data-ingestion:table:";
 
 type ControlDatabaseStatus = {
   configured: boolean;
@@ -44,6 +45,25 @@ type IngestionDataset = {
   record_count: number;
   slug: string;
   target_table: string;
+  table_count?: number;
+  default_table_id?: string;
+  tables?: IngestionTable[];
+};
+
+type IngestionTable = {
+  id: string;
+  dataset_id: string;
+  display_name: string;
+  slug: string;
+  is_default: boolean;
+  table_type: string;
+  schema_signature: string;
+  field_schema: Array<Record<string, unknown>>;
+  record_count: number;
+  current_version_number: number;
+  table_revision: number;
+  publication_status: string;
+  quality_status: string;
 };
 
 type IngestionDatasetSchema = {
@@ -143,18 +163,34 @@ function scopedConfig(spaceId: string) {
 }
 
 function resourceId(spaceId: string, datasetId: string) {
-  return `${RESOURCE_PREFIX}${encodeURIComponent(spaceId)}:${encodeURIComponent(datasetId)}`;
+  return `${DATASET_RESOURCE_PREFIX}${encodeURIComponent(spaceId)}:${encodeURIComponent(datasetId)}`;
 }
 
-function parseResourceId(id: string): { datasetId: string; spaceId: string } | null {
-  if (!id.startsWith(RESOURCE_PREFIX)) {
+function tableResourceId(spaceId: string, datasetId: string, tableId: string) {
+  return `${TABLE_RESOURCE_PREFIX}${encodeURIComponent(spaceId)}:${encodeURIComponent(datasetId)}:${encodeURIComponent(tableId)}`;
+}
+
+function parseResourceId(
+  id: string,
+):
+  | { kind: "dataset"; datasetId: string; spaceId: string }
+  | { kind: "table"; datasetId: string; spaceId: string; tableId: string }
+  | null {
+  if (id.startsWith(DATASET_RESOURCE_PREFIX)) {
+    const [spaceId, datasetId] = id
+      .slice(DATASET_RESOURCE_PREFIX.length)
+      .split(":")
+      .map((value) => decodeURIComponent(value));
+    return spaceId && datasetId ? { kind: "dataset", datasetId, spaceId } : null;
+  }
+  if (!id.startsWith(TABLE_RESOURCE_PREFIX)) {
     return null;
   }
-  const [spaceId, datasetId] = id
-    .slice(RESOURCE_PREFIX.length)
+  const [spaceId, datasetId, tableId] = id
+    .slice(TABLE_RESOURCE_PREFIX.length)
     .split(":")
     .map((value) => decodeURIComponent(value));
-  return spaceId && datasetId ? { datasetId, spaceId } : null;
+  return spaceId && datasetId && tableId ? { kind: "table", datasetId, spaceId, tableId } : null;
 }
 
 export async function listControlSpaces(): Promise<IngestionSpace[]> {
@@ -203,7 +239,32 @@ function mapDataset(item: SpaceDataset, catalogId: string): CatalogResource {
     rowCount: item.dataset.record_count,
     schema: [],
     sourceIdentifier: `${item.space.name} / ${item.dataset.slug}`,
-    tags: [item.dataset.data_type],
+    tags: [
+      item.dataset.data_type,
+      ...((item.dataset.tables?.length ?? 0) > 1 ? ["multi_table"] : []),
+    ],
+    updateTime: updatedAt,
+  };
+}
+
+function mapTable(item: SpaceDataset, table: IngestionTable, catalogId: string): CatalogResource {
+  const updatedAt = item.dataset.last_ingested_at || item.dataset.created_at;
+  return {
+    catalogId,
+    category: "table",
+    columnCount: table.field_schema?.length ?? null,
+    createTime: item.dataset.created_at,
+    description: item.dataset.description,
+    enabled: true,
+    expectedUpdateTime: Date.parse(updatedAt) || 0,
+    id: tableResourceId(item.space.id, item.dataset.id, table.id),
+    localIndexStatus: "unavailable",
+    name: `${item.dataset.name} / ${table.display_name}`,
+    operations: ["view_detail", "query_data"],
+    rowCount: table.record_count,
+    schema: [],
+    sourceIdentifier: `${item.space.name} / ${item.dataset.slug} / ${table.slug}`,
+    tags: [table.table_type],
     updateTime: updatedAt,
   };
 }
@@ -260,7 +321,7 @@ export async function getIngestionCatalogRecord(keyword = ""): Promise<CatalogRe
 export async function listIngestionCatalogResources(
   query: ResourceListQuery,
 ): Promise<{ items: CatalogResource[]; total: number }> {
-  if (query.category && query.category !== "dataset") {
+  if (query.category && !["dataset", "table"].includes(query.category)) {
     return { items: [], total: 0 };
   }
   const bindings = await listIngestionCatalogBindings();
@@ -274,23 +335,39 @@ export async function listIngestionCatalogResources(
       )
       .map((binding) => binding.spaceId),
   );
-  const datasets = (await listAllDatasets(query.keyword))
+  const items = (await listAllDatasets(query.keyword))
     .filter((item) => allowedSpaceIds.has(item.space.id))
-    .map((item) => mapDataset(item, targetedCatalogId ?? DATA_INGESTION_CATALOG_ID));
-  datasets.sort((left, right) => left.name.localeCompare(right.name));
+    .flatMap((item) => [
+      ...(query.category && query.category !== "dataset"
+        ? []
+        : [mapDataset(item, targetedCatalogId ?? DATA_INGESTION_CATALOG_ID)]),
+      ...(query.category && query.category !== "table"
+        ? []
+        : (item.dataset.tables ?? []).map((table) =>
+            mapTable(item, table, targetedCatalogId ?? DATA_INGESTION_CATALOG_ID),
+          )),
+    ]);
+  items.sort((left, right) => left.name.localeCompare(right.name));
   if (query.direction === "desc") {
-    datasets.reverse();
+    items.reverse();
   }
   const offset = Math.max(0, query.offset ?? 0);
   const limit = query.limit ?? 500;
   return {
-    items: limit === -1 ? datasets.slice(offset) : datasets.slice(offset, offset + limit),
-    total: datasets.length,
+    items: limit === -1 ? items.slice(offset) : items.slice(offset, offset + limit),
+    total: items.length,
   };
 }
 
 export async function getIngestionCatalogResources(ids: string[]): Promise<CatalogResource[]> {
-  const requested = new Set(ids.filter((id) => parseResourceId(id)));
+  const requested = new Map(
+    ids
+      .map((id) => [id, parseResourceId(id)] as const)
+      .filter(
+        (entry): entry is readonly [string, NonNullable<ReturnType<typeof parseResourceId>>] =>
+          entry[1] !== null,
+      ),
+  );
   if (requested.size === 0) {
     return [];
   }
@@ -299,30 +376,41 @@ export async function getIngestionCatalogResources(ids: string[]): Promise<Catal
   const catalogBySpace = new Map(
     bindings.map((binding) => [binding.spaceId, binding.catalogId ?? DATA_INGESTION_CATALOG_ID]),
   );
-  const matches = all.filter((item) => requested.has(resourceId(item.space.id, item.dataset.id)));
-  return Promise.all(
-    matches.map(async (item) => {
-      const [schema, resource] = await Promise.all([
-        http
-          .get<IngestionDatasetSchema>(
-            `/data-ingestion/datasets/${encodeURIComponent(item.dataset.id)}/schema`,
-            scopedConfig(item.space.id),
-          )
-          .then((response) => response.data),
-        Promise.resolve(
-          mapDataset(item, catalogBySpace.get(item.space.id) ?? DATA_INGESTION_CATALOG_ID),
-        ),
-      ]);
-      return {
-        ...resource,
-        columnCount: schema.fields.length,
-        schema: schema.fields.map((field) => ({
+  const resources: CatalogResource[] = [];
+  for (const parsed of requested.values()) {
+    const item = all.find(
+      (candidate) =>
+        candidate.space.id === parsed.spaceId && candidate.dataset.id === parsed.datasetId,
+    );
+    if (!item) continue;
+    const catalogId = catalogBySpace.get(item.space.id) ?? DATA_INGESTION_CATALOG_ID;
+    const table =
+      parsed.kind === "table"
+        ? (item.dataset.tables ?? []).find((candidate) => candidate.id === parsed.tableId)
+        : undefined;
+    if (parsed.kind === "table" && !table) continue;
+    const schemaEndpoint = table
+      ? `/data-ingestion/datasets/${encodeURIComponent(item.dataset.id)}/tables/${encodeURIComponent(table.id)}/schema`
+      : `/data-ingestion/datasets/${encodeURIComponent(item.dataset.id)}/schema`;
+    const canLoadSchema = Boolean(table) || (item.dataset.tables?.length ?? 0) <= 1;
+    const schema = canLoadSchema
+      ? await http
+          .get<IngestionDatasetSchema>(schemaEndpoint, scopedConfig(item.space.id))
+          .then((response) => response.data)
+          .catch(() => null)
+      : null;
+    const resource = table ? mapTable(item, table, catalogId) : mapDataset(item, catalogId);
+    resources.push({
+      ...resource,
+      columnCount: schema?.fields.length ?? resource.columnCount,
+      schema:
+        schema?.fields.map((field) => ({
           name: field.name,
           type: field.data_type,
-        })),
-      };
-    }),
-  );
+        })) ?? [],
+    });
+  }
+  return resources;
 }
 
 export async function previewIngestionCatalogResource(
@@ -333,17 +421,28 @@ export async function previewIngestionCatalogResource(
   if (!parsed) {
     return { rows: [], total: 0 };
   }
+  let tableId = parsed.kind === "table" ? parsed.tableId : "";
+  if (!tableId) {
+    const all = await listAllDatasets();
+    const item = all.find(
+      (candidate) =>
+        candidate.space.id === parsed.spaceId && candidate.dataset.id === parsed.datasetId,
+    );
+    tableId =
+      item?.dataset.default_table_id ||
+      (item?.dataset.tables?.length === 1 ? item.dataset.tables[0].id : "");
+  }
+  const recordsPath = tableId
+    ? `/data-ingestion/datasets/${encodeURIComponent(parsed.datasetId)}/tables/${encodeURIComponent(tableId)}/records`
+    : `/data-ingestion/datasets/${encodeURIComponent(parsed.datasetId)}/records`;
   const response = await http
-    .get<IngestionRecordsResponse>(
-      `/data-ingestion/datasets/${encodeURIComponent(parsed.datasetId)}/records`,
-      {
-        ...scopedConfig(parsed.spaceId),
-        params: {
-          page: Math.floor(query.offset / Math.max(1, query.limit)) + 1,
-          page_size: query.limit,
-        },
+    .get<IngestionRecordsResponse>(recordsPath, {
+      ...scopedConfig(parsed.spaceId),
+      params: {
+        page: Math.floor(query.offset / Math.max(1, query.limit)) + 1,
+        page_size: query.limit,
       },
-    )
+    })
     .then((result) => result.data);
   return {
     querySource: "source",

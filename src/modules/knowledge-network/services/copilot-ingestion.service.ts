@@ -17,6 +17,13 @@ export interface CopilotIngestionDataset {
   description: string;
   dataType: string;
   recordCount: number;
+  defaultTableId?: string;
+  tables?: Array<{
+    id: string;
+    name: string;
+    recordCount: number;
+    tableType: string;
+  }>;
 }
 
 export interface CopilotIngestionDatasetList {
@@ -57,6 +64,13 @@ export async function listCopilotIngestionDatasets(): Promise<CopilotIngestionDa
         description: item.description ?? "",
         dataType: item.data_type,
         recordCount: item.record_count,
+        defaultTableId: item.default_table_id,
+        tables: (item.tables ?? []).map((table) => ({
+          id: table.id,
+          name: table.display_name,
+          recordCount: table.record_count,
+          tableType: table.table_type,
+        })),
       }))
       .sort((left, right) => right.recordCount - left.recordCount),
   };
@@ -79,12 +93,27 @@ const csvCell = (value: unknown): string => {
  */
 export async function buildCopilotIngestionSample(
   dataset: CopilotIngestionDataset,
+  tableId = "",
 ): Promise<CopilotIngestionSample> {
-  await readySpace();
-  const page = await dataIngestionService.listRecords(dataset.id, {
-    page: 1,
-    pageSize: SAMPLE_LIMIT,
-  });
+  const space = await readySpace();
+  const selectedTableId =
+    tableId ||
+    dataset.defaultTableId ||
+    (dataset.tables?.length === 1 ? dataset.tables[0].id : "") ||
+    dataset.tables?.[0]?.id ||
+    "";
+  if (!selectedTableId && (dataset.tables?.length ?? 0) > 1) {
+    throw new Error("该数据集包含多张表，请先选择要读取的表");
+  }
+  const page = selectedTableId
+    ? await dataIngestionService.listTableRecordsForSpace(space.id, dataset.id, selectedTableId, {
+        page: 1,
+        pageSize: SAMPLE_LIMIT,
+      })
+    : await dataIngestionService.listRecords(dataset.id, {
+        page: 1,
+        pageSize: SAMPLE_LIMIT,
+      });
   const records = page.items ?? [];
   if (records.length === 0) {
     throw new Error("该数据集还没有记录，请先完成入库");
@@ -110,7 +139,8 @@ export async function buildCopilotIngestionSample(
     lines.push(columns.map((column) => csvCell(payload[column])).join(","));
   }
 
-  const fileName = `${dataset.name || "dataset"}.csv`;
+  const selectedTable = dataset.tables?.find((table) => table.id === selectedTableId);
+  const fileName = `${selectedTable?.name || dataset.name || "dataset"}.csv`;
   return {
     fileName,
     file: new File([`\uFEFF${lines.join("\n")}`], fileName, { type: "text/csv" }),

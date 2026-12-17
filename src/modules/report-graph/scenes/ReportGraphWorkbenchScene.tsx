@@ -55,6 +55,10 @@ import { ReportGraphGraph } from "@/modules/report-graph/components/ReportGraphG
 import { ReportExtractionRulesPanel } from "@/modules/report-graph/components/ReportExtractionRulesPanel";
 import { ReportWarningDetails } from "@/modules/report-graph/components/ReportWarningDetails";
 import {
+  ReportExportModal,
+  type ReportExportSelection,
+} from "@/modules/report-graph/components/ReportExportModal";
+import {
   mergeReportWarnings,
   warningTitleKey,
 } from "@/modules/report-graph/components/warning-details";
@@ -86,6 +90,7 @@ import type {
   HardCaseView,
   LexiconTermView,
   PageResult,
+  ProjectionHistoryItem,
   ReportDetail,
   ReportDerivedState,
   ReportGraphCapabilities,
@@ -355,6 +360,9 @@ export function ReportGraphWorkbenchScene() {
   const [selectedTimelineItem, setSelectedTimelineItem] = useState<TimelineItem | null>(null);
   const [sync, setSync] = useState<SyncOverview | null>(null);
   const [deadLetters, setDeadLetters] = useState<PageResult<DeadLetterView>>(emptyPage());
+  const [projectionHistory, setProjectionHistory] =
+    useState<PageResult<ProjectionHistoryItem>>(emptyPage());
+  const [projectionHistoryPage, setProjectionHistoryPage] = useState(1);
   const [evaluation, setEvaluation] = useState<{
     dataset_version: string;
     runs: EvaluationRunView[];
@@ -410,6 +418,12 @@ export function ReportGraphWorkbenchScene() {
     failures: FailedReviewSelection[];
   } | null>(null);
   const [selectedReport, setSelectedReport] = useState<ReportDetail | null>(null);
+  const [selectedReportIds, setSelectedReportIds] = useState<string[]>([]);
+  const [reportExportOpen, setReportExportOpen] = useState(false);
+  const [reportExportInitialIds, setReportExportInitialIds] = useState<string[]>([]);
+  const [reportExportInitialReports, setReportExportInitialReports] = useState<
+    ReportExportSelection[]
+  >([]);
   const [reportChunkPage, setReportChunkPage] = useState(1);
   const [reportMentionPage, setReportMentionPage] = useState(1);
   const [reportAssertionPage, setReportAssertionPage] = useState(1);
@@ -783,6 +797,21 @@ export function ReportGraphWorkbenchScene() {
     [timelineAssertionPage, timelinePage],
   );
 
+  const loadProjectionHistory = useCallback(async (page = 1) => {
+    const result = await reportGraphService.getProjectionHistory({
+      page,
+      pageSize: 20,
+    });
+    setProjectionHistory({
+      entries: result.items,
+      total: result.total,
+      page: result.page,
+      page_size: result.page_size,
+      next_cursor: null,
+    });
+    setProjectionHistoryPage(result.page || page);
+  }, []);
+
   const loadSync = useCallback(
     async (drainQueue = false, includeDetails = true) => {
       let overview = await reportGraphService.getSync();
@@ -797,11 +826,12 @@ export function ReportGraphWorkbenchScene() {
       const [dead, evalResult] = await Promise.all([
         reportGraphService.listDeadLetters({ page: deadLetterPage, pageSize: 20 }),
         reportGraphService.getEvaluation(),
+        loadProjectionHistory(projectionHistoryPage).catch(() => undefined),
       ]);
       setDeadLetters(dead);
       setEvaluation(evalResult);
     },
-    [deadLetterPage],
+    [deadLetterPage, loadProjectionHistory, projectionHistoryPage],
   );
 
   useEffect(() => {
@@ -1275,6 +1305,7 @@ export function ReportGraphWorkbenchScene() {
     setTermPage(1);
     setHardCasePage(1);
     setDeadLetterPage(1);
+    setProjectionHistoryPage(1);
   };
 
   const changeSpace = (value: string) => {
@@ -1373,9 +1404,9 @@ export function ReportGraphWorkbenchScene() {
     void navigate(location.pathname, { replace: true, state: null });
   }, [graphId, location.pathname, location.state, navigate, openReport, spaceId]);
 
-  const openReportSourceFile = async (reportId: string) => {
+  const openReportSourceFile = async (reportId: string, versionId = "") => {
     try {
-      const blob = await reportGraphService.getReportSourceBlob(reportId);
+      const blob = await reportGraphService.getReportSourceBlob(reportId, versionId);
       const url = URL.createObjectURL(blob);
       window.open(url, "_blank", "noopener,noreferrer");
       window.setTimeout(() => URL.revokeObjectURL(url), 60_000);
@@ -3137,6 +3168,19 @@ export function ReportGraphWorkbenchScene() {
             <Button type="primary" onClick={() => void navigate("/report-graph/agent")}>
               {t("reportGraph.reports.goToIngestAgent")}
             </Button>
+            <Button
+              onClick={() => {
+                setReportExportInitialIds(selectedReportIds);
+                setReportExportInitialReports([]);
+                setReportExportOpen(true);
+              }}
+            >
+              {selectedReportIds.length
+                ? t("reportGraph.export.batchAction", {
+                    count: selectedReportIds.length,
+                  })
+                : t("reportGraph.export.action")}
+            </Button>
             {reports.entries.some((record) =>
               record.latest_run?.warnings.some(
                 (warning) =>
@@ -3160,6 +3204,10 @@ export function ReportGraphWorkbenchScene() {
               onChange: (page) => void loadReports(page),
             }}
             rowKey="id"
+            rowSelection={{
+              selectedRowKeys: selectedReportIds,
+              onChange: (keys) => setSelectedReportIds(keys.map(String)),
+            }}
             scroll={{ x: 1100 }}
           />
         </Space>
@@ -4959,6 +5007,81 @@ export function ReportGraphWorkbenchScene() {
               size="small"
             />
           </Card>
+          <Card title={t("reportGraph.sync.historyTitle")}>
+            <Table
+              columns={[
+                {
+                  title: t("reportGraph.sync.historyKind"),
+                  dataIndex: "kind",
+                  width: 110,
+                  render: (value: string) => (
+                    <Tag color={value === "rebuild" ? "purple" : "blue"}>
+                      {t(`reportGraph.sync.historyKinds.${value}`, {
+                        defaultValue: value,
+                      })}
+                    </Tag>
+                  ),
+                },
+                {
+                  title: t("reportGraph.sync.trigger"),
+                  dataIndex: "trigger",
+                  width: 150,
+                },
+                {
+                  title: t("reportGraph.sync.status"),
+                  dataIndex: "status",
+                  width: 110,
+                  render: (value: string) => statusTag(value),
+                },
+                {
+                  title: t("reportGraph.sync.historyCounts"),
+                  key: "counts",
+                  render: (_, item) => (
+                    <Space wrap size={4}>
+                      <Tag>P {item.processed}</Tag>
+                      <Tag color="green">S {item.succeeded}</Tag>
+                      <Tag>K {item.skipped}</Tag>
+                      {item.failed ? <Tag color="red">F {item.failed}</Tag> : null}
+                      {item.deferred ? <Tag color="orange">D {item.deferred}</Tag> : null}
+                    </Space>
+                  ),
+                },
+                {
+                  title: t("reportGraph.sync.startedAt"),
+                  dataIndex: "started_at",
+                  width: 180,
+                  render: (value: string | null) => formatDateTimeYmdHms(value),
+                },
+                {
+                  title: t("reportGraph.sync.finishedAt"),
+                  dataIndex: "finished_at",
+                  width: 180,
+                  render: (value: string | null) => formatDateTimeYmdHms(value),
+                },
+                {
+                  title: t("reportGraph.sync.error"),
+                  dataIndex: "error",
+                  ellipsis: true,
+                },
+              ]}
+              dataSource={projectionHistory.entries}
+              locale={{ emptyText: t("reportGraph.sync.noHistory") }}
+              pagination={{
+                current: projectionHistoryPage,
+                pageSize: 20,
+                showSizeChanger: false,
+                total: projectionHistory.total,
+                onChange: (page) => {
+                  void loadProjectionHistory(page).catch((error) =>
+                    showError("reportGraph.errors.load", error),
+                  );
+                },
+              }}
+              rowKey={(item) => `${item.kind}:${item.id}`}
+              scroll={{ x: 1050 }}
+              size="small"
+            />
+          </Card>
           <Card title={t("reportGraph.sync.failureReasons")}>
             <Table
               columns={[
@@ -5351,6 +5474,25 @@ export function ReportGraphWorkbenchScene() {
 
       <Drawer
         destroyOnHidden
+        extra={
+          selectedReport ? (
+            <Button
+              onClick={() => {
+                setReportExportInitialIds([selectedReport.id]);
+                setReportExportInitialReports([
+                  {
+                    id: selectedReport.id,
+                    title: selectedReport.title,
+                    versions: selectedReport.versions,
+                  },
+                ]);
+                setReportExportOpen(true);
+              }}
+            >
+              {t("reportGraph.export.action")}
+            </Button>
+          ) : null
+        }
         open={Boolean(selectedReport)}
         title={t("reportGraph.reports.detailTitle")}
         width={960}
@@ -5507,6 +5649,19 @@ export function ReportGraphWorkbenchScene() {
                       title: t("reportGraph.reports.versionCreated"),
                       dataIndex: "created_at",
                       render: (value: string) => formatDateTimeYmdHms(value),
+                    },
+                    {
+                      title: t("reportGraph.sync.actions"),
+                      key: "actions",
+                      render: (_, record) => (
+                        <Button
+                          onClick={() => void openReportSourceFile(selectedReport.id, record.id)}
+                          size="small"
+                          type="link"
+                        >
+                          {t("reportGraph.actions.openSource")}
+                        </Button>
+                      ),
                     },
                   ]}
                   dataSource={selectedReport.versions}
@@ -6314,6 +6469,13 @@ export function ReportGraphWorkbenchScene() {
           </Form.Item>
         </Form>
       </Modal>
+      <ReportExportModal
+        graphId={graphId || "default"}
+        initialReports={reportExportInitialReports}
+        initialReportIds={reportExportInitialIds}
+        onClose={() => setReportExportOpen(false)}
+        open={reportExportOpen}
+      />
     </section>
   );
 }

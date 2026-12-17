@@ -110,7 +110,7 @@ export function groupMaritimeTimelineRecords(
   return { manifest, tables };
 }
 
-async function activateReadyDataSpace(): Promise<void> {
+async function activateReadyDataSpace(): Promise<string> {
   const spaces = await dataIngestionService.listDataSpaces();
   const space =
     spaces.find((item) => item.is_default) ?? spaces.find((item) => item.status === "ready");
@@ -118,16 +118,26 @@ async function activateReadyDataSpace(): Promise<void> {
     throw new Error("数据入库还没有可用的数据空间");
   }
   setDataIngestionSpace(space.id);
+  return space.id;
 }
 
-async function listAllDatasetRecords(datasetId: string): Promise<DataIngestionDatasetRecord[]> {
+async function listAllDatasetRecords(
+  spaceId: string,
+  datasetId: string,
+  tableId = "",
+): Promise<DataIngestionDatasetRecord[]> {
   const records: DataIngestionDatasetRecord[] = [];
   let page = 1;
   while (page <= 200) {
-    const result = await dataIngestionService.listRecords(datasetId, {
-      page,
-      pageSize: PAGE_SIZE,
-    });
+    const result = tableId
+      ? await dataIngestionService.listTableRecordsForSpace(spaceId, datasetId, tableId, {
+          page,
+          pageSize: PAGE_SIZE,
+        })
+      : await dataIngestionService.listRecords(datasetId, {
+          page,
+          pageSize: PAGE_SIZE,
+        });
     records.push(...result.items);
     if (result.items.length < PAGE_SIZE || records.length >= result.total) {
       break;
@@ -139,9 +149,10 @@ async function listAllDatasetRecords(datasetId: string): Promise<DataIngestionDa
 
 export async function loadPlatformMaritimeTimelineDataset(
   datasetId: string,
+  tableId = "",
 ): Promise<MaritimeTimelineNormalizationResult> {
-  await activateReadyDataSpace();
-  const records = await listAllDatasetRecords(datasetId);
+  const spaceId = await activateReadyDataSpace();
+  const records = await listAllDatasetRecords(spaceId, datasetId, tableId);
   if (records.length === 0) {
     throw new Error("所选态势数据集还没有记录");
   }

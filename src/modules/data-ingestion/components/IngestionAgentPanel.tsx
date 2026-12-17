@@ -93,6 +93,10 @@ const CLIENT_TABLE_PAGINATION = {
 
 const { Paragraph, Text, Title } = Typography;
 
+function stringField(value: unknown) {
+  return typeof value === "string" || typeof value === "number" ? String(value) : "";
+}
+
 type IngestionAgentPanelProps = {
   agentKey?: string;
   acceptedFileTypes?: string;
@@ -2210,6 +2214,28 @@ export function IngestionAgentPanel({
                             title: t("dataIngestion.agent.targetDataset"),
                           },
                           {
+                            key: "tableIntent",
+                            title: t("dataIngestion.detail.tableName"),
+                            render: (_, item) => {
+                              const intent = item.table_intent ?? {};
+                              const tableName =
+                                item.target_table_name || stringField(intent.display_name);
+                              const action = stringField(intent.table_action);
+                              const reason = stringField(intent.reason);
+                              return tableName ? (
+                                <Space direction="vertical" size={0}>
+                                  <Text>{tableName}</Text>
+                                  <Space size={4}>
+                                    {action ? <Tag>{action}</Tag> : null}
+                                    {reason ? <Text type="secondary">{reason}</Text> : null}
+                                  </Space>
+                                </Space>
+                              ) : (
+                                "-"
+                              );
+                            },
+                          },
+                          {
                             dataIndex: "status",
                             render: (status: string) => (
                               <Tag color={status === "failed" ? "red" : "default"}>
@@ -2236,11 +2262,15 @@ export function IngestionAgentPanel({
                           },
                           {
                             dataIndex: "runs",
-                            render: (runs: DataIngestionBatchItem["runs"]) =>
+                            render: (
+                              runs: DataIngestionBatchItem["runs"],
+                              item: DataIngestionBatchItem,
+                            ) =>
                               runs.length ? (
                                 <Space direction="vertical" size={2}>
                                   {runs.map((run) => (
                                     <Text key={run.id}>
+                                      {run.table_name ? `${run.table_name} · ` : ""}
                                       <Tag
                                         color={
                                           run.status === "failed"
@@ -2254,6 +2284,23 @@ export function IngestionAgentPanel({
                                       </Tag>
                                       {run.status}
                                       {run.error ? ` · ${run.error}` : ""}
+                                      {run.table_id && item.target_dataset_id ? (
+                                        <Button
+                                          onClick={() => {
+                                            const params = new URLSearchParams({
+                                              dataset: item.target_dataset_id || "",
+                                              table: run.table_id || "",
+                                            });
+                                            void navigate(
+                                              `/data-ingestion/versions?${params.toString()}`,
+                                            );
+                                          }}
+                                          size="small"
+                                          type="link"
+                                        >
+                                          {t("dataIngestion.versions.shortTitle")}
+                                        </Button>
+                                      ) : null}
                                     </Text>
                                   ))}
                                 </Space>

@@ -17,6 +17,7 @@ import { DatasetProvenanceDrawer } from "./DatasetProvenanceDrawer";
 
 const navigateMock = vi.hoisted(() => vi.fn());
 const listRecordsMock = vi.hoisted(() => vi.fn());
+const listTableRecordsMock = vi.hoisted(() => vi.fn());
 const listByRecordPageMock = vi.hoisted(() => vi.fn());
 const messageErrorMock = vi.hoisted(() => vi.fn());
 
@@ -41,6 +42,7 @@ vi.mock("@/framework/context/use-app-services", () => ({
 vi.mock("@/modules/data-ingestion/services/data-ingestion.service", () => ({
   dataIngestionService: {
     listRecords: listRecordsMock,
+    listTableRecordsForSpace: listTableRecordsMock,
   },
 }));
 
@@ -90,6 +92,26 @@ describe("DatasetProvenanceDrawer data usage", () => {
     });
     listRecordsMock.mockResolvedValue({
       items: [record],
+      total: 1,
+      page: 1,
+      page_size: 10,
+    });
+    listTableRecordsMock.mockResolvedValue({
+      items: [
+        {
+          ...record,
+          table_id: "table-orders",
+          table_name: "订单",
+          source_locator: {
+            kind: "file",
+            file: "orders.xlsx",
+            sheet_name: "订单",
+            row_number: 3,
+            raw_payload: { order_id: "001", amount: "12.5" },
+          },
+          payload: { order_id: 1, amount: 12.5 },
+        },
+      ],
       total: 1,
       page: 1,
       page_size: 10,
@@ -159,4 +181,42 @@ describe("DatasetProvenanceDrawer data usage", () => {
       "/knowledge-network/workspace/kn%20order%2F1/object-types/object%2Forder/detail",
     );
   }, 30_000);
+
+  it("shows a selected row as a record-level view with raw and cleaned data", async () => {
+    render(
+      <DatasetProvenanceDrawer
+        dataset={{
+          ...dataset,
+          default_table_id: "table-orders",
+          tables: [
+            {
+              dataset_id: "dataset-1",
+              display_name: "订单",
+              id: "table-orders",
+              is_default: true,
+            } as never,
+          ],
+        }}
+        onClose={vi.fn()}
+        open
+        sources={[]}
+        spaceId="default"
+        spaceName="默认数据空间"
+        tableId="table-orders"
+        tableName="订单"
+      />,
+    );
+
+    fireEvent.click(
+      await screen.findByRole("button", {
+        name: "dataIngestion.provenance.viewDetail",
+      }),
+    );
+
+    expect(await screen.findByText(/dataIngestion\.provenance\.recordDetail/)).toBeVisible();
+    expect(screen.getByText("dataIngestion.provenance.rawData")).toBeVisible();
+    expect(screen.getByText("dataIngestion.provenance.cleanedData")).toBeVisible();
+    expect(screen.getByText(/"order_id": "001"/)).toBeVisible();
+    expect(screen.getByText("dataIngestion.provenance.backToList")).toBeVisible();
+  });
 });

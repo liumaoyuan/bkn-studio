@@ -5,7 +5,12 @@
  * Conditions. See LICENSE for the full text.
  */
 
-import { ArrowRightOutlined, DownloadOutlined, ReloadOutlined } from "@ant-design/icons";
+import {
+  ArrowLeftOutlined,
+  ArrowRightOutlined,
+  DownloadOutlined,
+  ReloadOutlined,
+} from "@ant-design/icons";
 import {
   Alert,
   Button,
@@ -14,9 +19,11 @@ import {
   Drawer,
   Empty,
   Pagination,
+  Skeleton,
   Space,
   Spin,
   Table,
+  Tabs,
   Tag,
   Timeline,
   Typography,
@@ -56,6 +63,8 @@ interface DatasetProvenanceDrawerProps {
   sources: DataIngestionDataSource[];
   spaceId: string;
   spaceName: string;
+  tableId?: string;
+  tableName?: string;
 }
 
 function formatTime(value?: string | null) {
@@ -93,6 +102,8 @@ export function DatasetProvenanceDrawer({
   sources,
   spaceId,
   spaceName,
+  tableId = "",
+  tableName = "",
 }: DatasetProvenanceDrawerProps) {
   const { t } = useTranslation();
   const { message } = useAppServices();
@@ -104,6 +115,8 @@ export function DatasetProvenanceDrawer({
   const [recordsError, setRecordsError] = useState("");
   const [selectedRecord, setSelectedRecord] = useState<DataIngestionDatasetRecord | null>(null);
   const [selectedRun, setSelectedRun] = useState<DataIngestionRun | null>(null);
+  const [detailLoading, setDetailLoading] = useState(false);
+  const [detailError, setDetailError] = useState("");
   const [runLoading, setRunLoading] = useState(false);
   const [runError, setRunError] = useState("");
   const [backfilling, setBackfilling] = useState(false);
@@ -118,6 +131,13 @@ export function DatasetProvenanceDrawer({
   const [usageError, setUsageError] = useState("");
 
   const datasetId = dataset?.id ?? "";
+  const effectiveTableId = tableId || initialRecord?.table_id || selectedRecord?.table_id || "";
+  const effectiveTableName =
+    tableName ||
+    initialRecord?.table_name ||
+    selectedRecord?.table_name ||
+    dataset?.tables?.find((item) => item.id === effectiveTableId)?.display_name ||
+    "";
 
   const loadRecords = useCallback(
     async (page = 1) => {
@@ -129,10 +149,17 @@ export function DatasetProvenanceDrawer({
       setRecordsLoading(true);
       setRecordsError("");
       try {
-        const result = await dataIngestionService.listRecords(datasetId, {
-          page,
-          pageSize: PAGE_SIZE,
-        });
+        const result = effectiveTableId
+          ? await dataIngestionService.listTableRecordsForSpace(
+              spaceId,
+              datasetId,
+              effectiveTableId,
+              { page, pageSize: PAGE_SIZE },
+            )
+          : await dataIngestionService.listRecords(datasetId, {
+              page,
+              pageSize: PAGE_SIZE,
+            });
         setRecords(result.items);
         setRecordsTotal(result.total);
         setRecordsPage(page);
@@ -142,7 +169,7 @@ export function DatasetProvenanceDrawer({
         setRecordsLoading(false);
       }
     },
-    [datasetId],
+    [datasetId, effectiveTableId, spaceId],
   );
 
   useEffect(() => {
@@ -153,6 +180,8 @@ export function DatasetProvenanceDrawer({
     setSelectedRun(null);
     setRunError("");
     setSelectedRecord(initialRecord);
+    setDetailError("");
+    setDetailLoading(Boolean(initialRecord));
     setUsagePage(1);
     void loadRecords(1);
   }, [datasetId, initialRecord, loadRecords, open]);
@@ -226,6 +255,43 @@ export function DatasetProvenanceDrawer({
     };
   }, [selectedRecord?.run_id]);
 
+  useEffect(() => {
+    if (!open || !selectedRecord?.id || !datasetId) {
+      setDetailLoading(false);
+      setDetailError("");
+      return;
+    }
+    const targetTableId = selectedRecord.table_id || effectiveTableId;
+    if (!targetTableId || typeof dataIngestionService.getTableRecordDetailForSpace !== "function") {
+      return;
+    }
+    let active = true;
+    setDetailLoading(true);
+    setDetailError("");
+    void dataIngestionService
+      .getTableRecordDetailForSpace(spaceId, datasetId, targetTableId, selectedRecord.id)
+      .then((detail) => {
+        if (active) {
+          setSelectedRecord((current) =>
+            current && current.id === detail.id ? { ...current, ...detail } : current,
+          );
+        }
+      })
+      .catch((error) => {
+        if (active) {
+          setDetailError(extractRequestErrorMessage(error));
+        }
+      })
+      .finally(() => {
+        if (active) {
+          setDetailLoading(false);
+        }
+      });
+    return () => {
+      active = false;
+    };
+  }, [datasetId, effectiveTableId, open, selectedRecord?.id, selectedRecord?.table_id, spaceId]);
+
   const locator = selectedRecord?.source_locator ?? {};
   const effectiveSourceId = selectedRecord?.source_id || selectedRun?.source_id || "";
   const effectiveSourceObject =
@@ -246,9 +312,11 @@ export function DatasetProvenanceDrawer({
       : formatScalar(locator.row_number);
   const hasLocator = Object.keys(locator).length > 0;
   const fileName =
-    typeof selectedRecord?.payload.filename === "string"
+    selectedRun?.original_name ||
+    (typeof locator.file === "string" ? locator.file : "") ||
+    (typeof selectedRecord?.payload.filename === "string"
       ? selectedRecord.payload.filename
-      : selectedRun?.original_name || effectiveSourceObject || "asset";
+      : effectiveSourceObject || "asset");
   const mediaType =
     selectedRun?.media_type ||
     (typeof selectedRecord?.payload.media_type === "string"
@@ -261,8 +329,15 @@ export function DatasetProvenanceDrawer({
   const isImageAsset = selectedRecord?.data_type === "image";
   const isVideoAsset = selectedRecord?.data_type === "video";
   const isDocumentAsset = selectedRecord?.data_type === "document";
+  const selectedRecordRunVersion = selectedRecord?.run?.version_number;
   const isPdfAsset =
     isDocumentAsset && (mediaType === "application/pdf" || /\.pdf$/i.test(fileName));
+  const hasFileSource =
+    locator.kind === "file" ||
+    isImageAsset ||
+    isVideoAsset ||
+    isDocumentAsset ||
+    Boolean(selectedRecord?.asset_path);
   const inlineAssetKind = !selectedRecord?.asset_path
     ? "none"
     : isImageAsset
@@ -272,7 +347,10 @@ export function DatasetProvenanceDrawer({
         : isVideoAsset
           ? "video"
           : "none";
-  const hasAssetRecord = isImageAsset || isVideoAsset || isDocumentAsset;
+  const hasAssetRecord = hasFileSource;
+  const canDownloadAsset = Boolean(selectedRecord?.run_id && hasAssetRecord);
+  const headerRow = formatScalar(locator.header_row);
+  const dataStartRow = formatScalar(locator.data_start_row);
   const mediaStatus = useMemo(
     () => (selectedRun ? mediaRuntimeStatus(selectedRun) : null),
     [selectedRun],
@@ -411,7 +489,19 @@ export function DatasetProvenanceDrawer({
         fixed: "right",
         width: 110,
         render: (_, record) => (
-          <Button onClick={() => setSelectedRecord(record)} type="link">
+          <Button
+            onClick={() => {
+              setSelectedRecord(record);
+              setSelectedRun(null);
+              setRunError("");
+              setDetailError("");
+              setDetailLoading(true);
+              setUsageTargets([]);
+              setUsageTotal(0);
+              setUsagePage(1);
+            }}
+            type="link"
+          >
             {t("dataIngestion.provenance.viewDetail")}
           </Button>
         ),
@@ -423,15 +513,50 @@ export function DatasetProvenanceDrawer({
   const recordDetail = selectedRecord ? (
     <Card
       extra={
-        effectiveSourceId ? (
-          <Text code>{effectiveSourceId}</Text>
-        ) : (
-          <Tag color="default">{t("dataIngestion.provenance.noSourceId")}</Tag>
-        )
+        <Space wrap>
+          <Button icon={<ArrowLeftOutlined />} onClick={() => setSelectedRecord(null)} size="small">
+            {t("dataIngestion.provenance.backToList")}
+          </Button>
+          {effectiveSourceId ? (
+            <Text code>{effectiveSourceId}</Text>
+          ) : (
+            <Tag color="default">{t("dataIngestion.provenance.noSourceId")}</Tag>
+          )}
+        </Space>
       }
-      title={t("dataIngestion.provenance.recordDetail")}
+      title={`${t("dataIngestion.provenance.recordDetail")} · ${
+        selectedRecord.stable_record_id || selectedRecord.id
+      }`}
     >
       <Space direction="vertical" size={16} style={{ width: "100%" }}>
+        {detailError ? (
+          <Alert message={detailError} showIcon type="warning" />
+        ) : detailLoading ? (
+          <Skeleton active paragraph={{ rows: 2 }} />
+        ) : null}
+        <Descriptions bordered column={3} size="small">
+          <Descriptions.Item label={t("dataIngestion.provenance.dataset")}>
+            {dataset?.name || datasetId || "-"}
+          </Descriptions.Item>
+          <Descriptions.Item label={t("dataIngestion.contract.table")}>
+            {effectiveTableName || selectedRecord.table_name || effectiveTableId || "-"}
+          </Descriptions.Item>
+          <Descriptions.Item label={t("dataIngestion.runs.version")}>
+            <Space wrap>
+              {selectedRun?.version_number
+                ? `v${selectedRun.version_number}`
+                : typeof selectedRecordRunVersion === "number" ||
+                    typeof selectedRecordRunVersion === "string"
+                  ? `v${selectedRecordRunVersion}`
+                  : "-"}
+              {selectedRecord.run?.is_current === false || selectedRun?.is_current === false ? (
+                <Tag color="default">{t("dataIngestion.versions.history")}</Tag>
+              ) : (
+                <Tag color="green">{t("dataIngestion.versions.current")}</Tag>
+              )}
+            </Space>
+          </Descriptions.Item>
+        </Descriptions>
         {!hasLocator ? (
           <Alert
             action={
@@ -657,7 +782,7 @@ export function DatasetProvenanceDrawer({
           <Card
             extra={
               <Button
-                disabled={!selectedRecord.asset_path}
+                disabled={!canDownloadAsset}
                 icon={<DownloadOutlined />}
                 loading={downloadingAsset}
                 onClick={() => void downloadSelectedAsset()}
@@ -684,6 +809,22 @@ export function DatasetProvenanceDrawer({
                     {selectedRun?.fingerprint || "-"}
                   </Text>
                 </Descriptions.Item>
+                {locator.kind === "file" ? (
+                  <>
+                    <Descriptions.Item label={t("dataIngestion.provenance.sheet")}>
+                      {sheetName || "-"}
+                    </Descriptions.Item>
+                    <Descriptions.Item label={t("dataIngestion.provenance.headerRow")}>
+                      {headerRow === "-" ? "-" : headerRow}
+                    </Descriptions.Item>
+                    <Descriptions.Item label={t("dataIngestion.provenance.dataStartRow")}>
+                      {dataStartRow === "-" ? "-" : dataStartRow}
+                    </Descriptions.Item>
+                    <Descriptions.Item label={t("dataIngestion.provenance.rowNumberLabel")}>
+                      {locatorRow ?? "-"}
+                    </Descriptions.Item>
+                  </>
+                ) : null}
                 {(isImageAsset || isVideoAsset) && mediaStatus ? (
                   <>
                     <Descriptions.Item label={t("dataIngestion.provenance.validationStatus")}>
@@ -712,7 +853,7 @@ export function DatasetProvenanceDrawer({
                 ) : null}
               </Descriptions>
 
-              {!selectedRecord.asset_path ? (
+              {!canDownloadAsset ? (
                 <Alert
                   message={t("dataIngestion.provenance.assetUnavailable")}
                   showIcon
@@ -816,26 +957,55 @@ export function DatasetProvenanceDrawer({
           </Descriptions.Item>
         </Descriptions>
 
-        <Card size="small" title={t("dataIngestion.provenance.locator")}>
-          {Object.keys(locator).length ? (
-            <Descriptions bordered column={2} size="small">
-              {Object.entries(locator).map(([key, value]) => (
-                <Descriptions.Item key={key} label={key}>
-                  <Text code>{formatScalar(value)}</Text>
-                </Descriptions.Item>
-              ))}
-            </Descriptions>
-          ) : (
-            <Empty
-              description={t("dataIngestion.provenance.noLocator")}
-              image={Empty.PRESENTED_IMAGE_SIMPLE}
-            />
-          )}
-          <pre className={styles.codeBlock}>{formatJson(locator)}</pre>
-        </Card>
-
-        <Card size="small" title={t("dataIngestion.provenance.payload")}>
-          <pre className={styles.codeBlock}>{formatJson(selectedRecord.payload)}</pre>
+        <Card size="small">
+          <Tabs
+            items={[
+              {
+                key: "raw",
+                label: t("dataIngestion.provenance.rawData"),
+                children: Object.prototype.hasOwnProperty.call(locator, "raw_payload") ? (
+                  <pre className={styles.codeBlock}>{formatJson(locator.raw_payload)}</pre>
+                ) : (
+                  <Alert
+                    description={t("dataIngestion.provenance.rawDataMissingHint")}
+                    message={t("dataIngestion.provenance.rawDataMissing")}
+                    showIcon
+                    type="warning"
+                  />
+                ),
+              },
+              {
+                key: "clean",
+                label: t("dataIngestion.provenance.cleanedData"),
+                children: (
+                  <pre className={styles.codeBlock}>{formatJson(selectedRecord.payload)}</pre>
+                ),
+              },
+              {
+                key: "source",
+                label: t("dataIngestion.provenance.sourceAndLocator"),
+                children: (
+                  <>
+                    {Object.keys(locator).length ? (
+                      <Descriptions bordered column={2} size="small">
+                        {Object.entries(locator).map(([key, value]) => (
+                          <Descriptions.Item key={key} label={key}>
+                            <Text code>{formatScalar(value)}</Text>
+                          </Descriptions.Item>
+                        ))}
+                      </Descriptions>
+                    ) : (
+                      <Empty
+                        description={t("dataIngestion.provenance.noLocator")}
+                        image={Empty.PRESENTED_IMAGE_SIMPLE}
+                      />
+                    )}
+                    <pre className={styles.codeBlock}>{formatJson(locator)}</pre>
+                  </>
+                ),
+              },
+            ]}
+          />
         </Card>
       </Space>
     </Card>
@@ -850,59 +1020,64 @@ export function DatasetProvenanceDrawer({
       width="min(1180px, 96vw)"
     >
       <Space direction="vertical" size={16} style={{ width: "100%" }}>
-        <Alert
-          description={t("dataIngestion.provenance.description")}
-          message={t("dataIngestion.provenance.entryHint")}
-          showIcon
-          type="info"
-        />
+        {selectedRecord ? (
+          recordDetail
+        ) : (
+          <>
+            <Alert
+              description={t("dataIngestion.provenance.description")}
+              message={t("dataIngestion.provenance.entryHint")}
+              showIcon
+              type="info"
+            />
 
-        <Descriptions bordered column={3} size="small">
-          <Descriptions.Item label={t("dataIngestion.provenance.space")}>
-            {spaceName || "-"}
-          </Descriptions.Item>
-          <Descriptions.Item label={t("dataIngestion.provenance.dataset")}>
-            {dataset?.name || "-"}
-          </Descriptions.Item>
-          <Descriptions.Item label={t("dataIngestion.provenance.storage")}>
-            <Space size={6}>
-              <Tag>{dataset?.storage_mode || "-"}</Tag>
-              {dataset?.physical_table ? <Text code>{dataset.physical_table}</Text> : null}
-            </Space>
-          </Descriptions.Item>
-        </Descriptions>
+            <Descriptions bordered column={3} size="small">
+              <Descriptions.Item label={t("dataIngestion.provenance.space")}>
+                {spaceName || "-"}
+              </Descriptions.Item>
+              <Descriptions.Item label={t("dataIngestion.provenance.dataset")}>
+                {dataset?.name || "-"}
+              </Descriptions.Item>
+              <Descriptions.Item label={t("dataIngestion.provenance.storage")}>
+                <Space size={6}>
+                  <Tag>{dataset?.storage_mode || "-"}</Tag>
+                  {effectiveTableName ? <Tag>{effectiveTableName}</Tag> : null}
+                  {dataset?.physical_table ? <Text code>{dataset.physical_table}</Text> : null}
+                </Space>
+              </Descriptions.Item>
+            </Descriptions>
 
-        <Card
-          extra={
-            <Button
-              icon={<ReloadOutlined />}
-              loading={recordsLoading}
-              onClick={() => void loadRecords(recordsPage)}
+            <Card
+              extra={
+                <Button
+                  icon={<ReloadOutlined />}
+                  loading={recordsLoading}
+                  onClick={() => void loadRecords(recordsPage)}
+                >
+                  {t("dataIngestion.actions.refresh")}
+                </Button>
+              }
+              title={t("dataIngestion.provenance.recordsTitle")}
             >
-              {t("dataIngestion.actions.refresh")}
-            </Button>
-          }
-          title={t("dataIngestion.provenance.recordsTitle")}
-        >
-          {recordsError ? <Alert message={recordsError} showIcon type="error" /> : null}
-          <Table
-            columns={recordColumns}
-            dataSource={records}
-            loading={recordsLoading}
-            locale={{ emptyText: t("dataIngestion.provenance.empty") }}
-            pagination={{
-              current: recordsPage,
-              pageSize: PAGE_SIZE,
-              total: recordsTotal,
-              onChange: (page) => void loadRecords(page),
-            }}
-            rowKey="id"
-            scroll={{ x: 900 }}
-            size="small"
-          />
-        </Card>
-
-        {recordDetail}
+              {recordsError ? <Alert message={recordsError} showIcon type="error" /> : null}
+              <Table
+                columns={recordColumns}
+                dataSource={records}
+                loading={recordsLoading}
+                locale={{ emptyText: t("dataIngestion.provenance.empty") }}
+                pagination={{
+                  current: recordsPage,
+                  pageSize: PAGE_SIZE,
+                  total: recordsTotal,
+                  onChange: (page) => void loadRecords(page),
+                }}
+                rowKey="id"
+                scroll={{ x: 900 }}
+                size="small"
+              />
+            </Card>
+          </>
+        )}
       </Space>
     </Drawer>
   );

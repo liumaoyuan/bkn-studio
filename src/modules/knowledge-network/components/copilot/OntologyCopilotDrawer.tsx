@@ -545,8 +545,10 @@ export const OntologyCopilotDrawer = forwardRef<
   const [ingestionSpace, setIngestionSpace] = useState("");
   const [ingestionDatasets, setIngestionDatasets] = useState<CopilotIngestionDataset[]>([]);
   const [ingestionDatasetId, setIngestionDatasetId] = useState("");
+  const [ingestionTableId, setIngestionTableId] = useState("");
   const [timelineImportOpen, setTimelineImportOpen] = useState(false);
   const [timelineImportDatasetId, setTimelineImportDatasetId] = useState("");
+  const [timelineImportTableId, setTimelineImportTableId] = useState("");
   const [timelineImportLoading, setTimelineImportLoading] = useState(false);
   const [timelineImportBusy, setTimelineImportBusy] = useState(false);
   const [timelineImportError, setTimelineImportError] = useState<string | null>(null);
@@ -1529,6 +1531,13 @@ export const OntologyCopilotDrawer = forwardRef<
       setIngestionSpace(result.spaceName);
       setIngestionDatasets(result.datasets);
       setIngestionDatasetId((current) => current || result.datasets[0]?.id || "");
+      setIngestionTableId(
+        (current) =>
+          current ||
+          result.datasets[0]?.defaultTableId ||
+          (result.datasets[0]?.tables?.length === 1 ? result.datasets[0]?.tables?.[0]?.id : "") ||
+          "",
+      );
     } catch {
       setIngestionError(t("knowledgeNetwork.copilotIngestionFailed"));
     } finally {
@@ -1551,7 +1560,7 @@ export const OntologyCopilotDrawer = forwardRef<
       setAnalyzeSteps((prev) => [...prev.filter((item) => item.id !== step.id), step]);
     };
     try {
-      const sample = await buildCopilotIngestionSample(dataset);
+      const sample = await buildCopilotIngestionSample(dataset, ingestionTableId);
       const result = await analyzeCopilotStream({
         text: t("knowledgeNetwork.copilotIngestionPrompt", { name: dataset.name }),
         dataFiles: [sample.file],
@@ -1574,7 +1583,14 @@ export const OntologyCopilotDrawer = forwardRef<
     } finally {
       setIngestionBusy(false);
     }
-  }, [applyAnalyzeResult, ingestionBusy, ingestionDatasetId, ingestionDatasets, t]);
+  }, [
+    applyAnalyzeResult,
+    ingestionBusy,
+    ingestionDatasetId,
+    ingestionDatasets,
+    ingestionTableId,
+    t,
+  ]);
 
   const openTimelineDatasetImport = useCallback(async () => {
     if (!importedId) return;
@@ -1588,6 +1604,13 @@ export const OntologyCopilotDrawer = forwardRef<
       setIngestionSpace(result.spaceName);
       setIngestionDatasets(result.datasets);
       setTimelineImportDatasetId((current) => current || result.datasets[0]?.id || "");
+      setTimelineImportTableId(
+        (current) =>
+          current ||
+          result.datasets[0]?.defaultTableId ||
+          (result.datasets[0]?.tables?.length === 1 ? result.datasets[0]?.tables?.[0]?.id : "") ||
+          "",
+      );
     } catch (error) {
       setTimelineImportError(
         error instanceof Error && error.message
@@ -1606,7 +1629,10 @@ export const OntologyCopilotDrawer = forwardRef<
     setTimelineValidation(null);
     setTimelineImportResult(null);
     try {
-      const normalized = await loadPlatformMaritimeTimelineDataset(timelineImportDatasetId);
+      const normalized = await loadPlatformMaritimeTimelineDataset(
+        timelineImportDatasetId,
+        timelineImportTableId,
+      );
       setTimelineValidation(normalized);
       if (!normalized.ok) {
         setTimelineImportError(t("knowledgeNetwork.copilotTimelineDatasetValidationFailed"));
@@ -1619,7 +1645,7 @@ export const OntologyCopilotDrawer = forwardRef<
     } finally {
       setTimelineImportBusy(false);
     }
-  }, [importedId, t, timelineImportBusy, timelineImportDatasetId]);
+  }, [importedId, t, timelineImportBusy, timelineImportDatasetId, timelineImportTableId]);
 
   const handleGenerate = useCallback(async () => {
     if (analyzing) {
@@ -3896,7 +3922,15 @@ export const OntologyCopilotDrawer = forwardRef<
             <div className={styles.introspectRow}>
               <Select
                 loading={ingestionLoading}
-                onChange={(value: string) => setIngestionDatasetId(value)}
+                onChange={(value: string) => {
+                  setIngestionDatasetId(value);
+                  const next = ingestionDatasets.find((item) => item.id === value);
+                  setIngestionTableId(
+                    next?.defaultTableId ||
+                      (next?.tables?.length === 1 ? next.tables[0]?.id : "") ||
+                      "",
+                  );
+                }}
                 options={ingestionDatasets.map((item) => ({
                   label: `${item.name}（${item.recordCount} 条记录）`,
                   value: item.id,
@@ -3906,6 +3940,24 @@ export const OntologyCopilotDrawer = forwardRef<
                 value={ingestionDatasetId || undefined}
               />
             </div>
+            {(() => {
+              const selected = ingestionDatasets.find((item) => item.id === ingestionDatasetId);
+              if ((selected?.tables?.length ?? 0) <= 1) return null;
+              return (
+                <div className={styles.introspectRow}>
+                  <Select
+                    onChange={(value: string) => setIngestionTableId(value)}
+                    options={(selected?.tables ?? []).map((table) => ({
+                      label: `${table.name}（${table.recordCount} 条记录）`,
+                      value: table.id,
+                    }))}
+                    placeholder={t("knowledgeNetwork.dataImportTable")}
+                    style={{ width: "100%" }}
+                    value={ingestionTableId || undefined}
+                  />
+                </div>
+              );
+            })()}
             {!ingestionLoading && ingestionDatasets.length === 0 ? (
               <div className={styles.introspectHint}>
                 {t("knowledgeNetwork.copilotIngestionEmpty")}
@@ -3917,7 +3969,12 @@ export const OntologyCopilotDrawer = forwardRef<
                 {t("knowledgeNetwork.copilotIntrospectCancel")}
               </AppButton>
               <AppButton
-                disabled={!ingestionDatasetId}
+                disabled={
+                  !ingestionDatasetId ||
+                  ((ingestionDatasets.find((item) => item.id === ingestionDatasetId)?.tables
+                    ?.length ?? 0) > 1 &&
+                    !ingestionTableId)
+                }
                 loading={ingestionBusy}
                 onClick={() => void handleIngestionGenerate()}
                 type="primary"
@@ -3951,6 +4008,12 @@ export const OntologyCopilotDrawer = forwardRef<
                 loading={timelineImportLoading}
                 onChange={(value: string) => {
                   setTimelineImportDatasetId(value);
+                  const next = ingestionDatasets.find((item) => item.id === value);
+                  setTimelineImportTableId(
+                    next?.defaultTableId ||
+                      (next?.tables?.length === 1 ? next.tables[0]?.id : "") ||
+                      "",
+                  );
                   setTimelineValidation(null);
                   setTimelineImportResult(null);
                   setTimelineImportError(null);
@@ -3964,6 +4027,30 @@ export const OntologyCopilotDrawer = forwardRef<
                 value={timelineImportDatasetId || undefined}
               />
             </div>
+            {(() => {
+              const selected = ingestionDatasets.find(
+                (item) => item.id === timelineImportDatasetId,
+              );
+              if ((selected?.tables?.length ?? 0) <= 1) return null;
+              return (
+                <div className={styles.introspectRow}>
+                  <Select
+                    onChange={(value: string) => {
+                      setTimelineImportTableId(value);
+                      setTimelineValidation(null);
+                      setTimelineImportResult(null);
+                    }}
+                    options={(selected?.tables ?? []).map((table) => ({
+                      label: `${table.name}（${table.recordCount} 条记录）`,
+                      value: table.id,
+                    }))}
+                    placeholder={t("knowledgeNetwork.dataImportTable")}
+                    style={{ width: "100%" }}
+                    value={timelineImportTableId || undefined}
+                  />
+                </div>
+              );
+            })()}
             {!timelineImportLoading && ingestionDatasets.length === 0 ? (
               <div className={styles.introspectHint}>
                 {t("knowledgeNetwork.copilotTimelineDatasetEmpty")}
@@ -4020,7 +4107,12 @@ export const OntologyCopilotDrawer = forwardRef<
                 {t("knowledgeNetwork.copilotIntrospectCancel")}
               </AppButton>
               <AppButton
-                disabled={!timelineImportDatasetId}
+                disabled={
+                  !timelineImportDatasetId ||
+                  ((ingestionDatasets.find((item) => item.id === timelineImportDatasetId)?.tables
+                    ?.length ?? 0) > 1 &&
+                    !timelineImportTableId)
+                }
                 loading={timelineImportBusy}
                 onClick={() => void handleTimelineDatasetImport()}
                 type="primary"
