@@ -54,9 +54,15 @@ type BackendResourceField = {
 };
 
 type BackendResourceDetail = {
+  category?: string;
+  index_config?: { primary_key_fields?: string[] };
   update_time?: number;
   source_identifier?: string;
-  source_metadata?: { bkn_owner_kn_id?: string; bkn_owner_object_type_id?: string };
+  source_metadata?: {
+    bkn_owner_kn_id?: string;
+    bkn_owner_object_type_id?: string;
+    primary_keys?: string[];
+  };
   catalog_id?: string;
   schema?: string;
   id: string;
@@ -74,9 +80,11 @@ type BackendResourcePreviewResponse = {
   total_count?: number;
 };
 
-async function getResourceDetail(resourceId: string): Promise<BackendResourceDetail | null> {
+export async function getObjectTypeResourceDetail(
+  resourceId: string,
+): Promise<BackendResourceDetail | null> {
   const response = await http.get<BackendResourceDetailResponse>(
-    `/vega-backend/v1/resources/${resourceId}`,
+    `/vega-backend/v1/resources/${encodeURIComponent(resourceId)}`,
     { skipErrorToast: true },
   );
   return response.data.entries?.[0] ?? null;
@@ -505,7 +513,7 @@ export async function getObjectTypeResourcePreview(
     });
   }
 
-  const detail = await getResourceDetail(resourceId);
+  const detail = await getObjectTypeResourceDetail(resourceId);
 
   if (!detail) {
     return null;
@@ -577,7 +585,7 @@ export async function listObjectTypeResourceFields(networkId: string, resourceId
     );
   }
 
-  const detail = await getResourceDetail(resourceId);
+  const detail = await getObjectTypeResourceDetail(resourceId);
 
   return (detail?.schema_definition ?? []).map(mapResourceField);
 }

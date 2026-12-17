@@ -380,7 +380,8 @@ export const networkPart = {
   instanceGraphEvidenceConfidence: "Confidence",
   instanceGraphSituationView: "Situation replay",
   instanceGraphBackToRelationGraph: "Back to relation graph",
-  instanceGraphSituationObserved: "{{count}}/{{total}} instances have a current state in this frame",
+  instanceGraphSituationObserved:
+    "{{count}}/{{total}} instances have a current state in this frame",
   instanceGraphSituationLegendCurrent: "Solid: event occurred in this frame",
   instanceGraphSituationLegendPersisted: "Dashed: carried from the previous event",
   instanceGraphSituationZoomIn: "Zoom in",
@@ -720,6 +721,17 @@ export const networkPart = {
   instanceEditorEditTitle: "Edit instance",
   instanceEditorDeleteTitle: "Delete instance",
   instanceEditorDeleteConfirm: 'Delete instance "{{name}}"? This cannot be undone.',
+  instanceEditorUnsupported: "Check that the object type is bound to a writable table or dataset.",
+  instanceEditorMapping: "No resource field matches {{field}}. Check the property mapping.",
+  instanceEditorDuplicateMapping:
+    "Multiple properties map to the same resource field. Check the mappings.",
+  instanceEditorInvalidValue: "Check the value and type of {{field}}.",
+  instanceEditorMissingIdentity:
+    "The original primary key is incomplete. Check the key mappings and refresh the data.",
+  instanceEditorDocumentMissing:
+    "The key does not identify exactly one dataset document. Check the data and try again.",
+  instanceEditorLinkProtected:
+    "The link field is missing or part of a primary key and cannot be updated.",
   instanceEditorRequired: "Primary key is required",
   instanceEditorLinkSection: "Add relation (writes link fields)",
   instanceEditorLinkAdd: "Link",

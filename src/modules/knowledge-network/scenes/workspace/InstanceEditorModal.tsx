@@ -9,6 +9,7 @@ import { Alert, Form, Input, InputNumber, Modal, Select } from "antd";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 
+import { extractRequestErrorDetails } from "@/framework/request/error-message";
 import { AppButton } from "@/framework/ui/common/AppButton";
 import type { InstanceGraphNode } from "@/modules/knowledge-network/services/instance-graph.service";
 import {
@@ -20,8 +21,14 @@ import {
   propertyTypeToInput,
   updateInstance,
   type InstanceEditorSchema,
+  type InstanceValues,
   type RelationLinkTarget,
 } from "@/modules/knowledge-network/services/instance-edit.service";
+
+function editorError(cause: unknown) {
+  const { description, details } = extractRequestErrorDetails(cause);
+  return details && details !== description ? description + " · " + details : description;
+}
 
 type EditorState =
   | { mode: "create"; objectTypeId: string; objectTypeName: string }
@@ -37,7 +44,7 @@ type Props = {
 
 export function InstanceEditorModal({ networkId, state, relation, onClose, onSaved }: Props) {
   const { t } = useTranslation();
-  const [form] = Form.useForm<Record<string, string>>();
+  const [form] = Form.useForm<InstanceValues>();
   const [schema, setSchema] = useState<InstanceEditorSchema | null>(null);
   const [link, setLink] = useState<RelationLinkTarget | null>(null);
   const [targets, setTargets] = useState<Array<{ id: string; label: string; value: string }>>([]);
@@ -53,6 +60,10 @@ export function InstanceEditorModal({ networkId, state, relation, onClose, onSav
     : relation?.node.objectTypeId;
 
   useEffect(() => {
+    setSchema(null);
+    setLink(null);
+    setTargets([]);
+    setPick(undefined);
     if (!objectTypeId) {
       return;
     }
@@ -62,14 +73,19 @@ export function InstanceEditorModal({ networkId, state, relation, onClose, onSav
     void (async () => {
       try {
         const next = await loadInstanceEditorSchema(networkId, objectTypeId);
-        if (!cancelled) {
-          setSchema(next);
-        }
+        if (cancelled) return;
+        if (!next) throw new Error(t("knowledgeNetwork.instanceEditorUnsupported"));
+        setSchema(next);
         if (relation) {
           const info = await linkInstanceRelation(networkId, relation.relationTypeId, objectTypeId);
-          if (!cancelled) {
-            setLink(info);
+          if (cancelled) return;
+          if (
+            info &&
+            !next.fields.some((field) => field.name === info.localField && !field.primaryKey)
+          ) {
+            throw new Error(t("knowledgeNetwork.instanceEditorLinkProtected"));
           }
+          setLink(info);
           if (info) {
             const options = await loadRelationTargets(
               networkId,
@@ -83,7 +99,7 @@ export function InstanceEditorModal({ networkId, state, relation, onClose, onSav
         }
       } catch (cause) {
         if (!cancelled) {
-          setError(cause instanceof Error ? cause.message : String(cause));
+          setError(editorError(cause));
         }
       } finally {
         if (!cancelled) {
@@ -94,10 +110,12 @@ export function InstanceEditorModal({ networkId, state, relation, onClose, onSav
     return () => {
       cancelled = true;
     };
-  }, [networkId, objectTypeId, relation]);
+  }, [networkId, objectTypeId, relation, t]);
 
   useEffect(() => {
-    if (state?.mode === "edit") {
+    if (!state || !schema || schema.objectTypeId !== objectTypeId) return;
+    form.resetFields();
+    if (state.mode === "edit") {
       form.setFieldsValue(
         Object.fromEntries(
           Object.entries(state.node.row).map(([key, value]) => [
@@ -106,10 +124,8 @@ export function InstanceEditorModal({ networkId, state, relation, onClose, onSav
           ]),
         ),
       );
-    } else {
-      form.resetFields();
     }
-  }, [form, state]);
+  }, [form, state, schema, objectTypeId]);
 
   const title = useMemo(() => {
     if (relation) {
@@ -122,7 +138,7 @@ export function InstanceEditorModal({ networkId, state, relation, onClose, onSav
   }, [relation, state, t]);
 
   const submit = useCallback(async () => {
-    if (!schema) {
+    if (!schema || loading || saving) {
       return;
     }
     setError(null);
@@ -138,26 +154,27 @@ export function InstanceEditorModal({ networkId, state, relation, onClose, onSav
           setSaving(false);
           return;
         }
-        await updateInstance(schema, relation.node.id, { [link.localField]: chosen.value });
+        await updateInstance(schema, relation.node.row, { [link.localField]: chosen.value });
         onSaved();
         onClose();
         return;
       }
-      const values = await form.validateFields();
+      const values = await form.validateFields().catch(() => null);
+      if (!values) return;
       setSaving(true);
       if (state?.mode === "edit") {
-        await updateInstance(schema, state.node.id, values);
+        await updateInstance(schema, state.node.row, values);
       } else {
         await createInstance(schema, values);
       }
       onSaved();
       onClose();
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : String(cause));
+      setError(editorError(cause));
     } finally {
       setSaving(false);
     }
-  }, [form, link, onClose, onSaved, pick, relation, schema, state, t, targets]);
+  }, [form, link, loading, saving, onClose, onSaved, pick, relation, schema, state, t, targets]);
 
   const remove = useCallback(() => {
     if (!schema || state?.mode !== "edit") {
@@ -169,7 +186,12 @@ export function InstanceEditorModal({ networkId, state, relation, onClose, onSav
       okButtonProps: { danger: true },
       cancelText: t("common.cancel"),
       onOk: async () => {
-        await deleteInstance(schema.resourceId, state.node.id);
+        try {
+          await deleteInstance(schema, state.node.row);
+        } catch (cause) {
+          setError(editorError(cause));
+          return;
+        }
         onSaved();
         onClose();
       },
@@ -206,7 +228,7 @@ export function InstanceEditorModal({ networkId, state, relation, onClose, onSav
           <div style={{ display: "flex", gap: 8, justifyContent: "flex-end" }}>
             <AppButton onClick={onClose}>{t("common.cancel")}</AppButton>
             <AppButton
-              disabled={!link || !pick}
+              disabled={loading || !schema || !link || !pick}
               loading={saving}
               type="primary"
               onClick={() => void submit()}
@@ -230,15 +252,25 @@ export function InstanceEditorModal({ networkId, state, relation, onClose, onSav
                 label={`${field.displayName} · ${field.type}`}
                 name={field.name}
                 rules={
-                  field.primaryKey && state?.mode === "create"
+                  field.required && state?.mode === "create"
                     ? [{ message: t("knowledgeNetwork.instanceEditorRequired"), required: true }]
                     : undefined
                 }
               >
                 {propertyTypeToInput(field.type) === "number" ? (
                   <InputNumber
+                    stringMode
                     disabled={field.primaryKey && state?.mode === "edit"}
                     style={{ width: "100%" }}
+                  />
+                ) : propertyTypeToInput(field.type) === "boolean" ? (
+                  <Select
+                    disabled={field.primaryKey && state?.mode === "edit"}
+                    options={[
+                      { value: "true", label: "true" },
+                      { value: "false", label: "false" },
+                      ...(!field.required ? [{ value: "", label: "—" }] : []),
+                    ]}
                   />
                 ) : (
                   <Input disabled={field.primaryKey && state?.mode === "edit"} />
@@ -248,12 +280,21 @@ export function InstanceEditorModal({ networkId, state, relation, onClose, onSav
           </div>
           <div style={{ display: "flex", gap: 8, justifyContent: "flex-end" }}>
             {state?.mode === "edit" ? (
-              <AppButton danger onClick={() => void remove()}>
+              <AppButton
+                disabled={!schema || loading || saving}
+                danger
+                onClick={() => void remove()}
+              >
                 {t("common.delete")}
               </AppButton>
             ) : null}
             <AppButton onClick={onClose}>{t("common.cancel")}</AppButton>
-            <AppButton loading={saving} type="primary" onClick={() => void submit()}>
+            <AppButton
+              disabled={!schema || loading}
+              loading={saving}
+              type="primary"
+              onClick={() => void submit()}
+            >
               {t("common.save")}
             </AppButton>
           </div>
