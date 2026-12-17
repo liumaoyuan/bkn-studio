@@ -112,13 +112,24 @@
   border-bottom: 1px solid var(--color-border);
   display: flex;
   flex-shrink: 0;
-  gap: 16px;
-  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
   padding: 8px 24px;
 }
 
+.catalogSelect {
+  width: 240px;
+}
+
+.resourceError {
+  color: var(--color-error-text);
+}
+
 .mappingSummary {
-  color: var(--color-text-tertiary);
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--color-text-secondary);
   font-size: 13px;
   white-space: nowrap;
 }
@@ -341,16 +352,6 @@
 
 .panelEmpty {
   padding: 24px 16px;
-}
-
-.panelSectionDivider {
-  background: var(--color-fill-secondary);
-  border-bottom: 1px solid var(--color-border);
-  border-top: 1px solid var(--color-border);
-  color: var(--color-text-tertiary);
-  font-size: 12px;
-  font-weight: 500;
-  padding: 6px 16px;
 }
 
 .invalidNameIcon {

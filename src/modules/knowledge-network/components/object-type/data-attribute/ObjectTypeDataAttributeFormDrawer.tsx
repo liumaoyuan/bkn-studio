@@ -356,7 +356,6 @@ export function ObjectTypeDataAttributeFormDrawer({
               ]}
             >
               <Input
-                disabled={Boolean(property)}
                 onChange={(event) => {
                   if (!isDisplayNameManuallyEdited.current) {
                     form.setFieldValue("displayName", event.target.value);
@@ -388,6 +387,7 @@ export function ObjectTypeDataAttributeFormDrawer({
               rules={[{ required: true }]}
             >
               <Select
+                disabled={Boolean(property?.mappedField)}
                 onChange={handleTypeChange}
                 options={DATA_PROPERTY_TYPES.map((item) => ({ label: item, value: item }))}
                 placeholder={t("knowledgeNetwork.pleaseSelect")}

@@ -27,7 +27,9 @@ import {
   countMappedProperties,
   filterPropertyRows,
   filterViewFieldRows,
+  importObjectResourceFields,
   isMappedPropertyConnectionVisible,
+  matchObjectResourceFields,
   requiresDataSourceRebindAfterPropertyChange,
   requiresFieldRemappingAfterPropertyUpdate,
 } from "./object-type-data-attribute-editor.utils";
@@ -55,6 +57,43 @@ function createField(
   };
 }
 
+describe("object resource binding", () => {
+  it("preserves manual mappings and matches remaining fields by ID and type", () => {
+    const fields = [
+      createField({ name: "order_id" }),
+      createField({ name: "name", displayName: "Customer" }),
+      createField({ name: "amount", type: "integer" }),
+    ];
+    const mapped = matchObjectResourceFields(
+      [
+        createProperty({ name: "order_id" }),
+        createProperty({ name: "id", primaryKey: true, mappedField: fields[0] }),
+        createProperty({ name: "name" }),
+        createProperty({ name: "amount" }),
+      ],
+      fields,
+    );
+    expect(mapped.map((item) => item.mappedField?.name)).toEqual([
+      undefined,
+      "order_id",
+      "name",
+      undefined,
+    ]);
+    expect(mapped[1].primaryKey).toBe(true);
+  });
+
+  it("imports new properties once and keeps the original field identifier", () => {
+    const fields = [createField({ name: "customer.name", comment: "Full name" })];
+    const imported = importObjectResourceFields(fields, []);
+    expect(imported[0]).toMatchObject({
+      name: "customer_name",
+      comment: "Full name",
+      mappedField: { name: "customer.name" },
+    });
+    expect(importObjectResourceFields(fields, imported)).toEqual(imported);
+  });
+});
+
 describe("requiresFieldRemappingAfterPropertyUpdate", () => {
   const previous = createProperty({
     displayName: "宽度",
@@ -63,13 +102,13 @@ describe("requiresFieldRemappingAfterPropertyUpdate", () => {
     type: "number",
   });
 
-  it("requires remapping when a mapped display name changes", () => {
+  it("keeps the mapping when a mapped display name changes", () => {
     expect(
       requiresFieldRemappingAfterPropertyUpdate(previous, {
         ...previous,
         displayName: "高度",
       }),
-    ).toBe(true);
+    ).toBe(false);
   });
 
   it("requires remapping when a mapped property type changes", () => {

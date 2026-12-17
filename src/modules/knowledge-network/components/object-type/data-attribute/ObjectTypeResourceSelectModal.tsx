@@ -25,7 +25,7 @@ import {
   Table,
 } from "antd";
 import type { DataNode } from "antd/es/tree";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { BusinessTree } from "@/framework/ui/common/BusinessTreePanel";
@@ -46,14 +46,17 @@ import styles from "./ObjectTypeResourceSelectModal.module.css";
 const RESOURCE_SEARCH_DEBOUNCE_MS = 300;
 
 type ObjectTypeResourceSelectModalProps = {
+  groupBySchema?: boolean;
   networkId: string;
   onCancel: () => void;
   onOk: (resource: ObjectTypeDataSource) => void;
   open: boolean;
+  physicalOnly?: boolean;
   selectedId?: string;
 };
 
 function getGroupIcon(group: ObjectTypeResourceGroup) {
+  if (group.schema) return <DatabaseOutlined className={styles.groupIcon} />;
   if (group.type === "other") {
     return <AppstoreOutlined className={styles.groupIconLogical} />;
   }
@@ -74,15 +77,40 @@ function getGroupIcon(group: ObjectTypeResourceGroup) {
 }
 
 export function ObjectTypeResourceSelectModal({
+  groupBySchema = false,
   networkId,
   onCancel,
   onOk,
   open,
+  physicalOnly = false,
   selectedId,
 }: ObjectTypeResourceSelectModalProps) {
   const { t } = useTranslation();
-  const [groups, setGroups] = useState<ObjectTypeResourceGroup[]>([]);
+  const [catalogGroups, setCatalogGroups] = useState<ObjectTypeResourceGroup[]>([]);
+  const groups = useMemo(() => {
+    if (!groupBySchema) return catalogGroups;
+    return catalogGroups.flatMap((group): ObjectTypeResourceGroup[] => {
+      if (!group.schemas?.length) return [group];
+      return [
+        { ...group, selectable: false },
+        ...group.schemas.map((schema) => ({
+          id: JSON.stringify([group.id, schema]),
+          parentId: group.id,
+          type: group.type,
+          name: schema,
+          schema,
+        })),
+      ];
+    });
+  }, [catalogGroups, groupBySchema]);
   const [selectedGroupId, setSelectedGroupId] = useState<string>("");
+  const selectedGroup = useMemo(() => {
+    const choices = groups.filter((group) => group.selectable !== false);
+    return groupBySchema && choices.length === 1
+      ? choices[0]
+      : choices.find((group) => group.id === selectedGroupId);
+  }, [groups, groupBySchema, selectedGroupId]);
+  const needsSelection = groupBySchema && !selectedGroup;
   const [searchValue, setSearchValue] = useState("");
   const [debouncedSearchValue, setDebouncedSearchValue] = useState("");
   const [checkedItem, setCheckedItem] = useState<ObjectTypeDataSource | null>(null);
@@ -93,23 +121,26 @@ export function ObjectTypeResourceSelectModal({
   const [listItems, setListItems] = useState<ObjectTypeDataSource[]>([]);
   const [listTotal, setListTotal] = useState(0);
   const [pagination, setPagination] = useState({ page: 1, pageSize: 10 });
-  const listRequestIdRef = useRef(0);
+  const [groupError, setGroupError] = useState<string | null>(null);
+  const [listError, setListError] = useState<string | null>(null);
 
   const renderGroupTitle = useCallback(
     (group: ObjectTypeResourceGroup) => {
       const displayName =
-        group.id === "source-type:other"
+        !physicalOnly && group.id === "source-type:other"
           ? t("knowledgeNetwork.objectTypeLogicalDataCatalog")
           : group.name;
 
       return (
         <span className={styles.groupNodeTitle}>
           <span className={styles.groupNodeIcon}>{getGroupIcon(group)}</span>
-          <span className={styles.groupNodeText}>{displayName}</span>
+          <span className={styles.groupNodeText} title={displayName}>
+            {displayName}
+          </span>
         </span>
       );
     },
-    [t],
+    [physicalOnly, t],
   );
 
   const treeData = useMemo<DataNode[]>(() => {
@@ -182,31 +213,12 @@ export function ObjectTypeResourceSelectModal({
     ];
   }, [checkedItem, t]);
 
-  const loadGroups = useCallback(async () => {
-    const nextGroups = await listObjectTypeResourceGroups(networkId);
-    setGroups(nextGroups);
-  }, [networkId]);
-
-  const loadPreview = useCallback(
-    async (resourceId: string) => {
-      if (!resourceId) {
-        setPreview(null);
-        return;
-      }
-
-      setPreviewLoading(true);
-      setPreviewError(null);
-      try {
-        const nextPreview = await getObjectTypeResourcePreview(networkId, resourceId);
-        setPreview(nextPreview);
-      } catch (error) {
-        setPreview(null);
-        setPreviewError(extractRequestErrorMessage(error));
-      } finally {
-        setPreviewLoading(false);
-      }
-    },
-    [networkId],
+  const physicalCatalogIds = useMemo(
+    () =>
+      physicalOnly
+        ? catalogGroups.filter((group) => group.selectable !== false).map((group) => group.id)
+        : undefined,
+    [catalogGroups, physicalOnly],
   );
 
   useEffect(() => {
@@ -214,8 +226,20 @@ export function ObjectTypeResourceSelectModal({
       return;
     }
 
-    void loadGroups();
-  }, [loadGroups, open]);
+    let active = true;
+    setGroupError(null);
+    void listObjectTypeResourceGroups(networkId, physicalOnly)
+      .then((nextGroups) => {
+        if (active) setCatalogGroups(nextGroups);
+      })
+      .catch((error) => {
+        if (active) setGroupError(extractRequestErrorMessage(error));
+      });
+    return () => {
+      active = false;
+      setCatalogGroups([]);
+    };
+  }, [networkId, open, physicalOnly]);
 
   useEffect(() => {
     if (!open) {
@@ -239,6 +263,8 @@ export function ObjectTypeResourceSelectModal({
     setSearchValue("");
     setDebouncedSearchValue("");
     setSelectedGroupId("");
+    setListItems([]);
+    setListTotal(0);
     setPagination({ page: 1, pageSize: 10 });
   }, [open]);
 
@@ -257,19 +283,27 @@ export function ObjectTypeResourceSelectModal({
 
   useEffect(() => {
     if (!open) {
-      listRequestIdRef.current += 1;
       return;
     }
 
-    const requestId = ++listRequestIdRef.current;
+    const controller = new AbortController();
+    setListError(null);
     const loadList = async () => {
+      if (needsSelection || (physicalCatalogIds && !physicalCatalogIds.length)) {
+        setListItems([]);
+        setListTotal(0);
+        return;
+      }
       const result = await queryObjectTypeResources(networkId, {
-        dataSourceId: selectedGroupId || undefined,
+        dataSourceId: selectedGroup?.schema ? selectedGroup.parentId : selectedGroup?.id,
+        schema: selectedGroup?.schema,
+        dataSourceIds: physicalCatalogIds,
         name: debouncedSearchValue,
         page: pagination.page,
         pageSize: pagination.pageSize,
+        signal: controller.signal,
       });
-      if (requestId !== listRequestIdRef.current) {
+      if (controller.signal.aborted) {
         return;
       }
 
@@ -277,10 +311,15 @@ export function ObjectTypeResourceSelectModal({
       setListTotal(result.total);
     };
 
-    void loadList();
+    void loadList().catch((error) => {
+      if (controller.signal.aborted) return;
+      setListItems([]);
+      setListTotal(0);
+      setListError(extractRequestErrorMessage(error));
+    });
 
     return () => {
-      listRequestIdRef.current += 1;
+      controller.abort();
     };
   }, [
     debouncedSearchValue,
@@ -288,16 +327,31 @@ export function ObjectTypeResourceSelectModal({
     open,
     pagination.page,
     pagination.pageSize,
-    selectedGroupId,
+    physicalCatalogIds,
+    needsSelection,
+    selectedGroup,
   ]);
 
   useEffect(() => {
-    if (!open) {
-      return;
-    }
-
-    void loadPreview(previewId);
-  }, [loadPreview, open, previewId]);
+    let active = true;
+    setPreview(null);
+    setPreviewError(null);
+    setPreviewLoading(Boolean(open && previewId));
+    if (!open || !previewId) return;
+    void getObjectTypeResourcePreview(networkId, previewId)
+      .then((value) => {
+        if (active) setPreview(value);
+      })
+      .catch((error) => {
+        if (active) setPreviewError(extractRequestErrorMessage(error));
+      })
+      .finally(() => {
+        if (active) setPreviewLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [networkId, open, previewId]);
 
   const handleToggleItem = (item: ObjectTypeDataSource) => {
     if (checkedItem?.id === item.id) {
@@ -357,38 +411,51 @@ export function ObjectTypeResourceSelectModal({
       <Splitter className={styles.splitter}>
         <Splitter.Panel className={styles.panelBox} defaultSize={210} max={280} min={150}>
           <div className={styles.groupBox}>
-            <div
-              className={`${styles.allItem} ${selectedGroupId ? "" : styles.allItemActive}`}
-              onClick={() => {
-                setSelectedGroupId("");
-                setPagination((current) => ({ ...current, page: 1 }));
-              }}
-            >
-              {t("knowledgeNetwork.objectTypeResourceAll")}
-            </div>
-            <BusinessTree
-              blockNode
-              className={styles.groupTree}
-              defaultExpandAll
-              onSelect={(keys, info) => {
-                if (info.node.selectable === false) {
-                  return;
-                }
+            {!groupBySchema && (
+              <div
+                className={`${styles.allItem} ${selectedGroupId ? "" : styles.allItemActive}`}
+                onClick={() => {
+                  setSelectedGroupId("");
+                  setPagination((current) => ({ ...current, page: 1 }));
+                }}
+              >
+                {t("knowledgeNetwork.objectTypeResourceAll")}
+              </div>
+            )}
+            {groupError ? <Alert message={groupError} showIcon type="error" /> : null}
+            {treeData.length > 0 && (
+              <BusinessTree
+                blockNode
+                className={styles.groupTree}
+                defaultExpandAll
+                onSelect={(keys, info) => {
+                  if (info.node.selectable === false) {
+                    return;
+                  }
 
-                const nextGroupId = String(keys[0] ?? "");
-                if (!nextGroupId || nextGroupId.startsWith("source-type:")) {
-                  return;
-                }
+                  const nextGroupId = String(keys[0] ?? "");
+                  if (
+                    !nextGroupId ||
+                    nextGroupId === selectedGroup?.id ||
+                    nextGroupId.startsWith("source-type:")
+                  ) {
+                    return;
+                  }
 
-                setSelectedGroupId(nextGroupId);
-                setPreviewId("");
-                setPreview(null);
-                setPagination((current) => ({ ...current, page: 1 }));
-              }}
-              selectedKeys={selectedGroupId ? [selectedGroupId] : []}
-              switcherIcon={<DownOutlined style={{ fontSize: 12 }} />}
-              treeData={treeData}
-            />
+                  setSelectedGroupId(nextGroupId);
+                  if (groupBySchema) setCheckedItem(null);
+                  setListItems([]);
+                  setListTotal(0);
+                  setPreviewId("");
+                  setPreview(null);
+                  setPreviewError(null);
+                  setPagination((current) => ({ ...current, page: 1 }));
+                }}
+                selectedKeys={selectedGroup ? [selectedGroup.id] : []}
+                switcherIcon={<DownOutlined style={{ fontSize: 12 }} />}
+                treeData={treeData}
+              />
+            )}
           </div>
         </Splitter.Panel>
 
@@ -397,6 +464,7 @@ export function ObjectTypeResourceSelectModal({
             <div className={styles.searchInput}>
               <Input
                 allowClear
+                disabled={needsSelection}
                 onChange={(event) => {
                   setSearchValue(event.target.value);
                   setPagination((current) => ({ ...current, page: 1 }));
@@ -409,7 +477,13 @@ export function ObjectTypeResourceSelectModal({
               />
             </div>
             <div className={styles.listContainer}>
-              {listItems.length > 0 ? (
+              {needsSelection && groups.length > 0 ? (
+                <div className={styles.previewEmpty}>
+                  <Empty description={t("knowledgeNetwork.objectTypeChooseResourceDatabase")} />
+                </div>
+              ) : listError ? (
+                <Alert message={listError} showIcon type="error" />
+              ) : listItems.length > 0 ? (
                 listItems.map((item) => {
                   const isChecked = checkedItem?.id === item.id;
                   const isDisabled = selectedId === item.id;
@@ -427,7 +501,6 @@ export function ObjectTypeResourceSelectModal({
                         className={styles.listItemContent}
                         onClick={() => {
                           setPreviewId(item.id);
-                          setPreview(null);
                         }}
                       >
                         <span className={styles.listItemIconBox}>

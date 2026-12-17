@@ -6,6 +6,7 @@
  */
 
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import type { DataNode } from "antd/es/tree";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type {
@@ -26,7 +27,26 @@ vi.mock("react-i18next", async (importOriginal) => ({
 }));
 
 vi.mock("@/framework/ui/common/BusinessTreePanel", () => ({
-  BusinessTree: () => <div />,
+  BusinessTree: ({
+    treeData,
+    onSelect,
+  }: {
+    treeData: DataNode[];
+    onSelect: (keys: string[], info: { node: DataNode }) => void;
+  }) => {
+    const renderNode = (node: DataNode): React.ReactNode => (
+      <div key={node.key}>
+        <button
+          disabled={node.selectable === false}
+          onClick={() => onSelect([String(node.key)], { node })}
+        >
+          {typeof node.title === "function" ? null : node.title}
+        </button>
+        {node.children?.map(renderNode)}
+      </div>
+    );
+    return treeData.map(renderNode);
+  },
 }));
 
 vi.mock("@/modules/knowledge-network/services/knowledge-network.service", () => ({
@@ -84,6 +104,66 @@ afterEach(() => {
 });
 
 describe("ObjectTypeResourceSelectModal search", () => {
+  it("loads one database at a time and clears the old selection when switching", async () => {
+    listObjectTypeResourceGroups.mockResolvedValue([
+      { id: "catalog-1", name: "mysql-a", type: "mysql", schemas: ["bkn", "test"] },
+    ]);
+    queryObjectTypeResources.mockResolvedValue({
+      items: [createResource("r1", "Orders")],
+      total: 1,
+    });
+    render(
+      <ObjectTypeResourceSelectModal
+        groupBySchema
+        physicalOnly
+        networkId="kn-1"
+        onCancel={vi.fn()}
+        onOk={vi.fn()}
+        open
+      />,
+    );
+    const first = await screen.findByText("bkn");
+    expect(queryObjectTypeResources).not.toHaveBeenCalled();
+    fireEvent.click(first);
+    fireEvent.click(await screen.findByRole("checkbox"));
+    expect(queryObjectTypeResources).toHaveBeenLastCalledWith(
+      "kn-1",
+      expect.objectContaining({ dataSourceId: "catalog-1", schema: "bkn" }),
+    );
+    fireEvent.click(screen.getByText("test"));
+    await waitFor(() =>
+      expect(queryObjectTypeResources).toHaveBeenLastCalledWith(
+        "kn-1",
+        expect.objectContaining({ dataSourceId: "catalog-1", schema: "test", page: 1 }),
+      ),
+    );
+    expect(await screen.findByRole("checkbox")).not.toBeChecked();
+  });
+
+  it("automatically scopes the list when only one database is available", async () => {
+    listObjectTypeResourceGroups.mockResolvedValue([
+      { id: "catalog-1", name: "mysql-a", type: "mysql", schemas: ["bkn"] },
+    ]);
+    queryObjectTypeResources.mockResolvedValue({ items: [], total: 0 });
+    render(
+      <ObjectTypeResourceSelectModal
+        groupBySchema
+        physicalOnly
+        networkId="kn-1"
+        onCancel={vi.fn()}
+        onOk={vi.fn()}
+        open
+      />,
+    );
+    await waitFor(() =>
+      expect(queryObjectTypeResources).toHaveBeenCalledWith(
+        "kn-1",
+        expect.objectContaining({ dataSourceId: "catalog-1", schema: "bkn" }),
+      ),
+    );
+    expect(queryObjectTypeResources).toHaveBeenCalledTimes(1);
+  });
+
   it("keeps the latest search result when an older request resolves last", async () => {
     const staleResult = createDeferred<ObjectTypeResourceListResult>();
     const latestResult = createDeferred<ObjectTypeResourceListResult>();

@@ -15,6 +15,60 @@ import { canBeDisplayKey, canBePrimaryKey, DATA_PROPERTY_COMMENT_MAX_LENGTH } fr
 
 export type MappingFilter = "all" | "mapped" | "unmapped";
 
+export function matchObjectResourceFields(
+  properties: ObjectTypeDataProperty[],
+  fields: ObjectTypeResourceField[],
+): ObjectTypeDataProperty[] {
+  const byName = new Map(fields.map((field) => [field.name, field]));
+  const used = new Set<string>();
+  const matched = properties.map((property) => {
+    const field = property.mappedField && byName.get(property.mappedField.name);
+    if (!field || field.type !== property.type || used.has(field.name)) {
+      return { ...property, mappedField: undefined };
+    }
+    used.add(field.name);
+    return { ...property, mappedField: field };
+  });
+  return matched.map((property) => {
+    if (property.mappedField) return property;
+    const field = byName.get(property.name);
+    if (!field || field.type !== property.type || used.has(field.name)) return property;
+    used.add(field.name);
+    return { ...property, mappedField: field };
+  });
+}
+
+export function importObjectResourceFields(
+  fields: ObjectTypeResourceField[],
+  properties: ObjectTypeDataProperty[],
+  appendOnly = false,
+): ObjectTypeDataProperty[] {
+  const result = appendOnly ? [...properties] : matchObjectResourceFields(properties, fields);
+  const usedFields = new Set(result.map((item) => item.mappedField?.name));
+  const names = new Set(result.map((item) => item.name));
+  const labels = new Set(result.map((item) => item.displayName));
+  for (const field of fields) {
+    if (usedFields.has(field.name)) continue;
+    const name = field.name.replace(/\./g, "_");
+    if (names.has(name)) continue;
+    const displayName = labels.has(field.displayName) ? name : field.displayName || name;
+    result.push({
+      name,
+      displayName,
+      type: field.type,
+      comment: field.comment,
+      primaryKey: false,
+      displayKey: false,
+      incrementalKey: false,
+      mappedField: { name: field.name, displayName: field.displayName, type: field.type },
+    });
+    names.add(name);
+    labels.add(displayName);
+    usedFields.add(field.name);
+  }
+  return result;
+}
+
 export type MappingDisplaySection = "mapped" | "unmapped";
 
 export type MappingDisplayRow<T> = {
@@ -341,10 +395,7 @@ export function requiresFieldRemappingAfterPropertyUpdate(
   previous: ObjectTypeDataProperty,
   next: ObjectTypeDataProperty,
 ): boolean {
-  return (
-    Boolean(previous.mappedField) &&
-    (previous.type !== next.type || previous.displayName !== next.displayName)
-  );
+  return Boolean(previous.mappedField) && previous.type !== next.type;
 }
 
 export function requiresDataSourceRebindAfterPropertyChange(
@@ -369,7 +420,13 @@ export function areDataSourcesEqual(left?: ObjectTypeDataSource, right?: ObjectT
     return !left && !right;
   }
   return (
-    left.dataSourceId === right.dataSourceId && left.id === right.id && left.name === right.name
+    left.dataSourceId === right.dataSourceId &&
+    left.revision === right.revision &&
+    left.ownerObject === right.ownerObject &&
+    left.ownerNetwork === right.ownerNetwork &&
+    left.schema === right.schema &&
+    left.id === right.id &&
+    left.name === right.name
   );
 }
 
