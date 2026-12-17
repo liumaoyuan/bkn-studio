@@ -85,7 +85,7 @@ import { classifySourceConnectionError } from "@/modules/data-ingestion/lib/sour
 import { isTemplateDataset } from "@/modules/data-ingestion/lib/dataset-role";
 import {
   datasetSupportsType,
-  requiredDatasetType,
+  isTemplateCompatibleWithInspections,
   requiredDatasetTypeForInspections,
 } from "@/modules/data-ingestion/lib/dataset-type-compatibility";
 import {
@@ -101,14 +101,6 @@ import {
   expandUniformZip,
   isZipFile,
 } from "@/modules/data-ingestion/lib/uniform-zip";
-import {
-  compatibleUploadPipelines,
-  resolveUploadInspectionDefaults,
-  uploadFileGroup,
-  uploadGroupLabelKey,
-  validateUploadRouting,
-  type UploadRoutingIssue,
-} from "@/modules/data-ingestion/lib/upload-routing";
 import {
   clearDataIngestionSpace,
   dataIngestionService,
@@ -177,8 +169,6 @@ interface UploadQueueItem {
   status: UploadQueueStatus;
   inspection?: DataIngestionInspection;
   error?: string;
-  datasetId?: string;
-  templateCode?: string;
   run?: DataIngestionRun;
   runs?: DataIngestionRun[];
   datasetIds?: string[];
@@ -913,49 +903,32 @@ export function DataIngestionWorkbenchScene({
   const selectedIngestionSource = ingestionSources.find(
     (source) => source.id === sourceIngestionSourceId,
   );
-  const dataIngestionTemplates = useMemo(
-    () => templates.filter((template) => template.code !== REPORT_GRAPH_PIPELINE_CODE),
-    [templates],
+  const dataIngestionTemplates = templates.filter(
+    (template) => template.code !== REPORT_GRAPH_PIPELINE_CODE,
+  );
+  const selectedTemplate = dataIngestionTemplates.find(
+    (template) => template.code === selectedTemplateCode,
   );
   const uploadInspections = uploadItems.map((item) => item.inspection);
   const requiredUploadDatasetType = useMemo(
     () => requiredDatasetTypeForInspections(uploadInspections),
     [uploadInspections],
   );
+  const compatibleUploadDatasets = useMemo(
+    () => datasets.filter((dataset) => datasetSupportsType(dataset, requiredUploadDatasetType)),
+    [datasets, requiredUploadDatasetType],
+  );
+  const selectedDatasetCompatible =
+    importMode !== "files" ||
+    !selectedDatasetId ||
+    datasets.some(
+      (dataset) =>
+        dataset.id === selectedDatasetId && datasetSupportsType(dataset, requiredUploadDatasetType),
+    );
   const allUploadsInspected =
     uploadItems.length > 0 && uploadItems.every((item) => Boolean(item.inspection));
-  const effectiveUploadDatasetId = (item: UploadQueueItem) => item.datasetId ?? selectedDatasetId;
-  const effectiveUploadTemplateCode = (item: UploadQueueItem) =>
-    item.templateCode ?? selectedTemplateCode;
-  const uploadRoutingIssues = useMemo(
-    () =>
-      validateUploadRouting(
-        uploadItems
-          .filter((item) => item.inspection || item.status === "error")
-          .map((item) => ({
-            datasetId: item.datasetId ?? selectedDatasetId,
-            fileName: item.file.name,
-            fileType: item.inspection?.file_type,
-            id: item.id,
-            templateCode: item.templateCode ?? selectedTemplateCode,
-          })),
-        datasets,
-        dataIngestionTemplates,
-      ),
-    [dataIngestionTemplates, datasets, selectedDatasetId, selectedTemplateCode, uploadItems],
-  );
-  const uploadGroupCounts = useMemo(() => {
-    const counts: Record<string, number> = {};
-    for (const item of uploadItems) {
-      if (!item.inspection) {
-        continue;
-      }
-      const group = uploadFileGroup(item.inspection.file_type);
-      counts[group] = (counts[group] || 0) + 1;
-    }
-    return counts;
-  }, [uploadItems]);
-  const uploadBatchReady = allUploadsInspected && !inspecting && uploadRoutingIssues.length === 0;
+  const allUploadsSupportedByTemplate =
+    allUploadsInspected && isTemplateCompatibleWithInspections(selectedTemplate, uploadInspections);
   const activeSheet =
     inspection?.sheets[activeSheetIndex] ??
     (inspection
@@ -1060,46 +1033,11 @@ export function DataIngestionWorkbenchScene({
   }, [searchParams]);
 
   useEffect(() => {
-    setUploadItems((current) => {
-      let changed = false;
-      const next = current.map((item) => {
-        if (!item.inspection) {
-          return item;
-        }
-        const fileType = item.inspection.file_type;
-        const defaults = resolveUploadInspectionDefaults(
-          item.inspection,
-          datasets,
-          dataIngestionTemplates,
-        );
-        const datasetCompatible = Boolean(
-          item.datasetId &&
-          datasets.some(
-            (dataset) =>
-              dataset.id === item.datasetId &&
-              datasetSupportsType(dataset, requiredDatasetType(fileType)),
-          ),
-        );
-        const templateCompatible = Boolean(
-          item.templateCode &&
-          dataIngestionTemplates.some(
-            (template) =>
-              template.code === item.templateCode && template.supported_types.includes(fileType),
-          ),
-        );
-        const datasetId = datasetCompatible ? item.datasetId : defaults.datasetId || item.datasetId;
-        const templateCode = templateCompatible
-          ? item.templateCode
-          : defaults.templateCode || item.templateCode;
-        if (datasetId === item.datasetId && templateCode === item.templateCode) {
-          return item;
-        }
-        changed = true;
-        return { ...item, datasetId, templateCode };
-      });
-      return changed ? next : current;
-    });
-  }, [dataIngestionTemplates, datasets]);
+    if (importMode !== "files" || !requiredUploadDatasetType || selectedDatasetCompatible) {
+      return;
+    }
+    setSelectedDatasetId(compatibleUploadDatasets[0]?.id || "");
+  }, [compatibleUploadDatasets, importMode, requiredUploadDatasetType, selectedDatasetCompatible]);
 
   useEffect(() => {
     if (
@@ -2253,13 +2191,7 @@ export function DataIngestionWorkbenchScene({
         ...sheet.parse_plan,
         sheet_name: sheet.name,
       }));
-      const routingDefaults = resolveUploadInspectionDefaults(
-        inspectionResult,
-        datasets,
-        dataIngestionTemplates,
-      );
       updateUploadItem(item.id, {
-        datasetId: routingDefaults.datasetId,
         error: "",
         headerConfirmed: !(
           inspectionResult.requires_header_confirmation ||
@@ -2269,7 +2201,6 @@ export function DataIngestionWorkbenchScene({
         selectedSheetNames,
         sheetPlans,
         status: "ready",
-        templateCode: routingDefaults.templateCode,
       });
       if (activeUploadId === item.id || !activeUploadId) {
         setActiveSheetIndex(
@@ -2286,8 +2217,14 @@ export function DataIngestionWorkbenchScene({
         } else {
           setSelectedTemplateCode(inspectionResult.recommended_pipeline);
         }
-        if (routingDefaults.datasetId) {
-          setSelectedDatasetId(routingDefaults.datasetId);
+        const recommendedType = {
+          tabular_standard: "tabular",
+          document_standard: "document",
+          media_standard: "media",
+        }[inspectionResult.recommended_pipeline];
+        const dataset = datasets.find((candidate) => candidate.data_type === recommendedType);
+        if (dataset) {
+          setSelectedDatasetId(dataset.id);
         }
       }
       inspectedUploadCountRef.current += 1;
@@ -2363,40 +2300,32 @@ export function DataIngestionWorkbenchScene({
     return current;
   }
 
-  function uploadRoutingIssueMessage(issue: UploadRoutingIssue) {
-    const requiredType = issue.requiredDatasetType || "";
-    switch (issue.code) {
-      case "notInspected":
-        return t("dataIngestion.import.uploadIssues.notInspected");
-      case "pipelineRequired":
-        return t("dataIngestion.errors.selectTemplate");
-      case "pipelineIncompatible":
-        return t("dataIngestion.import.pipelineUnsupportedFiles");
-      case "datasetRequired":
-        return t("dataIngestion.errors.selectDataset");
-      case "datasetIncompatible":
-        return t("dataIngestion.import.datasetTypeIncompatible", {
-          type:
-            requiredType === "mixed" ? t("dataIngestion.import.datasetTypeMixed") : requiredType,
-        });
-    }
-  }
-
-  function formatUploadRoutingIssue(issue: UploadRoutingIssue) {
-    return `${issue.fileName}: ${uploadRoutingIssueMessage(issue)}`;
-  }
-
   async function startFileIngestion() {
     if (!uploadItems.length) {
       message.warning(t("dataIngestion.errors.selectFile"));
       return;
     }
-    if (inspecting) {
-      message.warning(t("dataIngestion.import.waitForPreview"));
+    if (!selectedDatasetId) {
+      message.warning(t("dataIngestion.errors.selectDataset"));
       return;
     }
-    if (uploadRoutingIssues.length) {
-      message.warning(formatUploadRoutingIssue(uploadRoutingIssues[0]), 8);
+    if (!selectedTemplateCode) {
+      message.warning(t("dataIngestion.errors.selectTemplate"));
+      return;
+    }
+    if (!selectedDatasetCompatible) {
+      message.warning(
+        t("dataIngestion.import.datasetTypeIncompatible", {
+          type:
+            requiredUploadDatasetType === "mixed"
+              ? t("dataIngestion.import.datasetTypeMixed")
+              : requiredUploadDatasetType,
+        }),
+      );
+      return;
+    }
+    if (allUploadsInspected && !allUploadsSupportedByTemplate) {
+      message.warning(t("dataIngestion.import.pipelineUnsupportedFiles"));
       return;
     }
     setIngesting(true);
@@ -2415,8 +2344,6 @@ export function DataIngestionWorkbenchScene({
           status: "queued",
         });
         try {
-          const itemDatasetId = effectiveUploadDatasetId(item);
-          const itemTemplateCode = effectiveUploadTemplateCode(item);
           const isExcelSplit = item.inspection?.file_type === "excel";
           let queuedRuns: Array<{
             dataset: DataIngestionDataset | null;
@@ -2425,22 +2352,22 @@ export function DataIngestionWorkbenchScene({
           }>;
           if (isExcelSplit) {
             queuedRuns = await dataIngestionService.createExcelSheetRuns({
-              datasetId: itemDatasetId,
+              datasetId: selectedDatasetId,
               file: item.file,
               sheetNames: item.selectedSheetNames ?? [],
               sheetPlans: item.sheetPlans,
               sourceId: selectedSourceId || undefined,
-              templateCode: itemTemplateCode,
+              templateCode: selectedTemplateCode,
               resourceKey: resourceGroupKey,
               memberKey: item === uploadItems[0] ? resourceMemberKey : undefined,
             });
           } else {
             const run = await dataIngestionService.createRun({
-              datasetId: itemDatasetId,
+              datasetId: selectedDatasetId,
               file: item.file,
               parsePlan: item.inspection?.parse_plan,
               sourceId: selectedSourceId || undefined,
-              templateCode: itemTemplateCode,
+              templateCode: selectedTemplateCode,
               resourceKey: resourceGroupKey,
               memberKey: item === uploadItems[0] ? resourceMemberKey : undefined,
             });
@@ -2555,7 +2482,27 @@ export function DataIngestionWorkbenchScene({
       message.warning(t("dataIngestion.errors.selectFile"));
       return;
     }
-    void startFileIngestion();
+    if (!selectedDatasetId) {
+      message.warning(t("dataIngestion.errors.selectDataset"));
+      return;
+    }
+    if (!selectedTemplateCode) {
+      message.warning(t("dataIngestion.errors.selectTemplate"));
+      return;
+    }
+    if (allUploadsInspected) {
+      void startFileIngestion();
+      return;
+    }
+    Modal.confirm({
+      cancelText: t("dataIngestion.actions.cancel"),
+      content: t("dataIngestion.import.previewConfirmContent"),
+      okText: t("dataIngestion.import.previewConfirmOk"),
+      onOk: () => {
+        void startFileIngestion();
+      },
+      title: t("dataIngestion.import.previewConfirmTitle"),
+    });
   }
 
   async function startSourceIngestion() {
@@ -2862,39 +2809,16 @@ export function DataIngestionWorkbenchScene({
     setDatasetModalOpen(true);
   }
 
-  function openDatasetCreator(initialDataType = "tabular") {
-    const dataType = ["tabular", "document", "media", "mixed"].includes(initialDataType)
-      ? initialDataType
-      : "tabular";
+  function openDatasetCreator() {
     setEditingDatasetId(null);
     setDatasetForm({
       name: "",
       description: "",
-      data_type: dataType,
+      data_type: "tabular",
       storage_mode: "dedicated",
       upsert_keys: "",
     });
     setDatasetModalOpen(true);
-  }
-
-  function applyRecommendedUploadRouting() {
-    setUploadItems((current) =>
-      current.map((item) => {
-        if (!item.inspection) {
-          return item;
-        }
-        const defaults = resolveUploadInspectionDefaults(
-          item.inspection,
-          datasets,
-          dataIngestionTemplates,
-        );
-        return {
-          ...item,
-          datasetId: defaults.datasetId,
-          templateCode: defaults.templateCode,
-        };
-      }),
-    );
   }
 
   async function deletePipeline(pipelineId: string) {
@@ -3940,7 +3864,6 @@ export function DataIngestionWorkbenchScene({
                       title: t("dataIngestion.import.fileName"),
                       dataIndex: "file",
                       key: "file",
-                      width: 240,
                       render: (_value, item) => (
                         <Space direction="vertical" size={0}>
                           <Text>{item.file.name}</Text>
@@ -3948,87 +3871,8 @@ export function DataIngestionWorkbenchScene({
                             {formatBytes(item.file.size)}
                             {item.inspection ? ` · ${item.inspection.file_type}` : ""}
                           </Text>
-                          {item.inspection ? (
-                            <Space size={4} wrap>
-                              <Tag>
-                                {t(uploadGroupLabelKey(uploadFileGroup(item.inspection.file_type)))}
-                              </Tag>
-                              {item.inspection.recommended_pipeline ? (
-                                <Text type="secondary">
-                                  {t("dataIngestion.import.recommendedPipeline", {
-                                    pipeline:
-                                      dataIngestionTemplates.find(
-                                        (template) =>
-                                          template.code === item.inspection?.recommended_pipeline,
-                                      )?.name || item.inspection.recommended_pipeline,
-                                  })}
-                                </Text>
-                              ) : null}
-                            </Space>
-                          ) : null}
                         </Space>
                       ),
-                    },
-                    {
-                      title: t("dataIngestion.import.dataset"),
-                      key: "dataset",
-                      width: 280,
-                      render: (_value, item) => {
-                        const fileType = item.inspection?.file_type;
-                        const requiredType = fileType ? requiredDatasetType(fileType) : null;
-                        return (
-                          <Select
-                            disabled={!item.inspection || ingesting}
-                            onChange={(datasetId) => updateUploadItem(item.id, { datasetId })}
-                            options={datasets.map((dataset) => {
-                              const compatible = datasetSupportsType(dataset, requiredType);
-                              return {
-                                disabled: !compatible,
-                                label: compatible
-                                  ? dataset.name
-                                  : `${dataset.name} · ${t(
-                                      "dataIngestion.import.datasetTypeDisabled",
-                                    )}`,
-                                value: dataset.id,
-                              };
-                            })}
-                            placeholder={t("dataIngestion.errors.selectDataset")}
-                            style={{ width: "100%" }}
-                            value={effectiveUploadDatasetId(item) || undefined}
-                          />
-                        );
-                      },
-                    },
-                    {
-                      title: t("dataIngestion.import.template"),
-                      key: "template",
-                      width: 240,
-                      render: (_value, item) => {
-                        const fileType = item.inspection?.file_type;
-                        const compatibleCodes = new Set(
-                          compatibleUploadPipelines(dataIngestionTemplates, fileType).map(
-                            (template) => template.code,
-                          ),
-                        );
-                        return (
-                          <Select
-                            disabled={!item.inspection || ingesting}
-                            onChange={(templateCode) => updateUploadItem(item.id, { templateCode })}
-                            options={dataIngestionTemplates.map((template) => ({
-                              disabled: !compatibleCodes.has(template.code),
-                              label: compatibleCodes.has(template.code)
-                                ? template.name
-                                : `${template.name} · ${t(
-                                    "dataIngestion.import.pipelineTypeDisabled",
-                                  )}`,
-                              value: template.code,
-                            }))}
-                            placeholder={t("dataIngestion.errors.selectTemplate")}
-                            style={{ width: "100%" }}
-                            value={effectiveUploadTemplateCode(item) || undefined}
-                          />
-                        );
-                      },
                     },
                     {
                       title: t("dataIngestion.import.previewStatus"),
@@ -4074,7 +3918,6 @@ export function DataIngestionWorkbenchScene({
                   locale={{ emptyText: t("dataIngestion.import.noFiles") }}
                   pagination={CLIENT_TABLE_PAGINATION}
                   rowKey="id"
-                  scroll={{ x: 1180 }}
                   size="small"
                   style={{ marginTop: 16 }}
                 />
@@ -4095,40 +3938,6 @@ export function DataIngestionWorkbenchScene({
                   showIcon
                   style={{ marginTop: 12, whiteSpace: "pre-line" }}
                   type="error"
-                />
-              ) : null}
-              {uploadItems.length ? (
-                <Space align="center" size={[8, 8]} style={{ marginTop: 12 }} wrap>
-                  <Text strong>{t("dataIngestion.import.batchRoutingTitle")}</Text>
-                  {Object.entries(uploadGroupCounts).map(([group, count]) => (
-                    <Tag key={group}>
-                      {t(`dataIngestion.import.fileGroups.${group}`)} {count}
-                    </Tag>
-                  ))}
-                  <Button
-                    disabled={ingesting || !uploadItems.some((item) => item.inspection)}
-                    onClick={applyRecommendedUploadRouting}
-                    size="small"
-                  >
-                    {t("dataIngestion.import.applyRecommendedRouting")}
-                  </Button>
-                  <Button
-                    disabled={!can("data_ingestion:create")}
-                    icon={<PlusOutlined />}
-                    onClick={() => openDatasetCreator(requiredUploadDatasetType || "tabular")}
-                    size="small"
-                  >
-                    {t("dataIngestion.actions.createDataset")}
-                  </Button>
-                </Space>
-              ) : null}
-              {uploadRoutingIssues.length ? (
-                <Alert
-                  description={uploadRoutingIssues.map(formatUploadRoutingIssue).join("\n")}
-                  message={t("dataIngestion.import.routingIssues")}
-                  showIcon
-                  style={{ marginTop: 12, whiteSpace: "pre-line" }}
-                  type="warning"
                 />
               ) : null}
             </>
@@ -4156,51 +3965,86 @@ export function DataIngestionWorkbenchScene({
             </>
           )}
           <Form layout="vertical" style={{ marginTop: 16 }}>
-            {importMode === "source" ? (
-              <Row gutter={16}>
-                <Col md={8} xs={24}>
-                  <Form.Item label={t("dataIngestion.import.dataset")}>
-                    <Space.Compact block>
-                      <Select
-                        onChange={setSelectedDatasetId}
-                        options={datasets.map((item) => ({
-                          label: item.name,
-                          value: item.id,
-                        }))}
-                        placeholder={t("dataIngestion.import.noDatasets")}
-                        style={{ flex: 1 }}
-                        value={selectedDatasetId || undefined}
-                      />
-                      <Button
-                        disabled={!can("data_ingestion:create")}
-                        icon={<PlusOutlined />}
-                        onClick={() => openDatasetCreator()}
-                      >
-                        {t("dataIngestion.actions.createDataset")}
-                      </Button>
-                    </Space.Compact>
-                  </Form.Item>
-                </Col>
-                <Col md={8} xs={24}>
-                  <Form.Item label={t("dataIngestion.import.template")}>
+            <Row gutter={16}>
+              <Col md={importMode === "source" ? 8 : 12} xs={24}>
+                <Form.Item
+                  label={
+                    importMode === "files" &&
+                    uploadItems.some((item) => item.inspection?.file_type === "excel")
+                      ? t("dataIngestion.import.excelDatasetBasis")
+                      : t("dataIngestion.import.dataset")
+                  }
+                >
+                  <Space.Compact block>
                     <Select
-                      disabled={Boolean(
+                      onChange={(datasetId) => {
+                        const dataset = datasets.find((item) => item.id === datasetId);
+                        if (dataset && !datasetSupportsType(dataset, requiredUploadDatasetType)) {
+                          message.warning(
+                            t("dataIngestion.import.datasetTypeIncompatible", {
+                              type:
+                                requiredUploadDatasetType === "mixed"
+                                  ? t("dataIngestion.import.datasetTypeMixed")
+                                  : requiredUploadDatasetType,
+                            }),
+                          );
+                          return;
+                        }
+                        setSelectedDatasetId(datasetId);
+                      }}
+                      options={datasets.map((item) => {
+                        const compatible = datasetSupportsType(item, requiredUploadDatasetType);
+                        return {
+                          label: compatible
+                            ? item.name
+                            : `${item.name} · ${t("dataIngestion.import.datasetTypeDisabled")}`,
+                          value: item.id,
+                          disabled: importMode === "files" && !compatible,
+                        };
+                      })}
+                      placeholder={t("dataIngestion.import.noDatasets")}
+                      style={{ flex: 1 }}
+                      value={selectedDatasetId || undefined}
+                    />
+                    <Button
+                      disabled={!can("data_ingestion:create")}
+                      icon={<PlusOutlined />}
+                      onClick={openDatasetCreator}
+                    >
+                      {t("dataIngestion.actions.createDataset")}
+                    </Button>
+                  </Space.Compact>
+                </Form.Item>
+              </Col>
+              <Col md={importMode === "source" ? 8 : 12} xs={24}>
+                <Form.Item label={t("dataIngestion.import.template")}>
+                  <Select
+                    disabled={
+                      importMode === "source" &&
+                      Boolean(
                         selectedIngestionSource &&
                         ["mysql", "postgres", "postgresql"].includes(
                           selectedIngestionSource.source_type,
                         ),
-                      )}
-                      onChange={setSelectedTemplateCode}
-                      options={dataIngestionTemplates.map((item) => ({
-                        label: item.name,
-                        value: item.code,
-                      }))}
-                      value={selectedTemplateCode}
-                    />
-                  </Form.Item>
-                </Col>
-              </Row>
-            ) : null}
+                      )
+                    }
+                    onChange={setSelectedTemplateCode}
+                    options={dataIngestionTemplates.map((item) => ({
+                      label: item.name,
+                      value: item.code,
+                      disabled:
+                        importMode === "files" &&
+                        uploadItems.some(
+                          (uploadItem) =>
+                            uploadItem.inspection &&
+                            !item.supported_types.includes(uploadItem.inspection.file_type),
+                        ),
+                    }))}
+                    value={selectedTemplateCode}
+                  />
+                </Form.Item>
+              </Col>
+            </Row>
             {importMode === "files" ? (
               <>
                 <Form.Item
@@ -4271,12 +4115,33 @@ export function DataIngestionWorkbenchScene({
                 ) : null}
               </>
             ) : null}
+            {importMode === "files" && allUploadsInspected && !allUploadsSupportedByTemplate ? (
+              <Alert
+                message={t("dataIngestion.import.pipelineUnsupportedFiles")}
+                showIcon
+                style={{ marginBottom: 16 }}
+                type="warning"
+              />
+            ) : null}
+            {importMode === "files" && !selectedDatasetCompatible ? (
+              <Alert
+                message={t("dataIngestion.import.datasetTypeIncompatible", {
+                  type:
+                    requiredUploadDatasetType === "mixed"
+                      ? t("dataIngestion.import.datasetTypeMixed")
+                      : requiredUploadDatasetType,
+                })}
+                showIcon
+                style={{ marginBottom: 16 }}
+                type="warning"
+              />
+            ) : null}
             <Space>
               <Button
                 disabled={
                   !can("data_ingestion:create") ||
                   (importMode === "files"
-                    ? ingesting || !uploadBatchReady
+                    ? ingesting || !selectedDatasetCompatible
                     : sourceIngesting ||
                       !selectedIngestionSource ||
                       !selectedDatasetId ||
@@ -5095,7 +4960,7 @@ export function DataIngestionWorkbenchScene({
                 <Button
                   disabled={!can("data_ingestion:create")}
                   icon={<PlusOutlined />}
-                  onClick={() => openDatasetCreator()}
+                  onClick={openDatasetCreator}
                 >
                   {t("dataIngestion.actions.createDataset")}
                 </Button>
@@ -5165,7 +5030,7 @@ export function DataIngestionWorkbenchScene({
                 <Button
                   disabled={!can("data_ingestion:create")}
                   icon={<PlusOutlined />}
-                  onClick={() => openDatasetCreator()}
+                  onClick={openDatasetCreator}
                   type="primary"
                 >
                   {t("dataIngestion.actions.createDataset")}
