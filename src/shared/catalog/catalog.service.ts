@@ -106,7 +106,7 @@ function catalogSortValue(
   return Number.isNaN(timestamp) ? 0 : timestamp;
 }
 
-function sortMockCatalogs(catalogs: CatalogRecord[], query: CatalogListQuery) {
+export function sortCatalogs(catalogs: CatalogRecord[], query: CatalogListQuery) {
   const sort = query.sort ?? "update_time";
   const direction = query.direction ?? "desc";
   return [...catalogs].sort((left, right) => {
@@ -126,7 +126,7 @@ export async function listCatalogs(
 ): Promise<CatalogListResult> {
   if (useMock) {
     const filtered = filterCatalogs(getMockCatalogs(), query);
-    const sorted = sortMockCatalogs(filtered, query);
+    const sorted = sortCatalogs(filtered, query);
     const startIndex = (query.page - 1) * query.pageSize;
 
     return wait({

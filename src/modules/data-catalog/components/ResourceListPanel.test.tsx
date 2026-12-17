@@ -68,7 +68,6 @@ vi.mock("@/modules/data-catalog/services/resource.service", () => ({
   listCatalogResourcePage: listCatalogResourcePageMock,
   deleteCatalogResource: deleteCatalogResourceMock,
   getCatalogResource: getCatalogResourceMock,
-  getInternalTableNames: vi.fn().mockResolvedValue([]),
 }));
 
 vi.mock("@/modules/system-admin/components/ObjectAuthorizeDrawer", () => ({
@@ -313,6 +312,53 @@ describe("ResourceListPanel", () => {
     expect(await screen.findByText("resources unavailable")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "common.retry" })).toBeNull();
     expect(screen.getByText("dataCatalog.loadErrorRefreshHint")).toBeInTheDocument();
+  });
+
+  it("shows every authorized row of an 18-table schema across two pages", async () => {
+    const names = [
+      "data_spaces",
+      "datasets",
+      "ingestion_runs",
+      ...Array.from({ length: 15 }, (_, i) => `table_${i}`),
+    ];
+    const items = names.map((name) =>
+      missingResource({
+        id: name,
+        name,
+        schemaName: "bkn",
+        sourceIdentifier: `bkn.${name}`,
+        status: "active",
+        enabled: true,
+        lastDiscoverStatus: "unchanged",
+      }),
+    );
+    listCatalogResourcePageMock.mockImplementation(
+      ({ offset, limit }: { offset: number; limit: number }) =>
+        Promise.resolve({ items: items.slice(offset, offset + limit), total: items.length }),
+    );
+    renderPanel(catalog, vi.fn(), "/data-catalog/catalog/catalog-1?schema=bkn");
+
+    await screen.findByText("datasets");
+    for (const name of names.slice(0, 10)) {
+      expect(screen.getByText(name)).toBeInTheDocument();
+    }
+    expect(screen.queryByText(names[10])).toBeNull();
+    fireEvent.click(screen.getByText("2"));
+    await screen.findByText(names[17]);
+    for (const name of names.slice(10)) {
+      expect(screen.getByText(name)).toBeInTheDocument();
+    }
+    expect(screen.queryByText("datasets")).toBeNull();
+  });
+
+  it("can show disabled resources even when the active page is empty", async () => {
+    renderPanel(catalog, vi.fn(), "/data-catalog/catalog/catalog-1");
+    fireEvent.click(await screen.findByText("dataCatalog.resource.showUnavailable"));
+    await waitFor(() =>
+      expect(listCatalogResourcePageMock).toHaveBeenLastCalledWith(
+        expect.objectContaining({ enabled: undefined, status: undefined, offset: 0 }),
+      ),
+    );
   });
 
   it("filters resources by the selected schema", async () => {

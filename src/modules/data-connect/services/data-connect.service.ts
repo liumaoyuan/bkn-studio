@@ -11,6 +11,7 @@ import i18n from "@/app/locales/i18n";
 import { atLeast, isEdition, parseEdition } from "@/framework/entitlement/edition";
 import { extractRequestErrorDetails } from "@/framework/request/error-message";
 import { http } from "@/framework/request/http";
+import { DATA_CONNECT_TYPES } from "@/modules/data-connect/lib/connector-template";
 import {
   createLogicalCatalog,
   createPhysicalCatalog,
@@ -20,6 +21,7 @@ import {
   inferConnectorCategory,
   listCatalogs,
   setCatalogEnabled,
+  sortCatalogs,
   testCatalogConnection,
   testCatalogConnectionConfig,
   updateCatalog,
@@ -355,8 +357,39 @@ export async function listDataConnectRecords(
   query: DataConnectListQuery,
   options?: { skipErrorToast?: boolean },
 ): Promise<DataConnectListResult> {
-  const catalogQuery = { ...query, type: "physical" as const };
-  return options ? listCatalogs(catalogQuery, options) : listCatalogs(catalogQuery);
+  const loadPage = (pageQuery: DataConnectListQuery) => {
+    const physicalQuery = { ...pageQuery, type: "physical" as const };
+    return options ? listCatalogs(physicalQuery, options) : listCatalogs(physicalQuery);
+  };
+  if (query.connectorType) {
+    if (!DATA_CONNECT_TYPES.includes(query.connectorType)) {
+      return { items: [], total: 0 };
+    }
+    return loadPage(query);
+  }
+
+  // Vega accepts one connector type per request. Only the first `end` rows of
+  // each sorted result can contribute to the requested page across all types.
+  const end = query.page * query.pageSize;
+  const pageSize = Math.min(end, 1000);
+  const results = await Promise.all(
+    DATA_CONNECT_TYPES.map(async (connectorType) => {
+      const pageQuery = { ...query, connectorType, pageSize };
+      const first = await loadPage({ ...pageQuery, page: 1 });
+      const items = [...first.items];
+      const pages = Math.ceil(Math.min(first.total, end) / pageSize);
+      for (let page = 2; page <= pages; page += 1) {
+        const next = await loadPage({ ...pageQuery, page });
+        items.push(...next.items);
+      }
+      return { items, total: first.total };
+    }),
+  );
+  const sorted = sortCatalogs(results.flatMap((result) => result.items), query);
+  return {
+    items: sorted.slice(end - query.pageSize, end),
+    total: results.reduce((sum, result) => sum + result.total, 0),
+  };
 }
 
 export async function getDataConnectRecord(id: string) {

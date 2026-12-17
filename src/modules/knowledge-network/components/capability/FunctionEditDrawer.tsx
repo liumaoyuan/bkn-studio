@@ -5,7 +5,8 @@
  * Conditions. See LICENSE for the full text.
  */
 
-import { Alert, Drawer, Form, Input, Spin } from "antd";
+import { ThunderboltOutlined } from "@ant-design/icons";
+import { Alert, Drawer, Flex, Form, Input, Spin } from "antd";
 import { useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 
@@ -68,7 +69,7 @@ export function FunctionEditDrawer({
   const [loading, setLoading] = useState(false);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
-  const [aiGenerateOpen, setAiGenerateOpen] = useState(false);
+  const [aiEditOpen, setAiEditOpen] = useState(false);
   const [reloadToken, setReloadToken] = useState(0);
 
   useEffect(() => {
@@ -180,8 +181,17 @@ export function FunctionEditDrawer({
     <Drawer
       closable={!saving}
       destroyOnHidden
-      extra={
-        <div style={{ display: "flex", gap: 12 }}>
+      footer={
+        <Flex gap={8} justify="flex-end">
+          {canGenerate ? (
+            <AppButton
+              disabled={!detail || loading || saving}
+              icon={<ThunderboltOutlined aria-hidden="true" />}
+              onClick={() => setAiEditOpen(true)}
+            >
+              {t("executionFactory.functionAiEdit")}
+            </AppButton>
+          ) : null}
           <AppButton disabled={saving} onClick={onClose}>
             {t("common.cancel")}
           </AppButton>
@@ -197,12 +207,7 @@ export function FunctionEditDrawer({
               {t("common.save")}
             </AppButton>
           </PermissionGate>
-          {canGenerate ? (
-            <AppButton disabled={!detail || loading} onClick={() => setAiGenerateOpen(true)}>
-              {t("executionFactory.functionAiGenerate")}
-            </AppButton>
-          ) : null}
-        </div>
+        </Flex>
       }
       maskClosable={!saving}
       onClose={saving ? undefined : onClose}
@@ -257,9 +262,10 @@ export function FunctionEditDrawer({
             aiGenerateContext={aiGenerateContext}
             autoFillMetadata
             initialCode={code}
+            mode="edit"
             onApply={handleAiApply}
-            onClose={() => setAiGenerateOpen(false)}
-            open={canGenerate && aiGenerateOpen}
+            onClose={() => setAiEditOpen(false)}
+            open={canGenerate && aiEditOpen}
           />
         </>
       ) : null}

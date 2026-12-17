@@ -202,7 +202,9 @@ function mapDataset(item: SpaceDataset, catalogId: string): CatalogResource {
     operations: ["view_detail", "query_data"],
     rowCount: item.dataset.record_count,
     schema: [],
+    schemaName: parseIngestionDatabaseEndpoint(item.space.database_label)?.databaseName,
     sourceIdentifier: `${item.space.name} / ${item.dataset.slug}`,
+    status: "active",
     tags: [item.dataset.data_type],
     updateTime: updatedAt,
   };
@@ -260,24 +262,38 @@ export async function getIngestionCatalogRecord(keyword = ""): Promise<CatalogRe
 export async function listIngestionCatalogResources(
   query: ResourceListQuery,
 ): Promise<{ items: CatalogResource[]; total: number }> {
-  if (query.category && query.category !== "dataset") {
+  if (
+    (query.category && query.category !== "dataset") ||
+    query.enabled === false ||
+    (query.status && query.status !== "active") ||
+    query.lastDiscoverStatus
+  ) {
     return { items: [], total: 0 };
   }
   const bindings = await listIngestionCatalogBindings();
   // 传了真实 catalogId 时，只返回绑定到该数据连接的数据集；否则只返回尚未绑定连接的（兼容旧目录）。
   const targetedCatalogId =
     query.catalogId && query.catalogId !== DATA_INGESTION_CATALOG_ID ? query.catalogId : null;
-  const allowedSpaceIds = new Set(
-    bindings
-      .filter((binding) =>
-        targetedCatalogId ? binding.catalogId === targetedCatalogId : binding.catalogId === null,
-      )
-      .map((binding) => binding.spaceId),
-  );
-  const datasets = (await listAllDatasets(query.keyword))
-    .filter((item) => allowedSpaceIds.has(item.space.id))
+  const spaces = bindings
+    .filter((binding) => binding.catalogId === targetedCatalogId)
+    .filter(
+      (binding) =>
+        !query.schema ||
+        parseIngestionDatabaseEndpoint(binding.databaseLabel)?.databaseName === query.schema,
+    )
+    .map((binding) => ({
+      id: binding.spaceId,
+      name: binding.spaceName,
+      database_label: binding.databaseLabel,
+    }));
+  const datasets = (
+    await Promise.all(spaces.map((space) => listDatasetsForSpace(space, query.keyword ?? "")))
+  )
+    .flat()
     .map((item) => mapDataset(item, targetedCatalogId ?? DATA_INGESTION_CATALOG_ID));
-  datasets.sort((left, right) => left.name.localeCompare(right.name));
+  datasets.sort(
+    (left, right) => left.name.localeCompare(right.name) || left.id.localeCompare(right.id),
+  );
   if (query.direction === "desc") {
     datasets.reverse();
   }

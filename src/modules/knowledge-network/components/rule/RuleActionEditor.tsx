@@ -10,7 +10,6 @@ import { Alert, Button, Input, Modal, Radio, Select, Space, Tag } from "antd";
 import { type ReactNode, useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 
-import { getToolDetail } from "@/modules/execution-factory/services/tool.service";
 import {
   emptyRuleAction,
   emptyRuleActionValue,
@@ -19,6 +18,7 @@ import {
 } from "@/modules/knowledge-network/lib/rule-action";
 import { ruleScopeKey } from "@/modules/knowledge-network/lib/rule-condition";
 import { getKnowledgeNetworkActionTypeDetail } from "@/modules/knowledge-network/services/action-type.service";
+import { listRuleFunctionParameters } from "@/modules/knowledge-network/services/action-type-tool.service";
 import { getKnowledgeNetworkObjectTypeDetail } from "@/modules/knowledge-network/services/object-type.service";
 import type {
   RuleAction,
@@ -69,6 +69,59 @@ const ACTION_KIND_LABEL_KEY: Record<RuleActionKind, string> = {
   text: "ruleActionKindText",
   update_property: "ruleActionKindUpdateProperty",
 };
+
+/** Keep the simple constant input for manual edits, but preserve and display mapped values. */
+function PropertyValueInput({
+  disabled,
+  onChange,
+  subjectProperties,
+  targetProperties,
+  value,
+}: {
+  disabled?: boolean;
+  onChange: (value: RuleActionValueSource) => void;
+  subjectProperties: RulePropertyOption[];
+  targetProperties?: RulePropertyOption[];
+  value: RuleActionValueSource;
+}) {
+  const { t } = useTranslation();
+  if (value.kind === "const") {
+    return (
+      <Input
+        className={styles.valueInput}
+        disabled={disabled}
+        onChange={(event) => onChange({ kind: "const", value: event.target.value })}
+        placeholder={t("knowledgeNetwork.ruleActionValueConstPlaceholder")}
+        value={value.value == null ? "" : String(value.value)}
+      />
+    );
+  }
+
+  const fromTarget = value.kind === "target_property";
+  const properties = fromTarget ? (targetProperties ?? []) : subjectProperties;
+  return (
+    <Select
+      allowClear
+      className={styles.valueInput}
+      disabled={disabled}
+      onChange={(property: string | undefined) =>
+        onChange(property ? { kind: value.kind, property } : emptyRuleActionValue())
+      }
+      options={properties.map((item) => ({
+        label: item.displayName || item.name,
+        value: item.name,
+      }))}
+      prefix={t(
+        fromTarget
+          ? "knowledgeNetwork.ruleAiTargetProperty"
+          : "knowledgeNetwork.ruleActionValueInstanceProperty",
+      )}
+      showSearch
+      optionFilterProp="label"
+      value={value.property}
+    />
+  );
+}
 
 /** A constant or a property of the matched subject instance. */
 function ActionValueEditor({
@@ -230,12 +283,10 @@ export function RuleActionEditor({
       return;
     }
     let cancelled = false;
-    void getToolDetail(functionRef.boxId, functionRef.toolId, { skipErrorToast: true })
-      .then((detail) => {
+    void listRuleFunctionParameters(functionRef.boxId, functionRef.toolId)
+      .then((names) => {
         if (!cancelled) {
-          setFunctionParameters(
-            (detail.functionInput?.inputs ?? []).map((input) => input.name ?? "").filter(Boolean),
-          );
+          setFunctionParameters(names);
         }
       })
       .catch(() => {
@@ -296,8 +347,7 @@ export function RuleActionEditor({
         )?.value;
         return {
           property: property.name,
-          // The dialog edits constants only; a previously configured property reference starts blank.
-          value: configured?.kind === "const" ? configured : emptyRuleActionValue(),
+          value: configured ?? emptyRuleActionValue(),
         };
       }),
     );
@@ -458,25 +508,19 @@ export function RuleActionEditor({
                 optionFilterProp="label"
                 value={entry.property || undefined}
               />
-              <Input
-                className={styles.valueInput}
+              <PropertyValueInput
                 disabled={disabled}
-                onChange={(event) =>
+                onChange={(value) =>
                   emit({
                     ...action,
                     properties: action.properties.map((item, itemIndex) =>
-                      itemIndex === index
-                        ? { ...item, value: { kind: "const", value: event.target.value } }
-                        : item,
+                      itemIndex === index ? { ...item, value } : item,
                     ),
                   })
                 }
-                placeholder={t("knowledgeNetwork.ruleActionValueConstPlaceholder")}
-                value={
-                  entry.value.kind === "const" && entry.value.value != null
-                    ? String(entry.value.value)
-                    : ""
-                }
+                subjectProperties={branchProperties}
+                targetProperties={targetProperties}
+                value={entry.value}
               />
               <Button
                 danger
@@ -661,26 +705,17 @@ export function RuleActionEditor({
                     </span>
                   ) : null}
                 </span>
-                <Input
+                <PropertyValueInput
                   disabled={disabled}
-                  onChange={(event) =>
+                  onChange={(value) =>
                     setCreatePropertyDraft((current) =>
                       current.map((item, itemIndex) =>
-                        itemIndex === index
-                          ? {
-                              ...item,
-                              value: { kind: "const", value: event.target.value },
-                            }
-                          : item,
+                        itemIndex === index ? { ...item, value } : item,
                       ),
                     )
                   }
-                  placeholder={t("knowledgeNetwork.ruleActionValueConstPlaceholder")}
-                  value={
-                    entry.value.kind === "const" && entry.value.value != null
-                      ? String(entry.value.value)
-                      : ""
-                  }
+                  subjectProperties={branchProperties}
+                  value={entry.value}
                 />
               </div>
             );

@@ -47,6 +47,12 @@ import {
 const CATALOG_PAGE_SIZE = 100;
 export const ACTION_TYPE_ACTION_SOURCE_DISPLAY_TIMEOUT_MS = 3000;
 
+/** Only expose parameter names to rule authors, never the tool's implementation. */
+export async function listRuleFunctionParameters(boxId: string, toolId: string): Promise<string[]> {
+  const detail = await getToolDetail(boxId, toolId, { skipErrorToast: true });
+  return (detail.functionInput?.inputs ?? []).map((input) => input.name ?? "").filter(Boolean);
+}
+
 type MarketSearchToolBox = {
   box_desc?: string;
   box_id?: string;

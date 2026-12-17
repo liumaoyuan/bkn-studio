@@ -19,7 +19,8 @@ vi.mock("@/framework/request/http", () => ({
   http: { get: getMock },
 }));
 
-vi.mock("@/shared/catalog", () => ({
+vi.mock("@/shared/catalog", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/shared/catalog")>()),
   listCatalogs: listCatalogsMock,
   testCatalogConnection: testCatalogConnectionMock,
   testCatalogConnectionConfig: testCatalogConnectionConfigMock,
@@ -30,6 +31,7 @@ describe("data-connect.service · test connection", () => {
     vi.resetModules();
     vi.stubEnv("VITE_USE_MOCK", "false");
     getMock.mockReset();
+    listCatalogsMock.mockReset();
     testCatalogConnectionMock.mockReset();
     testCatalogConnectionConfigMock.mockReset();
   });
@@ -140,6 +142,28 @@ describe("data-connect.service · test connection", () => {
     });
   });
 
+  it("merges supported connections in update order before pagination", async () => {
+    const { listDataConnectRecords } =
+      await import("@/modules/data-connect/services/data-connect.service");
+    const times: Record<string, number[]> = {
+      mariadb: [5, 2],
+      mysql: [4],
+      postgresql: [3, 1],
+      oracle: [6],
+    };
+    listCatalogsMock.mockImplementation(({ connectorType }: { connectorType: string }) => {
+      const rows = times[connectorType];
+      return Promise.resolve({
+        items: rows.map((expectedUpdateTime) => ({ connectorType, expectedUpdateTime })),
+        total: rows.length,
+      });
+    });
+
+    const result = await listDataConnectRecords({ keyword: "", page: 2, pageSize: 2 });
+    expect(result.total).toBe(5);
+    expect(result.items.map((item) => item.expectedUpdateTime)).toEqual([3, 2]);
+  });
+
   it("passes the caller's error-toast preference to the catalog list", async () => {
     listCatalogsMock.mockResolvedValue({ items: [], total: 0 });
     const { listDataConnectRecords } =
@@ -166,6 +190,7 @@ describe("data-connect.service · test connection", () => {
     });
 
     expect(listCatalogsMock).toHaveBeenCalledWith({
+      connectorType: "mysql",
       enabled: false,
       healthStatus: "offline",
       keyword: "",

@@ -59,38 +59,31 @@ export type DataCatalogSceneProps = {
   suppressAutoSelect?: boolean;
 };
 
-function catalogPageScope(type: CatalogRecord["type"], connectorType: string) {
-  return type === "physical" ? `${type}:${connectorType}` : type;
-}
-
 function recordPaginatedCatalogs(
   paginatedCatalogScopes: Map<string, string>,
   pageItems: CatalogRecord[],
-  type: CatalogRecord["type"],
   connectorType: string,
   replaceLoadedPageItems: boolean,
 ) {
-  const scope = catalogPageScope(type, connectorType);
   if (replaceLoadedPageItems) {
     paginatedCatalogScopes.forEach((catalogScope, catalogId) => {
-      if (catalogScope === scope) {
+      if (catalogScope === connectorType) {
         paginatedCatalogScopes.delete(catalogId);
       }
     });
   }
-  pageItems.forEach((catalog) => paginatedCatalogScopes.set(catalog.id, scope));
+  pageItems.forEach((catalog) => paginatedCatalogScopes.set(catalog.id, connectorType));
 }
 
 function mergeCatalogPage(
   current: CatalogRecord[],
   pageItems: CatalogRecord[],
-  type: CatalogRecord["type"],
   connectorType: string,
   replaceLoadedPageItems: boolean,
   hydratedCatalogIds: Set<string>,
 ) {
   const belongsToPageScope = (catalog: CatalogRecord) =>
-    catalog.type === type && (type !== "physical" || catalog.connectorType === connectorType);
+    catalog.type === "physical" && catalog.connectorType === connectorType;
   const pageIds = new Set(pageItems.map((catalog) => catalog.id));
 
   const outsidePageScope = current.filter(
@@ -234,17 +227,7 @@ export function DataCatalogScene({ selection, suppressAutoSelect = false }: Data
       // physical catalog, and the connector statistics must see that new catalog
       // on the first load rather than requiring a page refresh.
       const ingestionCatalog = await getIngestionCatalogRecord(keyword);
-      const [logicalCatalogResult, statsResult] = await Promise.all([
-        listCatalogs({
-          direction: "asc",
-          keyword,
-          page: 1,
-          pageSize: CATALOG_PAGE_SIZE,
-          sort: "name",
-          type: "logical",
-        }),
-        listCatalogConnectorTypeStats(keyword),
-      ]);
+      const statsResult = await listCatalogConnectorTypeStats(keyword);
       if (generation !== catalogQueryGeneration.current) {
         return false;
       }
@@ -252,26 +235,11 @@ export function DataCatalogScene({ selection, suppressAutoSelect = false }: Data
         hydratedCatalogIds.current.clear();
         paginatedCatalogScopes.current.clear();
       }
-      recordPaginatedCatalogs(
-        paginatedCatalogScopes.current,
-        logicalCatalogResult.items,
-        "logical",
-        "",
-        true,
-      );
-      logicalCatalogResult.items.forEach((catalog) =>
-        hydratedCatalogIds.current.delete(catalog.id),
-      );
       setCatalogs((current) => {
-        const merged = mergeCatalogPage(
-          preservePhysicalCatalogs ? current : [],
-          logicalCatalogResult.items,
-          "logical",
-          "",
-          true,
-          hydratedCatalogIds.current,
-        ).filter((catalog) => catalog.id !== DATA_INGESTION_CATALOG_ID);
-        return ingestionCatalog ? [ingestionCatalog, ...merged] : merged;
+        const retained = preservePhysicalCatalogs
+          ? current.filter((catalog) => catalog.id !== DATA_INGESTION_CATALOG_ID)
+          : [];
+        return ingestionCatalog ? [ingestionCatalog, ...retained] : retained;
       });
       if (applyKeyword) {
         setCatalogKeyword(keyword);
@@ -300,7 +268,6 @@ export function DataCatalogScene({ selection, suppressAutoSelect = false }: Data
   const loadCatalogsByConnectorType = useCallback(
     async (connectorType: string, offset = 0) => {
       const generation = catalogQueryGeneration.current;
-      const type = connectorType ? "physical" : "logical";
       const pageOffset = Math.floor(offset / CATALOG_PAGE_SIZE) * CATALOG_PAGE_SIZE;
       const result = await listCatalogs({
         connectorType,
@@ -309,7 +276,7 @@ export function DataCatalogScene({ selection, suppressAutoSelect = false }: Data
         page: pageOffset / CATALOG_PAGE_SIZE + 1,
         pageSize: CATALOG_PAGE_SIZE,
         sort: "name",
-        type,
+        type: "physical",
       });
       if (generation !== catalogQueryGeneration.current) {
         return;
@@ -317,7 +284,6 @@ export function DataCatalogScene({ selection, suppressAutoSelect = false }: Data
       recordPaginatedCatalogs(
         paginatedCatalogScopes.current,
         result.items,
-        type,
         connectorType,
         pageOffset === 0,
       );
@@ -326,7 +292,6 @@ export function DataCatalogScene({ selection, suppressAutoSelect = false }: Data
         mergeCatalogPage(
           current,
           result.items,
-          type,
           connectorType,
           pageOffset === 0,
           hydratedCatalogIds.current,
@@ -502,7 +467,10 @@ export function DataCatalogScene({ selection, suppressAutoSelect = false }: Data
     if (loading || selection || catalogs.length === 0 || suppressAutoSelect) {
       return;
     }
-    const target = catalogs.find((item) => item.type !== "logical") ?? catalogs[0];
+    const target = catalogs.find((item) => item.type === "physical");
+    if (!target) {
+      return;
+    }
     void navigate(`/data-catalog/catalog/${target.id}`, { replace: true });
   }, [catalogs, loading, navigate, selection, suppressAutoSelect]);
 
@@ -598,7 +566,7 @@ export function DataCatalogScene({ selection, suppressAutoSelect = false }: Data
       );
     }
 
-    if (catalogs.length === 0) {
+    if (!selectedCatalog && !catalogs.some((item) => item.type === "physical")) {
       if (hasPhysicalCatalogs) {
         return (
           <EmptyStatePanel
@@ -696,9 +664,6 @@ export function DataCatalogScene({ selection, suppressAutoSelect = false }: Data
           connectorTypeStats={connectorTypeStats}
           activeSchema={activeSchema}
           collapsed={treeCollapsed}
-          onRefresh={async () => {
-            await loadAll();
-          }}
           onLoadCatalogsByConnectorType={loadCatalogsByConnectorType}
           onSearch={handleCatalogSearch}
           onSearchChange={setCatalogSearchInput}

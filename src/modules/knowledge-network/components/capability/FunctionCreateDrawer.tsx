@@ -5,7 +5,8 @@
  * Conditions. See LICENSE for the full text.
  */
 
-import { Alert, Drawer, Form, Input } from "antd";
+import { ThunderboltOutlined } from "@ant-design/icons";
+import { Alert, Drawer, Flex, Form, Input } from "antd";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 
@@ -174,43 +175,32 @@ export function FunctionCreateDrawer({
     <Drawer
       closable={!busy}
       destroyOnHidden
-      extra={
-        mountFailure ? (
-          <div style={{ display: "flex", gap: 12 }}>
-            <AppButton disabled={busy} onClick={onClose}>
-              {t("common.close")}
-            </AppButton>
+      footer={
+        <Flex gap={8} justify="flex-end">
+          {canGenerate && !mountFailure ? (
             <AppButton
-              loading={busy}
-              onClick={() => {
-                void handleRetryMount();
-              }}
-              type="primary"
+              disabled={busy}
+              icon={<ThunderboltOutlined aria-hidden="true" />}
+              onClick={() => setAiGenerateOpen(true)}
             >
-              {t("knowledgeNetwork.capabilityFunctionRetryMount")}
+              {t("executionFactory.functionAiGenerate")}
             </AppButton>
-          </div>
-        ) : (
-          <div style={{ display: "flex", gap: 12 }}>
-            <AppButton disabled={busy} onClick={onClose}>
-              {t("common.cancel")}
-            </AppButton>
-            <AppButton
-              loading={busy}
-              onClick={() => {
-                void handleCreate();
-              }}
-              type="primary"
-            >
-              {t("knowledgeNetwork.capabilityFunctionCreateSubmit")}
-            </AppButton>
-            {canGenerate ? (
-              <AppButton onClick={() => setAiGenerateOpen(true)}>
-                {t("executionFactory.functionAiGenerate")}
-              </AppButton>
-            ) : null}
-          </div>
-        )
+          ) : null}
+          <AppButton disabled={busy} onClick={onClose}>
+            {t(mountFailure ? "common.close" : "common.cancel")}
+          </AppButton>
+          <AppButton
+            loading={busy}
+            onClick={() => void (mountFailure ? handleRetryMount() : handleCreate())}
+            type="primary"
+          >
+            {t(
+              mountFailure
+                ? "knowledgeNetwork.capabilityFunctionRetryMount"
+                : "knowledgeNetwork.capabilityFunctionCreateSubmit",
+            )}
+          </AppButton>
+        </Flex>
       }
       maskClosable={!busy}
       onClose={busy ? undefined : onClose}

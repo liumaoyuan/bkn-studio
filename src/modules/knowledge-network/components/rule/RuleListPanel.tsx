@@ -39,6 +39,7 @@ import { RuleRunModal } from "./RuleRunModal";
 
 type RuleListPanelProps = {
   networkId: string;
+  networkName?: string;
   onRulesChanged?: () => void;
 };
 
@@ -96,7 +97,7 @@ function ruleActionsColumnWidth(labels: string[]): number {
   return Math.ceil(textWidth + labels.length * 16 + (labels.length - 1) * 4 + 8);
 }
 
-export function RuleListPanel({ networkId, onRulesChanged }: RuleListPanelProps) {
+export function RuleListPanel({ networkId, networkName, onRulesChanged }: RuleListPanelProps) {
   const { t } = useTranslation();
   const { message, modal } = useAppServices();
   const [keyword, setKeyword] = useState("");
@@ -419,6 +420,7 @@ export function RuleListPanel({ networkId, onRulesChanged }: RuleListPanelProps)
 
       <RuleFormDrawer
         networkId={networkId}
+        networkName={networkName}
         onClose={() => setFormOpen(false)}
         onSaved={() => {
           refresh();

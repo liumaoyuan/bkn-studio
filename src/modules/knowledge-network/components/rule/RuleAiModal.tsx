@@ -1,0 +1,271 @@
+/**
+ * Copyright (c) 2026 OpenBKN
+ * SPDX-License-Identifier: LicenseRef-OpenBKN
+ * Licensed under the OpenBKN License, a modified Apache 2.0 with Additional
+ * Conditions. See LICENSE for the full text.
+ */
+
+import { Alert, Button, Form, Input, Modal, Select, Space, Tag, Typography } from "antd";
+import { useEffect, useRef, useState } from "react";
+import { useTranslation } from "react-i18next";
+
+import { extractRequestErrorMessage } from "@/framework/request/error-message";
+import {
+  RULE_ACTION_KIND_LABEL_KEYS,
+  RULE_ACTION_KIND_TAG_COLORS,
+  ruleActionSummary,
+} from "@/modules/knowledge-network/lib/rule-action";
+import type {
+  RuleAiCatalog,
+  RuleAiDraft,
+  RuleAiProposal,
+  RuleFormValues,
+} from "@/modules/knowledge-network/lib/rule-ai";
+import { ruleConditionToText } from "@/modules/knowledge-network/lib/rule-condition";
+import { listAnswerModels } from "@/modules/knowledge-network/services/object-metric-models.service";
+import type { RuleActionValueSource } from "@/modules/knowledge-network/types/rule";
+
+import styles from "./RuleFormDrawer.module.css";
+
+type RuleAiModalProps = {
+  catalog: RuleAiCatalog;
+  current: RuleFormValues;
+  editing: boolean;
+  networkId: string;
+  networkName: string;
+  onApply: (draft: RuleAiDraft) => void;
+  onClose: () => void;
+};
+
+function DraftPreview({ catalog, draft }: { catalog: RuleAiCatalog; draft: RuleAiDraft }) {
+  const { t } = useTranslation();
+  const objectTypeName = (id: string) =>
+    catalog.objectTypes.find((item) => item.value === id)?.label ?? id;
+  const relationName = (id: string) => catalog.relations.find((item) => item.id === id)?.name ?? id;
+  const sourceText = (source: RuleActionValueSource) => {
+    if (source.kind === "const") return JSON.stringify(source.value);
+    const label =
+      source.kind === "target_property"
+        ? t("knowledgeNetwork.ruleAiTargetProperty")
+        : t("knowledgeNetwork.ruleActionValueInstanceProperty");
+    return `${label} · ${source.property}`;
+  };
+
+  return (
+    <section className={styles.preview}>
+      <Typography.Text strong>{draft.name}</Typography.Text>
+      {draft.comment ? <div>{draft.comment}</div> : null}
+      {draft.branches.map(({ objectTypeId, condition, action }, index) => {
+        const summary =
+          action.kind === "execute_operation" && action.targetType === "action_type"
+            ? t("knowledgeNetwork.ruleActionSummaryExecuteActionType", {
+                actionType: catalog.actionTypes.find((item) => item.value === action.actionTypeId)
+                  ?.label,
+              })
+            : ruleActionSummary(action, (key, options) => t(key, options), { objectTypeName });
+        const mappings =
+          action.kind === "text"
+            ? []
+            : action.kind === "execute_operation"
+              ? action.parameters
+              : action.properties;
+        return (
+          <div className={styles.previewBranch} key={index}>
+            <div>
+              <Tag>{t("knowledgeNetwork.ruleBranchLabel", { index: index + 1 })}</Tag>
+              <Tag color={RULE_ACTION_KIND_TAG_COLORS[action.kind]}>
+                {t(RULE_ACTION_KIND_LABEL_KEYS[action.kind])}
+              </Tag>
+              <strong>{objectTypeName(objectTypeId)}</strong>
+            </div>
+            <code>{ruleConditionToText(condition, { relationName })}</code>
+            <div>
+              {summary}
+              {action.kind === "update_property" && action.updateTargetRelationTypeId
+                ? ` · ${relationName(action.updateTargetRelationTypeId)}`
+                : null}
+            </div>
+            {mappings.map((entry) => {
+              const name = "name" in entry ? entry.name : entry.property;
+              return (
+                <code key={name}>
+                  {name} ← {sourceText(entry.value)}
+                </code>
+              );
+            })}
+          </div>
+        );
+      })}
+      <Typography.Text type="secondary">{t("knowledgeNetwork.ruleAiReview")}</Typography.Text>
+    </section>
+  );
+}
+
+export function RuleAiModal({
+  catalog,
+  current,
+  editing,
+  networkId,
+  networkName,
+  onApply,
+  onClose,
+}: RuleAiModalProps) {
+  const { t } = useTranslation();
+  const [models, setModels] = useState<string[]>([]);
+  const [model, setModel] = useState<string>();
+  const [loadingModels, setLoadingModels] = useState(true);
+  const [request, setRequest] = useState("");
+  const [proposal, setProposal] = useState<RuleAiProposal>();
+  const draft = proposal?.draft;
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const controller = useRef<AbortController | null>(null);
+
+  useEffect(() => {
+    let active = true;
+    void listAnswerModels()
+      .then((items) => {
+        if (!active) return;
+        setModels(items.map((item) => item.name));
+        setModel((items.find((item) => item.isDefault) ?? items[0])?.name);
+      })
+      .catch((reason) => {
+        if (active) setError(extractRequestErrorMessage(reason));
+      })
+      .finally(() => {
+        if (active) setLoadingModels(false);
+      });
+    return () => {
+      active = false;
+      controller.current?.abort();
+    };
+  }, []);
+
+  const generate = async () => {
+    if (!model || !request.trim() || busy) return;
+    setError("");
+    setProposal(undefined);
+    setBusy(true);
+    const pending = new AbortController();
+    controller.current = pending;
+    try {
+      const { generateRuleDraft } =
+        await import("@/modules/knowledge-network/services/rule-ai.service");
+      const result = await generateRuleDraft({
+        catalog,
+        current,
+        networkId,
+        networkName,
+        mode: editing ? "edit" : "create",
+        modelName: model,
+        request: request.trim(),
+        signal: pending.signal,
+        t: (key, options) => t(key, options),
+      });
+      if (!pending.signal.aborted) setProposal(result);
+    } catch (reason) {
+      if (!pending.signal.aborted) setError(extractRequestErrorMessage(reason));
+    } finally {
+      if (!pending.signal.aborted) setBusy(false);
+    }
+  };
+
+  const resetPreview = () => {
+    setProposal(undefined);
+    setError("");
+  };
+  const action = t(editing ? "knowledgeNetwork.ruleAiEdit" : "knowledgeNetwork.ruleAiGenerate");
+  const exampleType =
+    catalog.objectTypes.find((item) => item.value === current.branches[0]?.objectTypeId) ??
+    catalog.objectTypes[0];
+  const warning = !catalog.objectTypes.length
+    ? t("knowledgeNetwork.ruleAiNoObjects")
+    : !loadingModels && !models.length
+      ? t("knowledgeNetwork.ruleAiNoModel")
+      : "";
+
+  return (
+    <Modal
+      open
+      width={720}
+      title={t(
+        editing ? "knowledgeNetwork.ruleAiEditTitle" : "knowledgeNetwork.ruleAiGenerateTitle",
+      )}
+      onCancel={onClose}
+      footer={
+        <Space>
+          <Button onClick={onClose}>{t("common.cancel")}</Button>
+          <Button
+            disabled={!model || !request.trim() || !!warning}
+            loading={busy}
+            onClick={() => void generate()}
+            type={draft ? "default" : "primary"}
+          >
+            {draft ? t("knowledgeNetwork.ruleAiRetry") : action}
+          </Button>
+          {draft ? (
+            <Button type="primary" onClick={() => onApply(draft)}>
+              {t("knowledgeNetwork.ruleAiApply")}
+            </Button>
+          ) : null}
+        </Space>
+      }
+    >
+      <Form layout="vertical">
+        <div className={styles.alert}>
+          <Tag color="blue">{networkName}</Tag>
+          <Typography.Text type="secondary">
+            {t("knowledgeNetwork.ruleAiNetworkHint", { count: catalog.objectTypes.length })}
+          </Typography.Text>
+        </div>
+        <Form.Item label={t("knowledgeNetwork.ruleAiModel")} htmlFor="rule-ai-model">
+          <Select
+            id="rule-ai-model"
+            disabled={busy || !models.length}
+            loading={loadingModels}
+            showSearch
+            options={models.map((name) => ({ label: name, value: name }))}
+            value={model}
+            onChange={(name) => {
+              setModel(name);
+              resetPreview();
+            }}
+          />
+        </Form.Item>
+        <Form.Item
+          label={t(editing ? "knowledgeNetwork.ruleAiChanges" : "knowledgeNetwork.ruleAiRequest")}
+          htmlFor="rule-ai-request"
+        >
+          <Input.TextArea
+            id="rule-ai-request"
+            autoFocus
+            disabled={busy}
+            value={request}
+            onChange={(event) => {
+              setRequest(event.target.value);
+              resetPreview();
+            }}
+            placeholder={
+              editing
+                ? t("knowledgeNetwork.ruleAiEditPlaceholder")
+                : exampleType
+                  ? t("knowledgeNetwork.ruleAiGeneratePlaceholder", { name: exampleType.label })
+                  : undefined
+            }
+            autoSize={{ minRows: 3, maxRows: 8 }}
+          />
+        </Form.Item>
+      </Form>
+      {busy ? (
+        <Typography.Text type="secondary">{t("knowledgeNetwork.ruleAiWorking")}</Typography.Text>
+      ) : null}
+      {error || warning ? (
+        <Alert showIcon type={error ? "error" : "warning"} message={error || warning} />
+      ) : null}
+      {proposal?.warnings.map((notice) => (
+        <Alert className={styles.alert} key={notice} message={notice} showIcon type="warning" />
+      ))}
+      {draft ? <DraftPreview catalog={catalog} draft={draft} /> : null}
+    </Modal>
+  );
+}

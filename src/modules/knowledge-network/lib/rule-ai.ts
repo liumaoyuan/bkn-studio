@@ -1,0 +1,442 @@
+/**
+ * Copyright (c) 2026 OpenBKN
+ * SPDX-License-Identifier: LicenseRef-OpenBKN
+ * Licensed under the OpenBKN License, a modified Apache 2.0 with Additional
+ * Conditions. See LICENSE for the full text.
+ */
+
+import { renderRuleTemplate, validateRuleBranches } from "./rule-action";
+import {
+  buildRuleScopeOptions,
+  isRuleLogicalOperation,
+  ruleOperatorDefinition,
+  type RuleRelationScopeSource,
+  type RuleScopeOption,
+} from "./rule-condition";
+import type {
+  RuleAction,
+  RuleActionKind,
+  RuleActionValueSource,
+  RuleBranch,
+  RuleBranchDraft,
+  RuleCondition,
+  RulePropertyOption,
+} from "@/modules/knowledge-network/types/rule";
+
+export type RuleFormValues = {
+  name: string;
+  comment: string;
+  branches: RuleBranchDraft[];
+};
+
+export type RuleAiDraft = Pick<RuleFormValues, "name" | "comment"> & { branches: RuleBranch[] };
+
+export type RuleAiProposal = {
+  draft: RuleAiDraft;
+  warnings: string[];
+};
+
+type TemplateIssue = {
+  branch: number;
+  original: string;
+  missing: string[];
+  subject: string;
+  properties: RulePropertyOption[];
+};
+
+type Option = { label: string; value: string; description?: string };
+export type RuleAiCatalog = {
+  objectTypes: Option[];
+  relations: RuleRelationScopeSource[];
+  actionTypes: (Option & { objectTypeId?: string })[];
+  functions: {
+    boxId: string;
+    toolId: string;
+    toolName: string;
+    label: string;
+    description?: string;
+  }[];
+};
+
+export type RuleAiSchema = {
+  objectTypes: (Option & { properties: RulePropertyOption[] })[];
+  relations: RuleRelationScopeSource[];
+  actionTypes: (Option & { parameters: string[] })[];
+  functions: (RuleAiCatalog["functions"][number] & { parameters: string[] })[];
+};
+
+export type RuleAiTranslate = (key: string, options?: Record<string, unknown>) => string;
+
+type JsonObject = Record<string, unknown>;
+
+function isObject(value: unknown): value is JsonObject {
+  return !!value && typeof value === "object" && !Array.isArray(value);
+}
+
+type PlannedAction = {
+  objectTypeId: string;
+  kind: RuleActionKind;
+  targetId?: string;
+  boxId?: string;
+  keepActionFrom?: number;
+};
+
+function actionTarget(action: JsonObject): { targetId?: unknown; boxId?: unknown } {
+  switch (action.kind) {
+    case "create_object":
+      return { targetId: action.objectTypeId };
+    case "update_property":
+      return { targetId: action.updateTargetTypeId };
+    case "execute_operation":
+      if (action.targetType === "function" && isObject(action.function)) {
+        return { targetId: action.function.toolId, boxId: action.function.boxId };
+      }
+      return { targetId: action.actionTypeId };
+    default:
+      return {};
+  }
+}
+
+/** Resolve each intended outcome against this network before loading its fields and parameters. */
+export function planRuleActions(
+  value: unknown,
+  catalog: RuleAiCatalog,
+  current: RuleFormValues,
+  t: RuleAiTranslate,
+): PlannedAction[] {
+  if (!Array.isArray(value) || !value.length) throw new Error(t("knowledgeNetwork.ruleAiInvalid"));
+  const hasObject = (id: unknown) => catalog.objectTypes.some((item) => item.value === id);
+  return value.map((row: unknown, index): PlannedAction => {
+    const problem = () =>
+      new Error(t("knowledgeNetwork.ruleAiActionMissing", { index: index + 1 }));
+    if (!isObject(row) || typeof row.objectTypeId !== "string" || !hasObject(row.objectTypeId)) {
+      throw new Error(t("knowledgeNetwork.ruleAiNoMatch"));
+    }
+    const { objectTypeId } = row;
+    const keepActionFrom = typeof row.keepActionFrom === "number" ? row.keepActionFrom : undefined;
+    const original =
+      keepActionFrom !== undefined ? current.branches[keepActionFrom - 1] : undefined;
+    if (
+      keepActionFrom !== undefined &&
+      (!original?.action || original.objectTypeId !== objectTypeId)
+    ) {
+      throw problem();
+    }
+    const kind = original?.action?.kind ?? row.kind;
+    if (kind === "text") return { objectTypeId, kind, keepActionFrom };
+    const { targetId, boxId } = original?.action ? actionTarget(original.action) : row;
+    if (typeof targetId !== "string" || !targetId) throw problem();
+    if (kind === "create_object" || kind === "update_property") {
+      if (!hasObject(targetId)) throw problem();
+      if (
+        kind === "update_property" &&
+        !buildRuleScopeOptions(objectTypeId, catalog.relations).some(
+          (scope) => scope.objectTypeId === targetId,
+        )
+      )
+        throw problem();
+      return { objectTypeId, kind, targetId, keepActionFrom };
+    }
+    if (kind !== "execute_operation") throw problem();
+    if (typeof boxId === "string" && boxId) {
+      if (!catalog.functions.some((item) => item.boxId === boxId && item.toolId === targetId))
+        throw problem();
+      return { objectTypeId, kind, targetId, boxId, keepActionFrom };
+    }
+    if (!catalog.actionTypes.some((item) => item.value === targetId)) throw problem();
+    return { objectTypeId, kind, targetId, keepActionFrom };
+  });
+}
+
+/** Do not let the drafting step silently replace a requested action with a message or a different target. */
+export function applyRuleActionPlan(
+  result: JsonObject,
+  plan: PlannedAction[],
+  current: RuleFormValues,
+): JsonObject | undefined {
+  if (!Array.isArray(result.branches) || result.branches.length !== plan.length) return undefined;
+  const branches: JsonObject[] = [];
+  for (const [index, expected] of plan.entries()) {
+    const branch: unknown = result.branches[index];
+    if (!isObject(branch) || branch.objectTypeId !== expected.objectTypeId) return undefined;
+    if (expected.keepActionFrom !== undefined) {
+      branches.push({ ...branch, action: current.branches[expected.keepActionFrom - 1].action });
+      continue;
+    }
+    if (!isObject(branch.action) || branch.action.kind !== expected.kind) return undefined;
+    const target = actionTarget(branch.action);
+    if (target.targetId !== expected.targetId || target.boxId !== expected.boxId) return undefined;
+    branches.push(branch);
+  }
+  return { ...result, branches };
+}
+
+export function readRuleAiResponse(text: string, t: RuleAiTranslate): JsonObject {
+  const json = text
+    .trim()
+    .replace(/^```(?:json)?\s*/i, "")
+    .replace(/\s*```$/, "");
+  let result: unknown;
+  try {
+    result = JSON.parse(json);
+  } catch {
+    throw new Error(t("knowledgeNetwork.ruleAiInvalid"));
+  }
+  if (!isObject(result)) throw new Error(t("knowledgeNetwork.ruleAiInvalid"));
+  if (typeof result.error === "string" && result.error.trim()) throw new Error(result.error);
+  return result;
+}
+
+function scalar(value: unknown): value is string | number | boolean {
+  return typeof value === "string" || typeof value === "boolean" || Number.isFinite(value);
+}
+
+// A display label or spelling variant is usable only if it identifies a single data property.
+// Never resolve a subject reference against the fields of a related type.
+function resolveProperty(properties: RulePropertyOption[], key: unknown) {
+  if (typeof key !== "string" || !key.trim()) return undefined;
+  const exact = properties.find((field) => field.name === key);
+  if (exact) return exact;
+  const normalize = (value: string) => value.toLowerCase().replace(/[\s_-]/g, "");
+  const normalized = normalize(key);
+  if (!normalized) return undefined;
+  const matches = properties.filter(
+    (field) => normalize(field.name) === normalized || normalize(field.displayName) === normalized,
+  );
+  return matches.length === 1 ? matches[0] : undefined;
+}
+
+export function resolveRuleAiTemplate(
+  template: string,
+  properties: RulePropertyOption[],
+  t: RuleAiTranslate,
+) {
+  const missing = new Set<string>();
+  const { text } = renderRuleTemplate(template, (key) => {
+    const field = resolveProperty(properties, key);
+    if (field) return `{{${field.name}}}`;
+    missing.add(key);
+    return t("knowledgeNetwork.ruleAiUnavailableValue");
+  });
+  return { text, missing: [...missing] };
+}
+
+// Rebuild only the fields supported by the form. Never pass a model response to setFieldsValue.
+export function parseRuleAiDraft(result: JsonObject, schema: RuleAiSchema, t: RuleAiTranslate) {
+  const issues: TemplateIssue[] = [];
+  function invalid(): never {
+    throw new Error(t("knowledgeNetwork.ruleAiInvalid"));
+  }
+
+  function unknownReference(value: unknown): never {
+    throw new Error(t("knowledgeNetwork.ruleAiUnknown", { value: String(value ?? "") }));
+  }
+
+  function rows(value: unknown): JsonObject[] {
+    if (!Array.isArray(value) || !value.every(isObject)) invalid();
+    return value;
+  }
+
+  function propertiesOf(id: string) {
+    return schema.objectTypes.find((item) => item.value === id)?.properties ?? unknownReference(id);
+  }
+
+  function scopeOf(scopes: RuleScopeOption[], id: unknown, relation: unknown, direction: unknown) {
+    return (
+      scopes.find(
+        (scope) =>
+          scope.objectTypeId === id &&
+          scope.relationTypeId === (relation || undefined) &&
+          scope.relationDirection === (direction || undefined),
+      ) ?? unknownReference(relation || id)
+    );
+  }
+
+  function condition(node: JsonObject, scopes: RuleScopeOption[], depth = 0): RuleCondition {
+    if (depth > 32) invalid();
+    if (typeof node.operation !== "string") invalid();
+    if (isRuleLogicalOperation(node.operation)) {
+      const children = rows(node.sub_conditions);
+      if (!children.length) invalid();
+      return {
+        operation: node.operation,
+        sub_conditions: children.map((child) => condition(child, scopes, depth + 1)),
+      };
+    }
+    const scope = scopeOf(
+      scopes,
+      node.object_type_id,
+      node.relation_type_id,
+      node.relation_direction,
+    );
+    const field = resolveProperty(propertiesOf(scope.objectTypeId), node.field);
+    if (!field) unknownReference(node.field);
+    const op = ruleOperatorDefinition(node.operation);
+    if (
+      !op ||
+      (node.sub_conditions != null && rows(node.sub_conditions).length) ||
+      (node.value_from && node.value_from !== "const")
+    )
+      invalid();
+
+    const leaf: RuleCondition = {
+      field: field.name,
+      object_type_id: scope.objectTypeId,
+      operation: op.value,
+      relation_direction: scope.relationDirection,
+      relation_type_id: scope.relationTypeId,
+      value_from: "const",
+    };
+    const value = node.value;
+    if (op.kind === "single") {
+      if (!scalar(value)) invalid();
+      leaf.value = value;
+    } else if (op.kind !== "none") {
+      if (!Array.isArray(value) || !value.length || !value.every(scalar)) invalid();
+      if (op.kind === "pair" && value.length !== 2) invalid();
+      leaf.value = value;
+    }
+    return leaf;
+  }
+
+  function source(value: unknown, subjectId: string, targetId?: string): RuleActionValueSource {
+    if (!isObject(value)) invalid();
+    if (value.kind === "const" && scalar(value.value)) return { kind: "const", value: value.value };
+    if (
+      (value.kind === "instance_property" || value.kind === "target_property") &&
+      typeof value.property === "string"
+    ) {
+      const owner = value.kind === "instance_property" ? subjectId : targetId;
+      if (!owner) throw new Error(t("knowledgeNetwork.ruleActionValueTargetPropertyForbidden"));
+      const field = resolveProperty(propertiesOf(owner), value.property);
+      if (!field) unknownReference(value.property);
+      return { kind: value.kind, property: field.name };
+    }
+    return invalid();
+  }
+
+  function mappings(value: unknown, id: string, subjectId: string, updating = false) {
+    const fields = propertiesOf(id);
+    return rows(value).map((entry) => {
+      const field = resolveProperty(fields, entry.property);
+      if (!field) unknownReference(entry.property);
+      return {
+        property: field.name,
+        value: source(entry.value, subjectId, updating ? id : undefined),
+      };
+    });
+  }
+
+  function action(
+    item: JsonObject,
+    scopes: RuleScopeOption[],
+    subjectId: string,
+    index: number,
+  ): RuleAction {
+    switch (item.kind) {
+      case "text": {
+        if (typeof item.template !== "string") invalid();
+        const properties = propertiesOf(subjectId);
+        const { text, missing } = resolveRuleAiTemplate(item.template, properties, t);
+        if (missing.length) {
+          issues.push({
+            branch: index + 1,
+            original: item.template,
+            missing,
+            subject:
+              schema.objectTypes.find((item) => item.value === subjectId)?.label ?? subjectId,
+            properties,
+          });
+        }
+        return { kind: "text", template: text };
+      }
+      case "create_object": {
+        if (typeof item.objectTypeId !== "string") invalid();
+        const properties = mappings(item.properties, item.objectTypeId, subjectId);
+        const missing = propertiesOf(item.objectTypeId).filter(
+          (field) => field.primaryKey && !properties.some((entry) => entry.property === field.name),
+        );
+        if (missing.length) {
+          throw new Error(
+            t("knowledgeNetwork.ruleActionCreateObjectRequiredMissing", {
+              properties: missing.map((field) => field.name).join(", "),
+            }),
+          );
+        }
+        return { kind: "create_object", objectTypeId: item.objectTypeId, properties };
+      }
+      case "update_property": {
+        const scope = scopeOf(
+          scopes,
+          item.updateTargetTypeId,
+          item.updateTargetRelationTypeId,
+          item.updateTargetRelationDirection,
+        );
+        return {
+          kind: "update_property",
+          updateTargetTypeId: scope.objectTypeId,
+          updateTargetRelationTypeId: scope.relationTypeId,
+          updateTargetRelationDirection: scope.relationDirection,
+          properties: mappings(item.properties, scope.objectTypeId, subjectId, true),
+        };
+      }
+      case "execute_operation": {
+        const parameters = (names: string[]) =>
+          rows(item.parameters ?? (names.length === 0 ? [] : undefined)).map((entry) => {
+            if (typeof entry.name !== "string" || !names.includes(entry.name))
+              unknownReference(entry.name);
+            return { name: entry.name, value: source(entry.value, subjectId) };
+          });
+        if (item.targetType === "action_type") {
+          const target = schema.actionTypes.find((entry) => entry.value === item.actionTypeId);
+          if (!target) unknownReference(item.actionTypeId);
+          return {
+            kind: "execute_operation",
+            targetType: "action_type",
+            actionTypeId: target.value,
+            parameters: parameters(target.parameters),
+          };
+        }
+        const ref = item.function;
+        if (item.targetType !== "function" || !isObject(ref)) invalid();
+        const target = schema.functions.find(
+          (entry) => entry.boxId === ref.boxId && entry.toolId === ref.toolId,
+        );
+        if (!target) unknownReference(ref.toolId);
+        const { boxId, toolId, toolName } = target;
+        return {
+          kind: "execute_operation",
+          targetType: "function",
+          function: { boxId, toolId, toolName },
+          parameters: parameters(target.parameters),
+        };
+      }
+      default:
+        return invalid();
+    }
+  }
+
+  if (
+    typeof result.name !== "string" ||
+    !result.name.trim() ||
+    result.name.length > 40 ||
+    typeof result.comment !== "string" ||
+    result.comment.length > 1000
+  )
+    invalid();
+  const branches = rows(result.branches).map((branch, index) => {
+    const { objectTypeId } = branch;
+    if (typeof objectTypeId !== "string" || !isObject(branch.action) || !isObject(branch.condition))
+      invalid();
+    const scopes = buildRuleScopeOptions(objectTypeId, schema.relations);
+    return {
+      objectTypeId,
+      condition: condition(branch.condition, scopes),
+      action: action(branch.action, scopes, objectTypeId, index),
+    };
+  });
+  const error = validateRuleBranches(branches, { propertiesOf, t });
+  if (error) throw new Error(error);
+  const draft: RuleAiDraft = { name: result.name, comment: result.comment, branches };
+  return { draft, issues };
+}

@@ -15,3 +15,21 @@
 .alert {
   margin-bottom: 12px;
 }
+
+.preview {
+  display: grid;
+  gap: 10px;
+  max-height: 42vh;
+  overflow: auto;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+.previewBranch {
+  display: grid;
+  gap: 6px;
+  padding: 12px;
+  background: var(--color-bg-layout);
+  border: 1px solid var(--color-border);
+  border-radius: 8px;
+}

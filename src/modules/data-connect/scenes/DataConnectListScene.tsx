@@ -41,6 +41,10 @@ import { LightStatusTag, type LightStatusTone } from "@/framework/ui/common/Ligh
 import { TablePaginationBar } from "@/framework/ui/common/TablePaginationBar";
 import { TableSurface } from "@/framework/ui/common/TableSurface";
 import {
+  DATA_CONNECT_TYPES,
+  mergeKnownConnectorTypes,
+} from "@/modules/data-connect/lib/connector-template";
+import {
   deleteDataConnectRecord,
   listDataConnectConnectorTypes,
   listDataConnectRecords,
@@ -173,7 +177,7 @@ export function DataConnectListScene({
   }, [defaultKeyword, setKeyword]);
 
   useEffect(() => {
-    if (defaultConnectorType) {
+    if (defaultConnectorType && DATA_CONNECT_TYPES.includes(defaultConnectorType)) {
       setSelectedConnectorType(defaultConnectorType);
     }
   }, [defaultConnectorType]);
@@ -206,7 +210,7 @@ export function DataConnectListScene({
     let cancelled = false;
     void listDataConnectConnectorTypes()
       .then((nextTypes) => {
-        if (!cancelled) setConnectorTypes(nextTypes);
+        if (!cancelled) setConnectorTypes(mergeKnownConnectorTypes(nextTypes));
       })
       .catch(() => undefined);
     return () => {

@@ -143,6 +143,7 @@ export function WorkspaceResourceSection({
         <RuleListPanel
           key={networkId}
           networkId={networkId}
+          networkName={networkName}
           onRulesChanged={() => void data.reloadRulesTotal()}
         />
       );

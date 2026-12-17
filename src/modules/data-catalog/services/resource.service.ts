@@ -512,7 +512,10 @@ function sortResources(items: CatalogResource[], query: ResourceListQuery) {
   }
 
   const multiplier = query.direction === "desc" ? -1 : 1;
-  return [...items].sort((left, right) => left.name.localeCompare(right.name) * multiplier);
+  return [...items].sort(
+    (left, right) =>
+      (left.name.localeCompare(right.name) || left.id.localeCompare(right.id)) * multiplier,
+  );
 }
 
 export type CatalogResourcePage = {
@@ -546,21 +549,12 @@ export async function listCatalogResourcePage(
     });
   }
 
-  // 数据入库的数据集挂在它们所属的数据连接下：列出该连接资源时一并合并进来。
-  const ingestionPage =
-    query.catalogId && query.catalogId !== DATA_INGESTION_CATALOG_ID
-      ? await listIngestionCatalogResources({ ...query, limit: -1, offset: 0 })
-      : { items: [], total: 0 };
-  const mergeIngestionResources = (page: CatalogResourcePage): CatalogResourcePage => {
-    if (ingestionPage.items.length === 0) {
-      return page;
-    }
-    const items = [...page.items, ...ingestionPage.items];
-    return {
-      items: query.sort === "name" ? sortResources(items, query) : items,
-      total: page.total + ingestionPage.total,
-    };
-  };
+  const ingestionPage = query.catalogId
+    ? await listIngestionCatalogResources({ ...query, limit: -1, offset: 0 })
+    : { items: [], total: 0 };
+  // 两个来源的名称排序规则可能不同，混合列表需要先统一排序再分页。
+  // 仅统计数量或没有入库数据集时，保留 Vega 的服务端分页。
+  const mergeByName = ingestionPage.total > 0 && query.sort === "name";
 
   const response = await http.get<ListResponse<BackendResourceSummary>>(
     "/vega-backend/v1/resources",
@@ -572,30 +566,30 @@ export async function listCatalogResourcePage(
         enabled: query.enabled,
         last_discover_status: query.lastDiscoverStatus,
         schema: query.schema || undefined,
-        limit,
+        limit: mergeByName ? -1 : limit,
         name: query.keyword?.trim() || undefined,
-        offset,
+        offset: mergeByName || limit === -1 ? 0 : offset,
         sort: query.sort,
         status: query.status,
       },
     },
   );
 
-  return mergeIngestionResources({
-    items: response.data.entries.map(mapResource),
-    total: response.data.total_count,
-  });
+  const resources = response.data.entries.map(mapResource);
+  const resourceTotal = response.data.total_count;
+  const total = resourceTotal + ingestionPage.total;
+  if (mergeByName || limit === -1) {
+    const items = sortResources([...resources, ...ingestionPage.items], query);
+    return { items: items.slice(offset, limit === -1 ? undefined : offset + limit), total };
+  }
+  // 无名称排序时，入库数据集紧随 Vega 资源，仅补足当前页的剩余位置。
+  const start = Math.max(0, offset - resourceTotal);
+  const remaining = Math.max(0, limit - resources.length);
+  return { items: [...resources, ...ingestionPage.items.slice(start, start + remaining)], total };
 }
 
 export async function countCatalogResources(query: ResourceListQuery = {}): Promise<number> {
   return (await listCatalogResourcePage({ ...query, limit: 1, offset: 0 })).total;
-}
-
-export async function getInternalTableNames(): Promise<string[]> {
-  const response = await http.get<{ tables?: string[] }>("/data-ingestion/internal-tables");
-  return (response.data.tables ?? []).filter(
-    (value): value is string => typeof value === "string" && value.trim().length > 0,
-  );
 }
 
 export async function getCatalogResource(id: string) {
