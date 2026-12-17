@@ -26,6 +26,8 @@ export type InstanceGraphNode = {
   label: string;
   objectTypeId: string;
   objectTypeName: string;
+  /** 对象类配置的节点颜色；为空时由图组件按调色板兜底。 */
+  color?: string;
   /** Raw instance row (column -> value), used by the node detail panel. */
   row: Record<string, string | number>;
 };
@@ -51,6 +53,7 @@ export type InstanceGraphEdge = {
 
 export type InstanceGraphObjectTypeStat = {
   bound: boolean;
+  color?: string;
   id: string;
   instanceCount: number;
   loaded: boolean;
@@ -104,7 +107,7 @@ export type LoadInstanceGraphOptions = {
   maxEdges?: number;
   /** 单条关系最多生成的实例边数（默认 200）。 */
   maxEdgesPerRelation?: number;
-  /** 最多加载的对象类数量（默认 6）。 */
+  /** 最多加载的对象类数量（默认 8）。 */
   maxObjectTypes?: number;
 };
 
@@ -147,7 +150,7 @@ const DEFAULTS = {
   maxInstancesPerType: 100,
   maxEdges: 600,
   maxEdgesPerRelation: 200,
-  maxObjectTypes: 6,
+  maxObjectTypes: 8,
 };
 
 function cellToKey(value: unknown): string {
@@ -342,6 +345,13 @@ function instanceLabelOf(
       return value;
     }
   }
+  // 没有业务名称字段时，使用平台返回的展示值 / displayKey，避免把状态、时间等字段误当成节点标题。
+  if (display) {
+    return display;
+  }
+  if (keyed) {
+    return keyed;
+  }
   for (const key of Object.keys(row)) {
     if (/^_/.test(key)) {
       continue;
@@ -350,12 +360,6 @@ function instanceLabelOf(
     if (value && /[^\d.\s-]/.test(value)) {
       return value;
     }
-  }
-  if (display) {
-    return display;
-  }
-  if (keyed) {
-    return keyed;
   }
   return id || `${objectTypeId}#${index}`;
 }
@@ -428,6 +432,7 @@ export async function loadInstanceGraph(
     const loaded = rows !== undefined;
     return {
       bound: isBoundObjectType(objectType.dataSource),
+      color: objectType.color || "",
       id: objectType.id,
       instanceCount: rows?.length ?? 0,
       loaded,
@@ -448,6 +453,7 @@ export async function loadInstanceGraph(
         label: instanceLabelOf(row, objectType.id, index, id, displayKeyByType.get(objectType.id)),
         objectTypeId: objectType.id,
         objectTypeName: objectType.name,
+        color: objectType.color || "",
         row,
       };
       nodeById.set(id, node);
@@ -575,7 +581,7 @@ export async function loadInstanceGraph(
         if (relationEdges >= maxEdgesPerRelation || edges.length >= maxEdges) {
           break;
         }
-        const targetIndex = new Map<string, string>();
+        const targetIndex = new Map<string, string[]>();
         targetRows.forEach((row, index) => {
           const targetId = instanceIdOf(row, relation.targetObjectTypeId, index);
           // 目标侧多键索引：任一非空属性值都能作为连接键（ref/id/name 不会互相干扰）。
@@ -584,8 +590,12 @@ export async function loadInstanceGraph(
               continue;
             }
             const normalized = normalizeJoinKey(value);
-            if (normalized && !targetIndex.has(normalized)) {
-              targetIndex.set(normalized, targetId);
+            if (!normalized) continue;
+            const matchedIds = targetIndex.get(normalized);
+            if (matchedIds) {
+              if (!matchedIds.includes(targetId)) matchedIds.push(targetId);
+            } else {
+              targetIndex.set(normalized, [targetId]);
             }
           }
         });
@@ -599,29 +609,34 @@ export async function loadInstanceGraph(
             relationDroppedKeys += 1;
             continue;
           }
-          const targetId = targetIndex.get(key);
-          if (!targetId) {
+          const targetIds = targetIndex.get(key) ?? [];
+          if (targetIds.length === 0) {
             continue;
           }
           const sourceId = instanceIdOf(row, relation.sourceObjectTypeId, index);
-          // 自反关系（源/目标同一对象类、同一行）会生成自环，图上只会变成噪声，直接跳过。
-          if (sourceId === targetId) {
-            continue;
+          for (const targetId of targetIds) {
+            if (relationEdges >= maxEdgesPerRelation || edges.length >= maxEdges) {
+              break;
+            }
+            // 自反关系（源/目标同一对象类、同一行）会生成自环，图上只会变成噪声，直接跳过。
+            if (sourceId === targetId) {
+              continue;
+            }
+            const edgeId = `${relation.id}:${sourceId}->${targetId}`;
+            if (edgeIds.has(edgeId)) {
+              continue;
+            }
+            edgeIds.add(edgeId);
+            relationEdges += 1;
+            edges.push({
+              id: edgeId,
+              name: relation.name,
+              relationTypeId: relation.id,
+              source: sourceId,
+              target: targetId,
+              ...resolveRelationValidity(row, validityConfig),
+            });
           }
-          const edgeId = `${relation.id}:${sourceId}->${targetId}`;
-          if (edgeIds.has(edgeId)) {
-            continue;
-          }
-          edgeIds.add(edgeId);
-          relationEdges += 1;
-          edges.push({
-            id: edgeId,
-            name: relation.name,
-            relationTypeId: relation.id,
-            source: sourceId,
-            target: targetId,
-            ...resolveRelationValidity(row, validityConfig),
-          });
         }
       }
     }

@@ -11,9 +11,10 @@ import { useTranslation } from "react-i18next";
 
 import { EmptyStatePanel } from "@/framework/ui/common/EmptyStatePanel";
 import { instancePaletteFor } from "@/modules/knowledge-network/components/copilot/ontology-graph.palette";
-import type {
-  InstanceGraphEdge,
-  InstanceGraphNode,
+import { collectLinkedFlowNodeIds } from "@/modules/knowledge-network/services/instance-graph.flow";
+import {
+  type InstanceGraphEdge,
+  type InstanceGraphNode,
 } from "@/modules/knowledge-network/services/instance-graph.service";
 
 import {
@@ -239,7 +240,7 @@ function organicLayout(
 }
 
 function colorForNode(node: InstanceCanvasNode) {
-  return instancePaletteFor(node.entity_type).dot;
+  return node.color || instancePaletteFor(node.entity_type).dot;
 }
 
 function edgeValidity(edge: InstanceCanvasEdge, now = Date.now()) {
@@ -424,18 +425,9 @@ export function InstanceGraphCanvas({
   const selectedCanvasEdge = selectedEdgeId
     ? graphData.edges.find((edge) => edge.id === selectedEdgeId)
     : undefined;
-  const highlightedNodeIds = new Set<string>();
-  if (highlightedNodeId) {
-    highlightedNodeIds.add(highlightedNodeId);
-    for (const edge of graphData.edges) {
-      if (edge.source === highlightedNodeId) {
-        highlightedNodeIds.add(edge.target);
-      }
-      if (edge.target === highlightedNodeId) {
-        highlightedNodeIds.add(edge.source);
-      }
-    }
-  }
+  const highlightedNodeIds = highlightedNodeId
+    ? collectLinkedFlowNodeIds(graphData.edges, highlightedNodeId)
+    : new Set<string>();
   if (selectedCanvasEdge) {
     highlightedNodeIds.add(selectedCanvasEdge.source);
     highlightedNodeIds.add(selectedCanvasEdge.target);
@@ -448,7 +440,8 @@ export function InstanceGraphCanvas({
       const selected = selectedEdgeId === edge.id;
       const highlighted =
         Boolean(highlightedNodeId) &&
-        (edge.source === highlightedNodeId || edge.target === highlightedNodeId);
+        highlightedNodeIds.has(edge.source) &&
+        highlightedNodeIds.has(edge.target);
       return {
         highlighted,
         id: edge.id,
@@ -775,7 +768,8 @@ export function InstanceGraphCanvas({
               };
               const edgeHighlighted =
                 Boolean(highlightedNodeId) &&
-                (edge.source === highlightedNodeId || edge.target === highlightedNodeId);
+                highlightedNodeIds.has(edge.source) &&
+                highlightedNodeIds.has(edge.target);
               const edgeSelected = selectedEdgeId === edge.id;
               return (
                 <g

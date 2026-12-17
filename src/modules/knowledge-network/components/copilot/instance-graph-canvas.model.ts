@@ -11,6 +11,7 @@ import type {
 } from "@/modules/knowledge-network/services/instance-graph.service";
 
 export type InstanceCanvasNode = {
+  color?: string;
   confidence: number;
   entity_type: string;
   id: string;
@@ -58,6 +59,7 @@ export function buildInstanceCanvasGraph(
     instanceEdgeById,
     instanceNodeById,
     nodes: instanceNodes.map((node) => ({
+      color: node.color || "",
       confidence: 1,
       entity_type: node.objectTypeName || node.objectTypeId || "对象",
       id: node.id,
