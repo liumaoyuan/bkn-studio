@@ -16,9 +16,9 @@ export const reportGraphEnUS = {
       description:
         "Upload reports and custom extraction rules. A rule applies only when explicitly selected for that import; otherwise the platform default is used.",
       ruleContextTitle: "Extraction rule for this session",
-      ruleContextPlaceholder: "Not selected: use the platform default",
+      ruleContextPlaceholder: "Not selected: use the system default",
       ruleContextHint:
-        "Only Markdown natural-language rules are listed here and executed by the Agent model. Structured JSON/YAML rules are for no-Agent extraction. The platform default applies when none is selected.",
+        "Only user templates for the current mode are listed here. The system default applies when none is selected.",
     },
     title: "Report Knowledge and Event Graph",
     description:
@@ -160,14 +160,50 @@ export const reportGraphEnUS = {
       categoryDerivation: "Derived-state rules",
       templateConfigTitle: "Extraction template configuration",
       templateConfigHint:
-        "Choose independently per file type; when empty, the current mode platform default is used.",
+        "Choose your own template per file type. The system default applies when empty. General military tables have no default mapping and require a mapping rule.",
       templateLockedModeHint:
         "This page only shows {{mode}}; each file type can select its own template.",
-      templateDefaultOption: "Platform default",
+      templateDefaultOption: "Use system default",
       templateDefaultNoMappingOption: "No default mapping; select a mapping rule",
       templateNoMappingPlaceholder: "Select a general military-table mapping rule",
-      templateUserSource: "User rule",
+      templateUserSource: "Selected user template",
       templateScope: "Applies only to this type",
+      manageTemplates: "Manage templates",
+      systemDefaultLabel: "System default rule",
+      systemDefaultSummary:
+        "When no user template is selected, the shared system default applies: {{name}} · {{version}} · {{checksum}}",
+      sharedDefaultTitle: "Each extraction mode uses one shared system default rule",
+      sharedDefaultDescription:
+        "Documents, annotated images, and shooting bulletins use this shared default when no user template is selected. The system calls the matching built-in processor by file type. General military tables have no default mapping and require a mapping rule.",
+      builtinBehaviorTitle: "What each type does when no user template is selected",
+      defaultBehaviorDocument:
+        "Built-in document extraction: text, entities, relations, and events",
+      defaultBehaviorImage:
+        "Built-in image processing: OCR, box-text matching, and hull-number recognition",
+      defaultBehaviorShooting:
+        "Built-in shooting-bulletin processing: headers, time, areas, and coordinates",
+      defaultBehaviorSpreadsheet:
+        "No default mapping; select a general military-table mapping rule",
+      viewSystemDefaultContent: "View full system default rule content",
+      referenceTemplatesTitle: "Reference templates (do not apply automatically)",
+      derivationManagementTitle: "Derived-state rules (not used for uploaded files)",
+      derivationManagementDescription:
+        "After report extraction completes, these rules derive states such as departure readiness or current location from published relations and events. They do not parse uploaded documents, images, or tables.",
+      derivationHowToTitle: "How to use",
+      derivationStep1:
+        "Upload reports, complete extraction, and publish the required facts and events.",
+      derivationStep2: "Upload and activate a derived-state rule.",
+      derivationStep3:
+        "The system recalculates automatically after each extraction or review; you can also trigger a manual recalculation below.",
+      downloadDerivationTemplate: "Download derived-state example",
+      recomputeDerivation: "Recalculate derived states",
+      derivationRecomputed: "Derived states recalculated: {{count}}",
+      defaultAndTemplates: "Platform default and reference templates",
+      referenceTemplatesHint:
+        "The templates below are for download or reference only and do not apply automatically.",
+      referenceTemplate: "Reference template",
+      derivationTemplateHint:
+        "Used to derive states from already extracted events and facts; not used for uploaded file extraction.",
       templatesAndCategories: "Built-in templates and rule categories",
       builtinTemplate: "Built-in template",
       applicableTypes: "Applies to: {{types}}",

@@ -1196,6 +1196,15 @@ export function ReportExtractionImportPanel({
                   <Typography.Text type="secondary">
                     {t("reportGraph.rules.templateConfigHint")}
                   </Typography.Text>
+                  {defaultRule ? (
+                    <Typography.Text type="secondary">
+                      {t("reportGraph.rules.systemDefaultSummary", {
+                        name: defaultRule.name,
+                        version: defaultRule.version,
+                        checksum: defaultRule.checksum.slice(0, 12),
+                      })}
+                    </Typography.Text>
+                  ) : null}
                   {REPORT_RULE_CATEGORIES.map((category) => {
                     const isSpreadsheet = category === "spreadsheet_table";
                     const categoryFiles = files.filter((file) => fileCategory(file) === category);
@@ -1302,21 +1311,27 @@ export function ReportExtractionImportPanel({
                         />
                         <Space size={6} wrap>
                           {selected ? (
-                            <Tag color="green">{t("reportGraph.rules.templateUserSource")}</Tag>
+                            <>
+                              <Tag color="green">{t("reportGraph.rules.templateUserSource")}</Tag>
+                              <Typography.Text type="secondary">
+                                {selected.version || "-"}
+                              </Typography.Text>
+                              <Typography.Text code>
+                                {(selected.checksum || "").slice(0, 12) || "-"}
+                              </Typography.Text>
+                            </>
                           ) : isSpreadsheet ? (
-                            <Tag color="orange">
-                              {t("reportGraph.rules.templateDefaultNoMappingOption")}
-                            </Tag>
+                            <>
+                              <Tag color="orange">
+                                {t("reportGraph.rules.templateDefaultNoMappingOption")}
+                              </Tag>
+                              <Typography.Text type="secondary">
+                                {t("reportGraph.rules.templateScope")}
+                              </Typography.Text>
+                            </>
                           ) : (
                             <Tag color="blue">{t("reportGraph.rules.templateDefaultOption")}</Tag>
                           )}
-                          <Typography.Text type="secondary">
-                            {selected
-                              ? selected.version || "-"
-                              : isSpreadsheet
-                                ? t("reportGraph.rules.templateScope")
-                                : defaultRule?.version || "-"}
-                          </Typography.Text>
                         </Space>
                       </div>
                     );
@@ -1605,6 +1620,9 @@ export function ReportExtractionImportPanel({
                   {REPORT_RULE_CATEGORIES.map((category) => {
                     const selected = selectedRulesByCategory[category];
                     const isSpreadsheet = category === "spreadsheet_table";
+                    if (!selected && !isSpreadsheet) {
+                      return null;
+                    }
                     return (
                       <Space key={`${category}-summary`} size={6} wrap>
                         <Typography.Text strong>
@@ -1621,20 +1639,16 @@ export function ReportExtractionImportPanel({
                               {(selected.checksum || "").slice(0, 12) || "-"}
                             </Typography.Text>
                           </>
-                        ) : isSpreadsheet ? (
+                        ) : (
                           <Tag color="orange">
                             {t("dataIngestion.reportExtractionModes.noAgent.noDefaultMapping")}
-                          </Tag>
-                        ) : (
-                          <Tag color="blue">
-                            {t("dataIngestion.reportExtractionModes.noAgent.defaultRuleSource")}
                           </Tag>
                         )}
                       </Space>
                     );
                   })}
                   <Typography.Text>
-                    {t("dataIngestion.reportExtractionModes.noAgent.defaultRuleSource")}：
+                    {t("reportGraph.rules.systemDefaultLabel")}：
                     <Typography.Text code>
                       {defaultRule?.name ||
                         t("dataIngestion.reportExtractionModes.noAgent.ruleProfileValue")}

@@ -11,6 +11,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 const mocks = vi.hoisted(() => ({
   listSpaces: vi.fn(),
   listGraphCollections: vi.fn(),
+  getRules: vi.fn(),
   rememberedGraphId: vi.fn(),
   setActiveSpace: vi.fn(),
   setActiveGraph: vi.fn(),
@@ -25,6 +26,7 @@ vi.mock("@/modules/report-graph/services/report-graph.service", () => ({
   reportGraphService: {
     listSpaces: mocks.listSpaces,
     listGraphCollections: mocks.listGraphCollections,
+    getRules: mocks.getRules,
     rememberedGraphId: mocks.rememberedGraphId,
     setActiveSpace: mocks.setActiveSpace,
     setActiveGraph: mocks.setActiveGraph,
@@ -64,79 +66,13 @@ vi.mock("@/modules/data-ingestion", () => ({
 vi.mock("@/modules/report-graph/components/ReportExtractionRulesPanel", async () => {
   const { useEffect } = await import("react");
   return {
-    ReportExtractionRulesPanel: ({
-      spaceId,
-      onCatalogLoaded,
-    }: {
-      spaceId?: string;
-      onCatalogLoaded?: (catalog: {
-        precedence: string[];
-        effective: Record<string, unknown>;
-        default: Record<string, unknown>;
-        user_profiles: Array<Record<string, unknown>>;
-      }) => void;
-    }) => {
+    ReportExtractionRulesPanel: ({ spaceId }: { spaceId?: string }) => {
       useEffect(() => {
         mocks.rulesMounts += 1;
-        onCatalogLoaded?.({
-          precedence: ["explicit_user", "default", "builtin_fallback"],
-          effective: {},
-          default: {
-            source: "default",
-            rule_profile_id: "",
-            version: "report-graph-default-rules-v5",
-            checksum: "abcdef1234567890",
-            name: "平台默认抽取方案",
-            content: "默认规则：保留原文证据并区分发生时间和观察时间。",
-          },
-          user_profiles: [
-            {
-              id: "rule-1",
-              name: "舰船规则",
-              file_name: "ships.md",
-              rule_format: "adapter-v1",
-              metadata: { confirmed_adapter_draft: true },
-            },
-            {
-              id: "structured-rule-1",
-              name: "无 Agent 结构化规则",
-              file_name: "structured.yaml",
-              rule_format: "structured-v1",
-              rule_mode: "no_agent",
-            },
-            {
-              id: "agent-yaml-1",
-              name: "Agent 指令规则",
-              file_name: "agent.yaml",
-              rule_format: "agent-v1",
-              rule_mode: "agent",
-            },
-            {
-              id: "image-rule-1",
-              name: "图片规则",
-              file_name: "image.yaml",
-              checksum: "image-checksum-1234",
-              version: "user-rule-image-rule-1-v1",
-              rule_format: "agent-v1",
-              rule_mode: "agent",
-              metadata: { target_category: "annotated_image" },
-            },
-            {
-              id: "sheet-agent-rule-1",
-              name: "通用表格映射规则",
-              file_name: "sheet.yaml",
-              checksum: "sheet-checksum-1234",
-              version: "user-rule-sheet-agent-rule-1-v1",
-              rule_format: "adapter-v1",
-              adapter: "spreadsheet_table",
-              rule_mode: "agent",
-            },
-          ],
-        });
         return () => {
           mocks.rulesUnmounts += 1;
         };
-      }, [onCatalogLoaded]);
+      }, []);
       return <div data-space-id={spaceId} data-testid="extraction-rules" />;
     },
   };
@@ -154,6 +90,64 @@ function renderPage() {
   );
 }
 
+function ruleCatalogFixture() {
+  return {
+    precedence: ["explicit_user", "default", "builtin_fallback"],
+    effective: {},
+    default: {
+      source: "default",
+      rule_profile_id: "",
+      version: "report-graph-default-rules-v5",
+      checksum: "abcdef1234567890",
+      name: "平台默认抽取方案",
+      content: "默认规则：保留原文证据并区分发生时间和观察时间。",
+    },
+    user_profiles: [
+      {
+        id: "rule-1",
+        name: "舰船规则",
+        file_name: "ships.md",
+        rule_format: "adapter-v1",
+        metadata: { confirmed_adapter_draft: true },
+      },
+      {
+        id: "structured-rule-1",
+        name: "无 Agent 结构化规则",
+        file_name: "structured.yaml",
+        rule_format: "structured-v1",
+        rule_mode: "no_agent",
+      },
+      {
+        id: "agent-yaml-1",
+        name: "Agent 指令规则",
+        file_name: "agent.yaml",
+        rule_format: "agent-v1",
+        rule_mode: "agent",
+      },
+      {
+        id: "image-rule-1",
+        name: "图片规则",
+        file_name: "image.yaml",
+        checksum: "image-checksum-1234",
+        version: "user-rule-image-rule-1-v1",
+        rule_format: "agent-v1",
+        rule_mode: "agent",
+        metadata: { target_category: "annotated_image" },
+      },
+      {
+        id: "sheet-agent-rule-1",
+        name: "通用表格映射规则",
+        file_name: "sheet.yaml",
+        checksum: "sheet-checksum-1234",
+        version: "user-rule-sheet-agent-rule-1-v1",
+        rule_format: "adapter-v1",
+        adapter: "spreadsheet_table",
+        rule_mode: "agent",
+      },
+    ],
+  };
+}
+
 describe("ReportGraphAgentPage", () => {
   afterEach(() => {
     window.__BKN_STUDIO_RUNTIME__ = undefined;
@@ -164,6 +158,7 @@ describe("ReportGraphAgentPage", () => {
     mocks.rulesMounts = 0;
     mocks.rulesUnmounts = 0;
     window.localStorage.clear();
+    mocks.getRules.mockResolvedValue(ruleCatalogFixture());
     mocks.listSpaces.mockResolvedValue([
       {
         id: "space-test",
@@ -240,8 +235,13 @@ describe("ReportGraphAgentPage", () => {
       "data-interaction-disabled",
       "false",
     );
-    expect(screen.getByTestId("extraction-rules")).toBeInTheDocument();
-    expect(screen.getAllByText("abcdef123456").length).toBeGreaterThan(0);
+    expect(screen.getByTestId("manage-agent-rules")).toBeInTheDocument();
+    expect(await screen.findByText("reportGraph.rules.systemDefaultSummary")).toBeInTheDocument();
+    await waitFor(() =>
+      expect(screen.getByTestId("manage-agent-rules")).not.toHaveClass("ant-btn-loading"),
+    );
+    fireEvent.click(screen.getByTestId("manage-agent-rules"));
+    expect(await screen.findByTestId("extraction-rules")).toBeInTheDocument();
   });
 
   it("configures Agent templates independently per file category", async () => {
@@ -252,7 +252,7 @@ describe("ReportGraphAgentPage", () => {
 
     renderPage();
 
-    await screen.findAllByText("abcdef123456");
+    await screen.findByText("reportGraph.rules.systemDefaultSummary");
     const imageSelect = screen.getByTestId("agent-rule-select-annotated_image");
     fireEvent.mouseDown(imageSelect.querySelector(".ant-select-selector") ?? imageSelect);
     fireEvent.click(await screen.findByText("图片规则 · image.yaml"));
@@ -297,9 +297,7 @@ describe("ReportGraphAgentPage", () => {
     const confirm = await screen.findByTestId("confirm-storage-location");
     await waitFor(() => expect(confirm).toBeEnabled());
     fireEvent.click(confirm);
-    await waitFor(() => {
-      expect(mocks.rulesMounts).toBe(1);
-    });
+    await waitFor(() => expect(mocks.getRules).toHaveBeenCalledWith("agent"));
     fireEvent.mouseDown(screen.getAllByRole("combobox")[0]);
     fireEvent.click((await screen.findAllByText("space-b")).at(-1)!);
 
@@ -313,6 +311,14 @@ describe("ReportGraphAgentPage", () => {
     const confirmNext = await screen.findByTestId("confirm-storage-location");
     await waitFor(() => expect(confirmNext).toBeEnabled());
     fireEvent.click(confirmNext);
+    await waitFor(() => {
+      expect(mocks.getRules).toHaveBeenCalledTimes(2);
+      expect(mocks.getRules).toHaveBeenLastCalledWith("agent");
+    });
+    await waitFor(() =>
+      expect(screen.getByTestId("manage-agent-rules")).not.toHaveClass("ant-btn-loading"),
+    );
+    fireEvent.click(await screen.findByTestId("manage-agent-rules"));
     await waitFor(() => {
       expect(screen.getByTestId("extraction-rules")).toHaveAttribute("data-space-id", "space-b");
     });
@@ -332,7 +338,12 @@ describe("ReportGraphAgentPage", () => {
         "false",
       );
     });
-    expect(screen.getByTestId("extraction-rules")).toBeInTheDocument();
+    expect(screen.getByTestId("manage-agent-rules")).toBeInTheDocument();
+    await waitFor(() =>
+      expect(screen.getByTestId("manage-agent-rules")).not.toHaveClass("ant-btn-loading"),
+    );
+    fireEvent.click(screen.getByTestId("manage-agent-rules"));
+    expect(await screen.findByTestId("extraction-rules")).toBeInTheDocument();
   });
 
   it("shows a loading state instead of the empty-space notice while spaces load", () => {

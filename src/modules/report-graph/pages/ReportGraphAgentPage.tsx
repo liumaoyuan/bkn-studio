@@ -15,6 +15,7 @@ import {
   Alert,
   Button,
   Card,
+  Drawer,
   Form,
   Input,
   Modal,
@@ -126,6 +127,9 @@ export function ReportGraphAgentPage() {
   const [agentDefaultRule, setAgentDefaultRule] = useState<ReportGraphRuleSelection | null>(null);
   const [selectedAgentRuleIds, setSelectedAgentRuleIds] = useState<SelectedAgentRules>({});
   const selectedAgentRuleIdsRef = useRef<SelectedAgentRules>({});
+  const [rulesDrawerOpen, setRulesDrawerOpen] = useState(false);
+  const [loadingAgentRules, setLoadingAgentRules] = useState(false);
+  const ruleRequestIdRef = useRef(0);
   const [storageConfirmed, setStorageConfirmed] = useState(false);
   const [graphCollectionOpen, setGraphCollectionOpen] = useState(false);
   const [graphCollectionForm] = Form.useForm<{
@@ -134,10 +138,13 @@ export function ReportGraphAgentPage() {
   }>();
 
   function changeSpace(next: string) {
+    ruleRequestIdRef.current += 1;
     selectSpace(next);
     setStorageConfirmed(false);
     setAgentRuleProfiles([]);
     setAgentDefaultRule(null);
+    setLoadingAgentRules(false);
+    setRulesDrawerOpen(false);
     selectedAgentRuleIdsRef.current = {};
     setSelectedAgentRuleIds({});
   }
@@ -195,6 +202,39 @@ export function ReportGraphAgentPage() {
     [graphId, spaceId],
   );
 
+  const loadAgentRules = useCallback(async () => {
+    if (!spaceId) {
+      setAgentRuleProfiles([]);
+      setAgentDefaultRule(null);
+      return;
+    }
+    const requestId = ++ruleRequestIdRef.current;
+    setLoadingAgentRules(true);
+    try {
+      reportGraphService.setActiveSpace(spaceId);
+      const catalog = await reportGraphService.getRules("agent");
+      if (requestId !== ruleRequestIdRef.current) {
+        return;
+      }
+      handleRuleCatalogLoaded(catalog);
+    } catch (cause) {
+      if (requestId === ruleRequestIdRef.current) {
+        setError(cause instanceof Error ? cause.message : String(cause));
+      }
+    } finally {
+      if (requestId === ruleRequestIdRef.current) {
+        setLoadingAgentRules(false);
+      }
+    }
+  }, [handleRuleCatalogLoaded, spaceId]);
+
+  useEffect(() => {
+    if (!storageConfirmed || !spaceId) {
+      return;
+    }
+    void loadAgentRules();
+  }, [loadAgentRules, spaceId, storageConfirmed]);
+
   useEffect(() => {
     setStorageConfirmed(isStorageConfirmed(spaceId, graphId));
     const stored = spaceId && graphId ? readStoredAgentRules(spaceId, graphId) : {};
@@ -203,6 +243,7 @@ export function ReportGraphAgentPage() {
   }, [graphId, spaceId]);
 
   function changeGraph(next: string) {
+    setRulesDrawerOpen(false);
     selectGraph(next);
   }
 
@@ -414,20 +455,35 @@ export function ReportGraphAgentPage() {
             </Typography.Text>
           </Card>
           {storageConfirmed ? (
-            <ReportExtractionRulesPanel
-              compact
-              mode="agent"
-              showModeTabs={false}
-              spaceId={spaceId}
-              onCatalogLoaded={handleRuleCatalogLoaded}
-            />
-          ) : null}
-          {storageConfirmed ? (
-            <Card size="small" title={t("reportGraph.rules.templateConfigTitle")}>
+            <Card
+              extra={
+                <Button
+                  data-testid="manage-agent-rules"
+                  loading={loadingAgentRules}
+                  onClick={() => setRulesDrawerOpen(true)}
+                  size="small"
+                >
+                  {t("reportGraph.rules.manageTemplates")}
+                </Button>
+              }
+              size="small"
+              title={t("reportGraph.rules.templateConfigTitle")}
+            >
               <Space direction="vertical" size={10} style={{ width: "100%" }}>
                 <Typography.Text type="secondary">
                   {t("reportGraph.rules.templateConfigHint")}
                 </Typography.Text>
+                {agentDefaultRule ? (
+                  <Typography.Text type="secondary">
+                    {t("reportGraph.rules.systemDefaultSummary", {
+                      name: agentDefaultRule.name,
+                      version: agentDefaultRule.version,
+                      checksum: agentDefaultRule.checksum.slice(0, 12),
+                    })}
+                  </Typography.Text>
+                ) : loadingAgentRules ? (
+                  <Spin size="small" />
+                ) : null}
                 {REPORT_RULE_CATEGORIES.map((category) => {
                   const profiles = profilesByCategory[category];
                   const selected = selectedRulesByCategory[category];
@@ -487,29 +543,27 @@ export function ReportGraphAgentPage() {
                       />
                       <Space size={6} wrap>
                         {selected ? (
-                          <Tag color="green">{t("reportGraph.rules.templateUserSource")}</Tag>
+                          <>
+                            <Tag color="green">{t("reportGraph.rules.templateUserSource")}</Tag>
+                            <Typography.Text type="secondary">
+                              {selected.version || "-"}
+                            </Typography.Text>
+                            <Typography.Text code>
+                              {(selected.checksum || "").slice(0, 12) || "-"}
+                            </Typography.Text>
+                          </>
                         ) : isSpreadsheet ? (
-                          <Tag color="orange">
-                            {t("reportGraph.rules.templateDefaultNoMappingOption")}
-                          </Tag>
+                          <>
+                            <Tag color="orange">
+                              {t("reportGraph.rules.templateDefaultNoMappingOption")}
+                            </Tag>
+                            <Typography.Text type="secondary">
+                              {t("reportGraph.rules.templateScope")}
+                            </Typography.Text>
+                          </>
                         ) : (
                           <Tag color="blue">{t("reportGraph.rules.templateDefaultOption")}</Tag>
                         )}
-                        <Typography.Text type="secondary">
-                          {selected
-                            ? selected.version || "-"
-                            : isSpreadsheet
-                              ? t("reportGraph.rules.templateScope")
-                              : agentDefaultRule?.version || "-"}
-                        </Typography.Text>
-                        {!isSpreadsheet || selected ? (
-                          <Typography.Text code>
-                            {(selected?.checksum || agentDefaultRule?.checksum || "").slice(
-                              0,
-                              12,
-                            ) || "-"}
-                          </Typography.Text>
-                        ) : null}
                       </Space>
                     </div>
                   );
@@ -547,6 +601,23 @@ export function ReportGraphAgentPage() {
           type="info"
         />
       )}
+      <Drawer
+        destroyOnHidden
+        onClose={() => setRulesDrawerOpen(false)}
+        open={rulesDrawerOpen}
+        title={t("reportGraph.rules.manageTemplates")}
+        width={960}
+      >
+        {storageConfirmed ? (
+          <ReportExtractionRulesPanel
+            mode="agent"
+            onCatalogLoaded={handleRuleCatalogLoaded}
+            onChanged={() => void loadAgentRules()}
+            showModeTabs={false}
+            spaceId={spaceId}
+          />
+        ) : null}
+      </Drawer>
       <Modal
         destroyOnHidden
         okText={t("reportGraph.graphCollection.create")}
