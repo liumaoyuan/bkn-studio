@@ -16,9 +16,8 @@ export const reportGraphZhCN = {
       description:
         "上传报文和自定义抽取规则，仅在本次导入明确选择规则时应用；未选择时使用平台默认方案。",
       ruleContextTitle: "本次会话抽取规则",
-      ruleContextPlaceholder: "未选择：使用平台默认规则",
-      ruleContextHint:
-        "这里只列出 Markdown 自然语言规则，由 Agent 模型执行；结构化 JSON/YAML 规则用于无 Agent 抽取。未选择时使用平台默认规则。",
+      ruleContextPlaceholder: "未选择：使用系统默认规则",
+      ruleContextHint: "这里只列出当前模式的用户模板；不选择时使用系统默认规则。",
     },
     title: "报文知识与事件图谱",
     description:
@@ -155,16 +154,22 @@ export const reportGraphZhCN = {
       categorySpreadsheet: "通用军事表格规则",
       categoryDerivation: "动态推导规则",
       templateConfigTitle: "本次抽取模板配置",
-      templateConfigHint: "按文件类型独立选择；未选择时使用当前模式平台默认规则。",
+      templateConfigHint:
+        "按文件类型选择自己的模板；不选择时使用系统默认规则。通用军事表格无默认映射，必须选择映射规则。",
       templateLockedModeHint: "当前页面只显示 {{mode}}；每类文件可独立选择模板。",
-      templateDefaultOption: "平台默认",
+      templateDefaultOption: "使用系统默认",
       templateDefaultNoMappingOption: "无默认映射，请选择映射规则",
       templateNoMappingPlaceholder: "请选择通用军事表格映射规则",
-      templateUserSource: "用户规则",
+      templateUserSource: "已选用户模板",
       templateScope: "仅作用于当前类型",
+      manageTemplates: "管理模板",
+      systemDefaultLabel: "系统默认规则",
+      systemDefaultSummary:
+        "未选择用户模板时，统一使用系统默认规则：{{name}} · {{version}} · {{checksum}}",
       defaultAndTemplates: "平台默认规则与参考模板",
       referenceTemplatesHint: "以下模板仅用于下载或查看，不会自动生效。",
       referenceTemplate: "参考模板",
+      derivationTemplateHint: "用于对已抽取的事件和事实进行状态推导，不参与上传文件抽取。",
       templatesAndCategories: "内置模板与规则分类",
       builtinTemplate: "内置模板",
       applicableTypes: "适用范围：{{types}}",

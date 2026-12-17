@@ -786,6 +786,11 @@ export function ReportExtractionRulesPanel({
                                   })}
                                 </Typography.Text>
                               ) : null}
+                              {template.category === "derivation" ? (
+                                <Typography.Text type="secondary">
+                                  {t("reportGraph.rules.derivationTemplateHint")}
+                                </Typography.Text>
+                              ) : null}
                             </Space>
                             <Space wrap>
                               {templateKey ? (
