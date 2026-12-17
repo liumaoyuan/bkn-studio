@@ -43,6 +43,7 @@ import {
   type InstanceGraphEdge,
   type InstanceGraphNode,
 } from "@/modules/knowledge-network/services/instance-graph.service";
+import { collectLinkedFlowNodeIds } from "@/modules/knowledge-network/services/instance-graph.flow";
 import { deleteInstanceRelation } from "@/modules/knowledge-network/services/instance-relations.service";
 import {
   advanceTimeline,
@@ -352,19 +353,9 @@ export function InstanceGraphSection({ networkId }: Props) {
     [merged, selectedEdgeId],
   );
 
-  const neighborIds = useMemo(() => {
-    if (!merged || !selectedId) {
-      return new Set<string>();
-    }
-    const ids = new Set<string>([selectedId]);
-    merged.edges.forEach((edge) => {
-      if (edge.source === selectedId) {
-        ids.add(edge.target);
-      } else if (edge.target === selectedId) {
-        ids.add(edge.source);
-      }
-    });
-    return ids;
+  const relatedIds = useMemo(() => {
+    if (!merged || !selectedId) return new Set<string>();
+    return collectLinkedFlowNodeIds(merged.edges, selectedId);
   }, [merged, selectedId]);
 
   const filteredNodes = useMemo(
@@ -391,6 +382,7 @@ export function InstanceGraphSection({ networkId }: Props) {
   useEffect(() => {
     if (!projectedGraph || autoTimeInitializedRef.current) return;
     autoTimeInitializedRef.current = true;
+    if (projectedEventCount === 0) return;
     if (!hasTemporalEdges || timeSnapshots.length === 0) return;
     setTimeEnabled(true);
     setTimeMode("point");
@@ -403,6 +395,7 @@ export function InstanceGraphSection({ networkId }: Props) {
     timeBounds.max,
     timeBounds.min,
     timeMin,
+    projectedEventCount,
     timeSnapshots.length,
   ]);
 
@@ -624,13 +617,13 @@ export function InstanceGraphSection({ networkId }: Props) {
     const visibleNodeIds = new Set(filteredNodes.map((node) => node.id));
     if (focusOnly && selectedId) {
       visibleNodeIds.forEach((id) => {
-        if (!neighborIds.has(id)) {
+        if (!relatedIds.has(id)) {
           visibleNodeIds.delete(id);
         }
       });
     }
     return merged.nodes.filter((node) => visibleNodeIds.has(node.id));
-  }, [filteredNodes, focusOnly, merged, neighborIds, selectedId]);
+  }, [filteredNodes, focusOnly, merged, relatedIds, selectedId]);
 
   const layoutEdges = useMemo(() => {
     const visibleNodeIds = new Set(visibleNodes.map((node) => node.id));
@@ -1126,7 +1119,7 @@ export function InstanceGraphSection({ networkId }: Props) {
                     <span className={styles.legendItem} key={type.id}>
                       <i
                         className={styles.legendDot}
-                        style={{ background: instancePaletteFor(type.name).dot }}
+                        style={{ background: type.color || instancePaletteFor(type.name).dot }}
                       />
                       {type.name}
                       <span className={styles.legendCount}>({type.instanceCount})</span>
