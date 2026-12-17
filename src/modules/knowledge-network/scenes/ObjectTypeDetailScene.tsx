@@ -26,7 +26,7 @@ import { useTranslation } from "react-i18next";
 import { useLocation, useNavigate, useParams, useSearchParams } from "react-router-dom";
 
 import { useAppServices } from "@/framework/context/use-app-services";
-import { instanceMountService } from "@/modules/data-ingestion/services/instance-mount.service";
+import { instanceMountService } from "@/modules/knowledge-network/services/instance-mount.service";
 import { getRuntimeConfig } from "@/framework/runtime/config";
 import { CAPABILITIES } from "@/framework/entitlement/capabilities";
 import { isCommunityBuild } from "@/framework/entitlement/types";

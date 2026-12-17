@@ -5,12 +5,7 @@
  * Conditions. See LICENSE for the full text.
  */
 
-import {
-  ApartmentOutlined,
-  DownloadOutlined,
-  ReloadOutlined,
-  SyncOutlined,
-} from "@ant-design/icons";
+import { ArrowRightOutlined, DownloadOutlined, ReloadOutlined } from "@ant-design/icons";
 import {
   Alert,
   Button,
@@ -19,7 +14,6 @@ import {
   Drawer,
   Empty,
   Pagination,
-  Popconfirm,
   Space,
   Spin,
   Table,
@@ -30,20 +24,21 @@ import {
 import type { ColumnsType } from "antd/es/table";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { useNavigate } from "react-router-dom";
 
 import { useAppServices } from "@/framework/context/use-app-services";
 import { formatDateTimeYmdHms } from "@/framework/i18n/format";
 import { extractRequestErrorMessage } from "@/framework/request/error-message";
-import { InstanceMountModal } from "@/modules/data-ingestion/components/InstanceMountModal";
-import { instanceMountService } from "@/modules/data-ingestion/services/instance-mount.service";
-import { isTemplateDataset } from "@/modules/data-ingestion/lib/dataset-role";
 import { mediaRuntimeStatus, mediaStatusColor } from "@/modules/data-ingestion/lib/media-status";
+import {
+  dataUsageService,
+  type DataUsageTarget,
+} from "@/modules/data-ingestion/services/data-usage.service";
 import { dataIngestionService } from "@/modules/data-ingestion/services/data-ingestion.service";
 import type {
   DataIngestionDataSource,
   DataIngestionDataset,
   DataIngestionDatasetRecord,
-  DataIngestionInstanceMount,
   DataIngestionRun,
 } from "@/modules/data-ingestion/types/data-ingestion";
 
@@ -51,7 +46,7 @@ import styles from "./DatasetProvenanceDrawer.module.css";
 
 const { Text } = Typography;
 const PAGE_SIZE = 10;
-const MOUNT_PAGE_SIZE = 10;
+const USAGE_PAGE_SIZE = 10;
 
 interface DatasetProvenanceDrawerProps {
   dataset: DataIngestionDataset | null;
@@ -101,6 +96,7 @@ export function DatasetProvenanceDrawer({
 }: DatasetProvenanceDrawerProps) {
   const { t } = useTranslation();
   const { message } = useAppServices();
+  const navigate = useNavigate();
   const [records, setRecords] = useState<DataIngestionDatasetRecord[]>([]);
   const [recordsTotal, setRecordsTotal] = useState(0);
   const [recordsPage, setRecordsPage] = useState(1);
@@ -115,12 +111,11 @@ export function DatasetProvenanceDrawer({
   const [assetLoading, setAssetLoading] = useState(false);
   const [assetError, setAssetError] = useState("");
   const [downloadingAsset, setDownloadingAsset] = useState(false);
-  const [mounts, setMounts] = useState<DataIngestionInstanceMount[]>([]);
-  const [mountPage, setMountPage] = useState(1);
-  const [mountTotal, setMountTotal] = useState(0);
-  const [mountsLoading, setMountsLoading] = useState(false);
-  const [mountModalOpen, setMountModalOpen] = useState(false);
-  const [mountReconciling, setMountReconciling] = useState(false);
+  const [usageTargets, setUsageTargets] = useState<DataUsageTarget[]>([]);
+  const [usagePage, setUsagePage] = useState(1);
+  const [usageTotal, setUsageTotal] = useState(0);
+  const [usageLoading, setUsageLoading] = useState(false);
+  const [usageError, setUsageError] = useState("");
 
   const datasetId = dataset?.id ?? "";
 
@@ -158,44 +153,46 @@ export function DatasetProvenanceDrawer({
     setSelectedRun(null);
     setRunError("");
     setSelectedRecord(initialRecord);
-    setMountPage(1);
+    setUsagePage(1);
     void loadRecords(1);
   }, [datasetId, initialRecord, loadRecords, open]);
 
-  const loadRecordMounts = useCallback(
-    async (page = mountPage) => {
+  const loadRecordUsage = useCallback(
+    async (page = usagePage) => {
       if (!open || !selectedRecord || !spaceId || !datasetId) {
-        setMounts([]);
-        setMountTotal(0);
+        setUsageTargets([]);
+        setUsageTotal(0);
+        setUsageError("");
         return;
       }
-      setMountsLoading(true);
+      setUsageLoading(true);
+      setUsageError("");
       try {
-        const result = await instanceMountService.listByRecordPage({
+        const result = await dataUsageService.listByRecordPage({
           sourceSpaceId: spaceId,
           datasetId,
           recordId: selectedRecord.id,
           stableRecordId: selectedRecord.stable_record_id,
           includeUnhealthy: true,
           page,
-          pageSize: MOUNT_PAGE_SIZE,
+          pageSize: USAGE_PAGE_SIZE,
         });
-        setMounts(result.items);
-        setMountPage(result.page);
-        setMountTotal(result.total);
+        setUsageTargets(result.items);
+        setUsagePage(result.page);
+        setUsageTotal(result.total);
       } catch (error) {
-        message.error(extractRequestErrorMessage(error));
-        setMounts([]);
+        setUsageError(extractRequestErrorMessage(error));
+        setUsageTargets([]);
       } finally {
-        setMountsLoading(false);
+        setUsageLoading(false);
       }
     },
-    [datasetId, message, mountPage, open, selectedRecord, spaceId],
+    [datasetId, open, selectedRecord, spaceId, usagePage],
   );
 
   useEffect(() => {
-    void loadRecordMounts(mountPage);
-  }, [loadRecordMounts, mountPage]);
+    void loadRecordUsage(usagePage);
+  }, [loadRecordUsage, usagePage]);
 
   useEffect(() => {
     if (!selectedRecord?.run_id) {
@@ -366,42 +363,12 @@ export function DatasetProvenanceDrawer({
     }
   }
 
-  async function removeMount(mountId: string) {
-    try {
-      await instanceMountService.remove(mountId);
-      message.success(t("dataIngestion.instanceMount.unmounted"));
-      if (mounts.length === 1 && mountPage > 1) {
-        setMountPage(mountPage - 1);
-      } else {
-        await loadRecordMounts();
-      }
-    } catch (error) {
-      message.error(extractRequestErrorMessage(error));
-    }
-  }
-
-  async function reconcileRecordMounts() {
-    if (mounts.length === 0) {
-      return;
-    }
-    setMountReconciling(true);
-    try {
-      const result = await instanceMountService.reconcile(mounts.map((mount) => mount.id));
-      message.success(
-        t("dataIngestion.instanceMount.reconcileResult", {
-          active: result.active,
-          stale: result.stale,
-          orphaned: result.orphaned,
-          missingAsset: result.missing_asset,
-          skipped: result.skipped,
-        }),
-      );
-      await loadRecordMounts();
-    } catch (error) {
-      message.error(extractRequestErrorMessage(error));
-    } finally {
-      setMountReconciling(false);
-    }
+  function openUsageTarget(target: DataUsageTarget) {
+    void navigate(
+      `/knowledge-network/workspace/${encodeURIComponent(
+        target.target_kn_id,
+      )}/object-types/${encodeURIComponent(target.target_object_type_id)}/detail`,
+    );
   }
 
   const recordColumns = useMemo<ColumnsType<DataIngestionDatasetRecord>>(
@@ -574,92 +541,82 @@ export function DatasetProvenanceDrawer({
         />
 
         <Card
-          extra={
-            <Space>
-              <Button
-                disabled={mounts.length === 0}
-                icon={<SyncOutlined />}
-                loading={mountReconciling}
-                onClick={() => void reconcileRecordMounts()}
-              >
-                {t("dataIngestion.instanceMount.reconcileAction")}
-              </Button>
-              {!isTemplateDataset(dataset) ? (
-                <Button
-                  icon={<ApartmentOutlined />}
-                  onClick={() => setMountModalOpen(true)}
-                  type="primary"
-                >
-                  {t("dataIngestion.instanceMount.mountAction")}
-                </Button>
-              ) : null}
-            </Space>
-          }
+          extra={<Tag>{t("dataIngestion.dataUsage.readOnly")}</Tag>}
           size="small"
-          title={t("dataIngestion.instanceMount.mountedInstances")}
+          title={t("dataIngestion.dataUsage.title")}
         >
-          {mountsLoading ? (
+          <Alert
+            description={t("dataIngestion.dataUsage.description")}
+            message={t("dataIngestion.dataUsage.managementHint")}
+            showIcon
+            style={{ marginBottom: 12 }}
+            type="info"
+          />
+          {usageError ? (
+            <Alert message={usageError} showIcon style={{ marginBottom: 12 }} type="error" />
+          ) : null}
+          {usageLoading ? (
             <div className={styles.previewLoading}>
               <Spin />
             </div>
-          ) : mounts.length ? (
+          ) : usageTargets.length ? (
             <Space direction="vertical" size={10} style={{ width: "100%" }}>
-              {mounts.map((mount) => (
-                <Card key={mount.id} size="small" type="inner">
+              {usageTargets.map((target) => (
+                <Card key={target.id} size="small" type="inner">
                   <Space align="start" direction="vertical" size={6} style={{ width: "100%" }}>
                     <Space wrap>
                       <Text strong>
-                        {mount.target_instance_display || mount.target_instance_uk}
+                        {target.target_instance_display || target.target_instance_uk || "-"}
                       </Text>
                       <Tag color="green">
-                        {t(`dataIngestion.instanceMount.kinds.${mount.mount_kind}`)}
+                        {t(`dataIngestion.dataUsage.kinds.${target.mount_kind}`)}
                       </Tag>
-                      <Tag>{t(`dataIngestion.instanceMount.origins.${mount.origin}`)}</Tag>
-                      <Tag color={mount.target_scope === "object_type" ? "blue" : "green"}>
+                      <Tag>{t(`dataIngestion.dataUsage.origins.${target.origin}`)}</Tag>
+                      <Tag color={target.target_scope === "object_type" ? "blue" : "green"}>
                         {t(
-                          mount.target_scope === "object_type"
-                            ? "dataIngestion.instanceMount.scopeObjectType"
-                            : "dataIngestion.instanceMount.scopeInstance",
+                          target.target_scope === "object_type"
+                            ? "dataIngestion.dataUsage.scopeObjectType"
+                            : "dataIngestion.dataUsage.scopeInstance",
                         )}
                       </Tag>
-                      {mount.status !== "active" ? (
-                        <Tag color={mount.status === "orphaned" ? "error" : "warning"}>
+                      {target.status !== "active" ? (
+                        <Tag color={target.status === "orphaned" ? "error" : "warning"}>
                           {t(
-                            mount.status === "orphaned"
-                              ? "dataIngestion.instanceMount.statusOrphaned"
-                              : mount.status === "asset_missing"
-                                ? "dataIngestion.instanceMount.statusMissingAsset"
-                                : "dataIngestion.instanceMount.statusStale",
+                            target.status === "orphaned"
+                              ? "dataIngestion.dataUsage.statusOrphaned"
+                              : target.status === "asset_missing"
+                                ? "dataIngestion.dataUsage.statusMissingAsset"
+                                : "dataIngestion.dataUsage.statusStale",
                           )}
                         </Tag>
                       ) : null}
                     </Space>
-                    {mount.status !== "active" ? (
+                    {target.status !== "active" ? (
                       <Alert
                         message={t(
-                          mount.status === "orphaned"
-                            ? "dataIngestion.instanceMount.statusOrphanedHint"
-                            : mount.status === "asset_missing"
-                              ? "dataIngestion.instanceMount.statusMissingAssetHint"
-                              : "dataIngestion.instanceMount.statusStaleHint",
+                          target.status === "orphaned"
+                            ? "dataIngestion.dataUsage.statusOrphanedHint"
+                            : target.status === "asset_missing"
+                              ? "dataIngestion.dataUsage.statusMissingAssetHint"
+                              : "dataIngestion.dataUsage.statusStaleHint",
                         )}
                         showIcon
-                        type={mount.status === "orphaned" ? "error" : "warning"}
+                        type={target.status === "orphaned" ? "error" : "warning"}
                       />
                     ) : null}
                     <Descriptions column={2} size="small">
-                      <Descriptions.Item label={t("dataIngestion.instanceMount.networkName")}>
-                        {mount.target_kn_name || mount.target_kn_id}
+                      <Descriptions.Item label={t("dataIngestion.dataUsage.networkName")}>
+                        {target.target_kn_name || target.target_kn_id}
                       </Descriptions.Item>
-                      <Descriptions.Item label={t("dataIngestion.instanceMount.objectTypeName")}>
-                        {mount.target_object_type_name || mount.target_object_type_id}
+                      <Descriptions.Item label={t("dataIngestion.dataUsage.objectTypeName")}>
+                        {target.target_object_type_name || target.target_object_type_id}
                       </Descriptions.Item>
-                      <Descriptions.Item label={t("dataIngestion.instanceMount.mountedAt")}>
-                        {formatTime(mount.created_at)}
+                      <Descriptions.Item label={t("dataIngestion.dataUsage.mountedAt")}>
+                        {formatTime(target.created_at)}
                       </Descriptions.Item>
-                      <Descriptions.Item label={t("dataIngestion.instanceMount.identity")}>
+                      <Descriptions.Item label={t("dataIngestion.dataUsage.identity")}>
                         <Space wrap>
-                          {Object.entries(mount.target_instance_key).map(([key, value]) => (
+                          {Object.entries(target.target_instance_key).map(([key, value]) => (
                             <Tag key={key}>
                               {key}: {String(value)}
                             </Tag>
@@ -667,31 +624,31 @@ export function DatasetProvenanceDrawer({
                         </Space>
                       </Descriptions.Item>
                     </Descriptions>
-                    <Popconfirm
-                      onConfirm={() => void removeMount(mount.id)}
-                      title={t("dataIngestion.instanceMount.unmountAction")}
+                    <Button
+                      icon={<ArrowRightOutlined />}
+                      onClick={() => openUsageTarget(target)}
+                      size="small"
+                      type="link"
                     >
-                      <Button danger size="small" type="link">
-                        {t("dataIngestion.instanceMount.unmountAction")}
-                      </Button>
-                    </Popconfirm>
+                      {t("dataIngestion.dataUsage.openInKnowledgeNetwork")}
+                    </Button>
                   </Space>
                 </Card>
               ))}
             </Space>
           ) : (
             <Empty
-              description={t("dataIngestion.instanceMount.noMountedInstances")}
+              description={t("dataIngestion.dataUsage.empty")}
               image={Empty.PRESENTED_IMAGE_SIMPLE}
             />
           )}
-          {mountTotal > MOUNT_PAGE_SIZE ? (
+          {usageTotal > USAGE_PAGE_SIZE ? (
             <Pagination
-              current={mountPage}
-              pageSize={MOUNT_PAGE_SIZE}
+              current={usagePage}
+              pageSize={USAGE_PAGE_SIZE}
               showSizeChanger={false}
-              total={mountTotal}
-              onChange={(page) => setMountPage(page)}
+              total={usageTotal}
+              onChange={(page) => setUsagePage(page)}
             />
           ) : null}
         </Card>
@@ -885,90 +842,68 @@ export function DatasetProvenanceDrawer({
   ) : null;
 
   return (
-    <>
-      <Drawer
-        destroyOnClose
-        onClose={onClose}
-        open={open}
-        title={`${t("dataIngestion.provenance.title")} · ${dataset?.name ?? ""}`}
-        width="min(1180px, 96vw)"
-      >
-        <Space direction="vertical" size={16} style={{ width: "100%" }}>
-          <Alert
-            description={t("dataIngestion.provenance.description")}
-            message={t("dataIngestion.provenance.entryHint")}
-            showIcon
-            type="info"
-          />
-
-          <Descriptions bordered column={3} size="small">
-            <Descriptions.Item label={t("dataIngestion.provenance.space")}>
-              {spaceName || "-"}
-            </Descriptions.Item>
-            <Descriptions.Item label={t("dataIngestion.provenance.dataset")}>
-              {dataset?.name || "-"}
-            </Descriptions.Item>
-            <Descriptions.Item label={t("dataIngestion.provenance.storage")}>
-              <Space size={6}>
-                <Tag>{dataset?.storage_mode || "-"}</Tag>
-                {dataset?.physical_table ? <Text code>{dataset.physical_table}</Text> : null}
-              </Space>
-            </Descriptions.Item>
-          </Descriptions>
-
-          <Card
-            extra={
-              <Button
-                icon={<ReloadOutlined />}
-                loading={recordsLoading}
-                onClick={() => void loadRecords(recordsPage)}
-              >
-                {t("dataIngestion.actions.refresh")}
-              </Button>
-            }
-            title={t("dataIngestion.provenance.recordsTitle")}
-          >
-            {recordsError ? <Alert message={recordsError} showIcon type="error" /> : null}
-            <Table
-              columns={recordColumns}
-              dataSource={records}
-              loading={recordsLoading}
-              locale={{ emptyText: t("dataIngestion.provenance.empty") }}
-              pagination={{
-                current: recordsPage,
-                pageSize: PAGE_SIZE,
-                total: recordsTotal,
-                onChange: (page) => void loadRecords(page),
-              }}
-              rowKey="id"
-              scroll={{ x: 900 }}
-              size="small"
-            />
-          </Card>
-
-          {recordDetail}
-        </Space>
-      </Drawer>
-      {dataset && !isTemplateDataset(dataset) ? (
-        <InstanceMountModal
-          dataset={dataset}
-          onCancel={() => setMountModalOpen(false)}
-          onMounted={(complete) => {
-            if (complete) {
-              setMountModalOpen(false);
-            }
-            if (mountPage === 1) {
-              void loadRecordMounts(1);
-            } else {
-              setMountPage(1);
-            }
-          }}
-          open={mountModalOpen}
-          record={selectedRecord}
-          spaceId={spaceId}
-          spaceName={spaceName}
+    <Drawer
+      destroyOnClose
+      onClose={onClose}
+      open={open}
+      title={`${t("dataIngestion.provenance.title")} · ${dataset?.name ?? ""}`}
+      width="min(1180px, 96vw)"
+    >
+      <Space direction="vertical" size={16} style={{ width: "100%" }}>
+        <Alert
+          description={t("dataIngestion.provenance.description")}
+          message={t("dataIngestion.provenance.entryHint")}
+          showIcon
+          type="info"
         />
-      ) : null}
-    </>
+
+        <Descriptions bordered column={3} size="small">
+          <Descriptions.Item label={t("dataIngestion.provenance.space")}>
+            {spaceName || "-"}
+          </Descriptions.Item>
+          <Descriptions.Item label={t("dataIngestion.provenance.dataset")}>
+            {dataset?.name || "-"}
+          </Descriptions.Item>
+          <Descriptions.Item label={t("dataIngestion.provenance.storage")}>
+            <Space size={6}>
+              <Tag>{dataset?.storage_mode || "-"}</Tag>
+              {dataset?.physical_table ? <Text code>{dataset.physical_table}</Text> : null}
+            </Space>
+          </Descriptions.Item>
+        </Descriptions>
+
+        <Card
+          extra={
+            <Button
+              icon={<ReloadOutlined />}
+              loading={recordsLoading}
+              onClick={() => void loadRecords(recordsPage)}
+            >
+              {t("dataIngestion.actions.refresh")}
+            </Button>
+          }
+          title={t("dataIngestion.provenance.recordsTitle")}
+        >
+          {recordsError ? <Alert message={recordsError} showIcon type="error" /> : null}
+          <Table
+            columns={recordColumns}
+            dataSource={records}
+            loading={recordsLoading}
+            locale={{ emptyText: t("dataIngestion.provenance.empty") }}
+            pagination={{
+              current: recordsPage,
+              pageSize: PAGE_SIZE,
+              total: recordsTotal,
+              onChange: (page) => void loadRecords(page),
+            }}
+            rowKey="id"
+            scroll={{ x: 900 }}
+            size="small"
+          />
+        </Card>
+
+        {recordDetail}
+      </Space>
+    </Drawer>
   );
 }

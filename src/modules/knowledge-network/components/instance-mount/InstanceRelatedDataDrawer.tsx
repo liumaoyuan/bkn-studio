@@ -36,9 +36,9 @@ import {
 } from "@/framework/download/file-download";
 import { useAppServices } from "@/framework/context/use-app-services";
 import { extractRequestErrorMessage } from "@/framework/request/error-message";
-import { instanceMountService } from "@/modules/data-ingestion/services/instance-mount.service";
-import type { DataIngestionInstanceMount } from "@/modules/data-ingestion/types/data-ingestion";
 import { InstanceDataMountModal } from "@/modules/knowledge-network/components/instance-mount/InstanceDataMountModal";
+import { instanceMountService } from "@/modules/knowledge-network/services/instance-mount.service";
+import type { InstanceMount } from "@/modules/knowledge-network/types/instance-mount";
 import type { ObjectTypeDataProperty } from "@/modules/knowledge-network/types/object-type";
 
 const { Paragraph, Text } = Typography;
@@ -62,13 +62,7 @@ function formatTime(value?: string | null) {
   return Number.isNaN(date.getTime()) ? value : date.toLocaleString();
 }
 
-function AssetPanel({
-  mount,
-  t,
-}: {
-  mount: DataIngestionInstanceMount;
-  t: (key: string) => string;
-}) {
+function AssetPanel({ mount, t }: { mount: InstanceMount; t: (key: string) => string }) {
   const [assetUrl, setAssetUrl] = useState("");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
@@ -166,7 +160,7 @@ export function InstanceRelatedDataDrawer({
 }: InstanceRelatedDataDrawerProps) {
   const { t } = useTranslation();
   const { message } = useAppServices();
-  const [mounts, setMounts] = useState<DataIngestionInstanceMount[]>([]);
+  const [mounts, setMounts] = useState<InstanceMount[]>([]);
   const [page, setPage] = useState(1);
   const [total, setTotal] = useState(0);
   const [loading, setLoading] = useState(false);
@@ -217,7 +211,7 @@ export function InstanceRelatedDataDrawer({
     void loadMounts();
   }, [loadMounts]);
 
-  async function downloadAsset(mount: DataIngestionInstanceMount) {
+  async function downloadAsset(mount: InstanceMount) {
     try {
       const blob = await instanceMountService.getAsset(mount.id);
       triggerBrowserDownload(
@@ -253,16 +247,16 @@ export function InstanceRelatedDataDrawer({
     }
   }
 
-  async function syncMediaEvidence(mount: DataIngestionInstanceMount) {
+  async function syncMediaEvidence(mount: InstanceMount) {
     setSyncingMountId(mount.id);
     try {
       const updated = await instanceMountService.syncMediaEvidence(mount.id);
       setMounts((current) => current.map((item) => (item.id === updated.id ? updated : item)));
       if (updated.media_sync_status === "synced") {
-        message.success(t("dataIngestion.instanceMount.mediaEvidenceSynced"));
+        message.success(t("knowledgeNetwork.instanceMount.mediaEvidenceSynced"));
       } else {
         message.warning(
-          t("dataIngestion.instanceMount.mediaEvidenceSyncFailed", {
+          t("knowledgeNetwork.instanceMount.mediaEvidenceSyncFailed", {
             error: updated.media_sync_error || "-",
           }),
         );
@@ -274,12 +268,12 @@ export function InstanceRelatedDataDrawer({
     }
   }
 
-  async function removeMount(mount: DataIngestionInstanceMount) {
+  async function removeMount(mount: InstanceMount) {
     setUnmountingMountId(mount.id);
     setError("");
     try {
       await instanceMountService.remove(mount.id);
-      message.success(t("dataIngestion.instanceMount.unmounted"));
+      message.success(t("knowledgeNetwork.instanceMount.unmounted"));
       if (mounts.length === 1 && page > 1) {
         setPage(page - 1);
       } else {
@@ -343,7 +337,7 @@ export function InstanceRelatedDataDrawer({
                   size="small"
                   type="primary"
                 >
-                  {t("dataIngestion.instanceMount.dataSelector.mountData")}
+                  {t("knowledgeNetwork.instanceMount.dataSelector.mountData")}
                 </Button>
                 <Button
                   disabled={mounts.length === 0}
@@ -390,10 +384,10 @@ export function InstanceRelatedDataDrawer({
                       extra={
                         <Space>
                           <Popconfirm
-                            cancelText={t("dataIngestion.instanceMount.cancel")}
-                            okText={t("dataIngestion.instanceMount.unmountAction")}
+                            cancelText={t("knowledgeNetwork.instanceMount.cancel")}
+                            okText={t("knowledgeNetwork.instanceMount.unmountAction")}
                             onConfirm={() => void removeMount(mount)}
-                            title={t("dataIngestion.instanceMount.unmountAction")}
+                            title={t("knowledgeNetwork.instanceMount.unmountAction")}
                           >
                             <Button
                               danger
@@ -401,7 +395,7 @@ export function InstanceRelatedDataDrawer({
                               loading={unmountingMountId === mount.id}
                               size="small"
                             >
-                              {t("dataIngestion.instanceMount.unmountAction")}
+                              {t("knowledgeNetwork.instanceMount.unmountAction")}
                             </Button>
                           </Popconfirm>
                           {mount.media_sync_status === "partial" ||
@@ -412,7 +406,7 @@ export function InstanceRelatedDataDrawer({
                               onClick={() => void syncMediaEvidence(mount)}
                               size="small"
                             >
-                              {t("dataIngestion.instanceMount.mediaEvidenceSync")}
+                              {t("knowledgeNetwork.instanceMount.mediaEvidenceSync")}
                             </Button>
                           ) : null}
                           {mount.asset_path ? (
@@ -445,7 +439,7 @@ export function InstanceRelatedDataDrawer({
                           </span>
                           <Tag>{mount.source_kind}</Tag>
                           <Tag>
-                            {t(`dataIngestion.instanceMount.kinds.${mount.mount_kind}`, {
+                            {t(`knowledgeNetwork.instanceMount.kinds.${mount.mount_kind}`, {
                               defaultValue: mount.mount_kind,
                             })}
                           </Tag>
@@ -542,14 +536,14 @@ export function InstanceRelatedDataDrawer({
                           </Descriptions.Item>
                           {mount.reason ? (
                             <Descriptions.Item
-                              label={t("dataIngestion.instanceMount.mountReason")}
+                              label={t("knowledgeNetwork.instanceMount.mountReason")}
                               span={2}
                             >
                               {mount.reason}
                             </Descriptions.Item>
                           ) : null}
                           <Descriptions.Item
-                            label={t("dataIngestion.instanceMount.mediaEvidenceStatus")}
+                            label={t("knowledgeNetwork.instanceMount.mediaEvidenceStatus")}
                             span={2}
                           >
                             <Tag
@@ -564,19 +558,21 @@ export function InstanceRelatedDataDrawer({
                               }
                             >
                               {mount.media_sync_status === "synced"
-                                ? t("dataIngestion.instanceMount.mediaEvidenceStatusSynced")
+                                ? t("knowledgeNetwork.instanceMount.mediaEvidenceStatusSynced")
                                 : mount.media_sync_status === "partial"
-                                  ? t("dataIngestion.instanceMount.mediaEvidenceStatusPartial")
+                                  ? t("knowledgeNetwork.instanceMount.mediaEvidenceStatusPartial")
                                   : mount.media_sync_status === "failed"
-                                    ? t("dataIngestion.instanceMount.mediaEvidenceStatusFailed")
+                                    ? t("knowledgeNetwork.instanceMount.mediaEvidenceStatusFailed")
                                     : mount.media_sync_status === "disabled"
-                                      ? t("dataIngestion.instanceMount.mediaEvidenceStatusDisabled")
+                                      ? t(
+                                          "knowledgeNetwork.instanceMount.mediaEvidenceStatusDisabled",
+                                        )
                                       : mount.media_sync_status === "delete_failed"
                                         ? t(
-                                            "dataIngestion.instanceMount.mediaEvidenceStatusDeleteFailed",
+                                            "knowledgeNetwork.instanceMount.mediaEvidenceStatusDeleteFailed",
                                           )
                                         : t(
-                                            "dataIngestion.instanceMount.mediaEvidenceStatusNotApplicable",
+                                            "knowledgeNetwork.instanceMount.mediaEvidenceStatusNotApplicable",
                                           )}
                             </Tag>
                             {(mount.media_sync_status === "partial" ||

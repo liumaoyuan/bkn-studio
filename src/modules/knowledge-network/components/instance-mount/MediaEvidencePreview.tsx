@@ -10,7 +10,7 @@ import { Button, Modal, Space, Spin, Typography } from "antd";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 
-import { instanceMountService } from "@/modules/data-ingestion/services/instance-mount.service";
+import { instanceMountService } from "@/modules/knowledge-network/services/instance-mount.service";
 
 const { Text } = Typography;
 
