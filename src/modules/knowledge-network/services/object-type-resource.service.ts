@@ -7,9 +7,18 @@
 
 import { http } from "@/framework/request/http";
 import { transformPrecisionSafeJSONResponse } from "@/framework/request/precision-safe-json";
-import { catalogListAllQuery, listCatalogs } from "@/shared/catalog";
+import {
+  catalogListAllQuery,
+  catalogListPhysicalQuery,
+  hasCatalogOperation,
+  listCatalogs,
+} from "@/shared/catalog";
 import { listDataConnectConnectorTypes } from "@/modules/data-connect/services/data-connect.service";
 import type {
+  ObjectTypeDataProperty,
+  ObjectTypeDataSource,
+  ObjectTypeResourceField,
+  ObjectTypeResourceGroup,
   ObjectTypeResourceListQuery,
   ObjectTypeResourceListResult,
   ObjectTypeResourcePreview,
@@ -32,9 +41,11 @@ import {
 
 type BackendResourceListEntry = {
   catalog_id?: string;
+  schema?: string;
   id: string;
   name?: string;
   operations?: string[];
+  update_time?: number;
 };
 
 type BackendResourceListResponse = {
@@ -51,6 +62,17 @@ type BackendResourceField = {
 };
 
 type BackendResourceDetail = {
+  category?: string;
+  index_config?: { primary_key_fields?: string[] };
+  update_time?: number;
+  source_identifier?: string;
+  source_metadata?: {
+    bkn_owner_kn_id?: string;
+    bkn_owner_object_type_id?: string;
+    primary_keys?: string[];
+  };
+  catalog_id?: string;
+  schema?: string;
   id: string;
   name?: string;
   operations?: string[];
@@ -66,9 +88,11 @@ type BackendResourcePreviewResponse = {
   total_count?: number;
 };
 
-async function getResourceDetail(resourceId: string): Promise<BackendResourceDetail | null> {
+export async function getObjectTypeResourceDetail(
+  resourceId: string,
+): Promise<BackendResourceDetail | null> {
   const response = await http.get<BackendResourceDetailResponse>(
-    `/vega-backend/v1/resources/${resourceId}`,
+    `/vega-backend/v1/resources/${encodeURIComponent(resourceId)}`,
     { skipErrorToast: true },
   );
   return response.data.entries?.[0] ?? null;
@@ -157,10 +181,138 @@ function mapResourceField(field: BackendResourceField) {
   const fieldName = field.name ?? field.display_name ?? field.original_name ?? "";
   return {
     comment: field.description,
-    displayName: field.display_name ?? fieldName,
+    displayName: field.display_name || fieldName,
     name: fieldName,
     type: field.type ?? "string",
   };
+}
+
+export type ObjectResourceBinding = {
+  source: ObjectTypeDataSource;
+  fields: ObjectTypeResourceField[];
+};
+
+export type ObjectResourceCatalog = { id: string; name: string; schemas: string[] };
+
+function catalogSchemas(schemas?: string[]) {
+  return [...new Set(schemas?.filter((schema) => schema.trim()))].sort((a, b) =>
+    a.localeCompare(b),
+  );
+}
+
+export async function listWritableObjectResourceCatalogs(networkId: string) {
+  if (useMock) {
+    return (mockObjectTypeResourceGroups[networkId] ?? [])
+      .filter((group) => group.selectable !== false && group.type !== "other")
+      .map(({ id, name, schemas }) => ({ id, name, schemas: catalogSchemas(schemas) }));
+  }
+  const catalogs: ObjectResourceCatalog[] = [];
+  const pageSize = 500;
+  for (let page = 1; ; page += 1) {
+    const result = await listCatalogs(catalogListPhysicalQuery({ page, pageSize, enabled: true }));
+    for (const item of result.items) {
+      if (!item.builtin && hasCatalogOperation(item, "resource_manage")) {
+        catalogs.push({ id: item.id, name: item.name, schemas: catalogSchemas(item.schemas) });
+      }
+    }
+    if (page * pageSize >= result.total) return catalogs;
+  }
+}
+
+export async function findObjectResource(
+  networkId: string,
+  id: string,
+): Promise<ObjectResourceBinding | null> {
+  if (useMock) {
+    const source = mockObjectTypeResources[networkId]?.find((item) => item.id === id);
+    return source ? { source, fields: await listObjectTypeResourceFields(networkId, id) } : null;
+  }
+  const response = await http.get<BackendResourceDetailResponse>(
+    `/vega-backend/v1/resources/${encodeURIComponent(id)}`,
+    { params: { ignore_missing: true }, skipErrorToast: true },
+  );
+  const entries = response.data.entries;
+  if (!Array.isArray(entries) || entries.some((entry) => entry.id !== id)) {
+    throw new Error("Unexpected resource lookup response");
+  }
+  const item = entries[0];
+  if (!item) return null;
+  return {
+    source: {
+      id,
+      name: item.name || id,
+      dataSourceId: item.catalog_id,
+      schema: item.schema,
+      ownerNetwork: item.source_metadata?.bkn_owner_kn_id,
+      ownerObject: item.source_metadata?.bkn_owner_object_type_id,
+      revision: item.update_time,
+      physicalTable: item.source_identifier,
+      type: "resource",
+    },
+    fields: (item.schema_definition ?? []).map(mapResourceField),
+  };
+}
+
+export async function createObjectResource(
+  networkId: string,
+  catalogId: string,
+  name: string,
+  properties: ObjectTypeDataProperty[],
+  schema?: string,
+  owner?: { id: string; description: string },
+): Promise<ObjectResourceBinding> {
+  const sourceFields: Omit<ObjectTypeDataSource, "id"> = {
+    name,
+    dataSourceId: catalogId,
+    schema,
+    type: "resource",
+  };
+  const fields = properties.map(({ name, displayName, type, comment }) => ({
+    name,
+    displayName,
+    type,
+    comment,
+  }));
+  const primaryKeys = properties.filter((item) => item.primaryKey).map((item) => item.name);
+  if (useMock) {
+    const id = `res-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
+    const source: ObjectTypeDataSource = { ...sourceFields, id };
+    (mockObjectTypeResources[networkId] ??= []).push(source);
+    (mockObjectTypeResourceFields[networkId] ??= {})[id] = fields;
+    return { source, fields };
+  }
+  const response = await http.post<{ id: string }>(
+    "/vega-backend/v1/resources",
+    {
+      auto_create_table: true,
+      ...(owner
+        ? {
+            object_owner: { kn_id: networkId, object_type_id: owner.id },
+            description: owner.description,
+          }
+        : {}),
+      catalog_id: catalogId,
+      category: "table",
+      schema,
+      enabled: true,
+      status: "active",
+      name,
+      ...(primaryKeys.length ? { source_metadata: { primary_keys: primaryKeys } } : {}),
+      schema_definition: fields.map((field) => ({
+        name: field.name,
+        original_name: field.name,
+        display_name: field.displayName,
+        description: field.comment ?? "",
+        type: field.type,
+      })),
+    },
+    { skipErrorToast: true },
+  );
+  const id = response.data.id;
+  if (!id) {
+    throw new Error("Resource creation did not return an identifier");
+  }
+  return { source: { ...sourceFields, id }, fields };
 }
 
 function getConnectorTypeLabel(type: string, fallback?: string) {
@@ -183,30 +335,37 @@ function getConnectorTypeLabel(type: string, fallback?: string) {
   return fallback ?? type;
 }
 
-export async function listObjectTypeResourceGroups(networkId: string) {
+export async function listObjectTypeResourceGroups(networkId: string, physicalOnly = false) {
   if (useMock) {
-    return wait((mockObjectTypeResourceGroups[networkId] ?? []).map((item) => ({ ...item })));
+    const groups = mockObjectTypeResourceGroups[networkId] ?? [];
+    return wait(
+      groups.filter((item) => !physicalOnly || item.type !== "other").map((item) => ({ ...item })),
+    );
   }
 
+  const catalogQuery = physicalOnly ? catalogListPhysicalQuery : catalogListAllQuery;
+  const pageSize = 500;
   const [catalogsResult, connectorTypesResult] = await Promise.all([
-    listCatalogs(catalogListAllQuery({ pageSize: 500 })),
+    listCatalogs(catalogQuery({ pageSize })),
     listDataConnectConnectorTypes(),
   ]);
+  const catalogs = [...catalogsResult.items];
+  for (let page = 2; page <= Math.ceil(catalogsResult.total / pageSize); page += 1) {
+    const next = await listCatalogs(catalogQuery({ page, pageSize }));
+    catalogs.push(...next.items);
+  }
 
   const connectorTypeNames = new Map(
     connectorTypesResult.map((item) => [item.type, item.name || item.type]),
   );
   const rootIds = new Set<string>();
-  const result: Array<{
-    id: string;
-    name: string;
-    parentId?: string;
-    selectable?: boolean;
-    type: string;
-  }> = [];
+  const result: ObjectTypeResourceGroup[] = [];
 
-  catalogsResult.items.forEach((catalog) => {
-    const connectorType = catalog.connectorType || "other";
+  catalogs.forEach((catalog) => {
+    if (physicalOnly && catalog.type !== "physical") {
+      return;
+    }
+    const connectorType = catalog.connectorType || (physicalOnly ? "unknown" : "other");
     const rootId = `source-type:${connectorType}`;
 
     if (!rootIds.has(rootId)) {
@@ -226,6 +385,7 @@ export async function listObjectTypeResourceGroups(networkId: string) {
       id: catalog.id,
       name: catalog.name,
       parentId: rootId,
+      schemas: catalogSchemas(catalog.schemas),
       type: connectorType,
     });
   });
@@ -241,14 +401,26 @@ export async function queryObjectTypeResources(
   const pageSize = query.pageSize ?? 10;
   const trimmedName = query.name?.trim();
   const normalizedName = trimmedName?.toLowerCase();
+  const catalogIds = query.dataSourceIds;
+  if (
+    catalogIds &&
+    (!catalogIds.length || (query.dataSourceId && !catalogIds.includes(query.dataSourceId)))
+  ) {
+    return { items: [], total: 0 };
+  }
 
   if (useMock) {
     let items = (mockObjectTypeResources[networkId] ?? []).map((item) => ({ ...item }));
 
     if (query.dataSourceId) {
       items = items.filter((item) => item.dataSourceId === query.dataSourceId);
+    } else if (catalogIds) {
+      items = items.filter((item) => item.dataSourceId && catalogIds.includes(item.dataSourceId));
     }
 
+    if (query.schema) {
+      items = items.filter((item) => item.schema === query.schema);
+    }
     if (normalizedName) {
       items = items.filter((item) => item.name.toLowerCase().includes(normalizedName));
     }
@@ -260,15 +432,54 @@ export async function queryObjectTypeResources(
     });
   }
 
-  const response = await http.get<BackendResourceListResponse>("/vega-backend/v1/resources", {
-    params: {
-      catalog_id: query.dataSourceId || undefined,
-      limit: pageSize,
-      name: trimmedName || undefined,
-      offset: (page - 1) * pageSize,
-      sort: "update_time",
-    },
-  });
+  const loadPage = async (catalogId: string | undefined, offset: number, limit: number) => {
+    const response = await http.get<BackendResourceListResponse>("/vega-backend/v1/resources", {
+      ...(query.signal ? { signal: query.signal, skipErrorToast: true } : {}),
+      params: {
+        catalog_id: catalogId,
+        schema: query.schema,
+        limit,
+        name: trimmedName || undefined,
+        offset,
+        sort: "update_time",
+      },
+    });
+    return response.data;
+  };
+
+  const start = (page - 1) * pageSize;
+  let result: BackendResourceListResponse;
+  if (!query.dataSourceId && catalogIds && catalogIds.length > 1) {
+    // Vega filters by a single catalog. Merge only the sorted prefixes needed
+    // for this page and keep the number of concurrent requests bounded.
+    const end = start + pageSize;
+    const entries: BackendResourceListEntry[] = [];
+    let total = 0;
+    const batchSize = 6;
+    const limit = 1000;
+    for (let index = 0; index < catalogIds.length; index += batchSize) {
+      const batch = await Promise.all(
+        catalogIds.slice(index, index + batchSize).map(async (id) => {
+          const first = await loadPage(id, 0, Math.min(end, limit));
+          const rows = [...(first.entries ?? [])];
+          const count = first.total_count ?? rows.length;
+          for (let offset = limit; offset < Math.min(end, count); offset += limit) {
+            const next = await loadPage(id, offset, Math.min(end - offset, limit));
+            rows.push(...(next.entries ?? []));
+          }
+          return { rows, count };
+        }),
+      );
+      for (const { rows, count } of batch) {
+        total += count;
+        for (const row of rows) entries.push(row);
+      }
+    }
+    entries.sort((a, b) => (b.update_time ?? 0) - (a.update_time ?? 0));
+    result = { entries: entries.slice(start, end), total_count: total };
+  } else {
+    result = await loadPage(query.dataSourceId || catalogIds?.[0], start, pageSize);
+  }
 
   const ingestionPage = query.dataSourceId
     ? await listIngestionCatalogResources({
@@ -294,32 +505,29 @@ export async function queryObjectTypeResources(
     };
   }
 
+  const ingestionItems = ingestionPage.items
+    .filter(
+      (item) =>
+        !item.id.startsWith("data-ingestion:dataset:") || !item.tags?.includes("multi_table"),
+    )
+    .map((item) => ({
+      dataSourceId: query.dataSourceId,
+      id: item.id,
+      name: item.name,
+      operations: item.operations,
+    }));
   return {
     items: [
-      ...(response.data.entries ?? []).map((item) => ({
+      ...(result.entries ?? []).map((item) => ({
         dataSourceId: item.catalog_id,
+        schema: item.schema,
         id: item.id,
         name: item.name ?? item.id,
         operations: item.operations,
       })),
-      ...ingestionPage.items
-        .filter(
-          (item) =>
-            !item.id.startsWith("data-ingestion:dataset:") || !item.tags?.includes("multi_table"),
-        )
-        .map((item) => ({
-          dataSourceId: query.dataSourceId,
-          id: item.id,
-          name: item.name,
-          operations: item.operations,
-        })),
+      ...ingestionItems,
     ],
-    total:
-      (response.data.total_count ?? 0) +
-      ingestionPage.items.filter(
-        (item) =>
-          !item.id.startsWith("data-ingestion:dataset:") || !item.tags?.includes("multi_table"),
-      ).length,
+    total: (result.total_count ?? 0) + ingestionItems.length,
   };
 }
 
@@ -390,7 +598,7 @@ export async function getObjectTypeResourcePreview(
     });
   }
 
-  const detail = await getResourceDetail(resourceId);
+  const detail = await getObjectTypeResourceDetail(resourceId);
 
   if (!detail) {
     return null;
@@ -474,7 +682,7 @@ export async function listObjectTypeResourceFields(networkId: string, resourceId
     );
   }
 
-  const detail = await getResourceDetail(resourceId);
+  const detail = await getObjectTypeResourceDetail(resourceId);
 
   return (detail?.schema_definition ?? []).map(mapResourceField);
 }

@@ -343,6 +343,29 @@ describe("object-type.service · validateKnowledgeNetworkObjectType", () => {
     vi.unstubAllEnvs();
   });
 
+  it("rejects validation errors returned in a successful HTTP response", async () => {
+    getMock.mockResolvedValue({ data: { entries: [] } });
+    postMock.mockResolvedValue({ data: { valid: false, detail: "Invalid declaration" } });
+    const { validateKnowledgeNetworkObjectType } =
+      await import("@/modules/knowledge-network/services/object-type.service");
+    await expect(
+      validateKnowledgeNetworkObjectType(
+        "kn-1",
+        {
+          name: "Orders",
+          description: "",
+          color: "#1677ff",
+          conceptGroupIds: [],
+          tags: [],
+        },
+        "orders",
+      ),
+    ).rejects.toThrow("Invalid declaration");
+    expect(postMock).toHaveBeenCalledWith(
+      "/bkn-backend/v1/knowledge-networks/kn-1/object-types/validation?import_mode=overwrite",
+      expect.any(Object),
+    );
+  });
   it("validates the mapped object type before mutation", async () => {
     getMock.mockResolvedValue({ data: { entries: [] } });
     postMock.mockResolvedValue({ data: undefined });

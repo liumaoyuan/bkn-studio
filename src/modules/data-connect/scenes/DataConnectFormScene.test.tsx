@@ -327,7 +327,7 @@ describe("DataConnectFormScene · connection preflight", () => {
               enabled: true,
               fieldConfig: { database: connectorField("Database", "string", true) },
               mode: "local",
-              name: "SQL Server",
+              name: "MySQL",
               type,
             }),
       );
@@ -349,8 +349,8 @@ describe("DataConnectFormScene · connection preflight", () => {
           enabled: true,
           fieldConfig: {},
           mode: "local",
-          name: "SQL Server",
-          type: "sqlserver",
+          name: "MySQL",
+          type: "mysql",
         },
       ]);
 
@@ -361,7 +361,7 @@ describe("DataConnectFormScene · connection preflight", () => {
       await waitFor(() => {
         expect(getDataConnectConnectorTypeMock).toHaveBeenCalledWith("postgresql");
       });
-      fireEvent.click(await findConnectorCard("SQL Server"));
+      fireEvent.click(await findConnectorCard("MySQL"));
       postgresqlDetail.resolve({
         available: true,
         category: "table",
@@ -381,7 +381,7 @@ describe("DataConnectFormScene · connection preflight", () => {
       fireEvent.click(screen.getByRole("button", { name: "common.next" }));
 
       expect(await screen.findByPlaceholderText("dataConnect.namePlaceholder")).toBeTruthy();
-      expect(getDataConnectConnectorTypeMock).toHaveBeenLastCalledWith("sqlserver");
+      expect(getDataConnectConnectorTypeMock).toHaveBeenLastCalledWith("mysql");
     },
     HEAVY_SCENE_TIMEOUT_MS,
   );
@@ -400,7 +400,7 @@ describe("DataConnectFormScene · connection preflight", () => {
               enabled: true,
               fieldConfig: { database: connectorField("Database", "string", true) },
               mode: "local",
-              name: "SQL Server",
+              name: "MySQL",
               type,
             }),
       );
@@ -422,8 +422,8 @@ describe("DataConnectFormScene · connection preflight", () => {
           enabled: true,
           fieldConfig: {},
           mode: "local",
-          name: "SQL Server",
-          type: "sqlserver",
+          name: "MySQL",
+          type: "mysql",
         },
       ]);
 
@@ -434,7 +434,7 @@ describe("DataConnectFormScene · connection preflight", () => {
       await waitFor(() => {
         expect(getDataConnectConnectorTypeMock).toHaveBeenCalledWith("postgresql");
       });
-      fireEvent.click(await findConnectorCard("SQL Server"));
+      fireEvent.click(await findConnectorCard("MySQL"));
       postgresqlDetail.reject(new Error("PostgreSQL definition unavailable"));
 
       await waitFor(() => {
@@ -731,7 +731,7 @@ describe("DataConnectFormScene · connection preflight", () => {
   });
 
   it(
-    "社区版显示 SQL Server 的专业版标签,并服从服务端 available 禁用选择",
+    "社区版显示连接器声明的专业版标签，并服从服务端 available 禁用选择",
     async () => {
       permissionState.values = new Set(["catalog:create"]);
       entitlementState.snapshot = {
@@ -739,16 +739,16 @@ describe("DataConnectFormScene · connection preflight", () => {
         edition: "community",
         extensions: [],
       };
-      listDataConnectConnectorTypesMock.mockResolvedValue([sqlServerConnectorType(true, false)]);
+      listDataConnectConnectorTypesMock.mockResolvedValue([mysqlConnectorType(true, false)]);
 
       render(<DataConnectFormScene mode="create" />);
 
-      const sqlServerButton = await findConnectorCard("SQL Server");
+      const mysqlButton = await findConnectorCard("MySQL");
 
-      expect(sqlServerButton.hasAttribute("disabled")).toBe(true);
-      expect(sqlServerButton.textContent).toContain("dataConnect.connectorTypeUnavailable");
-      expect(sqlServerButton.textContent).not.toContain("dataConnect.connectorTypeDisabled");
-      expect(sqlServerButton.textContent).toContain(
+      expect(mysqlButton.hasAttribute("disabled")).toBe(true);
+      expect(mysqlButton.textContent).toContain("dataConnect.connectorTypeUnavailable");
+      expect(mysqlButton.textContent).not.toContain("dataConnect.connectorTypeDisabled");
+      expect(mysqlButton.textContent).toContain(
         "common.entitlement.editionsShort.professional",
       );
     },
@@ -756,7 +756,7 @@ describe("DataConnectFormScene · connection preflight", () => {
   );
 
   it(
-    "专业版及以上隐藏 SQL Server 的专业版标签",
+    "专业版及以上隐藏连接器声明的专业版标签",
     async () => {
       permissionState.values = new Set(["catalog:create"]);
       entitlementState.snapshot = {
@@ -764,14 +764,14 @@ describe("DataConnectFormScene · connection preflight", () => {
         edition: "professional",
         extensions: [],
       };
-      listDataConnectConnectorTypesMock.mockResolvedValue([sqlServerConnectorType(true, true)]);
+      listDataConnectConnectorTypesMock.mockResolvedValue([mysqlConnectorType(true, true)]);
 
       render(<DataConnectFormScene mode="create" />);
 
-      const sqlServerButton = await findConnectorCard("SQL Server");
+      const mysqlButton = await findConnectorCard("MySQL");
 
-      expect(sqlServerButton.hasAttribute("disabled")).toBe(false);
-      expect(sqlServerButton.textContent).not.toContain(
+      expect(mysqlButton.hasAttribute("disabled")).toBe(false);
+      expect(mysqlButton.textContent).not.toContain(
         "common.entitlement.editionsShort.professional",
       );
     },
@@ -783,7 +783,7 @@ describe("DataConnectFormScene · connection preflight", () => {
     ["enterprise", true],
     ["industry", true],
   ])(
-    "HANA 在 %s 档位显示对应企业版门控",
+    "连接器声明需要企业版时，在 %s 档位显示对应可用状态",
     async (edition, available) => {
       permissionState.values = new Set(["catalog:create"]);
       entitlementState.snapshot = { capabilities: [], edition, extensions: [] };
@@ -795,28 +795,28 @@ describe("DataConnectFormScene · connection preflight", () => {
           enabled: true,
           fieldConfig: {},
           mode: "local",
-          name: "SAP HANA",
+          name: "MariaDB",
           requiredEdition: "enterprise",
-          type: "hana",
+          type: "mariadb",
         },
       ]);
 
       render(<DataConnectFormScene mode="create" />);
-      const hanaButton = await findConnectorCard("SAP HANA");
-      expect(hanaButton.hasAttribute("disabled")).toBe(!available);
+      const mariadbButton = await findConnectorCard("MariaDB");
+      expect(mariadbButton.hasAttribute("disabled")).toBe(!available);
       if (available) {
-        expect(hanaButton.textContent).not.toContain("common.entitlement.editionsShort.enterprise");
-        expect(hanaButton.textContent).not.toContain("dataConnect.connectorTypeUnavailable");
+        expect(mariadbButton.textContent).not.toContain("common.entitlement.editionsShort.enterprise");
+        expect(mariadbButton.textContent).not.toContain("dataConnect.connectorTypeUnavailable");
       } else {
-        expect(hanaButton.textContent).toContain("common.entitlement.editionsShort.enterprise");
-        expect(hanaButton.textContent).toContain("dataConnect.connectorTypeUnavailable");
+        expect(mariadbButton.textContent).toContain("common.entitlement.editionsShort.enterprise");
+        expect(mariadbButton.textContent).toContain("dataConnect.connectorTypeUnavailable");
       }
     },
     HEAVY_SCENE_TIMEOUT_MS,
   );
 
   it(
-    "SQL Server 停用时服从服务端 enabled,不弹前端升级引导",
+    "MySQL 停用时服从服务端 enabled,不弹前端升级引导",
     async () => {
       permissionState.values = new Set(["catalog:create"]);
       entitlementState.snapshot = {
@@ -824,16 +824,16 @@ describe("DataConnectFormScene · connection preflight", () => {
         edition: "community",
         extensions: [],
       };
-      listDataConnectConnectorTypesMock.mockResolvedValue([sqlServerConnectorType(false, true)]);
+      listDataConnectConnectorTypesMock.mockResolvedValue([mysqlConnectorType(false, true)]);
 
       render(<DataConnectFormScene mode="create" />);
 
-      const sqlServerButton = await findConnectorCard("SQL Server");
+      const mysqlButton = await findConnectorCard("MySQL");
 
-      expect(sqlServerButton.hasAttribute("disabled")).toBe(true);
-      expect(sqlServerButton.textContent).toContain("dataConnect.connectorTypeDisabled");
-      expect(sqlServerButton.textContent).not.toContain("dataConnect.connectorTypeUnavailable");
-      expect(sqlServerButton.textContent).toContain(
+      expect(mysqlButton.hasAttribute("disabled")).toBe(true);
+      expect(mysqlButton.textContent).toContain("dataConnect.connectorTypeDisabled");
+      expect(mysqlButton.textContent).not.toContain("dataConnect.connectorTypeUnavailable");
+      expect(mysqlButton.textContent).toContain(
         "common.entitlement.editionsShort.professional",
       );
     },
@@ -849,26 +849,26 @@ describe("DataConnectFormScene · connection preflight", () => {
         edition: "community",
         extensions: [],
       };
-      listDataConnectConnectorTypesMock.mockResolvedValue([sqlServerConnectorType(false, false)]);
+      listDataConnectConnectorTypesMock.mockResolvedValue([mysqlConnectorType(false, false)]);
 
       render(<DataConnectFormScene mode="create" />);
 
-      const sqlServerButton = await findConnectorCard("SQL Server");
+      const mysqlButton = await findConnectorCard("MySQL");
 
-      expect(sqlServerButton.hasAttribute("disabled")).toBe(true);
-      expect(sqlServerButton.textContent).toContain("dataConnect.connectorTypeUnavailable");
-      expect(sqlServerButton.textContent).not.toContain("dataConnect.connectorTypeDisabled");
+      expect(mysqlButton.hasAttribute("disabled")).toBe(true);
+      expect(mysqlButton.textContent).toContain("dataConnect.connectorTypeUnavailable");
+      expect(mysqlButton.textContent).not.toContain("dataConnect.connectorTypeDisabled");
     },
     HEAVY_SCENE_TIMEOUT_MS,
   );
 
   it(
-    "creates a SQL Server catalog with the default port",
+    "creates a PostgreSQL catalog with the default port",
     async () => {
       permissionState.values = new Set(["catalog:create"]);
       getDataConnectConnectorTypeMock.mockResolvedValue({
         category: "table",
-        description: "Microsoft SQL Server 关系型数据库连接器",
+        description: "PostgreSQL 关系型数据库连接器",
         enabled: true,
         fieldConfig: {
           database: connectorField("数据库名", "string", true),
@@ -878,14 +878,14 @@ describe("DataConnectFormScene · connection preflight", () => {
           username: connectorField("用户名", "string", true),
         },
         mode: "local",
-        name: "SQL Server",
-        type: "sqlserver",
+        name: "PostgreSQL",
+        type: "postgresql",
       });
       listDataConnectConnectorTypesMock.mockResolvedValue([
         {
           available: true,
           category: "table",
-          description: "Microsoft SQL Server 关系型数据库连接器",
+          description: "PostgreSQL 关系型数据库连接器",
           enabled: true,
           fieldConfig: {
             host: connectorField("主机地址", "string", true),
@@ -895,22 +895,22 @@ describe("DataConnectFormScene · connection preflight", () => {
             database: connectorField("数据库名", "string", true),
           },
           mode: "local",
-          name: "SQL Server",
-          type: "sqlserver",
+          name: "PostgreSQL",
+          type: "postgresql",
         },
       ]);
 
       render(<DataConnectFormScene mode="create" />);
 
-      fireEvent.click(await findConnectorCard("SQL Server"));
+      fireEvent.click(await findConnectorCard("PostgreSQL"));
       fireEvent.click(screen.getByRole("button", { name: "common.next" }));
 
       fireEvent.change(await screen.findByPlaceholderText("dataConnect.namePlaceholder"), {
-        target: { value: "sqlserver-orders" },
+        target: { value: "postgresql-orders" },
       });
-      expect(getDataConnectConnectorTypeMock).toHaveBeenCalledWith("sqlserver");
+      expect(getDataConnectConnectorTypeMock).toHaveBeenCalledWith("postgresql");
       fireEvent.change(screen.getByPlaceholderText("例如 db.example.internal"), {
-        target: { value: "sqlserver.example.com" },
+        target: { value: "postgresql.example.com" },
       });
       fireEvent.change(screen.getByPlaceholderText("例如 readonly_user"), {
         target: { value: "readonly_user" },
@@ -928,16 +928,16 @@ describe("DataConnectFormScene · connection preflight", () => {
           {
             connectorConfig: {
               database: "orders",
-              host: "sqlserver.example.com",
+              host: "postgresql.example.com",
               password: "test-password",
-              port: 1433,
+              port: 5432,
               username: "readonly_user",
             },
-            connectorType: "sqlserver",
+            connectorType: "postgresql",
             description: "",
             enabled: true,
             healthCheckSchedule: { cronExpr: undefined, mode: "inherit" },
-            name: "sqlserver-orders",
+            name: "postgresql-orders",
             tags: [],
           },
           { skipErrorToast: true },
@@ -947,158 +947,29 @@ describe("DataConnectFormScene · connection preflight", () => {
     HEAVY_SCENE_TIMEOUT_MS,
   );
 
-  it(
-    "creates an Oracle catalog with a service name and the default port",
-    async () => {
-      permissionState.values = new Set(["catalog:create"]);
-      const oracleConnector: DataConnectConnectorType = {
-        available: true,
-        category: "table",
-        description: "Oracle 关系型数据库连接器",
-        enabled: true,
-        fieldConfig: {
-          host: connectorField("主机地址", "string", true),
-          port: connectorField("端口号", "integer", true),
-          username: connectorField("用户名", "string", true),
-          password: connectorField("密码", "string", true, true),
-          service_name: connectorField("服务名", "string", true),
-          schemas: connectorField("Schema 列表", "array", false),
-          options: connectorField("连接参数", "object", false),
-        },
-        mode: "local",
-        name: "Oracle",
-        type: "oracle",
-      };
-      getDataConnectConnectorTypeMock.mockResolvedValue(oracleConnector);
-      listDataConnectConnectorTypesMock.mockResolvedValue([oracleConnector]);
-
-      render(<DataConnectFormScene mode="create" />);
-
-      fireEvent.click(await findConnectorCard("Oracle"));
-      fireEvent.click(screen.getByRole("button", { name: "common.next" }));
-
-      fireEvent.change(await screen.findByPlaceholderText("dataConnect.namePlaceholder"), {
-        target: { value: "oracle-orders" },
-      });
-      expect(getDataConnectConnectorTypeMock).toHaveBeenCalledWith("oracle");
-      fireEvent.change(screen.getByPlaceholderText("例如 db.example.internal"), {
-        target: { value: "oracle.example.com" },
-      });
-      fireEvent.change(screen.getByPlaceholderText("例如 readonly_user"), {
-        target: { value: "readonly_user" },
-      });
-      fireEvent.change(screen.getByPlaceholderText("dataConnect.encryptedFieldPlaceholder"), {
-        target: { value: "test-password" },
-      });
-      fireEvent.click(screen.getByRole("button", { name: "common.confirm" }));
-      await screen.findByText("common.required");
-      expect(createDataConnectRecordMock).not.toHaveBeenCalled();
-
-      fireEvent.change(screen.getByPlaceholderText("例如 ORCLPDB1"), {
-        target: { value: "ORCLPDB1" },
-      });
-      fireEvent.click(screen.getByRole("button", { name: "common.confirm" }));
-
-      await waitFor(() => {
-        expect(createDataConnectRecordMock).toHaveBeenCalledWith(
-          {
-            connectorConfig: {
-              host: "oracle.example.com",
-              password: "test-password",
-              port: 1521,
-              service_name: "ORCLPDB1",
-              username: "readonly_user",
-            },
-            connectorType: "oracle",
-            description: "",
-            enabled: true,
-            healthCheckSchedule: { cronExpr: undefined, mode: "inherit" },
-            name: "oracle-orders",
-            tags: [],
-          },
-          { skipErrorToast: true },
-        );
-      });
-    },
-    HEAVY_SCENE_TIMEOUT_MS,
-  );
-  it(
-    "creates a HANA catalog with a required tenant database on port 30015 without TLS options",
-    async () => {
-      permissionState.values = new Set(["catalog:create"]);
-      const hanaConnector: DataConnectConnectorType = {
-        available: true,
-        category: "table",
-        description: "SAP HANA 关系型数据库连接器",
-        enabled: true,
-        fieldConfig: {
-          host: connectorField("主机地址", "string", true),
-          port: connectorField("端口号", "integer", true),
-          username: connectorField("用户名", "string", true),
-          password: connectorField("密码", "string", true, true),
-          database: connectorField("租户数据库名", "string", true),
-          schemas: connectorField("Schema 列表", "array", false),
-          options: connectorField("连接参数", "object", false),
-        },
-        mode: "local",
-        name: "SAP HANA",
-        type: "hana",
-      };
-      getDataConnectConnectorTypeMock.mockResolvedValue(hanaConnector);
-      listDataConnectConnectorTypesMock.mockResolvedValue([hanaConnector]);
-
-      render(<DataConnectFormScene mode="create" />);
-      fireEvent.click(await findConnectorCard("SAP HANA"));
-      fireEvent.click(screen.getByRole("button", { name: "common.next" }));
-
-      fireEvent.change(await screen.findByPlaceholderText("dataConnect.namePlaceholder"), {
-        target: { value: "hana-analytics" },
-      });
-      expect(getDataConnectConnectorTypeMock).toHaveBeenCalledWith("hana");
-      fireEvent.change(screen.getByPlaceholderText("例如 db.example.internal"), {
-        target: { value: "hana.example.com" },
-      });
-      fireEvent.change(screen.getByPlaceholderText("例如 readonly_user"), {
-        target: { value: "readonly_user" },
-      });
-      fireEvent.change(screen.getByPlaceholderText("dataConnect.encryptedFieldPlaceholder"), {
-        target: { value: "test-password" },
-      });
-      fireEvent.click(screen.getByRole("button", { name: "common.confirm" }));
-      await screen.findByText("common.required");
-      expect(createDataConnectRecordMock).not.toHaveBeenCalled();
-
-      fireEvent.change(screen.getByPlaceholderText("例如 TENANT_DB"), {
-        target: { value: "TENANT_DB" },
-      });
-      fireEvent.click(screen.getByRole("button", { name: "common.confirm" }));
-      await waitFor(() => {
-        expect(createDataConnectRecordMock).toHaveBeenCalledWith(
-          {
-            connectorConfig: {
-              host: "hana.example.com",
-              password: "test-password",
-              port: 30015,
-              database: "TENANT_DB",
-              username: "readonly_user",
-            },
-            connectorType: "hana",
-            description: "",
-            enabled: true,
-            healthCheckSchedule: { cronExpr: undefined, mode: "inherit" },
-            name: "hana-analytics",
-            tags: [],
-          },
-          { skipErrorToast: true },
-        );
-      });
-    },
-    HEAVY_SCENE_TIMEOUT_MS,
-  );
-
-  it("replaces HANA defaults when switching to PostgreSQL without edited fields", async () => {
+  it("only shows MariaDB, MySQL and PostgreSQL even when other connectors are available", async () => {
     permissionState.values = new Set(["catalog:create"]);
-    const hana = {
+    const mysql = mysqlConnectorType(true, true);
+    listDataConnectConnectorTypesMock.mockResolvedValue([
+      mysql,
+      { ...mysql, name: "Oracle", type: "oracle" },
+      { ...mysql, name: "SAP HANA", type: "hana" },
+      { ...mysql, name: "Custom", type: "custom" },
+    ]);
+
+    render(<DataConnectFormScene mode="create" />);
+
+    expect(await findConnectorCard("MariaDB")).toBeDisabled();
+    expect(await findConnectorCard("MySQL")).toBeEnabled();
+    expect(await findConnectorCard("PostgreSQL")).toBeDisabled();
+    for (const name of ["Oracle", "SAP HANA", "SQL Server", "OpenSearch", "Custom"]) {
+      expect(screen.queryByText(name)).toBeNull();
+    }
+  });
+
+  it("replaces MySQL defaults when switching to PostgreSQL without edited fields", async () => {
+    permissionState.values = new Set(["catalog:create"]);
+    const mysql = {
       available: true,
       category: "table",
       description: "",
@@ -1108,30 +979,30 @@ describe("DataConnectFormScene · connection preflight", () => {
         options: connectorField("Options", "object", false),
       },
       mode: "local",
-      name: "SAP HANA",
-      type: "hana",
+      name: "MySQL",
+      type: "mysql",
     } as DataConnectConnectorType;
     const postgres = {
-      ...hana,
+      ...mysql,
       name: "PostgreSQL",
       type: "postgresql",
     };
-    listDataConnectConnectorTypesMock.mockResolvedValue([hana, postgres]);
+    listDataConnectConnectorTypesMock.mockResolvedValue([mysql, postgres]);
     getDataConnectConnectorTypeMock.mockImplementation((type: string) =>
-      Promise.resolve(type === "hana" ? hana : postgres),
+      Promise.resolve(type === "mysql" ? mysql : postgres),
     );
 
     render(<DataConnectFormScene mode="create" />);
-    fireEvent.click(await findConnectorCard("SAP HANA"));
+    fireEvent.click(await findConnectorCard("MySQL"));
     fireEvent.click(screen.getByRole("button", { name: "common.next" }));
-    expect(await screen.findByDisplayValue("30015")).toBeTruthy();
+    expect(await screen.findByDisplayValue("3306")).toBeTruthy();
     expect(screen.queryByDisplayValue('{"tls":true}')).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "common.previous" }));
     fireEvent.click(await findConnectorCard("PostgreSQL"));
     expect(modalConfirmMock).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole("button", { name: "common.next" }));
     await screen.findByPlaceholderText("dataConnect.namePlaceholder");
-    expect(screen.queryByDisplayValue("30015")).toBeNull();
+    expect(screen.queryByDisplayValue("3306")).toBeNull();
     expect(screen.getByDisplayValue("5432")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "common.testConnection" }));
     await waitFor(() =>
@@ -1146,7 +1017,7 @@ describe("DataConnectFormScene · connection preflight", () => {
     "preserves edited fields until continuing with a different connector",
     async () => {
       permissionState.values = new Set(["catalog:create"]);
-      const hana = {
+      const mysql = {
         available: true,
         category: "table",
         description: "",
@@ -1156,31 +1027,31 @@ describe("DataConnectFormScene · connection preflight", () => {
           options: connectorField("Options", "object", false),
         },
         mode: "local",
-        name: "SAP HANA",
-        type: "hana",
+        name: "MySQL",
+        type: "mysql",
       } as DataConnectConnectorType;
-      const postgres = { ...hana, name: "PostgreSQL", type: "postgresql" };
-      listDataConnectConnectorTypesMock.mockResolvedValue([hana, postgres]);
+      const postgres = { ...mysql, name: "PostgreSQL", type: "postgresql" };
+      listDataConnectConnectorTypesMock.mockResolvedValue([mysql, postgres]);
       getDataConnectConnectorTypeMock.mockImplementation((type: string) =>
-        Promise.resolve(type === "hana" ? hana : postgres),
+        Promise.resolve(type === "mysql" ? mysql : postgres),
       );
 
       render(<DataConnectFormScene mode="create" />);
-      fireEvent.click(await findConnectorCard("SAP HANA"));
+      fireEvent.click(await findConnectorCard("MySQL"));
       fireEvent.click(getFormAction("common.next"));
       const host = await screen.findByPlaceholderText("例如 db.example.internal");
-      fireEvent.change(host, { target: { value: "hana.example.com" } });
-      fireEvent.change(screen.getByPlaceholderText('例如 {"timeout":30}'), {
+      fireEvent.change(host, { target: { value: "mysql.example.com" } });
+      fireEvent.change(screen.getByPlaceholderText("请输入 JSON 配置"), {
         target: { value: '{"tls":true}' },
       });
       fireEvent.change(screen.getByPlaceholderText("dataConnect.namePlaceholder"), {
         target: { value: "Shared name" },
       });
       fireEvent.click(getFormAction("common.previous"));
-      fireEvent.click(await findConnectorCard("SAP HANA"));
+      fireEvent.click(await findConnectorCard("MySQL"));
       expect(modalConfirmMock).not.toHaveBeenCalled();
       fireEvent.click(getFormAction("common.next"));
-      expect(await screen.findByDisplayValue("hana.example.com")).toBeTruthy();
+      expect(await screen.findByDisplayValue("mysql.example.com")).toBeTruthy();
       fireEvent.click(getFormAction("common.previous"));
       fireEvent.click(await findConnectorCard("PostgreSQL"));
       expect(modalConfirmMock).toHaveBeenCalledWith(
@@ -1189,15 +1060,15 @@ describe("DataConnectFormScene · connection preflight", () => {
           content: "dataConnect.changeConnectorDescription",
         }),
       );
-      expect((await findConnectorCard("SAP HANA")).className).toContain("cardActive");
+      expect((await findConnectorCard("MySQL")).className).toContain("cardActive");
 
       const onOk = modalConfirmMock.mock.calls[0]?.[0]?.onOk;
       if (!onOk) throw new Error("Expected connector change confirmation");
       act(() => onOk());
-      fireEvent.click(await findConnectorCard("SAP HANA"));
+      fireEvent.click(await findConnectorCard("MySQL"));
       expect(modalConfirmMock).toHaveBeenCalledTimes(1);
       fireEvent.click(getFormAction("common.next"));
-      expect(await screen.findByDisplayValue("hana.example.com")).toBeTruthy();
+      expect(await screen.findByDisplayValue("mysql.example.com")).toBeTruthy();
       expect(screen.getByDisplayValue('{"tls":true}')).toBeTruthy();
       fireEvent.click(getFormAction("common.previous"));
       fireEvent.click(await findConnectorCard("PostgreSQL"));
@@ -1207,7 +1078,7 @@ describe("DataConnectFormScene · connection preflight", () => {
       fireEvent.click(getFormAction("common.next"));
       await screen.findByPlaceholderText("dataConnect.namePlaceholder");
       expect(screen.getByDisplayValue("Shared name")).toBeTruthy();
-      expect(screen.queryByDisplayValue("hana.example.com")).toBeNull();
+      expect(screen.queryByDisplayValue("mysql.example.com")).toBeNull();
       expect(screen.queryByDisplayValue('{"tls":true}')).toBeNull();
       fireEvent.click(getFormAction("common.testConnection"));
       await waitFor(() =>
@@ -1244,7 +1115,7 @@ function createDeferred<T>() {
   };
 }
 
-function sqlServerConnectorType(enabled: boolean, available: boolean): DataConnectConnectorType {
+function mysqlConnectorType(enabled: boolean, available: boolean): DataConnectConnectorType {
   return {
     available,
     category: "table",
@@ -1252,9 +1123,9 @@ function sqlServerConnectorType(enabled: boolean, available: boolean): DataConne
     enabled,
     fieldConfig: {},
     mode: "local",
-    name: "SQL Server",
+    name: "MySQL",
     requiredEdition: "professional",
-    type: "sqlserver",
+    type: "mysql",
   };
 }
 

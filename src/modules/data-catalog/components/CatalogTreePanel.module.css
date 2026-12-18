@@ -214,8 +214,7 @@
 }
 
 .rootIcon,
-.catalogIcon,
-.logicalIcon {
+.catalogIcon {
   color: var(--color-text-secondary);
   font-size: 14px;
 }
@@ -263,8 +262,7 @@
 }
 
 .catalogTree :global(.ant-tree-node-selected) .rootIcon,
-.catalogTree :global(.ant-tree-node-selected) .catalogIcon,
-.catalogTree :global(.ant-tree-node-selected) .logicalIcon {
+.catalogTree :global(.ant-tree-node-selected) .catalogIcon {
   color: var(--color-text-link);
 }
 
@@ -319,8 +317,7 @@
   flex: none;
 }
 
-.catalogNodeTitle .treeMiniTag,
-.catalogNodeTitle .treeActionBtnVisible {
+.catalogNodeTitle .treeMiniTag {
   margin-left: 2px;
 }
 
@@ -334,35 +331,4 @@
   color: var(--color-success-text);
   border-color: var(--color-success-border);
   background: var(--color-success-bg);
-}
-
-.treeActionBtnVisible {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 18px;
-  height: 18px;
-  margin-left: auto;
-  border: 1px solid var(--color-border);
-  background: var(--color-bg-surface);
-  color: var(--color-text-secondary);
-  font-size: 11px;
-  cursor: pointer;
-  flex: none;
-}
-
-.treeActionBtnVisible:hover {
-  border-color: var(--color-error-border);
-  color: var(--color-error-text);
-  background: var(--color-error-bg);
-}
-
-.logicalModalRoot :global(.ant-modal-content),
-.logicalModalRoot :global(.ant-modal-header),
-.logicalModalRoot :global(.ant-modal-body),
-.logicalModalRoot :global(.ant-modal-footer),
-.logicalModalRoot :global(.ant-btn),
-.logicalModalRoot :global(.ant-input),
-.logicalModalRoot :global(textarea.ant-input) {
-  border-radius: 0 !important;
 }

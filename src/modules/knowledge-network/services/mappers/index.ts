@@ -240,6 +240,8 @@ export function mapObjectTypeDetail(item: BackendObjectType): ObjectTypeDetail {
 
   return {
     ...mapObjectType(item),
+    revision: item.update_time,
+    resourceShared: item.resource_shared,
     dataProperties: (item.data_properties ?? []).map((property) =>
       mapDataProperty(property, { displayKey, primaryKeys }),
     ),

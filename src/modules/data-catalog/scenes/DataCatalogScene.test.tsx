@@ -25,7 +25,6 @@ vi.mock("@/modules/data-catalog/components/CatalogTreePanel", () => ({
     catalogs,
     keyword,
     onLoadCatalogsByConnectorType,
-    onRefresh,
     onSearch,
     onSearchChange,
     onSelectCatalog,
@@ -34,7 +33,6 @@ vi.mock("@/modules/data-catalog/components/CatalogTreePanel", () => ({
     catalogs: CatalogRecord[];
     keyword: string;
     onLoadCatalogsByConnectorType: (connectorType: string, offset?: number) => Promise<void>;
-    onRefresh: () => Promise<void>;
     onSearch: (keyword?: string) => void;
     onSearchChange: (keyword: string) => void;
     onSelectCatalog: (catalogId: string) => void;
@@ -52,9 +50,6 @@ vi.mock("@/modules/data-catalog/components/CatalogTreePanel", () => ({
       </button>
       <button onClick={() => void onLoadCatalogsByConnectorType("postgresql", 101)} type="button">
         load more physical
-      </button>
-      <button onClick={() => void onRefresh()} type="button">
-        refresh catalogs
       </button>
       <button onClick={() => onSearchChange("orders")} type="button">
         enter search keyword
@@ -162,7 +157,7 @@ describe("DataCatalogScene", () => {
   });
 
   it("shows a manual refresh hint without a retry button when catalogs fail to load", async () => {
-    listCatalogsMock.mockRejectedValue(new Error("catalogs unavailable"));
+    listCatalogConnectorTypeStatsMock.mockRejectedValue(new Error("catalogs unavailable"));
     render(
       <MemoryRouter initialEntries={["/data-catalog"]}>
         <DataCatalogScene selection={null} suppressAutoSelect />
@@ -190,6 +185,10 @@ describe("DataCatalogScene", () => {
     );
 
     await waitFor(() =>
+      expect(screen.getByTestId("catalog-ids").textContent).toBe("data-ingestion"),
+    );
+    fireEvent.click(screen.getByRole("button", { name: "load physical" }));
+    await waitFor(() =>
       expect(screen.getByTestId("catalog-ids").textContent).toBe("data-ingestion,catalog-1"),
     );
   });
@@ -201,22 +200,13 @@ describe("DataCatalogScene", () => {
       </MemoryRouter>,
     );
 
-    await waitFor(() => expect(listCatalogsMock).toHaveBeenCalledTimes(1));
-    expect(listCatalogsMock).toHaveBeenCalledWith({
-      direction: "asc",
-      keyword: "",
-      page: 1,
-      pageSize: 100,
-      sort: "name",
-      type: "logical",
-    });
+    await waitFor(() => expect(listCatalogConnectorTypeStatsMock).toHaveBeenCalledTimes(1));
     fireEvent.click(screen.getByRole("button", { name: "select catalog" }));
-    expect(listCatalogsMock).toHaveBeenCalledTimes(1);
+    expect(listCatalogConnectorTypeStatsMock).toHaveBeenCalledTimes(1);
+    expect(listCatalogsMock).not.toHaveBeenCalled();
   });
 
-  it("shows the physical catalog selection state when no logical catalogs exist", async () => {
-    listCatalogsMock.mockResolvedValue({ items: [], total: 0 });
-
+  it("shows the physical catalog selection state before expanding a connector", async () => {
     render(
       <MemoryRouter initialEntries={["/data-catalog"]}>
         <DataCatalogScene selection={null} suppressAutoSelect />
@@ -228,20 +218,12 @@ describe("DataCatalogScene", () => {
     );
   });
 
-  it("keeps loaded physical catalogs when refreshing logical catalogs", async () => {
-    const logicalCatalog = {
-      ...catalog,
-      connectorType: "",
-      id: "logical-1",
-      type: "logical" as const,
-    };
-    listCatalogsMock.mockImplementation((query: CatalogListQuery) =>
-      Promise.resolve(
-        query.type === "physical"
-          ? { items: [catalog], total: 1 }
-          : { items: [logicalCatalog], total: 1 },
-      ),
-    );
+  it("keeps loaded physical catalogs when refreshing connector statistics", async () => {
+    let refresh!: () => void;
+    subscribeMockDbMock.mockImplementation((listener: () => void) => {
+      refresh = listener;
+      return () => {};
+    });
 
     render(
       <MemoryRouter initialEntries={["/data-catalog"]}>
@@ -249,16 +231,13 @@ describe("DataCatalogScene", () => {
       </MemoryRouter>,
     );
 
-    await waitFor(() => expect(screen.getByTestId("catalog-ids").textContent).toBe("logical-1"));
+    await waitFor(() => expect(listCatalogConnectorTypeStatsMock).toHaveBeenCalledTimes(1));
     fireEvent.click(screen.getByRole("button", { name: "load physical" }));
-    await waitFor(() =>
-      expect(screen.getByTestId("catalog-ids").textContent).toBe("logical-1,catalog-1"),
-    );
+    await waitFor(() => expect(screen.getByTestId("catalog-ids").textContent).toBe("catalog-1"));
 
-    fireEvent.click(screen.getByRole("button", { name: "refresh catalogs" }));
-
-    await waitFor(() => expect(listCatalogsMock).toHaveBeenCalledTimes(3));
-    expect(screen.getByTestId("catalog-ids").textContent).toBe("catalog-1,logical-1");
+    act(() => refresh());
+    await waitFor(() => expect(listCatalogConnectorTypeStatsMock).toHaveBeenCalledTimes(2));
+    expect(screen.getByTestId("catalog-ids").textContent).toBe("catalog-1");
   });
 
   it("loads a selected physical catalog that is not in the initial page", async () => {
@@ -313,8 +292,17 @@ describe("DataCatalogScene", () => {
       total: 1,
     });
 
-    render(
-      <MemoryRouter initialEntries={["/data-catalog/catalog/catalog-1"]}>
+    const view = render(
+      <MemoryRouter>
+        <DataCatalogScene selection={null} suppressAutoSelect />
+      </MemoryRouter>,
+    );
+
+    await waitFor(() => expect(listCatalogConnectorTypeStatsMock).toHaveBeenCalledTimes(1));
+    fireEvent.click(screen.getByRole("button", { name: "load physical" }));
+    await waitFor(() => expect(screen.getByTestId("catalog-ids").textContent).toBe("catalog-1"));
+    view.rerender(
+      <MemoryRouter>
         <DataCatalogScene selection={{ id: "catalog-1", type: "catalog" }} suppressAutoSelect />
       </MemoryRouter>,
     );
@@ -666,14 +654,7 @@ describe("DataCatalogScene", () => {
     fireEvent.click(screen.getByRole("button", { name: "search catalogs" }));
 
     await waitFor(() => expect(listCatalogConnectorTypeStatsMock).toHaveBeenCalledWith("orders"));
-    expect(listCatalogsMock).toHaveBeenCalledWith({
-      direction: "asc",
-      keyword: "orders",
-      page: 1,
-      pageSize: 100,
-      sort: "name",
-      type: "logical",
-    });
+    expect(listCatalogsMock).not.toHaveBeenCalled();
   });
 
   it("uses the value supplied by the search control when clearing a pending keyword", async () => {
@@ -687,26 +668,14 @@ describe("DataCatalogScene", () => {
     fireEvent.click(screen.getByRole("button", { name: "clear search catalogs" }));
 
     await waitFor(() => expect(listCatalogConnectorTypeStatsMock).toHaveBeenLastCalledWith(""));
-    expect(listCatalogsMock).toHaveBeenLastCalledWith({
-      direction: "asc",
-      keyword: "",
-      page: 1,
-      pageSize: 100,
-      sort: "name",
-      type: "logical",
-    });
+    expect(listCatalogsMock).not.toHaveBeenCalled();
   });
 
-  it("shows a search empty state instead of the create connection action when no catalogs match", async () => {
-    listCatalogsMock.mockImplementation((query: CatalogListQuery) =>
-      Promise.resolve(
-        query.keyword === "orders" ? { items: [], total: 0 } : { items: [catalog], total: 1 },
-      ),
-    );
+  it("shows a search empty state instead of the create connection action when only logical catalogs match", async () => {
     listCatalogConnectorTypeStatsMock.mockImplementation((keyword) =>
       Promise.resolve(
         keyword === "orders"
-          ? []
+          ? [{ catalogCount: 1, catalogType: "logical", connectorType: "" }]
           : [{ catalogCount: 1, catalogType: "physical", connectorType: "postgresql" }],
       ),
     );
@@ -819,25 +788,11 @@ describe("DataCatalogScene", () => {
   });
 
   it("ignores an earlier physical catalog page after searching", async () => {
-    const logicalCatalog = {
-      ...catalog,
-      connectorType: "",
-      id: "logical-1",
-      type: "logical" as const,
-    };
     let resolvePhysicalCatalogs: (value: { items: CatalogRecord[]; total: number }) => void;
     const physicalCatalogs = new Promise<{ items: CatalogRecord[]; total: number }>((resolve) => {
       resolvePhysicalCatalogs = resolve;
     });
-    listCatalogsMock.mockImplementation((query: CatalogListQuery) => {
-      if (query.type === "physical") {
-        return physicalCatalogs;
-      }
-      if (query.keyword === "orders") {
-        return Promise.resolve({ items: [], total: 0 });
-      }
-      return Promise.resolve({ items: [logicalCatalog], total: 1 });
-    });
+    listCatalogsMock.mockReturnValue(physicalCatalogs);
 
     render(
       <MemoryRouter initialEntries={["/data-catalog"]}>
@@ -845,7 +800,7 @@ describe("DataCatalogScene", () => {
       </MemoryRouter>,
     );
 
-    await waitFor(() => expect(screen.getByTestId("catalog-ids").textContent).toBe("logical-1"));
+    await waitFor(() => expect(listCatalogConnectorTypeStatsMock).toHaveBeenCalledTimes(1));
     fireEvent.click(screen.getByRole("button", { name: "load physical" }));
     await waitFor(() =>
       expect(listCatalogsMock).toHaveBeenCalledWith({
@@ -860,9 +815,12 @@ describe("DataCatalogScene", () => {
     );
     fireEvent.click(screen.getByRole("button", { name: "enter search keyword" }));
     fireEvent.click(screen.getByRole("button", { name: "search catalogs" }));
-    await waitFor(() => expect(screen.getByTestId("catalog-ids").textContent).toBe(""));
+    await waitFor(() => expect(screen.getByTestId("catalog-keyword").textContent).toBe("orders"));
 
-    resolvePhysicalCatalogs!({ items: [catalog], total: 1 });
+    await act(async () => {
+      resolvePhysicalCatalogs!({ items: [catalog], total: 1 });
+      await physicalCatalogs;
+    });
 
     await waitFor(() => expect(screen.getByTestId("catalog-ids").textContent).toBe(""));
   });
@@ -941,13 +899,12 @@ describe("DataCatalogScene", () => {
 
   it("ignores an initial load failure after a newer search succeeds", async () => {
     let rejectInitialCatalogs: (reason: Error) => void;
-    const initialCatalogs = new Promise<{ items: CatalogRecord[]; total: number }>((_, reject) => {
+    const initialCatalogs = new Promise<never>((_, reject) => {
       rejectInitialCatalogs = reject;
     });
-    listCatalogsMock.mockImplementation((query: CatalogListQuery) =>
-      query.keyword === "orders" ? Promise.resolve({ items: [], total: 0 }) : initialCatalogs,
+    listCatalogConnectorTypeStatsMock.mockImplementation((keyword) =>
+      keyword === "orders" ? Promise.resolve([]) : initialCatalogs,
     );
-    listCatalogConnectorTypeStatsMock.mockResolvedValue([]);
 
     render(
       <MemoryRouter initialEntries={["/data-catalog"]}>
@@ -955,16 +912,7 @@ describe("DataCatalogScene", () => {
       </MemoryRouter>,
     );
 
-    await waitFor(() =>
-      expect(listCatalogsMock).toHaveBeenCalledWith({
-        direction: "asc",
-        keyword: "",
-        page: 1,
-        pageSize: 100,
-        sort: "name",
-        type: "logical",
-      }),
-    );
+    await waitFor(() => expect(listCatalogConnectorTypeStatsMock).toHaveBeenCalledWith(""));
     fireEvent.click(screen.getByRole("button", { name: "enter search keyword" }));
     fireEvent.click(screen.getByRole("button", { name: "search catalogs" }));
     await waitFor(() => expect(screen.getByText("没有匹配的目录")).toBeTruthy());

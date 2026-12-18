@@ -6,11 +6,47 @@
  */
 
 export const rulePart = {
+  ruleAiGenerate: "AI Generate",
+  ruleAiEdit: "AI Edit",
+  ruleAiGenerateTitle: "Generate Rule with AI",
+  ruleAiEditTitle: "Edit Rule with AI",
+  ruleAiModel: "Model",
+  ruleAiRequest: "Rule requirements",
+  ruleAiChanges: "Requested changes",
+  ruleAiNetworkHint:
+    "{{count}} object types available. AI chooses an action for each branch: return text, create an instance, execute an operation or update instance properties.",
+  ruleAiGeneratePlaceholder:
+    "Describe when the rule should match “{{name}}” and what should happen in each branch.",
+  ruleAiEditPlaceholder:
+    "Describe the changes. For example, adjust the first threshold and keep all actions unchanged.",
+  ruleAiActionMissing:
+    "Could not identify the action or target for branch {{index}}. Specify the object type to create or update, the operation to call, or the text to return.",
+  ruleAiActionMismatch:
+    "The generated branches did not match the intended actions or targets. Specify the action for each branch and try again.",
+  ruleAiOmittedFields:
+    "The subject has no matching properties for “{{fields}}”. These fields were omitted from the message.",
+  ruleAiAdjustedTemplate:
+    "“{{subject}}” cannot directly reference “{{fields}}”. Review the adjusted message before applying.",
+  ruleAiUnavailableValue: "(property unavailable)",
+  ruleAiWorking: "Drafting a rule from the current network and form…",
+  ruleAiReview:
+    "Applying replaces the form’s name, description and all branches. Review branch order and actions before saving.",
+  ruleAiRetry: "Regenerate",
+  ruleAiApply: "Apply to Form",
+  ruleAiTargetProperty: "Target property",
+  ruleAiNoModel:
+    "No language models are available. Check your model configuration and permissions.",
+  ruleAiNoObjects: "No object types were loaded. Check the current network and your access.",
+  ruleAiNoMatch: "No matching object type was found. Include its name in the request.",
+  ruleAiInvalid:
+    "The model returned an incomplete or invalid rule. Clarify the conditions and actions and try again.",
+  ruleAiUnknown: "Could not verify “{{value}}” in this network. Check the reference and try again.",
   workspaceRules: "Rules",
   ruleListDescription:
     "Each branch selects an object type and condition, then runs one action when it matches.",
   ruleUsageTipLabel: "How this is used",
   ruleCreateAction: "New rule",
+  ruleCreateSubmit: "Create",
   ruleSearchPlaceholder: "Search by rule name or ID",
   ruleListEmpty: "No rules yet",
   ruleInvolvedObjectTypes: "Object types",

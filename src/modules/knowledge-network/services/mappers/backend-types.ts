@@ -132,6 +132,7 @@ export type BackendObjectTypeMutation = {
 };
 
 export type BackendObjectType = {
+  resource_shared?: boolean;
   color?: string;
   comment?: string;
   concept_groups?: Array<{

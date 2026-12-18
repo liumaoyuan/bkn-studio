@@ -105,15 +105,13 @@ const TYPE_TO_TEMPLATE_FALLBACKS: Record<string, { description?: string; label?:
   },
 };
 
-const KNOWN_CONNECTOR_TYPES: DataConnectConnectorType[] = [
+const SUPPORTED_CONNECTOR_TYPES: DataConnectConnectorType[] = [
   knownConnectorType("mariadb", "MariaDB", "table"),
   knownConnectorType("mysql", "MySQL", "table"),
   knownConnectorType("postgresql", "PostgreSQL", "table"),
-  knownConnectorType("sqlserver", "SQL Server", "table"),
-  knownConnectorType("oracle", "Oracle", "table"),
-  knownConnectorType("hana", "SAP HANA", "table"),
-  knownConnectorType("opensearch", "OpenSearch", "index"),
 ];
+
+export const DATA_CONNECT_TYPES = SUPPORTED_CONNECTOR_TYPES.map((item) => item.type);
 
 const TYPE_FIELD_DEFAULTS: Record<string, Record<string, unknown>> = {
   mariadb: {
@@ -522,14 +520,9 @@ export function mergeKnownConnectorTypes(availableTypes: DataConnectConnectorTyp
   const availableByType = new Map(
     availableTypes.map((item) => [item.type.trim().toLowerCase(), item]),
   );
-  const knownTypeNames = new Set(KNOWN_CONNECTOR_TYPES.map((item) => item.type));
-
-  return [
-    ...KNOWN_CONNECTOR_TYPES.map(
-      (item) => availableByType.get(item.type) ?? { ...item, fieldConfig: {} },
-    ),
-    ...availableTypes.filter((item) => !knownTypeNames.has(item.type.trim().toLowerCase())),
-  ];
+  return SUPPORTED_CONNECTOR_TYPES.map(
+    (item) => availableByType.get(item.type) ?? { ...item, fieldConfig: {} },
+  );
 }
 
 function knownConnectorType(

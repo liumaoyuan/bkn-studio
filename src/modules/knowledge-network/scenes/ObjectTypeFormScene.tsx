@@ -20,7 +20,9 @@ import {
 import {
   areDataPropertiesEqual,
   areDataSourcesEqual,
+  matchObjectResourceFields,
 } from "@/modules/knowledge-network/components/object-type/data-attribute/object-type-data-attribute-editor.utils";
+import { validateObjectTypeDataProperties } from "@/modules/knowledge-network/components/object-type/data-attribute/constants";
 import {
   ObjectTypeLogicAttributeEditor,
   type ObjectTypeLogicAttributeExternalError,
@@ -41,8 +43,12 @@ import {
 import { knowledgeNetworkReturnPath } from "@/modules/knowledge-network/lib/knowledge-network-navigation";
 import {
   createKnowledgeNetworkObjectType,
+  createObjectResource,
+  findObjectResource,
   getKnowledgeNetworkObjectTypeDetail,
   listKnowledgeNetworkConceptGroups,
+  listWritableObjectResourceCatalogs,
+  type ObjectResourceCatalog,
   updateKnowledgeNetworkObjectType,
   validateKnowledgeNetworkObjectType,
 } from "@/modules/knowledge-network/services/knowledge-network.service";
@@ -51,9 +57,14 @@ import type {
   KnowledgeNetworkObjectTypeMutationPayload,
   ObjectTypeDataProperty,
   ObjectTypeDataSource,
+  ObjectTypeDetail,
   ObjectTypeLogicProperty,
 } from "@/modules/knowledge-network/types/knowledge-network";
 
+import {
+  canSyncObjectResource,
+  planObjectEdit,
+} from "@/modules/knowledge-network/components/object-type/data-attribute/object-resource-sync";
 import styles from "./ObjectTypeFormScene.module.css";
 
 const IDENTIFIER_PATTERN = /^[a-z0-9][a-z0-9_-]*$/;
@@ -96,7 +107,18 @@ export function ObjectTypeFormScene({ mode }: ObjectTypeFormSceneProps) {
   const [doneStep, setDoneStep] = useState(0);
   const [basicValue, setBasicValue] = useState<BasicFormValues | null>(null);
   const [dataProperties, setDataProperties] = useState<ObjectTypeDataProperty[]>([]);
+  const [original, setOriginal] = useState<ObjectTypeDetail>();
   const [dataSource, setDataSource] = useState<ObjectTypeDataSource | undefined>();
+  const [catalogs, setCatalogs] = useState<ObjectResourceCatalog[]>([]);
+  const [destination, setDestination] = useState<{ catalogId?: string; schema?: string }>({});
+  const { catalogId, schema: selectedSchema } = destination;
+  const schemas = catalogs.find((catalog) => catalog.id === catalogId)?.schemas ?? [];
+  const schema =
+    schemas.length === 1 ? schemas[0] : schemas.find((name) => name === selectedSchema);
+  const [checkingSource, setCheckingSource] = useState(false);
+  const [sourceError, setSourceError] = useState("");
+  const detectedSourceId = useRef<string | undefined>(undefined);
+  const [sourceRefresh, setSourceRefresh] = useState(0);
   const [logicProperties, setLogicProperties] = useState<ObjectTypeLogicProperty[]>([]);
   const [logicValidationError, setLogicValidationError] =
     useState<ObjectTypeLogicAttributeExternalError | null>(null);
@@ -133,7 +155,7 @@ export function ObjectTypeFormScene({ mode }: ObjectTypeFormSceneProps) {
 
         if (mode === "edit" && objectTypeId) {
           setLoading(true);
-          const detail = await getKnowledgeNetworkObjectTypeDetail(networkId, objectTypeId);
+          const detail = await getKnowledgeNetworkObjectTypeDetail(networkId, objectTypeId, true);
           if (!detail) {
             throw new Error(t("common.notFound"));
           }
@@ -154,7 +176,12 @@ export function ObjectTypeFormScene({ mode }: ObjectTypeFormSceneProps) {
               ? detail.dataProperties.map((item) => ({ ...item }))
               : [],
           );
-          setDataSource(detail.dataSource);
+          setOriginal(detail);
+          const source = detail.dataSource?.id ? detail.dataSource : undefined;
+          const binding = source
+            ? await findObjectResource(networkId, source.id).catch(() => null)
+            : null;
+          setDataSource(binding?.source ?? source);
           setLogicProperties(detail.logicProperties.map((item) => ({ ...item })));
           setDoneStep(2);
         }
@@ -206,12 +233,61 @@ export function ObjectTypeFormScene({ mode }: ObjectTypeFormSceneProps) {
       basicValue
         ? {
             color: basicValue.color,
+            id: basicValue.id ?? "",
             icon: basicValue.icon,
             name: basicValue.name,
           }
         : null,
     [basicValue],
   );
+
+  const bindingId = basicValue?.id;
+  useEffect(() => {
+    if (currentStep !== 1 || !bindingId || dataSource?.id) {
+      setCheckingSource(false);
+      return;
+    }
+    let active = true;
+    setCheckingSource(true);
+    setSourceError("");
+    setCatalogs([]);
+    void (async () => {
+      const binding = await findObjectResource(networkId, bindingId);
+      if (!active) return;
+      if (binding) {
+        detectedSourceId.current = bindingId;
+        setDataSource(binding.source);
+        setDataProperties((current) => matchObjectResourceFields(current, binding.fields));
+        return;
+      }
+      const choices = await listWritableObjectResourceCatalogs(networkId);
+      if (!active) return;
+      setCatalogs(choices);
+      setDestination((previous) => {
+        const next =
+          choices.length === 1
+            ? choices[0]
+            : choices.find((item) => item.id === previous.catalogId);
+        if (
+          next?.id === previous.catalogId &&
+          previous.schema &&
+          next?.schemas.includes(previous.schema)
+        ) {
+          return previous;
+        }
+        return { catalogId: next?.id };
+      });
+    })()
+      .catch((error) => {
+        if (active) setSourceError(extractRequestErrorMessage(error));
+      })
+      .finally(() => {
+        if (active) setCheckingSource(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [bindingId, currentStep, dataSource?.id, networkId, sourceRefresh]);
 
   const handleDataAttributeChange = useCallback(
     ({
@@ -221,6 +297,7 @@ export function ObjectTypeFormScene({ mode }: ObjectTypeFormSceneProps) {
       dataProperties: ObjectTypeDataProperty[];
       dataSource?: ObjectTypeDataSource;
     }) => {
+      if (detectedSourceId.current !== nextDataSource?.id) detectedSourceId.current = undefined;
       setDataProperties((current) =>
         areDataPropertiesEqual(current, nextProperties) ? current : nextProperties,
       );
@@ -258,6 +335,22 @@ export function ObjectTypeFormScene({ mode }: ObjectTypeFormSceneProps) {
   const syncBasicValueFromForm = async (): Promise<BasicFormValues | null> => {
     try {
       const values = await basicForm.validateFields();
+      if (!values.id) {
+        values.id =
+          typeof crypto.randomUUID === "function"
+            ? crypto.randomUUID()
+            : Array.from(crypto.getRandomValues(new Uint8Array(16)), (byte) =>
+                byte.toString(16).padStart(2, "0"),
+              ).join("");
+        basicForm.setFieldValue("id", values.id);
+      }
+      if (detectedSourceId.current && detectedSourceId.current !== values.id) {
+        detectedSourceId.current = undefined;
+        setDataSource(undefined);
+        setDataProperties((current) =>
+          current.map((item) => ({ ...item, mappedField: undefined })),
+        );
+      }
       setBasicValue(values);
       if (mode === "edit") {
         setPageTitle(values.name.trim() || t("knowledgeNetwork.objectTypeEditTitle"));
@@ -291,6 +384,22 @@ export function ObjectTypeFormScene({ mode }: ObjectTypeFormSceneProps) {
   };
 
   const handleDataNext = async () => {
+    if (checkingSource) return;
+    if (!dataSource?.id && (sourceError || !catalogs.some((item) => item.id === catalogId))) {
+      void message.error(
+        sourceError ||
+          t(
+            catalogs.length
+              ? "knowledgeNetwork.objectTypeSelectTargetCatalog"
+              : "knowledgeNetwork.objectTypeNoTargetCatalog",
+          ),
+      );
+      return;
+    }
+    if (!dataSource?.id && schemas.length && !schema) {
+      void message.error(t("knowledgeNetwork.objectTypeSelectTargetDatabase"));
+      return;
+    }
     try {
       const values = await dataAttributeRef.current?.validateFields();
       if (!values) {
@@ -388,17 +497,168 @@ export function ObjectTypeFormScene({ mode }: ObjectTypeFormSceneProps) {
       tags: normalizedBasicValue.tags,
     };
 
+    let createdResourceId: string | undefined;
     setSubmitting(true);
     setLogicValidationError(null);
     try {
-      await validateKnowledgeNetworkObjectType(
-        networkId,
-        payload,
-        mode === "edit" ? objectTypeId : undefined,
-      );
+      const resourceId = normalizedDataSource?.id || normalizedBasicValue.id;
+      const checked = validateObjectTypeDataProperties(normalizedDataProperties);
+      if (!checked.valid || !resourceId) {
+        setCurrentStep(1);
+        if (!checked.valid) void message.error(t(`knowledgeNetwork.${checked.messageKey}`));
+        return;
+      }
+      let binding = await findObjectResource(networkId, resourceId);
+      if (!binding) {
+        if (normalizedDataSource?.id) {
+          // Preserve the binding on lookup failure. Creating a replacement
+          // requires an explicit selection or unlink in the data editor.
+          setCurrentStep(1);
+          void message.error(t("knowledgeNetwork.objectTypeIndexStateResourceMissing"));
+          return;
+        }
+        const writable = await listWritableObjectResourceCatalogs(networkId);
+        const target = catalogId
+          ? writable.find((item) => item.id === catalogId)
+          : writable.length === 1
+            ? writable[0]
+            : undefined;
+        if (!target) {
+          setCurrentStep(1);
+          void message.error(
+            t(
+              writable.length
+                ? "knowledgeNetwork.objectTypeSelectTargetCatalog"
+                : "knowledgeNetwork.objectTypeNoTargetCatalog",
+            ),
+          );
+          return;
+        }
+        const targetSchema =
+          schema ?? (target.schemas.length === 1 ? target.schemas[0] : undefined);
+        if (targetSchema ? !target.schemas.includes(targetSchema) : target.schemas.length > 0) {
+          setCurrentStep(1);
+          setSourceRefresh((count) => count + 1);
+          void message.error(t("knowledgeNetwork.objectTypeSelectTargetDatabase"));
+          return;
+        }
+        await validateKnowledgeNetworkObjectType(
+          networkId,
+          { ...payload, dataProperties: checked.value },
+          mode === "edit" ? objectTypeId : undefined,
+        );
+        binding = await createObjectResource(
+          networkId,
+          target.id,
+          normalizedBasicValue.name.trim(),
+          checked.value,
+          targetSchema,
+          {
+            id: normalizedBasicValue.id || resourceId,
+            description: normalizedBasicValue.description,
+          },
+        );
+        detectedSourceId.current = resourceId;
+        createdResourceId = binding.source.id;
+      }
+      const sameBinding = original?.dataSource?.id === binding.source.id;
+      const managed = canSyncObjectResource(original, binding.source, networkId);
+      if (
+        sameBinding &&
+        normalizedDataSource?.revision &&
+        normalizedDataSource.revision !== binding.source.revision
+      ) {
+        setDataSource(binding.source);
+        setCurrentStep(1);
+        void message.warning(t("knowledgeNetwork.objectSyncChanged"));
+        return;
+      }
+      const plan =
+        original && sameBinding
+          ? planObjectEdit(original, payload, checked.value, binding.fields, managed)
+          : undefined;
+      if (plan?.blocked) {
+        setCurrentStep(1);
+        void message.error(t("knowledgeNetwork.objectSyncProtected"));
+        return;
+      }
+      const mapped = plan?.mapped ?? matchObjectResourceFields(checked.value, binding.fields);
+      const unmatched = mapped.filter((item) => !item.mappedField);
+      if (unmatched.length) {
+        setCurrentStep(1);
+        void message.error(
+          t("knowledgeNetwork.objectTypeAutoMapFailed", {
+            fields: unmatched.map((item) => item.name).join(", "),
+          }),
+        );
+        return;
+      }
+      if (!plan?.additions.length) syncDataAttributeState(mapped, binding.source);
+      payload.dataSource = binding.source;
+      payload.dataProperties = mapped;
+      // A single-object PUT preserves omitted declarations and validates before
+      // synchronizing. Batch overwrite validation treats omissions as removals.
       if (mode === "edit" && objectTypeId) {
+        if (plan?.changes.length && original) {
+          const source = binding.source;
+          if (managed && original.revision && source.revision) {
+            payload.resourceSync = {
+              object_version: original.revision,
+              resource_version: source.revision,
+              add_fields: plan.additions,
+            };
+          }
+          const confirmed = await new Promise<boolean>((resolve) => {
+            modal.confirm({
+              title: t("knowledgeNetwork.objectSyncConfirm"),
+              width: 620,
+              content: (
+                <div>
+                  <p>
+                    {[source.name, source.schema, source.physicalTable].filter(Boolean).join(" · ")}
+                  </p>
+                  <div style={{ maxHeight: 320, overflow: "auto", overflowWrap: "anywhere" }}>
+                    {plan.changes.map((change, index) => (
+                      <p key={index}>
+                        <strong>{t(`knowledgeNetwork.objectSyncChange.${change.kind}`)}</strong>{" "}
+                        {change.name}
+                        {change.before !== undefined && <> · {change.before || "—"} → </>}
+                        {change.after !== undefined && (
+                          <>
+                            {change.before === undefined ? " · " : ""}
+                            {change.after || "—"}
+                          </>
+                        )}
+                      </p>
+                    ))}
+                  </div>
+                  <p>
+                    {t(
+                      managed
+                        ? "knowledgeNetwork.objectSyncSafe"
+                        : "knowledgeNetwork.objectSyncExternal",
+                    )}
+                  </p>
+                </div>
+              ),
+              okText: t("knowledgeNetwork.objectSyncSave"),
+              cancelText: t("common.cancel"),
+              onOk: () => {
+                resolve(true);
+              },
+              onCancel: () => {
+                resolve(false);
+              },
+            });
+          });
+          if (!confirmed) return;
+          if (managed && original.name !== payload.name) {
+            payload.dataSource = { ...source, name: payload.name };
+          }
+        }
         await updateKnowledgeNetworkObjectType(networkId, objectTypeId, payload);
       } else {
+        await validateKnowledgeNetworkObjectType(networkId, payload);
         await createKnowledgeNetworkObjectType(networkId, payload);
       }
 
@@ -406,6 +666,12 @@ export function ObjectTypeFormScene({ mode }: ObjectTypeFormSceneProps) {
       void navigate(returnPath);
     } catch (error) {
       const errorMessage = extractRequestErrorMessage(error);
+      if (payload.resourceSync) void message.warning(t("knowledgeNetwork.objectSyncRetry"));
+      if (createdResourceId) {
+        void message.warning(
+          t("knowledgeNetwork.objectTypeResourceRetained", { id: createdResourceId }),
+        );
+      }
       const logicPropertyName = extractLogicPropertyNameFromError(errorMessage);
       if (logicPropertyName) {
         setLogicValidationError({
@@ -422,7 +688,9 @@ export function ObjectTypeFormScene({ mode }: ObjectTypeFormSceneProps) {
   };
 
   const handleStepChange = (nextStep: number) => {
-    if (nextStep === currentStep || nextStep > doneStep) {
+    if (submitting || nextStep === currentStep || nextStep > doneStep) return;
+    if (nextStep === 2 && currentStep === 1) {
+      void handleDataNext();
       return;
     }
 
@@ -442,7 +710,7 @@ export function ObjectTypeFormScene({ mode }: ObjectTypeFormSceneProps) {
           }
         }
 
-        if (nextStep === 1 && currentStep === 0) {
+        if (currentStep === 0) {
           const basicValues = await syncBasicValueFromForm();
           if (!basicValues) {
             return;
@@ -540,12 +808,32 @@ export function ObjectTypeFormScene({ mode }: ObjectTypeFormSceneProps) {
         <div className={styles.dataAttributePanel}>
           <ObjectTypeDataAttributeEditor
             basicValue={dataAttributeBasicValue}
+            catalogId={catalogId}
+            catalogs={catalogs}
+            checkingSource={checkingSource}
             dataProperties={dataProperties}
             dataSource={dataSource}
             logicPropertyNames={logicPropertyNames}
             networkId={networkId}
+            onCatalogChange={(id) => setDestination({ catalogId: id })}
+            onSchemaChange={(name) => setDestination({ catalogId, schema: name })}
+            schema={schema}
             onChange={handleDataAttributeChange}
+            onRetrySource={() => setSourceRefresh((count) => count + 1)}
+            physicalResourcesOnly={mode === "edit"}
+            syncStatus={
+              original && dataSource
+                ? t(
+                    canSyncObjectResource(original, dataSource, networkId)
+                      ? "knowledgeNetwork.objectSyncManaged"
+                      : original.resourceShared && original.dataSource?.id === dataSource.id
+                        ? "knowledgeNetwork.objectSyncShared"
+                        : "knowledgeNetwork.objectSyncExternal",
+                  )
+                : undefined
+            }
             ref={dataAttributeRef}
+            sourceError={sourceError}
           />
         </div>
       );
@@ -612,6 +900,7 @@ export function ObjectTypeFormScene({ mode }: ObjectTypeFormSceneProps) {
               text: t("common.previous"),
             },
             next: {
+              loading: checkingSource,
               onClick: () => {
                 void handleDataNext();
               },

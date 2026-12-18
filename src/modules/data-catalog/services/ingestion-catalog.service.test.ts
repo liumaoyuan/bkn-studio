@@ -101,6 +101,22 @@ describe("ingestion catalog adapter", () => {
     });
   });
 
+  it("only counts datasets in the selected database and matching lifecycle filters", async () => {
+    const query = { catalogId: "data-ingestion", schema: "bkn" };
+    expect((await listIngestionCatalogResources(query)).total).toBe(1);
+    for (const filter of [
+      { schema: "test" },
+      { enabled: false },
+      { status: "stale" },
+      { lastDiscoverStatus: "missing" },
+    ] as const) {
+      expect(await listIngestionCatalogResources({ ...query, ...filter })).toEqual({
+        items: [],
+        total: 0,
+      });
+    }
+  });
+
   it("labels the unbound ingestion directory from the real database and connector", async () => {
     await expect(getIngestionCatalogRecord()).resolves.toMatchObject({
       connectorType: "mysql",

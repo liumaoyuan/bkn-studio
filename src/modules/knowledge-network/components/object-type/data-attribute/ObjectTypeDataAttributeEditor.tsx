@@ -31,7 +31,7 @@ import {
   Input,
   Popover,
   Radio,
-  Segmented,
+  Select,
   Tooltip,
 } from "antd";
 import type { MenuProps } from "antd";
@@ -49,9 +49,13 @@ import {
 import { useTranslation } from "react-i18next";
 
 import { useAppServices } from "@/framework/context/use-app-services";
+import { extractRequestErrorMessage } from "@/framework/request/error-message";
 import { DEFAULT_RESOURCE_COLOR } from "@/modules/knowledge-network/components/shared/ResourceColorSelect";
 import { renderResourceIcon } from "@/modules/knowledge-network/components/shared/ResourceIconSelect";
-import { listObjectTypeResourceFields } from "@/modules/knowledge-network/services/knowledge-network.service";
+import {
+  findObjectResource,
+  type ObjectResourceCatalog,
+} from "@/modules/knowledge-network/services/knowledge-network.service";
 import type {
   ObjectTypeDataProperty,
   ObjectTypeDataSource,
@@ -74,7 +78,6 @@ import {
   applyResourceFieldDescriptions,
   applyDisplayKeySelection,
   applyPrimaryKeySelection,
-  applyMappingFilter,
   areConnectionsEqual,
   areDataPropertiesEqual,
   areDataSourcesEqual,
@@ -82,28 +85,38 @@ import {
   buildConnectionId,
   buildDescriptionFillCandidates,
   buildMappingAlignedLayout,
-  countMappedProperties,
   filterPropertyRows,
   filterViewFieldRows,
+  importObjectResourceFields,
   isMappedPropertyConnectionVisible,
-  requiresDataSourceRebindAfterPropertyChange,
+  matchObjectResourceFields,
   requiresFieldRemappingAfterPropertyUpdate,
   type ConnectionPoint,
-  type MappingFilter,
 } from "./object-type-data-attribute-editor.utils";
 
 type ObjectTypeBasicInfo = {
   color: string;
+  id: string;
   icon?: string;
   name: string;
 };
 
 type ObjectTypeDataAttributeEditorProps = {
   basicValue: ObjectTypeBasicInfo;
+  catalogId?: string;
+  catalogs: ObjectResourceCatalog[];
+  checkingSource: boolean;
   dataProperties: ObjectTypeDataProperty[];
   dataSource?: ObjectTypeDataSource;
   logicPropertyNames?: string[];
   networkId: string;
+  onCatalogChange: (id: string) => void;
+  onSchemaChange: (schema: string) => void;
+  schema?: string;
+  onRetrySource: () => void;
+  physicalResourcesOnly: boolean;
+  syncStatus?: string;
+  sourceError: string;
   onChange: (value: {
     dataProperties: ObjectTypeDataProperty[];
     dataSource?: ObjectTypeDataSource;
@@ -127,27 +140,10 @@ const PANEL_WIDTH = 360;
 const PANEL_HEADER_HEIGHT = 49;
 const PANEL_SEARCH_HEIGHT = 57;
 const PANEL_ROW_HEIGHT = 52;
-const PANEL_SECTION_DIVIDER_HEIGHT = 32;
 const PANEL_EMPTY_HEIGHT = 96;
 const CANVAS_MIN_HEIGHT = 560;
 const CANVAS_STAGE_BOTTOM_PADDING = 64;
 const CANVAS_STAGE_WIDTH = 1400;
-
-function countUnmappedSectionDividers(
-  rows: Array<{ section: "mapped" | "unmapped" }>,
-  mappingFilter: MappingFilter,
-) {
-  if (mappingFilter !== "all") {
-    return 0;
-  }
-
-  return rows.reduce((count, row, index) => {
-    if (row.section === "unmapped" && (index === 0 || rows[index - 1]?.section === "mapped")) {
-      return count + 1;
-    }
-    return count;
-  }, 0);
-}
 
 type KeySelectOption = {
   label: string;
@@ -245,63 +241,28 @@ function normalizeProperties(properties: ObjectTypeDataProperty[]) {
   return properties.filter((item) => item.name.trim() && item.displayName.trim());
 }
 
-function buildMappedPropertiesFromViewFields(
-  fields: ObjectTypeResourceField[],
-  existingProperties: ObjectTypeDataProperty[] = [],
-): ObjectTypeDataProperty[] {
-  const existingByName = new Map(existingProperties.map((item) => [item.name, item]));
-  const usedExistingNames = new Set<string>();
-
-  const mappedProperties = fields.map((field) => {
-    const existing = existingByName.get(field.name);
-    if (existing) {
-      usedExistingNames.add(existing.name);
-
-      return {
-        ...existing,
-        incrementalKey: false,
-        mappedField:
-          existing.type === field.type
-            ? {
-                displayName: field.displayName,
-                name: field.name,
-                type: field.type,
-              }
-            : undefined,
-      };
-    }
-
-    return {
-      displayKey: false,
-      displayName: field.displayName,
-      incrementalKey: false,
-      mappedField: {
-        displayName: field.displayName,
-        name: field.name,
-        type: field.type,
-      },
-      name: field.name,
-      primaryKey: false,
-      type: field.type,
-    };
-  });
-
-  const preservedProperties = existingProperties
-    .filter((item) => !usedExistingNames.has(item.name))
-    .map((item) => ({
-      ...item,
-      incrementalKey: false,
-      mappedField: undefined,
-    }));
-
-  return [...mappedProperties, ...preservedProperties];
-}
-
 export const ObjectTypeDataAttributeEditor = forwardRef<
   ObjectTypeDataAttributeEditorHandle,
   ObjectTypeDataAttributeEditorProps
 >(function ObjectTypeDataAttributeEditor(
-  { basicValue, dataProperties, dataSource, logicPropertyNames = [], networkId, onChange },
+  {
+    basicValue,
+    catalogId,
+    catalogs,
+    checkingSource,
+    dataProperties,
+    dataSource,
+    logicPropertyNames = [],
+    networkId,
+    onCatalogChange,
+    onSchemaChange,
+    schema,
+    onChange,
+    onRetrySource,
+    physicalResourcesOnly,
+    syncStatus,
+    sourceError,
+  },
   ref,
 ) {
   const { t } = useTranslation();
@@ -312,11 +273,11 @@ export const ObjectTypeDataAttributeEditor = forwardRef<
   const propertyHandleRefs = useRef<Record<string, HTMLSpanElement | null>>({});
 
   const [viewFields, setViewFields] = useState<ObjectTypeResourceField[]>([]);
-  const [selectedViewId, setSelectedViewId] = useState(dataSource?.id ?? "");
+  const [viewSchema, setViewSchema] = useState<string>();
+  const selectedViewId = dataSource?.id;
   const [pendingViewField, setPendingViewField] = useState<ObjectTypeResourceField | null>(null);
   const [hoveredConnection, setHoveredConnection] = useState<string | null>(null);
   const [selectedConnectionId, setSelectedConnectionId] = useState<string | null>(null);
-  const [mappingFilter, setMappingFilter] = useState<MappingFilter>("all");
   const [connections, setConnections] = useState<ConnectionPoint[]>([]);
   const [alertMessage, setAlertMessage] = useState("");
   const [drawerOpen, setDrawerOpen] = useState(false);
@@ -324,7 +285,7 @@ export const ObjectTypeDataAttributeEditor = forwardRef<
   const [descriptionFillModalOpen, setDescriptionFillModalOpen] = useState(false);
   const [pickModalOpen, setPickModalOpen] = useState(false);
   const [resourceModalOpen, setResourceModalOpen] = useState(false);
-  const [dataSourceRebindRequired, setDataSourceRebindRequired] = useState(false);
+  const [importing, setImporting] = useState(false);
   const [fieldSearch, setFieldSearch] = useState("");
   const [propertySearch, setPropertySearch] = useState("");
   const [zoom, setZoom] = useState(1);
@@ -342,18 +303,9 @@ export const ObjectTypeDataAttributeEditor = forwardRef<
 
   const logicNameSet = useMemo(() => new Set(logicPropertyNames), [logicPropertyNames]);
 
-  const selectedResource = useMemo(() => dataSource, [dataSource]);
-  const dataBindingNeedsReview = useMemo(
-    () =>
-      Boolean(dataSource?.id) &&
-      (dataSourceRebindRequired ||
-        dataProperties.some(
-          (property) =>
-            !logicNameSet.has(property.name) &&
-            (!property.mappedField || property.mappedField.type !== property.type),
-        )),
-    [dataProperties, dataSource?.id, dataSourceRebindRequired, logicNameSet],
-  );
+  const selectedResource = dataSource;
+  const resourceSchema = selectedResource?.schema || viewSchema;
+  const schemas = catalogs.find((catalog) => catalog.id === catalogId)?.schemas ?? [];
 
   const primaryKeyNames = useMemo(
     () => validProperties.filter((item) => item.primaryKey).map((item) => item.name),
@@ -389,7 +341,6 @@ export const ObjectTypeDataAttributeEditor = forwardRef<
 
   const filteredViewFields = useMemo(() => {
     const alignedLayout = buildMappingAlignedLayout(viewFields, dataProperties);
-    const filteredByMapping = applyMappingFilter(alignedLayout.viewFieldRows, mappingFilter);
     const mappedPropertyByFieldName = new Map(
       dataProperties
         .filter((item) => item.mappedField)
@@ -397,16 +348,15 @@ export const ObjectTypeDataAttributeEditor = forwardRef<
     );
 
     return filterViewFieldRows(
-      filteredByMapping,
+      alignedLayout.viewFieldRows,
       fieldSearch,
       mappedPropertyByFieldName,
       propertySearch,
     );
-  }, [dataProperties, fieldSearch, mappingFilter, propertySearch, viewFields]);
+  }, [dataProperties, fieldSearch, propertySearch, viewFields]);
 
   const filteredProperties = useMemo(() => {
     const alignedLayout = buildMappingAlignedLayout(viewFields, dataProperties);
-    const filteredByMapping = applyMappingFilter(alignedLayout.propertyRows, mappingFilter);
     const fieldByName = new Map(viewFields.map((field) => [field.name, field]));
     const mappedFieldByPropertyName = new Map(
       dataProperties
@@ -416,12 +366,12 @@ export const ObjectTypeDataAttributeEditor = forwardRef<
     );
 
     return filterPropertyRows(
-      filteredByMapping,
+      alignedLayout.propertyRows,
       propertySearch,
       mappedFieldByPropertyName,
       fieldSearch,
     );
-  }, [dataProperties, fieldSearch, mappingFilter, propertySearch, viewFields]);
+  }, [dataProperties, fieldSearch, propertySearch, viewFields]);
 
   const visibleViewFieldNames = useMemo(
     () => new Set(filteredViewFields.map((row) => row.item.name)),
@@ -431,20 +381,6 @@ export const ObjectTypeDataAttributeEditor = forwardRef<
   const visiblePropertyNames = useMemo(
     () => new Set(filteredProperties.map((row) => row.item.name)),
     [filteredProperties],
-  );
-
-  const mappedPropertyCount = useMemo(
-    () => countMappedProperties(validProperties),
-    [validProperties],
-  );
-
-  const mappingFilterOptions = useMemo(
-    () => [
-      { label: t("knowledgeNetwork.objectTypeMappingFilterAll"), value: "all" as const },
-      { label: t("knowledgeNetwork.objectTypeMappingFilterMapped"), value: "mapped" as const },
-      { label: t("knowledgeNetwork.objectTypeMappingFilterUnmapped"), value: "unmapped" as const },
-    ],
-    [t],
   );
 
   const selectConnection = useCallback((viewFieldName: string, propertyName: string) => {
@@ -482,32 +418,35 @@ export const ObjectTypeDataAttributeEditor = forwardRef<
     );
   }, [t]);
 
-  const loadViewFields = useCallback(
+  const loadResource = useCallback(
     async (viewId: string) => {
-      if (!viewId) {
-        setViewFields([]);
-        return [];
-      }
-
-      const fields = await listObjectTypeResourceFields(networkId, viewId);
-      const filteredFields = fields
-        .filter((item) => isSupportedResourceFieldName(item.name))
-        .map((item) => ({
-          ...item,
-          name: item.name.replace(/\./g, "_"),
-        }));
-      setViewFields(filteredFields);
-      return filteredFields;
+      const binding = await findObjectResource(networkId, viewId);
+      return {
+        schema: binding?.source.schema,
+        fields: binding?.fields.filter((item) => isSupportedResourceFieldName(item.name)) ?? [],
+      };
     },
     [networkId],
   );
 
   useEffect(() => {
-    if (dataSource?.id) {
-      setSelectedViewId(dataSource.id);
-      void loadViewFields(dataSource.id);
-    }
-  }, [dataSource?.id, loadViewFields]);
+    let active = true;
+    setViewFields([]);
+    setViewSchema(undefined);
+    if (!dataSource?.id) return;
+    void loadResource(dataSource.id)
+      .then((result) => {
+        if (!active) return;
+        setViewFields(result.fields);
+        setViewSchema(result.schema);
+      })
+      .catch((error) => {
+        if (active) setAlertMessage(extractRequestErrorMessage(error));
+      });
+    return () => {
+      active = false;
+    };
+  }, [dataSource?.id, dataSource?.revision, loadResource]);
 
   const recalculateConnections = useCallback(() => {
     const canvas = canvasRef.current;
@@ -569,12 +508,9 @@ export const ObjectTypeDataAttributeEditor = forwardRef<
       if (!changed) {
         return;
       }
-      if (dataSource?.id) {
-        setDataSourceRebindRequired(true);
-      }
       updateProperties(nextProperties);
     },
-    [dataProperties, dataSource, primaryKeyNames, updateProperties],
+    [dataProperties, primaryKeyNames, updateProperties],
   );
 
   const handleDisplayKeyChange = useCallback(
@@ -586,12 +522,9 @@ export const ObjectTypeDataAttributeEditor = forwardRef<
       if (!changed) {
         return;
       }
-      if (dataSource?.id) {
-        setDataSourceRebindRequired(true);
-      }
       updateProperties(nextProperties);
     },
-    [dataProperties, dataSource, displayKeyName, updateProperties],
+    [dataProperties, displayKeyName, updateProperties],
   );
 
   const primaryKeyPopoverContent = useMemo(
@@ -653,6 +586,10 @@ export const ObjectTypeDataAttributeEditor = forwardRef<
           setFieldSearch("");
           setPropertySearch("");
 
+          if (importing) {
+            reject(new Error("Import in progress"));
+            return;
+          }
           const result = validateObjectTypeDataProperties(dataProperties);
           if (!result.valid) {
             setAlertMessage(t(`knowledgeNetwork.${result.messageKey}`));
@@ -667,19 +604,27 @@ export const ObjectTypeDataAttributeEditor = forwardRef<
           });
         }),
     }),
-    [dataProperties, dataSource, t],
+    [dataProperties, dataSource, importing, t],
   );
 
   const handleSelectResource = async (view: ObjectTypeDataSource) => {
-    setSelectedViewId(view.id);
-    setPendingViewField(null);
     setResourceModalOpen(false);
-    setDataSourceRebindRequired(false);
-
-    const filteredFields = await loadViewFields(view.id);
-    const mappedProperties = buildMappedPropertiesFromViewFields(filteredFields, dataProperties);
-
-    updateProperties(mappedProperties, view);
+    setImporting(true);
+    try {
+      const { fields, schema: viewDatabase } = await loadResource(view.id);
+      if (!fields.length) {
+        setAlertMessage(t("knowledgeNetwork.objectTypeNoResourceFields"));
+        return;
+      }
+      const properties = importObjectResourceFields(fields, dataProperties);
+      setPendingViewField(null);
+      setAlertMessage("");
+      updateProperties(properties, { ...view, schema: viewDatabase || view.schema });
+    } catch (error) {
+      setAlertMessage(extractRequestErrorMessage(error));
+    } finally {
+      setImporting(false);
+    }
   };
 
   const handleClearResource = useCallback(() => {
@@ -689,17 +634,15 @@ export const ObjectTypeDataAttributeEditor = forwardRef<
       cancelText: t("common.cancel"),
       okText: t("common.ok"),
       onOk: () => {
-        setSelectedViewId("");
         setViewFields([]);
         setPendingViewField(null);
-        setDataSourceRebindRequired(false);
-        updateProperties(
-          dataProperties.map((item) => ({ ...item, mappedField: undefined })),
-          undefined,
-        );
+        onChange({
+          dataProperties: dataProperties.map((item) => ({ ...item, mappedField: undefined })),
+          dataSource: undefined,
+        });
       },
     });
-  }, [dataProperties, modal, t, updateProperties]);
+  }, [dataProperties, modal, onChange, t]);
 
   const selectPendingViewField = (field: ObjectTypeResourceField) => {
     if (pendingViewField?.name === field.name) {
@@ -796,9 +739,6 @@ export const ObjectTypeDataAttributeEditor = forwardRef<
         : item,
     );
     updateProperties(nextProperties);
-    if (nextProperties.every((item) => logicNameSet.has(item.name) || Boolean(item.mappedField))) {
-      setDataSourceRebindRequired(false);
-    }
     clearPendingViewField();
   };
 
@@ -831,13 +771,14 @@ export const ObjectTypeDataAttributeEditor = forwardRef<
       displayKey: property.displayKey && item.displayKey ? false : item.displayKey,
     }));
 
-    if (dataSource?.id) {
-      setDataSourceRebindRequired(true);
-    }
     updateProperties([{ ...property, incrementalKey: false }, ...nextProperties]);
   };
 
   const handleUpdateProperty = (property: ObjectTypeDataProperty, previousName: string) => {
+    if (dataProperties.some((item) => item.name !== previousName && item.name === property.name)) {
+      void message.error(t("knowledgeNetwork.objectTypePropertyDuplicateName"));
+      return;
+    }
     if (
       dataProperties.some(
         (item) => item.name !== previousName && item.displayName === property.displayName,
@@ -851,13 +792,6 @@ export const ObjectTypeDataAttributeEditor = forwardRef<
     const mappingCleared = Boolean(
       previous && requiresFieldRemappingAfterPropertyUpdate(previous, property),
     );
-    const rebindRequired = Boolean(
-      previous && requiresDataSourceRebindAfterPropertyChange(previous, property),
-    );
-    if (dataSource?.id && rebindRequired) {
-      setDataSourceRebindRequired(true);
-    }
-
     updateProperties(
       dataProperties.map((item) => {
         if (item.name !== previousName) {
@@ -880,33 +814,10 @@ export const ObjectTypeDataAttributeEditor = forwardRef<
   };
 
   const handleAutoLine = () => {
-    let addedCount = 0;
-    const nextProperties = dataProperties.map((property) => {
-      if (property.mappedField || logicNameSet.has(property.name)) {
-        return property;
-      }
-
-      const matchedField = viewFields.find(
-        (field) =>
-          field.name === property.name &&
-          field.displayName === property.displayName &&
-          field.type === property.type,
-      );
-
-      if (!matchedField) {
-        return property;
-      }
-
-      addedCount += 1;
-      return {
-        ...property,
-        mappedField: {
-          displayName: matchedField.displayName,
-          name: matchedField.name,
-          type: matchedField.type,
-        },
-      };
-    });
+    const nextProperties = matchObjectResourceFields(dataProperties, viewFields);
+    const addedCount = nextProperties.filter(
+      (item, index) => item.mappedField && !dataProperties[index].mappedField,
+    ).length;
 
     if (addedCount === 0) {
       return;
@@ -917,38 +828,12 @@ export const ObjectTypeDataAttributeEditor = forwardRef<
   };
 
   const handleDeleteProperty = (name: string) => {
-    if (dataSource?.id && dataProperties.some((item) => item.name === name)) {
-      setDataSourceRebindRequired(true);
-    }
     updateProperties(dataProperties.filter((item) => item.name !== name));
   };
 
   const handlePickAttributes = (fieldNames: string[]) => {
-    const existingNames = new Set(dataProperties.map((item) => item.name));
     const pickedFields = viewFields.filter((item) => fieldNames.includes(item.name));
-    const nextProperties = [...dataProperties];
-
-    pickedFields.forEach((field) => {
-      if (existingNames.has(field.name)) {
-        return;
-      }
-
-      nextProperties.push({
-        displayKey: false,
-        displayName: field.displayName,
-        incrementalKey: false,
-        mappedField: {
-          displayName: field.displayName,
-          name: field.name,
-          type: field.type,
-        },
-        name: field.name,
-        primaryKey: false,
-        type: field.type,
-      });
-    });
-
-    updateProperties(nextProperties);
+    updateProperties(importObjectResourceFields(pickedFields, dataProperties, true));
     setPickModalOpen(false);
   };
 
@@ -959,13 +844,10 @@ export const ObjectTypeDataAttributeEditor = forwardRef<
       cancelText: t("common.cancel"),
       okText: t("common.ok"),
       onOk: () => {
-        if (dataSource?.id) {
-          setDataSourceRebindRequired(true);
-        }
         updateProperties([]);
       },
     });
-  }, [dataSource?.id, modal, t, updateProperties]);
+  }, [modal, t, updateProperties]);
 
   const handleFillResourceDescriptions = useCallback(
     (propertyNames: string[]) => {
@@ -992,9 +874,6 @@ export const ObjectTypeDataAttributeEditor = forwardRef<
 
   const togglePropertyPrimaryKey = (name: string, event: React.MouseEvent) => {
     event.stopPropagation();
-    if (dataSource?.id) {
-      setDataSourceRebindRequired(true);
-    }
     updateProperties(
       dataProperties.map((item) => ({
         ...item,
@@ -1006,9 +885,6 @@ export const ObjectTypeDataAttributeEditor = forwardRef<
 
   const togglePropertyDisplayKey = (name: string, event: React.MouseEvent) => {
     event.stopPropagation();
-    if (dataSource?.id) {
-      setDataSourceRebindRequired(true);
-    }
     updateProperties(
       dataProperties.map((item) => ({
         ...item,
@@ -1137,21 +1013,17 @@ export const ObjectTypeDataAttributeEditor = forwardRef<
 
   const showViewSearch = viewFields.length > 0 || fieldSearch.length > 0;
   const showDataSearch = dataProperties.length > 0 || propertySearch.length > 0;
-  const viewSectionDividerCount = countUnmappedSectionDividers(filteredViewFields, mappingFilter);
-  const dataSectionDividerCount = countUnmappedSectionDividers(filteredProperties, mappingFilter);
   const viewPanelHeight =
     PANEL_HEADER_HEIGHT +
     (showViewSearch ? PANEL_SEARCH_HEIGHT : 0) +
     (filteredViewFields.length > 0
-      ? filteredViewFields.length * PANEL_ROW_HEIGHT +
-        viewSectionDividerCount * PANEL_SECTION_DIVIDER_HEIGHT
+      ? filteredViewFields.length * PANEL_ROW_HEIGHT
       : PANEL_EMPTY_HEIGHT);
   const dataPanelHeight =
     PANEL_HEADER_HEIGHT +
     (showDataSearch ? PANEL_SEARCH_HEIGHT : 0) +
     (filteredProperties.length > 0
-      ? filteredProperties.length * PANEL_ROW_HEIGHT +
-        dataSectionDividerCount * PANEL_SECTION_DIVIDER_HEIGHT
+      ? filteredProperties.length * PANEL_ROW_HEIGHT
       : PANEL_EMPTY_HEIGHT);
   const canvasStageHeight = Math.max(
     CANVAS_MIN_HEIGHT,
@@ -1175,21 +1047,6 @@ export const ObjectTypeDataAttributeEditor = forwardRef<
           type={alertMessage === t("knowledgeNetwork.objectTypeClickToConnect") ? "info" : "error"}
         />
       ) : null}
-      {dataBindingNeedsReview ? (
-        <Alert
-          action={
-            <Button onClick={() => setResourceModalOpen(true)} size="small">
-              {t("knowledgeNetwork.objectTypeDataSourceRebindAction")}
-            </Button>
-          }
-          banner
-          description={t("knowledgeNetwork.objectTypeDataSourceRebindDescription")}
-          message={t("knowledgeNetwork.objectTypeDataSourceRebindRequired")}
-          showIcon
-          type="warning"
-        />
-      ) : null}
-
       <div className={styles.infoBar}>
         <div className={styles.infoMain}>
           <span
@@ -1250,17 +1107,65 @@ export const ObjectTypeDataAttributeEditor = forwardRef<
       </div>
 
       <div className={styles.mappingToolbar}>
-        <Segmented<MappingFilter>
-          onChange={(value) => setMappingFilter(value)}
-          options={mappingFilterOptions}
-          value={mappingFilter}
-        />
-        <span className={styles.mappingSummary}>
-          {t("knowledgeNetwork.objectTypeMappingSummary", {
-            mapped: mappedPropertyCount,
-            total: validProperties.length,
-          })}
-        </span>
+        <Button
+          disabled={checkingSource}
+          icon={<TableOutlined />}
+          loading={importing}
+          onClick={() => setResourceModalOpen(true)}
+        >
+          {t("knowledgeNetwork.objectTypeCreateFromResource")}
+        </Button>
+        {selectedResource && syncStatus && (
+          <span className={styles.mappingSummary}>{syncStatus}</span>
+        )}
+        {selectedResource ? (
+          <span className={styles.mappingSummary} title={selectedResource.id}>
+            {resourceSchema && `${resourceSchema} / `}
+            {selectedResource.name || selectedResource.id} · {selectedResource.id}
+          </span>
+        ) : checkingSource ? (
+          <span className={styles.mappingSummary}>
+            {t("knowledgeNetwork.objectTypeCheckingResource")}
+          </span>
+        ) : sourceError || !catalogs.length ? (
+          <span className={styles.resourceError}>
+            {sourceError || t("knowledgeNetwork.objectTypeNoTargetCatalog")}
+            <Button type="link" onClick={onRetrySource}>
+              {t("common.retry")}
+            </Button>
+          </span>
+        ) : (
+          <>
+            <span className={styles.mappingSummary}>
+              {t("knowledgeNetwork.objectTypePendingResource", {
+                name: basicValue.name,
+                id: basicValue.id,
+              })}
+            </span>
+            <Select
+              aria-label={t("knowledgeNetwork.objectTypeSelectTargetCatalog")}
+              className={styles.catalogSelect}
+              onChange={onCatalogChange}
+              options={catalogs.map((item) => ({ label: item.name, value: item.id }))}
+              optionFilterProp="label"
+              placeholder={t("knowledgeNetwork.objectTypeSelectTargetCatalog")}
+              showSearch
+              value={catalogId}
+            />
+            {schemas.length > 0 && (
+              <Select
+                aria-label={t("knowledgeNetwork.objectTypeSelectTargetDatabase")}
+                className={styles.catalogSelect}
+                onChange={onSchemaChange}
+                options={schemas.map((name) => ({ label: name, value: name }))}
+                optionFilterProp="label"
+                placeholder={t("knowledgeNetwork.objectTypeSelectTargetDatabase")}
+                showSearch
+                value={schema}
+              />
+            )}
+          </>
+        )}
       </div>
 
       <div className={styles.canvasWrapper}>
@@ -1336,128 +1241,124 @@ export const ObjectTypeDataAttributeEditor = forwardRef<
               width: CANVAS_STAGE_WIDTH,
             }}
           >
-            <div
-              className={styles.panelNode}
-              style={{ left: VIEW_PANEL_POS.x, top: VIEW_PANEL_POS.y, width: PANEL_WIDTH }}
-            >
-              <div className={styles.panelHeader}>
-                <div className={styles.panelTitleBox}>
-                  <span className={`${styles.panelIcon} ${styles.panelIconView}`}>
-                    <TableOutlined />
-                  </span>
-                  <span className={styles.panelTitle}>
-                    {selectedResource?.name ?? t("knowledgeNetwork.objectTypeResource")}
-                  </span>
-                  <span className={styles.panelCount}>{viewFields.length}</span>
+            {selectedResource ? (
+              <div
+                className={styles.panelNode}
+                style={{ left: VIEW_PANEL_POS.x, top: VIEW_PANEL_POS.y, width: PANEL_WIDTH }}
+              >
+                <div className={styles.panelHeader}>
+                  <div className={styles.panelTitleBox}>
+                    <span className={`${styles.panelIcon} ${styles.panelIconView}`}>
+                      <TableOutlined />
+                    </span>
+                    <span className={styles.panelTitle}>
+                      {selectedResource.name || selectedResource.id}
+                    </span>
+                    <span className={styles.panelCount}>{viewFields.length}</span>
+                  </div>
+                  <div className={styles.panelActions}>
+                    {viewFields.length > 0 ? (
+                      <>
+                        <Tooltip title={t("knowledgeNetwork.objectTypeSmartMatchingConnection")}>
+                          <NodeIndexOutlined
+                            className={styles.panelActionIcon}
+                            onClick={(event) => {
+                              event.stopPropagation();
+                              handleAutoLine();
+                            }}
+                          />
+                        </Tooltip>
+                        <Dropdown menu={viewPanelMenuConfig} trigger={["click"]}>
+                          <EllipsisOutlined className={styles.panelActionIcon} />
+                        </Dropdown>
+                      </>
+                    ) : (
+                      <PlusOutlined
+                        className={styles.panelActionIcon}
+                        onClick={() => setResourceModalOpen(true)}
+                      />
+                    )}
+                  </div>
                 </div>
-                <div className={styles.panelActions}>
-                  {viewFields.length > 0 ? (
-                    <>
-                      <Tooltip title={t("knowledgeNetwork.objectTypeSmartMatchingConnection")}>
-                        <NodeIndexOutlined
-                          className={styles.panelActionIcon}
-                          onClick={(event) => {
-                            event.stopPropagation();
-                            handleAutoLine();
-                          }}
-                        />
-                      </Tooltip>
-                      <Dropdown menu={viewPanelMenuConfig} trigger={["click"]}>
-                        <EllipsisOutlined className={styles.panelActionIcon} />
-                      </Dropdown>
-                    </>
-                  ) : (
-                    <PlusOutlined
-                      className={styles.panelActionIcon}
-                      onClick={() => setResourceModalOpen(true)}
+
+                {showViewSearch ? (
+                  <div className={styles.panelSearch}>
+                    <Input
+                      allowClear
+                      onChange={(event) => setFieldSearch(event.target.value)}
+                      placeholder={t("knowledgeNetwork.objectTypeSearchProperty")}
+                      suffix={<SearchOutlined />}
+                      value={fieldSearch}
                     />
-                  )}
-                </div>
-              </div>
+                  </div>
+                ) : null}
 
-              {showViewSearch ? (
-                <div className={styles.panelSearch}>
-                  <Input
-                    allowClear
-                    onChange={(event) => setFieldSearch(event.target.value)}
-                    placeholder={t("knowledgeNetwork.objectTypeSearchProperty")}
-                    suffix={<SearchOutlined />}
-                    value={fieldSearch}
-                  />
-                </div>
-              ) : null}
-
-              {viewFields.length > 0 ? (
-                <div className={styles.panelContent}>
-                  {filteredViewFields.length > 0 ? (
-                    filteredViewFields.map((row, index) => {
-                      const field = row.item;
-                      const isActive = pendingViewField?.name === field.name;
-                      const mappedProperty = validProperties.find(
-                        (item) => item.mappedField?.name === field.name,
-                      );
-                      const isMapped = Boolean(mappedProperty);
-                      const connectionId =
-                        mappedProperty && isMapped
-                          ? buildConnectionId(field.name, mappedProperty.name)
-                          : null;
-                      const isSelected =
-                        connectionId !== null && selectedConnectionId === connectionId;
-                      const isDimmed =
-                        Boolean(selectedConnectionId) && isMapped && !isSelected && !isActive;
-                      const showSectionDivider =
-                        mappingFilter === "all" &&
-                        row.section === "unmapped" &&
-                        (index === 0 || filteredViewFields[index - 1]?.section === "mapped");
-                      return (
-                        <div key={field.name}>
-                          {showSectionDivider ? (
-                            <div className={styles.panelSectionDivider}>
-                              {t("knowledgeNetwork.objectTypeMappingSectionUnmapped")}
-                            </div>
-                          ) : null}
-                          <div
-                            className={[
-                              styles.panelItem,
-                              styles.panelItemView,
-                              isActive ? styles.panelItemHighlighted : "",
-                              isMapped ? styles.panelItemMapped : "",
-                              isSelected ? styles.panelItemSelected : "",
-                              isDimmed ? styles.panelItemDimmed : "",
-                            ]
-                              .filter(Boolean)
-                              .join(" ")}
-                            onClick={() => handleViewFieldClick(field, isMapped)}
-                          >
-                            <div className={styles.itemContent}>
-                              <FieldTypeIcon type={field.type} />
-                              <div>
-                                <div className={styles.itemName}>{field.displayName}</div>
-                                <div className={styles.itemTechName}>{field.name}</div>
+                {viewFields.length > 0 ? (
+                  <div className={styles.panelContent}>
+                    {filteredViewFields.length > 0 ? (
+                      filteredViewFields.map((row) => {
+                        const field = row.item;
+                        const isActive = pendingViewField?.name === field.name;
+                        const mappedProperty = validProperties.find(
+                          (item) => item.mappedField?.name === field.name,
+                        );
+                        const isMapped = Boolean(mappedProperty);
+                        const connectionId =
+                          mappedProperty && isMapped
+                            ? buildConnectionId(field.name, mappedProperty.name)
+                            : null;
+                        const isSelected =
+                          connectionId !== null && selectedConnectionId === connectionId;
+                        const isDimmed =
+                          Boolean(selectedConnectionId) && isMapped && !isSelected && !isActive;
+                        return (
+                          <div key={field.name}>
+                            <div
+                              className={[
+                                styles.panelItem,
+                                styles.panelItemView,
+                                isActive ? styles.panelItemHighlighted : "",
+                                isMapped ? styles.panelItemMapped : "",
+                                isSelected ? styles.panelItemSelected : "",
+                                isDimmed ? styles.panelItemDimmed : "",
+                              ]
+                                .filter(Boolean)
+                                .join(" ")}
+                              onClick={() => handleViewFieldClick(field, isMapped)}
+                            >
+                              <div className={styles.itemContent}>
+                                <FieldTypeIcon type={field.type} />
+                                <div>
+                                  <div className={styles.itemName}>{field.displayName}</div>
+                                  <div className={styles.itemTechName}>{field.name}</div>
+                                </div>
                               </div>
+                              <span
+                                className={`${styles.panelHandle} ${styles.panelHandleRight}`}
+                                ref={(node) => {
+                                  viewHandleRefs.current[field.name] = node;
+                                }}
+                              />
                             </div>
-                            <span
-                              className={`${styles.panelHandle} ${styles.panelHandleRight}`}
-                              ref={(node) => {
-                                viewHandleRefs.current[field.name] = node;
-                              }}
-                            />
                           </div>
-                        </div>
-                      );
-                    })
-                  ) : (
-                    <div className={styles.panelEmpty}>
-                      <Empty description={t("knowledgeNetwork.objectTypePropertySearchEmpty")} />
-                    </div>
-                  )}
-                </div>
-              ) : null}
-            </div>
-
+                        );
+                      })
+                    ) : (
+                      <div className={styles.panelEmpty}>
+                        <Empty description={t("knowledgeNetwork.objectTypePropertySearchEmpty")} />
+                      </div>
+                    )}
+                  </div>
+                ) : null}
+              </div>
+            ) : null}
             <div
               className={styles.panelNode}
-              style={{ left: DATA_PANEL_POS.x, top: DATA_PANEL_POS.y, width: PANEL_WIDTH }}
+              style={{
+                left: selectedResource ? DATA_PANEL_POS.x : VIEW_PANEL_POS.x,
+                top: DATA_PANEL_POS.y,
+                width: PANEL_WIDTH,
+              }}
             >
               <div className={styles.panelHeader}>
                 <div className={styles.panelTitleBox}>
@@ -1502,7 +1403,7 @@ export const ObjectTypeDataAttributeEditor = forwardRef<
               {dataProperties.length > 0 ? (
                 <div className={styles.panelContent}>
                   {filteredProperties.length > 0 ? (
-                    filteredProperties.map((row, index) => {
+                    filteredProperties.map((row) => {
                       const property = row.item;
                       const isMapped = Boolean(property.mappedField);
                       const connectionId =
@@ -1512,19 +1413,10 @@ export const ObjectTypeDataAttributeEditor = forwardRef<
                       const isSelected =
                         connectionId !== null && selectedConnectionId === connectionId;
                       const isDimmed = Boolean(selectedConnectionId) && isMapped && !isSelected;
-                      const showSectionDivider =
-                        mappingFilter === "all" &&
-                        row.section === "unmapped" &&
-                        (index === 0 || filteredProperties[index - 1]?.section === "mapped");
                       const hasInvalidName =
                         Boolean(property.name) && !DATA_PROPERTY_NAME_PATTERN.test(property.name);
                       return (
                         <div key={property.name || property.displayName}>
-                          {showSectionDivider ? (
-                            <div className={styles.panelSectionDivider}>
-                              {t("knowledgeNetwork.objectTypeMappingSectionUnmapped")}
-                            </div>
-                          ) : null}
                           <div
                             className={[
                               styles.panelItem,
@@ -1716,13 +1608,14 @@ export const ObjectTypeDataAttributeEditor = forwardRef<
       />
 
       <ObjectTypeResourceSelectModal
+        groupBySchema
         networkId={networkId}
         onCancel={() => setResourceModalOpen(false)}
         onOk={(view) => {
           void handleSelectResource(view);
         }}
         open={resourceModalOpen}
-        selectedId={selectedViewId}
+        physicalOnly={physicalResourcesOnly}
       />
     </div>
   );

@@ -272,14 +272,18 @@ export async function getKnowledgeNetworkObjectType(networkId: string, objectTyp
   return record ? mapObjectType(record) : null;
 }
 
-export async function getKnowledgeNetworkObjectTypeDetail(networkId: string, objectTypeId: string) {
+export async function getKnowledgeNetworkObjectTypeDetail(
+  networkId: string,
+  objectTypeId: string,
+  includeResourceUsage = false,
+) {
   if (useMock) {
     const detail = buildMockObjectTypeDetail(networkId, objectTypeId);
     return wait(detail ? { ...detail, operations: mockKnowledgeNetworkChildOperations } : null);
   }
 
   const response = await http.get<SingleEntryResponse<BackendObjectType>>(
-    `/bkn-backend/v1/knowledge-networks/${networkId}/object-types/${objectTypeId}`,
+    `/bkn-backend/v1/knowledge-networks/${networkId}/object-types/${objectTypeId}${includeResourceUsage ? "?include_resource_usage=true" : ""}`,
   );
 
   const record = unwrapSingleEntryResponse(response.data);
@@ -604,7 +608,7 @@ export async function updateKnowledgeNetworkObjectType(
 
   const response = await http.put<SingleEntryResponse<BackendObjectType>>(
     `/bkn-backend/v1/knowledge-networks/${networkId}/object-types/${objectTypeId}`,
-    payload,
+    input.resourceSync ? { ...payload, resource_sync: input.resourceSync } : payload,
   );
 
   const record = unwrapSingleEntryResponse(response.data);
@@ -625,9 +629,14 @@ export async function validateKnowledgeNetworkObjectType(
 
   const conceptGroups = await resolveObjectTypeConceptGroups(networkId, input.conceptGroupIds);
   const payload = buildBackendObjectTypePayload(input, conceptGroups, objectTypeId);
-  await http.post(`/bkn-backend/v1/knowledge-networks/${networkId}/object-types/validation`, {
-    entries: [payload],
-  });
+  const mode = objectTypeId ? "?import_mode=overwrite" : "";
+  const response = await http.post<{ valid: boolean; detail?: string }>(
+    `/bkn-backend/v1/knowledge-networks/${networkId}/object-types/validation${mode}`,
+    { entries: [payload] },
+  );
+  if (response.data?.valid === false) {
+    throw new Error(response.data.detail || "Object type validation failed");
+  }
 }
 
 export async function deleteKnowledgeNetworkObjectType(networkId: string, objectTypeId: string) {

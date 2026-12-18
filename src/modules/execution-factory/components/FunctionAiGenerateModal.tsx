@@ -32,6 +32,7 @@ type FunctionAiGenerateModalProps = {
   /** After applying generated code, infer metadata and fill blank sibling fields. */
   autoFillMetadata?: boolean;
   initialCode?: string;
+  mode?: "generate" | "edit";
   onApply?: (result: FunctionAiApplyResult) => void;
   onClose: () => void;
   open: boolean;
@@ -52,6 +53,7 @@ export function FunctionAiGenerateModal({
   aiGenerateContext,
   autoFillMetadata,
   initialCode,
+  mode = "generate",
   onApply,
   onClose,
   open,
@@ -72,6 +74,15 @@ export function FunctionAiGenerateModal({
   /** Whether the view is still pinned to the bottom. Stop following after users scroll up to read earlier content. */
   const reasoningStickRef = useRef(true);
   const generateType = Form.useWatch("type", form) as FunctionAiGenerateType | undefined;
+  const editing = mode === "edit";
+  const editingCode = editing && generateType === "python_function_generator";
+  const missingCode = editingCode && !initialCode?.trim();
+  const modalKey = editing
+    ? "executionFactory.functionAiEdit"
+    : "executionFactory.functionAiGenerate";
+  const actionKey = editingCode
+    ? "executionFactory.functionAiEdit"
+    : "executionFactory.functionAiGenerate";
 
   const applyResult = useMemo(
     () => (outcome ? parseFunctionAiContent(outcome.generateType, outcome.content) : null),
@@ -152,7 +163,8 @@ export function FunctionAiGenerateModal({
       const values = await form.validateFields();
       const input = {
         aiGenerateContext,
-        code: values.code,
+        code: values.type === "metadata_param_generator" ? values.code : undefined,
+        editCode: editingCode ? initialCode : undefined,
         query: values.query,
         type: values.type,
       };
@@ -239,30 +251,36 @@ export function FunctionAiGenerateModal({
       footer={null}
       onCancel={applying ? undefined : onClose}
       open={open}
-      title={t("executionFactory.functionAiGenerateTitle")}
+      title={t(`${modalKey}Title`)}
       width={760}
     >
       <Form form={form} layout="vertical">
-        <Form.Item label={t("executionFactory.functionAiGenerateType")} name="type">
+        <Form.Item label={t(`${modalKey}Type`)} name="type">
           <Select
+            disabled={submitting || applying}
+            onChange={() => {
+              setOutcome(null);
+              setReasoning("");
+              setError(null);
+            }}
             options={(
               ["python_function_generator", "metadata_param_generator"] as FunctionAiGenerateType[]
             ).map((type) => ({
-              label: t(`executionFactory.functionAiGenerateTypes.${type}`),
+              label:
+                editing && type === "python_function_generator"
+                  ? t("executionFactory.functionAiEditCode")
+                  : t(`executionFactory.functionAiGenerateTypes.${type}`),
               value: type,
             }))}
           />
         </Form.Item>
         {generateType === "python_function_generator" ? (
           <Form.Item
-            label={t("executionFactory.functionAiGenerateQuery")}
+            label={t(`${modalKey}Query`)}
             name="query"
-            rules={[{ required: true, message: t("common.required") }]}
+            rules={[{ required: true, whitespace: true, message: t("common.required") }]}
           >
-            <Input.TextArea
-              placeholder={t("executionFactory.functionAiGenerateQueryPlaceholder")}
-              rows={4}
-            />
+            <Input.TextArea placeholder={t(`${modalKey}QueryPlaceholder`)} rows={4} />
           </Form.Item>
         ) : (
           <Form.Item
@@ -274,6 +292,14 @@ export function FunctionAiGenerateModal({
           </Form.Item>
         )}
       </Form>
+      {missingCode ? (
+        <Alert
+          message={t("executionFactory.functionAiEditMissingCode")}
+          showIcon
+          style={{ marginBottom: 16 }}
+          type="warning"
+        />
+      ) : null}
       {submitting && !streamContent ? (
         <div style={{ alignItems: "center", display: "flex", gap: 8, marginBottom: 12 }}>
           <Spin size="small" />
@@ -324,9 +350,7 @@ export function FunctionAiGenerateModal({
       {streamContent || outcome ? (
         <div style={{ marginBottom: 16 }}>
           <div style={{ color: "var(--color-text-secondary)", fontSize: 13, marginBottom: 6 }}>
-            {submitting
-              ? t("executionFactory.functionAiGenerateStreaming")
-              : t("executionFactory.functionAiGenerateResultTitle")}
+            {submitting ? t(`${actionKey}Streaming`) : t(`${actionKey}ResultTitle`)}
           </div>
           <CodeEditor
             followTail={submitting}
@@ -358,14 +382,14 @@ export function FunctionAiGenerateModal({
           {t("common.cancel")}
         </AppButton>
         <AppButton
-          disabled={applying}
+          disabled={applying || missingCode}
           loading={submitting}
           onClick={() => {
             void handleGenerate();
           }}
           type="primary"
         >
-          {t("executionFactory.functionAiGenerate")}
+          {t(actionKey)}
         </AppButton>
         {applyResult ? (
           <AppButton

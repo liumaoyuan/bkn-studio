@@ -165,21 +165,13 @@ describe("connector-template · SQL Server", () => {
     expect(isValidJSONObject("{invalid")).toBe(false);
   });
 
-  it("keeps unavailable known connector types alongside backend types", () => {
-    const options = mergeKnownConnectorTypes([sqlServerConnector, oracleConnector]);
-    const optionsByType = new Map(options.map((item) => [item.type, item]));
+  it("only offers the supported database types and preserves backend availability", () => {
+    const mysql = { ...sqlServerConnector, type: "mysql", name: "MySQL" };
+    const options = mergeKnownConnectorTypes([sqlServerConnector, mysql, oracleConnector]);
 
-    expect(optionsByType.get("sqlserver")).toBe(sqlServerConnector);
-    expect(optionsByType.get("postgresql")?.enabled).toBe(false);
-    expect(optionsByType.get("postgresql")?.fieldConfig).toEqual({});
-    expect(optionsByType.get("oracle")).toBe(oracleConnector);
-    expect(
-      mergeKnownConnectorTypes([sqlServerConnector]).find((item) => item.type === "oracle"),
-    ).toMatchObject({
-      available: false,
-      enabled: false,
-      fieldConfig: {},
-    });
+    expect(options.map((item) => item.type)).toEqual(["mariadb", "mysql", "postgresql"]);
+    expect(options[1]).toBe(mysql);
+    expect(options[2]).toMatchObject({ available: false, enabled: false, fieldConfig: {} });
   });
 
   it("filters connector types separately by name and tag", () => {

@@ -38,6 +38,7 @@ export {
   listCatalogConnectorTypeStats,
   previewCatalogDeletion,
   setCatalogEnabled,
+  sortCatalogs,
   testCatalogConnection,
   testCatalogConnectionConfig,
   updateCatalog,

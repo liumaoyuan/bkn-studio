@@ -594,6 +594,54 @@ describe("resource.service · listCatalogResourcePage", () => {
     });
   });
 
+  it.each(["asc", "desc"] as const)(
+    "paginates tables and ingested datasets together in %s order",
+    async (direction) => {
+      const ingestion = await import("@/modules/data-catalog/services/ingestion-catalog.service");
+      const ingestionList = vi.spyOn(ingestion, "listIngestionCatalogResources").mockResolvedValue({
+        items: [
+          {
+            id: "dataset-1",
+            catalogId: "cat-1",
+            name: "beta",
+            category: "dataset",
+            columnCount: null,
+            description: "",
+            expectedUpdateTime: 0,
+            localIndexStatus: "unavailable",
+            rowCount: 0,
+            schema: [],
+            sourceIdentifier: "space / beta",
+            updateTime: "",
+          },
+        ],
+        total: 1,
+      });
+      try {
+        const { listCatalogResourcePage } =
+          await import("@/modules/data-catalog/services/resource.service");
+        const entries = ["alpha", "delta", "gamma"].map((name) => ({
+          catalog_id: "cat-1",
+          category: "table",
+          id: name,
+          name,
+        }));
+        getMock.mockResolvedValue({ data: { entries, total_count: entries.length } });
+        const query = { catalogId: "cat-1", direction, limit: 2, sort: "name" } as const;
+        const first = await listCatalogResourcePage({ ...query, offset: 0 });
+        const second = await listCatalogResourcePage({ ...query, offset: 2 });
+        const expected = ["alpha", "beta", "delta", "gamma"];
+        if (direction === "desc") expected.reverse();
+        expect(first.total).toBe(4);
+        expect(second.total).toBe(4);
+        expect(first.items.map((item) => item.name)).toEqual(expected.slice(0, 2));
+        expect(second.items.map((item) => item.name)).toEqual(expected.slice(2));
+      } finally {
+        ingestionList.mockRestore();
+      }
+    },
+  );
+
   it("sends schema to the server so totals and pages are filtered consistently", async () => {
     getMock.mockResolvedValue({
       data: {

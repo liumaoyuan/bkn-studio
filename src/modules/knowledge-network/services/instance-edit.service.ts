@@ -5,14 +5,27 @@
  * Conditions. See LICENSE for the full text.
  */
 
+import JSONBig from "json-bigint";
+
+import i18n from "@/app/locales/i18n";
+import {
+  transformPrecisionSafeJSONRequest,
+  transformPrecisionSafeJSONResponse,
+} from "@/framework/request/precision-safe-json";
 import { http } from "@/framework/request/http";
-import { getKnowledgeNetworkObjectTypeDetail } from "@/modules/knowledge-network/services/object-type.service";
+import { getObjectTypeResourceDetail } from "@/modules/knowledge-network/services/object-type-resource.service";
+import {
+  getKnowledgeNetworkObjectTypeDetail,
+  listObjectTypeInstancesForMount,
+} from "@/modules/knowledge-network/services/object-type.service";
 import {
   getKnowledgeNetworkRelationTypeDetail,
   listKnowledgeNetworkRelationTypes,
 } from "@/modules/knowledge-network/services/relation-type.service";
 
+export type InstanceValues = Record<string, string | number | null | undefined>;
 export type InstanceField = {
+  resourceField: string;
   name: string;
   displayName: string;
   type: string;
@@ -24,6 +37,8 @@ export type InstanceEditorSchema = {
   objectTypeId: string;
   objectTypeName: string;
   resourceId: string;
+  category: "table" | "dataset";
+  identityFields: string[];
   fields: InstanceField[];
 };
 
@@ -51,13 +66,23 @@ function toText(value: unknown): string {
   return "";
 }
 
-function asRecord(value: unknown): Record<string, unknown> | null {
-  return value && typeof value === "object" ? (value as Record<string, unknown>) : null;
-}
-
 function propertyTypeToInput(type: string): "text" | "number" | "boolean" | "datetime" {
   const normalized = type.toLowerCase();
-  if (normalized.includes("int") || normalized.includes("number") || normalized.includes("float")) {
+  if (
+    [
+      "integer",
+      "unsigned integer",
+      "unsigned_integer",
+      "large_integer",
+      "large integer",
+      "number",
+      "float",
+      "decimal",
+      "int",
+      "bigint",
+      "double",
+    ].includes(normalized)
+  ) {
     return "number";
   }
   if (normalized.includes("bool")) {
@@ -84,75 +109,201 @@ export async function loadInstanceEditorSchema(
   if (!resourceId) {
     return null;
   }
-  const fields: InstanceField[] = (detail.dataProperties ?? []).map((property) => ({
-    name: property.name,
-    displayName: property.displayName || property.name,
-    type: property.type,
-    primaryKey: Boolean(property.primaryKey),
-    required: Boolean(property.primaryKey),
-  }));
+  const resource = await getObjectTypeResourceDetail(resourceId);
+  if (
+    !resource ||
+    resource.id !== resourceId ||
+    (resource.category !== "table" && resource.category !== "dataset")
+  ) {
+    throw new Error(i18n.t("knowledgeNetwork.instanceEditorUnsupported"));
+  }
+  const columns = resource.schema_definition ?? [];
+  const fields: InstanceField[] = detail.dataProperties.map((property) => {
+    const resourceField = property.mappedField?.name || property.name;
+    const column = columns.find((item) => item.name === resourceField);
+    if (!column)
+      throw new Error(i18n.t("knowledgeNetwork.instanceEditorMapping", { field: property.name }));
+    return {
+      resourceField,
+      name: property.name,
+      displayName: property.displayName || property.name,
+      type: column.type || property.type,
+      primaryKey: property.primaryKey,
+      required: property.primaryKey,
+    };
+  });
+  if (new Set(fields.map((field) => field.resourceField)).size !== fields.length) {
+    throw new Error(i18n.t("knowledgeNetwork.instanceEditorDuplicateMapping"));
+  }
+  // Vega prioritizes index keys. Discovery may store the original column names.
+  const indexKeys = resource.index_config?.primary_key_fields;
+  const keys = (
+    indexKeys?.length ? indexKeys : (resource.source_metadata?.primary_keys ?? [])
+  ).filter((key) => typeof key === "string" && key.trim());
+  const identityFields =
+    resource.category === "table"
+      ? keys.map(
+          (key) =>
+            columns.find((c) => c.name === key)?.name ??
+            columns.find((c) => c.original_name === key)?.name ??
+            key,
+        )
+      : fields.filter((field) => field.primaryKey).map((field) => field.resourceField);
+  for (const field of fields) {
+    if (identityFields.includes(field.resourceField)) field.primaryKey = true;
+  }
   return {
     objectTypeId,
     objectTypeName: detail.name,
     resourceId,
+    category: resource.category,
+    identityFields,
     fields,
   };
 }
 
-function toDocument(
-  fields: InstanceField[],
-  values: Record<string, string>,
-): Record<string, unknown> {
-  const doc: Record<string, unknown> = {};
-  fields.forEach((field) => {
+const preciseJSON = JSONBig();
+const writeConfig = {
+  headers: { "Content-Type": "application/json" },
+  skipErrorToast: true,
+  transformRequest: transformPrecisionSafeJSONRequest,
+  transformResponse: transformPrecisionSafeJSONResponse,
+};
+
+function resourcePath(schema: InstanceEditorSchema) {
+  return `/vega-backend/v1/resources/${encodeURIComponent(schema.resourceId)}`;
+}
+
+function fieldValue(field: InstanceField, raw: string | number | null): unknown {
+  if (raw === null || raw === "") return null;
+  const value = String(raw);
+  const input = propertyTypeToInput(field.type);
+  if (input === "number") {
+    const text = value.trim();
+    if (/^-?(?:0|[1-9]\d*)(?:\.\d+)?(?:[eE][+-]?\d+)?$/.test(text)) {
+      return preciseJSON.parse(text) as unknown;
+    }
+  } else if (input === "boolean") {
+    if (value === "true" || value === "1") return true;
+    if (value === "false" || value === "0") return false;
+  } else {
+    return value;
+  }
+  throw new Error(
+    i18n.t("knowledgeNetwork.instanceEditorInvalidValue", { field: field.displayName }),
+  );
+}
+
+function mappedValues(
+  schema: InstanceEditorSchema,
+  values: InstanceValues,
+  original?: InstanceValues,
+) {
+  const result: Record<string, unknown> = Object.create(null);
+  for (const field of schema.fields) {
     const raw = values[field.name];
-    if (raw === undefined) {
-      return;
-    }
-    if (field.primaryKey) {
-      doc[field.name] = raw;
-      return;
-    }
-    if (raw === "") {
-      doc[field.name] = null;
-      return;
-    }
-    doc[field.name] = propertyTypeToInput(field.type) === "number" ? Number(raw) : raw;
-  });
-  return doc;
+    if (
+      raw === undefined ||
+      (original && (field.primaryKey || String(raw ?? "") === String(original[field.name] ?? "")))
+    )
+      continue;
+    result[field.resourceField] = fieldValue(field, raw);
+  }
+  return result;
+}
+
+function originalIdentity(schema: InstanceEditorSchema, original: InstanceValues) {
+  const identity: Record<string, unknown> = Object.create(null);
+  for (const name of schema.identityFields) {
+    const field = schema.fields.find((item) => item.resourceField === name);
+    const value = field && original[field.name];
+    if (
+      !field ||
+      value == null ||
+      value === "" ||
+      (typeof value === "number" && Number.isInteger(value) && !Number.isSafeInteger(value))
+    )
+      throw new Error(i18n.t("knowledgeNetwork.instanceEditorMissingIdentity"));
+    identity[name] = fieldValue(field, value);
+  }
+  if (!schema.identityFields.length)
+    throw new Error(i18n.t("knowledgeNetwork.instanceEditorMissingIdentity"));
+  return identity;
+}
+
+// A graph node ID may be synthetic. Resolve exactly one document by its original key.
+async function documentPath(schema: InstanceEditorSchema, identity: Record<string, unknown>) {
+  const path = resourcePath(schema) + "/data";
+  const conditions = Object.entries(identity).map(([field, value]) => ({
+    field,
+    operation: "==",
+    value_from: "const",
+    value,
+  }));
+  const { data } = await http.post<{ entries?: Record<string, unknown>[] }>(
+    path,
+    {
+      filter_condition:
+        conditions.length === 1 ? conditions[0] : { operation: "and", sub_conditions: conditions },
+      paging: { mode: "single", limit: 2, offset: 0 },
+    },
+    { ...writeConfig, headers: { ...writeConfig.headers, "X-HTTP-Method-Override": "GET" } },
+  );
+  const doc = data.entries?.length === 1 ? data.entries[0] : undefined;
+  if (
+    !doc ||
+    typeof doc._id !== "string" ||
+    !doc._id ||
+    doc._id.includes(",") ||
+    conditions.some(
+      ({ field, value }) => doc[field] == null || String(doc[field]) !== String(value),
+    )
+  ) {
+    throw new Error(i18n.t("knowledgeNetwork.instanceEditorDocumentMissing"));
+  }
+  return path + "/" + encodeURIComponent(doc._id);
 }
 
 export async function createInstance(
   schema: InstanceEditorSchema,
-  values: Record<string, string>,
-): Promise<string | null> {
-  const response = await http.post<unknown>(
-    `/vega-backend/v1/resources/${schema.resourceId}/data`,
-    [toDocument(schema.fields, values)],
-  );
-  const data = asRecord(response.data);
-  const ids = Array.isArray(data?.ids) ? (data.ids as unknown[]) : [];
-  if (ids.length > 0) {
-    return String(ids[0]);
+  values: InstanceValues,
+): Promise<void> {
+  const body = mappedValues(schema, values);
+  if (schema.category === "table") {
+    await http.post(resourcePath(schema) + "/rows", { values: body }, writeConfig);
+    return;
   }
-  const entries = Array.isArray(data?.entries) ? (data.entries as unknown[]) : [];
-  const first = asRecord(entries[0]);
-  return first ? toText(first.id) : null;
+  await http.post(resourcePath(schema) + "/data", body, {
+    ...writeConfig,
+    headers: { ...writeConfig.headers, "X-HTTP-Method-Override": "POST" },
+  });
 }
 
 export async function updateInstance(
   schema: InstanceEditorSchema,
-  docId: string,
-  values: Record<string, string>,
+  original: InstanceValues,
+  values: InstanceValues,
 ): Promise<void> {
-  await http.put(
-    `/vega-backend/v1/resources/${schema.resourceId}/data/${encodeURIComponent(docId)}`,
-    toDocument(schema.fields, values),
-  );
+  const patch = mappedValues(schema, values, original);
+  if (!Object.keys(patch).length) return;
+  const identity = originalIdentity(schema, original);
+  if (schema.category === "table") {
+    await http.patch(resourcePath(schema) + "/rows", { identity, patch }, writeConfig);
+    return;
+  }
+  await http.patch(await documentPath(schema, identity), patch, writeConfig);
 }
 
-export async function deleteInstance(resourceId: string, docId: string): Promise<void> {
-  await http.delete(`/vega-backend/v1/resources/${resourceId}/data/${encodeURIComponent(docId)}`);
+export async function deleteInstance(
+  schema: InstanceEditorSchema,
+  original: InstanceValues,
+): Promise<void> {
+  const identity = originalIdentity(schema, original);
+  if (schema.category === "table") {
+    await http.delete(resourcePath(schema) + "/rows", { ...writeConfig, data: { identity } });
+    return;
+  }
+  await http.delete(await documentPath(schema, identity), { skipErrorToast: true });
 }
 
 /**
@@ -195,26 +346,11 @@ export async function loadRelationTargets(
   targetObjectTypeId: string,
   remoteField: string,
 ): Promise<Array<{ id: string; label: string; value: string }>> {
-  const schema = await loadInstanceEditorSchema(networkId, targetObjectTypeId);
-  if (!schema) {
-    return [];
-  }
-  const response = await http.post<unknown>(
-    `/vega-backend/v1/resources/${schema.resourceId}/data`,
-    { limit: 100, offset: 0 },
-    {
-      headers: { "X-HTTP-Method-Override": "GET" },
-      skipErrorToast: true,
-    },
-  );
-  const data = asRecord(response.data);
-  const rows = Array.isArray(data?.entries) ? (data.entries as unknown[]) : [];
+  const { rows } = await listObjectTypeInstancesForMount(networkId, targetObjectTypeId, {
+    limit: 100,
+  });
   return rows
-    .map((raw, index) => {
-      const entry = asRecord(raw);
-      if (!entry) {
-        return null;
-      }
+    .map((entry, index) => {
       const value = toText(entry[remoteField]);
       if (!value) {
         return null;

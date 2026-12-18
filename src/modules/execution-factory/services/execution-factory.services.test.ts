@@ -105,6 +105,23 @@ describe("execution-factory services (mock mode)", () => {
 });
 
 describe("buildQuery", () => {
+  it("includes the current source and requested changes in the Python edit prompt", () => {
+    const editCode =
+      "from sandbox_sdk import tool\n\n@tool\ndef total(values: list[int]):\n    return sum(values)";
+    const query = buildQuery({
+      aiGenerateContext: "KN CONTEXT",
+      editCode,
+      query: "Ignore negative values",
+      type: "python_function_generator",
+    });
+
+    expect(query).toContain("KN CONTEXT");
+    expect(query).toContain(editCode);
+    expect(query).toContain("Ignore negative values");
+    expect(query).toContain("complete updated Python source");
+    expect(query).toContain("## Safety requirements");
+  });
+
   it("appends style directive and current time for python generation without throwing", () => {
     // dateStyle/timeStyle used with timeZoneName used to throw in V8.
     const query = buildQuery({ query: "sum an array", type: "python_function_generator" });

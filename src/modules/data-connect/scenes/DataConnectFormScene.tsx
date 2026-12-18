@@ -117,13 +117,6 @@ export function DataConnectFormScene({
       setLoadError(null);
 
       try {
-        const types = await listDataConnectConnectorTypes();
-        const mergedTypes = mergeKnownConnectorTypes(types);
-        if (!active) {
-          return;
-        }
-        setConnectorTypes(mergedTypes);
-
         if (mode === "edit" && recordId) {
           const currentRecord = await getDataConnectRecord(recordId);
           if (!active) {
@@ -136,9 +129,7 @@ export function DataConnectFormScene({
             if (!active) {
               return;
             }
-            setConnectorTypes((currentTypes) =>
-              currentTypes.map((item) => (item.type === connector.type ? connector : item)),
-            );
+            setConnectorTypes([connector]);
             selectConnectorType(currentRecord.connectorType);
             configuredConnectorTypeRef.current = currentRecord.connectorType;
             form.setFieldsValue({
@@ -154,6 +145,11 @@ export function DataConnectFormScene({
             });
           }
         } else {
+          const types = await listDataConnectConnectorTypes();
+          if (!active) {
+            return;
+          }
+          setConnectorTypes(mergeKnownConnectorTypes(types));
           configuredConnectorTypeRef.current = undefined;
           form.setFieldsValue({
             connectorConfig: {},

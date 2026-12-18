@@ -46,6 +46,8 @@ export type FunctionAiGenerateInput = {
   type: FunctionAiGenerateType;
   query?: string;
   code?: string;
+  /** Current editor source for a Python edit. The backend reads only query for this generator. */
+  editCode?: string;
   /**
    * Host-owned localized context prepended to the python generation query. It is folded into the
    * query by buildQuery and never sent as a separate request field.

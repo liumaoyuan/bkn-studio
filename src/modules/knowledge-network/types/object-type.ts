@@ -45,7 +45,12 @@ export type ObjectTypeMappedField = {
 };
 
 export type ObjectTypeDataSource = {
+  ownerNetwork?: string;
+  ownerObject?: string;
+  revision?: number;
+  physicalTable?: string;
   dataSourceId?: string;
+  schema?: string;
   id: string;
   name: string;
   operations?: string[];
@@ -56,15 +61,20 @@ export type ObjectTypeResourceGroup = {
   id: string;
   name: string;
   parentId?: string;
+  schema?: string;
+  schemas?: string[];
   selectable?: boolean;
   type: string;
 };
 
 export type ObjectTypeResourceListQuery = {
   dataSourceId?: string;
+  dataSourceIds?: string[];
+  schema?: string;
   name?: string;
   page?: number;
   pageSize?: number;
+  signal?: AbortSignal;
 };
 
 export type ObjectTypeResourceListResult = {
@@ -194,6 +204,7 @@ export type ObjectTypeLogicMetricModelField = {
 };
 
 export type KnowledgeNetworkObjectTypeMutationPayload = {
+  resourceSync?: { object_version: number; resource_version: number; add_fields: string[] };
   color: string;
   conceptGroupIds: string[];
   dataProperties?: ObjectTypeDataProperty[];
@@ -207,6 +218,8 @@ export type KnowledgeNetworkObjectTypeMutationPayload = {
 };
 
 export type ObjectTypeDetail = KnowledgeNetworkObjectTypeRecord & {
+  revision?: number;
+  resourceShared?: boolean;
   dataProperties: ObjectTypeDataProperty[];
   dataSource?: ObjectTypeDataSource;
   displayKey: string;

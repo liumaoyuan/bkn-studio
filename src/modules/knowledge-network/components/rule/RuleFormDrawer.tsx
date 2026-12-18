@@ -5,6 +5,7 @@
  * Conditions. See LICENSE for the full text.
  */
 
+import { ThunderboltOutlined } from "@ant-design/icons";
 import { Alert, Button, Drawer, Form, Input } from "antd";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -12,11 +13,8 @@ import { useTranslation } from "react-i18next";
 import { useAppServices } from "@/framework/context/use-app-services";
 import { extractRequestErrorMessage } from "@/framework/request/error-message";
 import { RuleBranchActionEditor } from "@/modules/knowledge-network/components/rule/RuleBranchActionEditor";
-import type {
-  RuleActionFunctionOption,
-  RuleActionOption,
-} from "@/modules/knowledge-network/components/rule/RuleActionEditor";
 import { validateRuleBranches } from "@/modules/knowledge-network/lib/rule-action";
+import type { RuleAiCatalog, RuleFormValues } from "@/modules/knowledge-network/lib/rule-ai";
 import {
   collectRuleConditionObjectTypeIds,
   type RuleRelationScopeSource,
@@ -40,16 +38,12 @@ import type {
   RulePropertyOption,
 } from "@/modules/knowledge-network/types/rule";
 
+import { RuleAiModal } from "./RuleAiModal";
 import styles from "./RuleFormDrawer.module.css";
-
-type RuleFormValues = {
-  name: string;
-  comment: string;
-  branches: RuleBranchDraft[];
-};
 
 type RuleFormDrawerProps = {
   networkId: string;
+  networkName?: string;
   rule?: KnowledgeNetworkRule | null;
   open: boolean;
   onClose: () => void;
@@ -72,22 +66,32 @@ function toPropertyOptions(
   }));
 }
 
-export function RuleFormDrawer({ networkId, rule, open, onClose, onSaved }: RuleFormDrawerProps) {
+export function RuleFormDrawer({
+  networkId,
+  networkName,
+  rule,
+  open,
+  onClose,
+  onSaved,
+}: RuleFormDrawerProps) {
   const { t } = useTranslation();
   const { message } = useAppServices();
   const [form] = Form.useForm<RuleFormValues>();
   const watchedBranches = Form.useWatch("branches", form);
   const [submitting, setSubmitting] = useState(false);
+  const [aiCurrent, setAiCurrent] = useState<RuleFormValues>();
+  const [loadingCatalog, setLoadingCatalog] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
-  const [objectTypes, setObjectTypes] = useState<RuleActionOption[]>([]);
-  const [actionTypes, setActionTypes] = useState<RuleActionOption[]>([]);
-  const [functions, setFunctions] = useState<RuleActionFunctionOption[]>([]);
+  const [objectTypes, setObjectTypes] = useState<RuleAiCatalog["objectTypes"]>([]);
+  const [actionTypes, setActionTypes] = useState<RuleAiCatalog["actionTypes"]>([]);
+  const [functions, setFunctions] = useState<RuleAiCatalog["functions"]>([]);
   const [relations, setRelations] = useState<RuleRelationScopeSource[]>([]);
   const [propertiesByObjectType, setPropertiesByObjectType] = useState<
     Record<string, RulePropertyOption[]>
   >({});
 
   useEffect(() => {
+    setAiCurrent(undefined);
     if (!open) {
       return;
     }
@@ -106,14 +110,16 @@ export function RuleFormDrawer({ networkId, rule, open, onClose, onSaved }: Rule
             name: "",
           },
     );
-  }, [form, open, rule]);
+  }, [form, networkId, open, rule]);
 
   useEffect(() => {
     if (!open || !networkId) {
       return;
     }
     let cancelled = false;
-    void Promise.all([
+    setLoadingCatalog(true);
+    // A missing function or action grant must not hide object types available for text rules.
+    void Promise.allSettled([
       listKnowledgeNetworkObjectTypes(networkId, { skipErrorToast: true }),
       listKnowledgeNetworkActionTypes(networkId),
       listKnowledgeNetworkCapabilities(networkId, {
@@ -123,17 +129,33 @@ export function RuleFormDrawer({ networkId, rule, open, onClose, onSaved }: Rule
       }),
       listKnowledgeNetworkRelationTypes(networkId),
     ])
-      .then(([objectTypeRecords, actionTypeRecords, capabilityResult, relationRecords]) => {
+      .then(([objects, actions, capabilities, links]) => {
         if (cancelled) return;
+        const objectTypeRecords = objects.status === "fulfilled" ? objects.value : [];
+        const actionTypeRecords = actions.status === "fulfilled" ? actions.value : [];
+        const functionRecords =
+          capabilities.status === "fulfilled" ? capabilities.value.entries : [];
+        const relationRecords = links.status === "fulfilled" ? links.value : [];
         setObjectTypes(objectTypeRecords.map((entry) => ({ label: entry.name, value: entry.id })));
-        setActionTypes(actionTypeRecords.map((entry) => ({ label: entry.name, value: entry.id })));
+        setActionTypes(
+          actionTypeRecords.map((entry) => ({
+            label: entry.name,
+            value: entry.id,
+            description: entry.description?.slice(0, 200),
+            objectTypeId: entry.objectTypeId,
+          })),
+        );
         setFunctions(
-          capabilityResult.entries
+          functionRecords
             .filter(
-              (entry) => entry.metadataType === "function" && entry.capabilityType === "function",
+              (entry) =>
+                entry.metadataType === "function" &&
+                entry.capabilityType === "function" &&
+                entry.status !== "missing",
             )
             .map((entry) => ({
               boxId: entry.boxId,
+              description: entry.description?.slice(0, 200),
               label: entry.boxName ? `${entry.boxName} / ${entry.name}` : entry.name,
               toolId: entry.capabilityId,
               toolName: entry.name,
@@ -150,13 +172,8 @@ export function RuleFormDrawer({ networkId, rule, open, onClose, onSaved }: Rule
           })),
         );
       })
-      .catch(() => {
-        if (!cancelled) {
-          setObjectTypes([]);
-          setActionTypes([]);
-          setFunctions([]);
-          setRelations([]);
-        }
+      .finally(() => {
+        if (!cancelled) setLoadingCatalog(false);
       });
     return () => {
       cancelled = true;
@@ -264,9 +281,16 @@ export function RuleFormDrawer({ networkId, rule, open, onClose, onSaved }: Rule
       destroyOnHidden
       footer={
         <div className={styles.footer}>
+          <Button
+            disabled={submitting || loadingCatalog}
+            icon={<ThunderboltOutlined />}
+            onClick={() => setAiCurrent(form.getFieldsValue())}
+          >
+            {t(rule ? "knowledgeNetwork.ruleAiEdit" : "knowledgeNetwork.ruleAiGenerate")}
+          </Button>
           <Button onClick={onClose}>{t("common.cancel")}</Button>
           <Button loading={submitting} onClick={() => void handleSave()} type="primary">
-            {t("common.save")}
+            {t(rule ? "common.save" : "knowledgeNetwork.ruleCreateSubmit")}
           </Button>
         </div>
       }
@@ -304,6 +328,21 @@ export function RuleFormDrawer({ networkId, rule, open, onClose, onSaved }: Rule
           />
         </Form.Item>
       </Form>
+      {open && aiCurrent ? (
+        <RuleAiModal
+          catalog={{ actionTypes, functions, objectTypes, relations }}
+          current={aiCurrent}
+          editing={Boolean(rule)}
+          networkId={networkId}
+          networkName={networkName || networkId}
+          onApply={(draft) => {
+            form.setFieldsValue(draft);
+            setFormError(null);
+            setAiCurrent(undefined);
+          }}
+          onClose={() => setAiCurrent(undefined)}
+        />
+      ) : null}
     </Drawer>
   );
 }

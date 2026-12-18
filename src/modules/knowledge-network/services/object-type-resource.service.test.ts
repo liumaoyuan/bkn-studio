@@ -26,6 +26,66 @@ describe("object-type-resource.service", () => {
     vi.unstubAllEnvs();
   });
 
+  it("distinguishes a missing object resource from a failed lookup", async () => {
+    const { findObjectResource } =
+      await import("@/modules/knowledge-network/services/object-type-resource.service");
+    getMock.mockResolvedValueOnce({ data: { entries: [] } });
+    await expect(findObjectResource("kn-1", "orders")).resolves.toBeNull();
+    getMock.mockRejectedValueOnce(new Error("Forbidden"));
+    await expect(findObjectResource("kn-1", "orders")).rejects.toThrow("Forbidden");
+    expect(postMock).not.toHaveBeenCalled();
+  });
+
+  it("creates a physical table resource with a system-generated ID", async () => {
+    const { createObjectResource } =
+      await import("@/modules/knowledge-network/services/object-type-resource.service");
+    postMock.mockResolvedValueOnce({ data: { id: "019a5f5e-7c1d-7f00-8a5f-000000000001" } });
+    const binding = await createObjectResource(
+      "kn-1",
+      "catalog-1",
+      "Orders",
+      [
+        {
+          displayKey: true,
+          displayName: "Order number",
+          incrementalKey: false,
+          name: "order_id",
+          primaryKey: true,
+          type: "string",
+        },
+      ],
+      "bkn",
+      { id: "orders", description: "Order detail" },
+    );
+    expect(binding.source).toMatchObject({
+      id: "019a5f5e-7c1d-7f00-8a5f-000000000001",
+      dataSourceId: "catalog-1",
+      schema: "bkn",
+    });
+    expect(postMock).toHaveBeenCalledWith(
+      "/vega-backend/v1/resources",
+      expect.objectContaining({
+        auto_create_table: true,
+        object_owner: { kn_id: "kn-1", object_type_id: "orders" },
+        description: "Order detail",
+        category: "table",
+        catalog_id: "catalog-1",
+        schema: "bkn",
+        source_metadata: { primary_keys: ["order_id"] },
+        schema_definition: [
+          expect.objectContaining({
+            name: "order_id",
+            display_name: "Order number",
+            type: "string",
+          }),
+        ],
+        status: "active",
+      }),
+      { skipErrorToast: true },
+    );
+    expect(postMock.mock.calls[0]?.[1]).not.toHaveProperty("id");
+  });
+
   it("uses Vega paging for the object-type resource preview", async () => {
     getMock.mockResolvedValue({
       data: {
@@ -100,6 +160,66 @@ describe("object-type-resource.service", () => {
     expect(postMock).toHaveBeenCalledOnce();
   });
 
+  it("only lists physical catalog groups for the object editor", async () => {
+    getMock
+      .mockResolvedValueOnce({
+        data: {
+          entries: [
+            {
+              id: "p",
+              name: "Orders",
+              type: "physical",
+              connector_type: "mysql",
+              schemas: ["test", "bkn", "test"],
+            },
+            { id: "l", name: "Internal", type: "logical", connector_type: "" },
+          ],
+          total_count: 2,
+        },
+      })
+      .mockResolvedValueOnce({ data: { entries: [], total_count: 0 } });
+    const { listObjectTypeResourceGroups } =
+      await import("@/modules/knowledge-network/services/object-type-resource.service");
+
+    const groups = await listObjectTypeResourceGroups("kn-1", true);
+    expect(groups.map((group) => group.id)).toEqual(["source-type:mysql", "p"]);
+    expect(groups[1].schemas).toEqual(["bkn", "test"]);
+    expect(getMock).toHaveBeenCalledWith("/vega-backend/v1/catalogs", {
+      params: expect.objectContaining({ type: "physical" }),
+    });
+  });
+
+  it("paginates search results across the selected physical catalogs only", async () => {
+    const { queryObjectTypeResources } =
+      await import("@/modules/knowledge-network/services/object-type-resource.service");
+    getMock
+      .mockResolvedValueOnce({
+        data: {
+          entries: [
+            { id: "a", catalog_id: "p1", update_time: 3 },
+            { id: "b", catalog_id: "p1", update_time: 1 },
+          ],
+          total_count: 2,
+        },
+      })
+      .mockResolvedValueOnce({
+        data: { entries: [{ id: "c", catalog_id: "p2", update_time: 2 }], total_count: 1 },
+      });
+    const result = await queryObjectTypeResources("kn-1", {
+      dataSourceIds: ["p1", "p2"],
+      name: "Orders",
+      page: 2,
+      pageSize: 1,
+    });
+    expect(result).toMatchObject({ items: [{ id: "c" }], total: 3 });
+    expect(getMock).toHaveBeenCalledTimes(2);
+    for (const id of ["p1", "p2"]) {
+      expect(getMock).toHaveBeenCalledWith("/vega-backend/v1/resources", {
+        params: expect.objectContaining({ catalog_id: id, name: "Orders" }),
+      });
+    }
+  });
+
   it("preserves resource search name casing for backend requests", async () => {
     getMock.mockResolvedValue({ data: { entries: [], total_count: 0 } });
     const { queryObjectTypeResources } =
@@ -107,6 +227,7 @@ describe("object-type-resource.service", () => {
 
     await queryObjectTypeResources("kn-1", {
       dataSourceId: "catalog-1",
+      schema: "test",
       name: "  Supply_DEMO  ",
       page: 2,
       pageSize: 20,
@@ -115,6 +236,7 @@ describe("object-type-resource.service", () => {
     expect(getMock).toHaveBeenCalledWith("/vega-backend/v1/resources", {
       params: {
         catalog_id: "catalog-1",
+        schema: "test",
         limit: 20,
         name: "Supply_DEMO",
         offset: 20,

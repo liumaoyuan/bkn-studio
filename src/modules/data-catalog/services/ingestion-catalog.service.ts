@@ -238,7 +238,9 @@ function mapDataset(item: SpaceDataset, catalogId: string): CatalogResource {
     operations: ["view_detail", "query_data"],
     rowCount: item.dataset.record_count,
     schema: [],
+    schemaName: parseIngestionDatabaseEndpoint(item.space.database_label)?.databaseName,
     sourceIdentifier: `${item.space.name} / ${item.dataset.slug}`,
+    status: "active",
     tags: [
       item.dataset.data_type,
       ...((item.dataset.tables?.length ?? 0) > 1 ? ["multi_table"] : []),
@@ -263,7 +265,9 @@ function mapTable(item: SpaceDataset, table: IngestionTable, catalogId: string):
     operations: ["view_detail", "query_data"],
     rowCount: table.record_count,
     schema: [],
+    schemaName: parseIngestionDatabaseEndpoint(item.space.database_label)?.databaseName,
     sourceIdentifier: `${item.space.name} / ${item.dataset.slug} / ${table.slug}`,
+    status: "active",
     tags: [table.table_type],
     updateTime: updatedAt,
   };
@@ -321,22 +325,34 @@ export async function getIngestionCatalogRecord(keyword = ""): Promise<CatalogRe
 export async function listIngestionCatalogResources(
   query: ResourceListQuery,
 ): Promise<{ items: CatalogResource[]; total: number }> {
-  if (query.category && !["dataset", "table"].includes(query.category)) {
+  if (
+    (query.category && !["dataset", "table"].includes(query.category)) ||
+    query.enabled === false ||
+    (query.status && query.status !== "active") ||
+    query.lastDiscoverStatus
+  ) {
     return { items: [], total: 0 };
   }
   const bindings = await listIngestionCatalogBindings();
   // 传了真实 catalogId 时，只返回绑定到该数据连接的数据集；否则只返回尚未绑定连接的（兼容旧目录）。
   const targetedCatalogId =
     query.catalogId && query.catalogId !== DATA_INGESTION_CATALOG_ID ? query.catalogId : null;
-  const allowedSpaceIds = new Set(
-    bindings
-      .filter((binding) =>
-        targetedCatalogId ? binding.catalogId === targetedCatalogId : binding.catalogId === null,
-      )
-      .map((binding) => binding.spaceId),
-  );
-  const items = (await listAllDatasets(query.keyword))
-    .filter((item) => allowedSpaceIds.has(item.space.id))
+  const spaces = bindings
+    .filter((binding) => binding.catalogId === targetedCatalogId)
+    .filter(
+      (binding) =>
+        !query.schema ||
+        parseIngestionDatabaseEndpoint(binding.databaseLabel)?.databaseName === query.schema,
+    )
+    .map((binding): IngestionSpace => ({
+      id: binding.spaceId,
+      name: binding.spaceName,
+      database_label: binding.databaseLabel,
+    }));
+  const items = (
+    await Promise.all(spaces.map((space) => listDatasetsForSpace(space, query.keyword ?? "")))
+  )
+    .flat()
     .flatMap((item) => [
       ...(query.category && query.category !== "dataset"
         ? []
@@ -347,7 +363,9 @@ export async function listIngestionCatalogResources(
             mapTable(item, table, targetedCatalogId ?? DATA_INGESTION_CATALOG_ID),
           )),
     ]);
-  items.sort((left, right) => left.name.localeCompare(right.name));
+  items.sort(
+    (left, right) => left.name.localeCompare(right.name) || left.id.localeCompare(right.id),
+  );
   if (query.direction === "desc") {
     items.reverse();
   }

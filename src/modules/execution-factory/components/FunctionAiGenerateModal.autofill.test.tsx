@@ -108,14 +108,27 @@ describe("FunctionAiGenerateModal metadata auto-fill", () => {
     const onApply = vi.fn();
     const onClose = vi.fn();
 
-    render(<FunctionAiGenerateModal onApply={onApply} onClose={onClose} open />);
+    render(
+      <FunctionAiGenerateModal initialCode="template" onApply={onApply} onClose={onClose} open />,
+    );
 
     await generateAndApply();
 
     await waitFor(() => expect(onApply).toHaveBeenCalledTimes(1));
+    expect(mocks.generateFunctionStream).toHaveBeenCalledWith(
+      expect.objectContaining({ editCode: undefined, query: "query ships" }),
+      expect.any(Object),
+      expect.any(AbortSignal),
+    );
     expect(onApply).toHaveBeenCalledWith({ code: CODE, type: "code" });
     expect(mocks.generateFunction).not.toHaveBeenCalled();
     await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
+  });
+
+  it("disables edits when the editor contains only whitespace", async () => {
+    render(<FunctionAiGenerateModal initialCode="   " mode="edit" onClose={vi.fn()} open />);
+    expect(await screen.findByText("executionFactory.functionAiEditMissingCode")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "executionFactory.functionAiEdit" })).toBeDisabled();
   });
 
   it("keeps the applied code when metadata generation fails", async () => {
