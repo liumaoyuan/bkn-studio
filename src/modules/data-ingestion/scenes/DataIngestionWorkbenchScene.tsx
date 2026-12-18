@@ -996,6 +996,7 @@ export function DataIngestionWorkbenchScene({
   }, []);
 
   const [selectedCatalogDatasetId, setSelectedCatalogDatasetId] = useState("");
+  const [selectedCatalogTableId, setSelectedCatalogTableId] = useState("");
   const [datasetSearch, setDatasetSearch] = useState("");
   const [catalogDatasetPage, setCatalogDatasetPage] = useState(1);
   const [recordSearch, setRecordSearch] = useState("");
@@ -1102,6 +1103,26 @@ export function DataIngestionWorkbenchScene({
   const selectedCatalogDataset = datasets.find(
     (dataset) => dataset.id === selectedCatalogDatasetId,
   );
+  const selectedCatalogTables = useMemo(
+    () => selectedCatalogDataset?.tables ?? [],
+    [selectedCatalogDataset],
+  );
+  const selectedCatalogTable = selectedCatalogTables.find(
+    (table) => table.id === selectedCatalogTableId,
+  );
+  useEffect(() => {
+    setSelectedCatalogTableId((current) => {
+      if (current && selectedCatalogTables.some((table) => table.id === current)) {
+        return current;
+      }
+      return (
+        selectedCatalogDataset?.default_table_id ||
+        selectedCatalogTables.find((table) => table.is_default)?.id ||
+        selectedCatalogTables[0]?.id ||
+        ""
+      );
+    });
+  }, [selectedCatalogDataset?.default_table_id, selectedCatalogDatasetId, selectedCatalogTables]);
   const activeSpace = spaces.find((space) => space.id === activeSpaceId);
   const hasActiveScanJobs = scanJobs.some((job) => ["queued", "running"].includes(job.status));
   const visibleDatasets = useMemo(() => {
@@ -1445,12 +1466,17 @@ export function DataIngestionWorkbenchScene({
           setDatasets(nextDatasets);
           void publishPendingDatasets(nextDatasets);
         }
-        if (activeView === "catalog" && selectedCatalogDatasetId) {
-          const nextRecords = await dataIngestionService.listRecords(selectedCatalogDatasetId, {
-            page: recordsPage,
-            pageSize: DEFAULT_PAGE_SIZE,
-            query: recordSearch,
-          });
+        if (activeView === "catalog" && selectedCatalogDatasetId && selectedCatalogTableId) {
+          const nextRecords = await dataIngestionService.listTableRecordsForSpace(
+            activeSpaceId,
+            selectedCatalogDatasetId,
+            selectedCatalogTableId,
+            {
+              page: recordsPage,
+              pageSize: DEFAULT_PAGE_SIZE,
+              query: recordSearch,
+            },
+          );
           if (requestId !== liveDataRequestIdRef.current) {
             return;
           }
@@ -1472,12 +1498,13 @@ export function DataIngestionWorkbenchScene({
       recordSearch,
       recordsPage,
       selectedCatalogDatasetId,
+      selectedCatalogTableId,
     ],
   );
 
   const loadRecords = useCallback(
-    async (datasetId = selectedCatalogDatasetId, page = 1) => {
-      if (!activeSpaceId || !datasetId) {
+    async (datasetId = selectedCatalogDatasetId, page = 1, tableId = selectedCatalogTableId) => {
+      if (!activeSpaceId || !datasetId || !tableId) {
         setRecords([]);
         setRecordsTotal(0);
         return;
@@ -1485,11 +1512,16 @@ export function DataIngestionWorkbenchScene({
       const requestId = ++recordsRequestIdRef.current;
       setRecordsLoading(true);
       try {
-        const result = await dataIngestionService.listRecords(datasetId, {
-          page,
-          pageSize: DEFAULT_PAGE_SIZE,
-          query: recordSearch,
-        });
+        const result = await dataIngestionService.listTableRecordsForSpace(
+          activeSpaceId,
+          datasetId,
+          tableId,
+          {
+            page,
+            pageSize: DEFAULT_PAGE_SIZE,
+            query: recordSearch,
+          },
+        );
         if (requestId !== recordsRequestIdRef.current) {
           return;
         }
@@ -1517,7 +1549,7 @@ export function DataIngestionWorkbenchScene({
         }
       }
     },
-    [activeSpaceId, message, recordSearch, selectedCatalogDatasetId, t],
+    [activeSpaceId, message, recordSearch, selectedCatalogDatasetId, selectedCatalogTableId, t],
   );
 
   const loadDataSpaces = useCallback(async () => {
@@ -1636,11 +1668,24 @@ export function DataIngestionWorkbenchScene({
   }, [hasActiveScanJobs, loadLiveIngestionData]);
 
   useEffect(() => {
-    if (spacesReady && activeSpaceId && activeView === "catalog") {
+    if (
+      spacesReady &&
+      activeSpaceId &&
+      activeView === "catalog" &&
+      selectedCatalogDatasetId &&
+      selectedCatalogTableId
+    ) {
       setRecordsPage(1);
       void loadRecords(selectedCatalogDatasetId, 1);
     }
-  }, [activeSpaceId, activeView, loadRecords, selectedCatalogDatasetId, spacesReady]);
+  }, [
+    activeSpaceId,
+    activeView,
+    loadRecords,
+    selectedCatalogDatasetId,
+    selectedCatalogTableId,
+    spacesReady,
+  ]);
 
   useEffect(() => {
     if (
@@ -1947,8 +1992,25 @@ export function DataIngestionWorkbenchScene({
     if (!selectedCatalogDataset && !datasetDetailDataset) {
       return;
     }
-    setProvenanceTableId(table?.id || record?.table_id || datasetDetailTableId || "");
-    setProvenanceTableName(table?.display_name || record?.table_name || "");
+    const fallbackTable =
+      selectedCatalogTable ||
+      selectedCatalogDataset?.tables?.find((item) => item.is_default) ||
+      selectedCatalogDataset?.tables?.[0];
+    setProvenanceTableId(
+      table?.id ||
+        record?.table_id ||
+        datasetDetailTableId ||
+        selectedCatalogTableId ||
+        fallbackTable?.id ||
+        "",
+    );
+    setProvenanceTableName(
+      table?.display_name ||
+        record?.table_name ||
+        selectedCatalogTable?.display_name ||
+        fallbackTable?.display_name ||
+        "",
+    );
     if (table && datasetDetailOpen) {
       provenanceReturnDetailRef.current = true;
       setDatasetDetailOpen(false);
@@ -3698,6 +3760,10 @@ export function DataIngestionWorkbenchScene({
         render: (_: unknown, item: DataIngestionDatasetRecord) => (
           <Button
             onClick={() => {
+              setProvenanceTableId(
+                item.table_id || selectedCatalogTableId || selectedCatalogTable?.id || "",
+              );
+              setProvenanceTableName(item.table_name || selectedCatalogTable?.display_name || "");
               setProvenanceRecord(item);
               setProvenanceOpen(true);
             }}
@@ -3708,7 +3774,7 @@ export function DataIngestionWorkbenchScene({
         ),
       },
     ];
-  }, [records, t]);
+  }, [records, selectedCatalogTable, selectedCatalogTableId, t]);
 
   const contractFieldColumns = useMemo<ColumnsType<DataIngestionDatasetFieldSchema>>(
     () => [
@@ -5427,6 +5493,26 @@ export function DataIngestionWorkbenchScene({
         <Card
           extra={
             <Space wrap>
+              {selectedCatalogTables.length > 1 ? (
+                <Select
+                  onChange={(tableId: string) => {
+                    setSelectedCatalogTableId(tableId);
+                    setRecordsPage(1);
+                    setRecordSearch("");
+                    setRecords([]);
+                    setRecordsTotal(0);
+                  }}
+                  options={selectedCatalogTables.map((table) => ({
+                    label: `${table.display_name} · ${t("dataIngestion.assets.records", {
+                      count: table.record_count,
+                    })}`,
+                    value: table.id,
+                  }))}
+                  placeholder={t("dataIngestion.detail.tableSelector")}
+                  style={{ width: 240 }}
+                  value={selectedCatalogTableId || undefined}
+                />
+              ) : null}
               <Button
                 disabled={!selectedCatalogDataset}
                 icon={<ApartmentOutlined />}
