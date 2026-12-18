@@ -28,19 +28,18 @@ describe("data-ingestion module registration", () => {
     expect(dataIngestionModuleManifest.scenes[0].inputs).not.toContain("runId?");
   });
 
-  it("adds ingestion and version navigation entries under the data group", () => {
+  it("adds one ingestion navigation entry under the data group", () => {
     expect(dataIngestionNavigation.parentKey).toBe("general-business-knowledge-network");
-    expect(dataIngestionNavigation.items).toHaveLength(2);
-    expect(dataIngestionNavigation.items[0].permission).toBe("data_ingestion:view");
-    expect(dataIngestionNavigation.items[1]).toMatchObject({
-      path: "/data-ingestion/versions",
+    expect(dataIngestionNavigation.items).toHaveLength(1);
+    expect(dataIngestionNavigation.items[0]).toMatchObject({
+      path: "/data-ingestion",
       permission: "data_ingestion:view",
     });
   });
 
-  it("keeps the version workbench highlighted on the versions navigation item", () => {
-    const ingestionRoutes = dataIngestionRoutes.filter(
-      (route) => route.path?.startsWith("data-ingestion") && route.path !== "data-ingestion/versions",
+  it("keeps every ingestion workbench route highlighted on the data ingestion item", () => {
+    const ingestionRoutes = dataIngestionRoutes.filter((route) =>
+      route.path?.startsWith("data-ingestion"),
     );
     const versionsRoute = dataIngestionRoutes.find(
       (route) => route.path === "data-ingestion/versions",
@@ -53,7 +52,7 @@ describe("data-ingestion module registration", () => {
     }
     expect(versionsRoute?.handle).toMatchObject({
       console: {
-        menuKey: "data-ingestion-versions",
+        menuKey: "data-ingestion",
         titleKey: "dataIngestion.tabs.versions",
       },
     });
