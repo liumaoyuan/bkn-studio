@@ -1349,6 +1349,7 @@ export const dataIngestionEnUS = {
       templateDatasetBadge: "Template dataset",
       publicationPending: "Pending catalog publication",
       dataType: "Data type",
+      viewData: "View data",
       dataTypeHint:
         "Use Tabular / structured data for CSV, Excel, JSON, XML, YAML, and TSV; Documents for PDF, Word, and TXT; OCR data for OCR on images or scanned PDFs. Select the actual pipeline when ingesting.",
       dataTypeExamples: {
@@ -1688,6 +1689,15 @@ export const dataIngestionEnUS = {
       tableCount: "{{count}} tables",
       tableName: "Table",
       defaultTable: "Default table",
+      emptyTables: "This dataset has no tables",
+      currentVersion: "Current version",
+      tableTypes: {
+        tabular: "Structured table",
+        document: "Document table",
+        image: "Image table",
+        video: "Video table",
+        mixed: "Mixed table",
+      },
       fields: "Fields",
       quality: "Quality",
       publication: "Publication",

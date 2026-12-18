@@ -5,23 +5,19 @@
  * Conditions. See LICENSE for the full text.
  */
 
-import {
-  DeleteOutlined,
-  ExportOutlined,
-  FileTextOutlined,
-  HistoryOutlined,
-  ReloadOutlined,
-} from "@ant-design/icons";
+import { DeleteOutlined, ExportOutlined, HistoryOutlined, ReloadOutlined } from "@ant-design/icons";
 import {
   Alert,
   Button,
   Card,
+  Col,
   Descriptions,
   Drawer,
   Empty,
   Input,
   Modal,
   Popconfirm,
+  Row,
   Select,
   Skeleton,
   Space,
@@ -52,6 +48,10 @@ const PAGE_SIZE = 20;
 
 export type DatasetDetailTab =
   "records" | "tables" | "contract" | "quality" | "versions" | "publication";
+
+function normalizeDetailTab(tab: DatasetDetailTab): DatasetDetailTab {
+  return tab === "tables" ? "records" : tab;
+}
 
 interface DatasetDetailDrawerProps {
   canManage?: boolean;
@@ -125,7 +125,9 @@ export function DatasetDetailDrawer({
   const { message } = useAppServices();
   const [tables, setTables] = useState<DataIngestionDatasetTable[]>([]);
   const [selectedTableId, setSelectedTableId] = useState("");
-  const [activeTab, setActiveTab] = useState<DatasetDetailTab>(initialTab);
+  const [activeTab, setActiveTab] = useState<DatasetDetailTab>(() =>
+    normalizeDetailTab(initialTab),
+  );
   const [loadingTables, setLoadingTables] = useState(false);
   const [tablesError, setTablesError] = useState("");
   const [records, setRecords] = useState<DataIngestionDatasetRecord[]>([]);
@@ -279,7 +281,7 @@ export function DatasetDetailDrawer({
     const contextKey = `${dataset.id}|${initialTableId}|${initialTab}`;
     if (openedContextRef.current === contextKey) return;
     openedContextRef.current = contextKey;
-    setActiveTab(initialTab);
+    setActiveTab(normalizeDetailTab(initialTab));
     setSelectedTableId(initialTableId || dataset.default_table_id || dataset.tables?.[0]?.id || "");
     setTables(dataset.tables ?? []);
     setContract(null);
@@ -513,121 +515,6 @@ export function DatasetDetailDrawer({
     ];
   }, [onOpenProvenance, records, selectedTable, t]);
 
-  const tableColumns: ColumnsType<DataIngestionDatasetTable> = [
-    {
-      title: t("dataIngestion.detail.tableName"),
-      dataIndex: "display_name",
-      key: "name",
-      render: (value: string, table) => (
-        <Space wrap>
-          <Text strong>{value}</Text>
-          {table.is_default ? (
-            <Tag color="blue">{t("dataIngestion.detail.defaultTable")}</Tag>
-          ) : null}
-          <Tag>{table.table_type}</Tag>
-        </Space>
-      ),
-    },
-    {
-      title: t("dataIngestion.detail.fields"),
-      key: "fields",
-      width: 90,
-      render: (_, table) => table.field_schema?.length ?? 0,
-    },
-    {
-      title: t("dataIngestion.catalog.records"),
-      dataIndex: "record_count",
-      key: "records",
-      width: 100,
-    },
-    {
-      title: t("dataIngestion.runs.version"),
-      key: "version",
-      width: 90,
-      render: (_, table) =>
-        table.current_version_number ? `v${table.current_version_number}` : "-",
-    },
-    {
-      title: t("dataIngestion.detail.quality"),
-      dataIndex: "quality_status",
-      key: "quality",
-      width: 120,
-      render: (value: string) => (
-        <Tag color={statusColor(value)}>
-          {t(`dataIngestion.detail.statuses.${value}`, { defaultValue: value })}
-        </Tag>
-      ),
-    },
-    {
-      title: t("dataIngestion.detail.publication"),
-      dataIndex: "publication_status",
-      key: "publication",
-      width: 130,
-      render: (value: string) => (
-        <Tag color={statusColor(value)}>
-          {t(`dataIngestion.detail.statuses.${value}`, { defaultValue: value })}
-        </Tag>
-      ),
-    },
-    {
-      title: t("dataIngestion.detail.updatedAt"),
-      dataIndex: "updated_at",
-      key: "updatedAt",
-      width: 170,
-      render: formatTime,
-    },
-    {
-      title: t("dataIngestion.provenance.action"),
-      key: "actions",
-      width: 280,
-      render: (_, table) => (
-        <Space wrap>
-          <Button
-            onClick={() => {
-              selectTable(table.id);
-              setActiveTab("records");
-            }}
-            size="small"
-            type="link"
-          >
-            {t("dataIngestion.detail.viewRecords")}
-          </Button>
-          <Button
-            icon={<FileTextOutlined />}
-            onClick={() => {
-              selectTable(table.id);
-              setActiveTab("contract");
-            }}
-            size="small"
-            type="link"
-          >
-            {t("dataIngestion.contract.title")}
-          </Button>
-          <Button
-            onClick={() => {
-              selectTable(table.id);
-              setActiveTab("versions");
-            }}
-            size="small"
-            type="link"
-          >
-            {t("dataIngestion.versions.title")}
-          </Button>
-          {canManage ? (
-            <Popconfirm
-              onConfirm={() => void deleteTable(table.id)}
-              title={t("dataIngestion.detail.deleteTableConfirm")}
-            >
-              <Button danger icon={<DeleteOutlined />} size="small" type="link">
-                {t("common.delete")}
-              </Button>
-            </Popconfirm>
-          ) : null}
-        </Space>
-      ),
-    },
-  ];
-
   const versionColumns: ColumnsType<DataIngestionDatasetVersion> = [
     {
       title: t("dataIngestion.runs.version"),
@@ -786,21 +673,6 @@ export function DatasetDetailDrawer({
             size="small"
           />
         </Space>
-      ),
-    },
-    {
-      key: "tables",
-      label: t("dataIngestion.detail.tabs.tables"),
-      children: (
-        <Table
-          columns={tableColumns}
-          dataSource={tables}
-          loading={loadingTables}
-          pagination={false}
-          rowKey="id"
-          scroll={{ x: 1250 }}
-          size="small"
-        />
       ),
     },
     {
@@ -1102,63 +974,200 @@ export function DatasetDetailDrawer({
         ) : (
           <Space direction="vertical" size={16} style={{ width: "100%" }}>
             <Card size="small">
-              <Space wrap align="center" style={{ width: "100%" }}>
-                <Text strong>{t("dataIngestion.detail.tableSelector")}</Text>
-                <Select
-                  onChange={selectTable}
-                  options={tables.map((table) => ({
-                    label: `${table.display_name} (${table.record_count})`,
-                    value: table.id,
-                  }))}
-                  style={{ minWidth: 280 }}
-                  value={selectedTableId || undefined}
-                />
-                <Tag>{t("dataIngestion.detail.tableCount", { count: tables.length })}</Tag>
-                {selectedTable ? (
-                  <Tag color={statusColor(selectedTable.quality_status)}>
-                    {selectedTable.quality_status}
-                  </Tag>
-                ) : null}
-                <Button icon={<ExportOutlined />} onClick={() => setExportOpen(true)}>
-                  {t("dataIngestion.export.titleShort")}
-                </Button>
-                <Button
-                  icon={<ReloadOutlined />}
-                  onClick={() => {
-                    void loadTables();
-                    if (activeTab === "records") void loadRecords();
-                    else if (activeTab !== "versions") void loadContract();
-                    else void loadVersions();
-                  }}
-                >
-                  {t("dataIngestion.actions.refresh")}
-                </Button>
-              </Space>
-              <Descriptions bordered column={4} size="small" style={{ marginTop: 12 }}>
-                <Descriptions.Item label={t("dataIngestion.catalog.name")}>
-                  {dataset?.name || "-"}
-                </Descriptions.Item>
-                <Descriptions.Item label={t("dataIngestion.catalog.records")}>
-                  {totalRecordCount}
-                </Descriptions.Item>
-                <Descriptions.Item label={t("dataIngestion.catalog.dataType")}>
-                  {dataset?.data_type
-                    ? t(`dataIngestion.dataTypes.${dataset.data_type}`, {
-                        defaultValue: dataset.data_type,
-                      })
-                    : "-"}
-                </Descriptions.Item>
-                <Descriptions.Item label={t("dataIngestion.catalog.lastIngested")}>
-                  {formatTime(dataset?.last_ingested_at)}
-                </Descriptions.Item>
-              </Descriptions>
+              <Row align="middle" gutter={[16, 12]} justify="space-between">
+                <Col flex="1 1 auto">
+                  <Space size={24} wrap>
+                    <div>
+                      <Text type="secondary">{t("dataIngestion.detail.tables")}</Text>
+                      <Text strong style={{ display: "block", fontSize: 18, marginTop: 2 }}>
+                        {tables.length}
+                      </Text>
+                    </div>
+                    <div>
+                      <Text type="secondary">{t("dataIngestion.catalog.records")}</Text>
+                      <Text strong style={{ display: "block", fontSize: 18, marginTop: 2 }}>
+                        {totalRecordCount}
+                      </Text>
+                    </div>
+                    <div>
+                      <Text type="secondary">{t("dataIngestion.catalog.dataType")}</Text>
+                      <Text strong style={{ display: "block", fontSize: 16, marginTop: 2 }}>
+                        {dataset?.data_type
+                          ? t(`dataIngestion.dataTypes.${dataset.data_type}`, {
+                              defaultValue: dataset.data_type,
+                            })
+                          : "-"}
+                      </Text>
+                    </div>
+                    <div>
+                      <Text type="secondary">{t("dataIngestion.catalog.lastIngested")}</Text>
+                      <Text strong style={{ display: "block", fontSize: 16, marginTop: 2 }}>
+                        {formatTime(dataset?.last_ingested_at)}
+                      </Text>
+                    </div>
+                  </Space>
+                </Col>
+                <Col flex="none">
+                  <Space wrap>
+                    <Button icon={<ExportOutlined />} onClick={() => setExportOpen(true)}>
+                      {t("dataIngestion.export.titleShort")}
+                    </Button>
+                    <Button
+                      icon={<ReloadOutlined />}
+                      loading={loadingTables}
+                      onClick={() => {
+                        void loadTables();
+                        if (activeTab === "records") void loadRecords();
+                        else if (activeTab !== "versions") void loadContract();
+                        else void loadVersions();
+                      }}
+                    >
+                      {t("dataIngestion.actions.refresh")}
+                    </Button>
+                  </Space>
+                </Col>
+              </Row>
             </Card>
 
-            <Tabs
-              activeKey={activeTab}
-              items={tabs}
-              onChange={(key) => setActiveTab(key as DatasetDetailTab)}
-            />
+            <Row gutter={[16, 16]} align="top">
+              <Col xl={8} xs={24}>
+                <Card size="small" title={`${t("dataIngestion.detail.tables")} (${tables.length})`}>
+                  {tables.length ? (
+                    <div
+                      role="list"
+                      style={{
+                        display: "flex",
+                        flexDirection: "column",
+                        gap: 8,
+                        maxHeight: "calc(100vh - 320px)",
+                        overflowY: "auto",
+                        paddingRight: 2,
+                      }}
+                    >
+                      {tables.map((table) => {
+                        const selected = table.id === selectedTableId;
+                        return (
+                          <button
+                            aria-pressed={selected}
+                            key={table.id}
+                            onClick={() => selectTable(table.id)}
+                            style={{
+                              background: selected ? "#e6f4ff" : "#fff",
+                              border: `1px solid ${selected ? "#1677ff" : "#f0f0f0"}`,
+                              borderRadius: 8,
+                              color: "inherit",
+                              cursor: "pointer",
+                              font: "inherit",
+                              padding: "10px 12px",
+                              textAlign: "left",
+                              width: "100%",
+                            }}
+                            type="button"
+                          >
+                            <div
+                              style={{
+                                alignItems: "flex-start",
+                                display: "flex",
+                                gap: 8,
+                                justifyContent: "space-between",
+                              }}
+                            >
+                              <Space size={4} wrap>
+                                <Text strong>{table.display_name}</Text>
+                                {table.is_default ? (
+                                  <Tag color="blue">{t("dataIngestion.detail.defaultTable")}</Tag>
+                                ) : null}
+                              </Space>
+                              <Text style={{ whiteSpace: "nowrap" }} type="secondary">
+                                {t("dataIngestion.assets.records", {
+                                  count: table.record_count,
+                                })}
+                              </Text>
+                            </div>
+                            <Space size={[4, 4]} style={{ marginTop: 4 }} wrap>
+                              <Tag>
+                                {t(`dataIngestion.detail.tableTypes.${table.table_type}`, {
+                                  defaultValue: table.table_type,
+                                })}
+                              </Tag>
+                              <Tag color={statusColor(table.quality_status)}>
+                                {t(`dataIngestion.detail.statuses.${table.quality_status}`, {
+                                  defaultValue: table.quality_status,
+                                })}
+                              </Tag>
+                              {table.current_version_number ? (
+                                <Tag>v{table.current_version_number}</Tag>
+                              ) : null}
+                            </Space>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  ) : (
+                    <Empty
+                      description={t("dataIngestion.detail.emptyTables")}
+                      image={Empty.PRESENTED_IMAGE_SIMPLE}
+                    />
+                  )}
+                </Card>
+              </Col>
+              <Col xl={16} xs={24}>
+                {selectedTable ? (
+                  <Card
+                    extra={
+                      canManage ? (
+                        <Popconfirm
+                          onConfirm={() => void deleteTable(selectedTable.id)}
+                          title={t("dataIngestion.detail.deleteTableConfirm")}
+                        >
+                          <Button danger icon={<DeleteOutlined />} size="small" type="text">
+                            {t("common.delete")}
+                          </Button>
+                        </Popconfirm>
+                      ) : null
+                    }
+                    size="small"
+                    title={
+                      <Space size={6} wrap>
+                        <Text strong>{selectedTable.display_name}</Text>
+                        {selectedTable.is_default ? (
+                          <Tag color="blue">{t("dataIngestion.detail.defaultTable")}</Tag>
+                        ) : null}
+                        <Tag>
+                          {t(`dataIngestion.detail.tableTypes.${selectedTable.table_type}`, {
+                            defaultValue: selectedTable.table_type,
+                          })}
+                        </Tag>
+                        <Tag color={statusColor(selectedTable.quality_status)}>
+                          {t(`dataIngestion.detail.statuses.${selectedTable.quality_status}`, {
+                            defaultValue: selectedTable.quality_status,
+                          })}
+                        </Tag>
+                        <Tag color={statusColor(selectedTable.publication_status)}>
+                          {t(`dataIngestion.detail.statuses.${selectedTable.publication_status}`, {
+                            defaultValue: selectedTable.publication_status,
+                          })}
+                        </Tag>
+                      </Space>
+                    }
+                  >
+                    <Tabs
+                      activeKey={activeTab}
+                      items={tabs}
+                      onChange={(key) => setActiveTab(key as DatasetDetailTab)}
+                      tabBarStyle={{ marginBottom: 12 }}
+                    />
+                  </Card>
+                ) : (
+                  <Card size="small">
+                    <Empty
+                      description={t("dataIngestion.detail.emptyTables")}
+                      image={Empty.PRESENTED_IMAGE_SIMPLE}
+                    />
+                  </Card>
+                )}
+              </Col>
+            </Row>
           </Space>
         )}
       </Drawer>

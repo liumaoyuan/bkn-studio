@@ -1291,6 +1291,7 @@ export const dataIngestionZhCN = {
       templateDatasetBadge: "模板数据集",
       publicationPending: "等待目录发布",
       dataType: "数据类型",
+      viewData: "查看数据",
       dataTypeHint:
         "CSV、Excel、JSON、XML、YAML、TSV 都选“表格 / 结构化数据”；PDF、Word、TXT 选“文档数据”；图片和扫描 PDF 做 OCR 选“OCR 识别数据”。实际处理管线在入库时再选。",
       dataTypeExamples: {
@@ -1619,6 +1620,15 @@ export const dataIngestionZhCN = {
       tableCount: "共 {{count}} 张表",
       tableName: "表名",
       defaultTable: "默认表",
+      emptyTables: "该数据集暂无数据表",
+      currentVersion: "当前版本",
+      tableTypes: {
+        tabular: "结构化表",
+        document: "文档表",
+        image: "图片表",
+        video: "视频表",
+        mixed: "混合表",
+      },
       fields: "字段数",
       quality: "质量状态",
       publication: "发布状态",

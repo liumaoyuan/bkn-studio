@@ -15,6 +15,29 @@ export function resolveDatasetSelection(
   return datasets[0]?.id ?? "";
 }
 
+export const SELECTED_DATASET_STORAGE_KEY = "data-ingestion.selected-dataset";
+
+type SelectionStorage = Pick<Storage, "getItem" | "setItem" | "removeItem">;
+
+export function readStoredDatasetSelection(storage: SelectionStorage | null | undefined): string {
+  return storage?.getItem(SELECTED_DATASET_STORAGE_KEY)?.trim() || "";
+}
+
+export function persistStoredDatasetSelection(
+  datasetId: string,
+  storage: SelectionStorage | null | undefined,
+): void {
+  if (!storage) {
+    return;
+  }
+  const normalized = datasetId.trim();
+  if (normalized) {
+    storage.setItem(SELECTED_DATASET_STORAGE_KEY, normalized);
+  } else {
+    storage.removeItem(SELECTED_DATASET_STORAGE_KEY);
+  }
+}
+
 export function resolveDataSpaceSelection(
   spaces: ReadonlyArray<{ id: string; is_default?: boolean }>,
   requestedSpaceId: string,

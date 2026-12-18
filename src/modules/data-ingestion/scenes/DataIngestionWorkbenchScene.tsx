@@ -97,7 +97,9 @@ import {
   requiredDatasetTypeForInspections,
 } from "@/modules/data-ingestion/lib/dataset-type-compatibility";
 import {
+  persistStoredDatasetSelection,
   readRequestedSpaceId,
+  readStoredDatasetSelection,
   reconcileDatasetSelections,
   resolveDataSpaceSelection,
   resolveDatasetSelection,
@@ -863,6 +865,7 @@ export function DataIngestionWorkbenchScene({
   const [storageInfo, setStorageInfo] = useState<DataIngestionStorageInfo | null>(null);
   const [sources, setSources] = useState<DataIngestionDataSource[]>([]);
   const [datasets, setDatasets] = useState<DataIngestionDataset[]>([]);
+  const [datasetsLoaded, setDatasetsLoaded] = useState(false);
   const [templates, setTemplates] = useState<DataIngestionPipelineTemplate[]>([]);
   const [scanJobs, setScanJobs] = useState<DataIngestionAutoScanJob[]>([]);
   const [scanRuns, setScanRuns] = useState<DataIngestionScanRun[]>([]);
@@ -923,17 +926,31 @@ export function DataIngestionWorkbenchScene({
   const [dataAssetsTotal, setDataAssetsTotal] = useState(0);
   const [uploadItems, setUploadItems] = useState<UploadQueueItem[]>([]);
   const [activeUploadId, setActiveUploadId] = useState("");
+  const [uploadPreviewOpen, setUploadPreviewOpen] = useState(false);
   const [activeSheetIndex, setActiveSheetIndex] = useState(0);
   const [browserPreviewUrl, setBrowserPreviewUrl] = useState("");
   const uploadSequenceRef = useRef(0);
   const uploadKeysRef = useRef(new Set<string>());
   const inspectedUploadCountRef = useRef(0);
-  const [selectedDatasetId, setSelectedDatasetId] = useState(requestedDatasetId);
+  const [selectedDatasetId, setSelectedDatasetId] = useState(
+    () =>
+      requestedDatasetId ||
+      (typeof window !== "undefined" ? readStoredDatasetSelection(window.localStorage) : ""),
+  );
+  const selectedDatasetIdRef = useRef(selectedDatasetId);
+  useEffect(() => {
+    selectedDatasetIdRef.current = selectedDatasetId;
+  }, [selectedDatasetId]);
   useEffect(() => {
     if (requestedDatasetId) {
       setSelectedDatasetId(requestedDatasetId);
     }
   }, [requestedDatasetId]);
+  useEffect(() => {
+    if (typeof window !== "undefined") {
+      persistStoredDatasetSelection(selectedDatasetId, window.localStorage);
+    }
+  }, [selectedDatasetId]);
   const [selectedTemplateCode, setSelectedTemplateCode] = useState("tabular_standard");
   const [selectedSourceId, setSelectedSourceId] = useState("");
   const [sourceIngestionSourceId, setSourceIngestionSourceId] = useState("");
@@ -1037,7 +1054,6 @@ export function DataIngestionWorkbenchScene({
     () => (inspection ? documentTablePreviews(inspection.metadata) : []),
     [inspection],
   );
-  const inspecting = uploadItems.some((item) => item.status === "inspecting");
   const ingestionSources = sources.filter((source) => source.source_type !== "upload");
   const selectedIngestionSource = ingestionSources.find(
     (source) => source.id === sourceIngestionSourceId,
@@ -1335,6 +1351,7 @@ export function DataIngestionWorkbenchScene({
         if (datasetsResult.status === "fulfilled") {
           const nextDatasets = datasetsResult.value;
           setDatasets(nextDatasets);
+          setDatasetsLoaded(true);
           void publishPendingDatasets(nextDatasets);
           setSelectedDatasetId((current) => resolveDatasetSelection(current, nextDatasets));
           setSelectedCatalogDatasetId((current) => resolveDatasetSelection(current, nextDatasets));
@@ -1514,7 +1531,7 @@ export function DataIngestionWorkbenchScene({
   }, [activeSpaceId, loadCore, spacesReady]);
 
   useEffect(() => {
-    if (!spacesReady || !activeSpaceId) {
+    if (!spacesReady || !activeSpaceId || !datasetsLoaded) {
       return;
     }
     const reconciled = reconcileDatasetSelections(
@@ -1530,7 +1547,14 @@ export function DataIngestionWorkbenchScene({
     if (reconciled.uploadDatasetId !== selectedDatasetId) {
       setSelectedDatasetId(reconciled.uploadDatasetId);
     }
-  }, [activeSpaceId, datasets, selectedCatalogDatasetId, selectedDatasetId, spacesReady]);
+  }, [
+    activeSpaceId,
+    datasets,
+    datasetsLoaded,
+    selectedCatalogDatasetId,
+    selectedDatasetId,
+    spacesReady,
+  ]);
 
   useEffect(() => {
     if (!spacesReady || !activeSpaceId) {
@@ -1865,6 +1889,7 @@ export function DataIngestionWorkbenchScene({
     setDatasetDetailTab(tab);
     setDatasetDetailOpen(true);
     setSelectedCatalogDatasetId(dataset.id);
+    setSelectedDatasetId(dataset.id);
     const params = new URLSearchParams();
     params.set("dataset", dataset.id);
     if (tableId) params.set("table", tableId);
@@ -1890,17 +1915,10 @@ export function DataIngestionWorkbenchScene({
       datasetDetailDataset?.tables?.find((item) => item.is_default) ||
       datasetDetailDataset?.tables?.[0];
     setProvenanceTableId(
-      table?.id ||
-        record?.table_id ||
-        datasetDetailTableId ||
-        fallbackTable?.id ||
-        "",
+      table?.id || record?.table_id || datasetDetailTableId || fallbackTable?.id || "",
     );
     setProvenanceTableName(
-      table?.display_name ||
-        record?.table_name ||
-        fallbackTable?.display_name ||
-        "",
+      table?.display_name || record?.table_name || fallbackTable?.display_name || "",
     );
     if (table && datasetDetailOpen) {
       provenanceReturnDetailRef.current = true;
@@ -1987,6 +2005,7 @@ export function DataIngestionWorkbenchScene({
     setStorageInfo(null);
     setSources([]);
     setDatasets([]);
+    setDatasetsLoaded(false);
     setTemplates([]);
     setScanJobs([]);
     setSelectedDatasetId("");
@@ -2281,6 +2300,9 @@ export function DataIngestionWorkbenchScene({
       );
       setSelectedDatasetId(dataset.id);
       setSelectedCatalogDatasetId(dataset.id);
+      if (typeof window !== "undefined") {
+        persistStoredDatasetSelection(dataset.id, window.localStorage);
+      }
       message.success(
         t(wasEditing ? "dataIngestion.catalog.updated" : "dataIngestion.catalog.created"),
       );
@@ -2408,9 +2430,19 @@ export function DataIngestionWorkbenchScene({
           media_standard: "media",
           ocr_standard: "ocr",
         }[inspectionResult.recommended_pipeline];
-        const dataset = datasets.find((candidate) => candidate.data_type === recommendedType);
-        if (dataset) {
-          setSelectedDatasetId(dataset.id);
+        if (recommendedType) {
+          const currentDataset = datasets.find(
+            (candidate) => candidate.id === selectedDatasetIdRef.current,
+          );
+          if (!currentDataset || !datasetSupportsType(currentDataset, recommendedType)) {
+            const dataset = datasets.find((candidate) =>
+              datasetSupportsType(candidate, recommendedType),
+            );
+            if (dataset) {
+              selectedDatasetIdRef.current = dataset.id;
+              setSelectedDatasetId(dataset.id);
+            }
+          }
         }
       }
       inspectedUploadCountRef.current += 1;
@@ -2470,6 +2502,7 @@ export function DataIngestionWorkbenchScene({
       uploadKeysRef.current.delete(`${item.file.name}:${item.file.size}:${item.file.lastModified}`);
       setUploadItems((current) => current.filter((candidate) => candidate.id !== id));
       if (activeUploadId === id) {
+        setUploadPreviewOpen(false);
         const remaining = uploadItems.filter((candidate) => candidate.id !== id);
         setActiveUploadId(remaining[0]?.id ?? "");
         setActiveSheetIndex(0);
@@ -3332,21 +3365,39 @@ export function DataIngestionWorkbenchScene({
     {
       title: t("dataIngestion.detail.tables"),
       key: "tableCount",
-      width: 190,
-      render: (_, item) => (
-        <Space wrap>
-          <Tag>{item.table_count ?? item.tables?.length ?? 0}</Tag>
-          <Button
-            onClick={() =>
-              void navigate(`/data-ingestion/versions?dataset=${encodeURIComponent(item.id)}`)
-            }
-            size="small"
-            type="link"
-          >
-            {t("dataIngestion.versions.shortTitle")}
-          </Button>
-        </Space>
-      ),
+      width: 230,
+      render: (_, item) => {
+        const tableId =
+          item.default_table_id ||
+          item.tables?.find((table) => table.is_default)?.id ||
+          item.tables?.[0]?.id ||
+          "";
+        return (
+          <Space wrap>
+            <Button
+              onClick={() => {
+                setSelectedCatalogDatasetId(item.id);
+                openDatasetDetail(item, tableId, "records");
+              }}
+              size="small"
+              type="link"
+            >
+              {t("dataIngestion.detail.tableCount", {
+                count: item.table_count ?? item.tables?.length ?? 0,
+              })}
+            </Button>
+            <Button
+              onClick={() =>
+                void navigate(`/data-ingestion/versions?dataset=${encodeURIComponent(item.id)}`)
+              }
+              size="small"
+              type="link"
+            >
+              {t("dataIngestion.versions.shortTitle")}
+            </Button>
+          </Space>
+        );
+      },
     },
     {
       title: t("dataIngestion.catalog.storageMode"),
@@ -3400,7 +3451,7 @@ export function DataIngestionWorkbenchScene({
             }}
             type="link"
           >
-            {t("dataIngestion.actions.open")}
+            {t("dataIngestion.catalog.viewData")}
           </Button>
           <Button
             icon={<ApartmentOutlined />}
@@ -3950,6 +4001,8 @@ export function DataIngestionWorkbenchScene({
   function renderImport() {
     const previewableUploads = uploadItems.filter((item) => item.inspection);
     const startedUploads = uploadItems.filter((item) => item.run || item.error);
+    const selectedUploadDatasetName =
+      datasets.find((item) => item.id === selectedDatasetId)?.name || "";
     const uploadPreviewIsBrowserNative =
       activeUploadFile &&
       (activeUploadFile.type.startsWith("image/") ||
@@ -3960,7 +4013,10 @@ export function DataIngestionWorkbenchScene({
         <Space direction="vertical" size={10} style={{ width: "100%" }}>
           <Segmented
             block
-            onChange={(value) => setImportPurpose(value as ImportPurpose)}
+            onChange={(value) => {
+              setUploadPreviewOpen(false);
+              setImportPurpose(value as ImportPurpose);
+            }}
             options={[
               {
                 label: t("dataIngestion.import.purposeData"),
@@ -4004,7 +4060,13 @@ export function DataIngestionWorkbenchScene({
         <Card
           extra={
             <Segmented
-              onChange={(value) => setImportMode(value as ImportMode)}
+              onChange={(value) => {
+                const nextMode = value as ImportMode;
+                if (nextMode === "source") {
+                  setUploadPreviewOpen(false);
+                }
+                setImportMode(nextMode);
+              }}
               options={[
                 {
                   label: t("dataIngestion.import.modeFiles"),
@@ -4075,6 +4137,7 @@ export function DataIngestionWorkbenchScene({
                             onClick={() => {
                               setActiveUploadId(item.id);
                               setActiveSheetIndex(0);
+                              setUploadPreviewOpen(true);
                             }}
                             size="small"
                             type="link"
@@ -4315,8 +4378,10 @@ export function DataIngestionWorkbenchScene({
         </Card>
 
         {importMode === "files" ? (
-          <Card
-            loading={inspecting}
+          <Drawer
+            destroyOnClose
+            onClose={() => setUploadPreviewOpen(false)}
+            open={uploadPreviewOpen}
             title={
               activeUploadItem
                 ? t("dataIngestion.import.activeFilePreview", {
@@ -4324,6 +4389,7 @@ export function DataIngestionWorkbenchScene({
                   })
                 : t("dataIngestion.import.preview")
             }
+            width="min(1380px, 96vw)"
           >
             {!inspection ? (
               <Empty description={t("dataIngestion.import.noPreview")} />
@@ -4361,7 +4427,11 @@ export function DataIngestionWorkbenchScene({
                   loading={tableMatchLoading}
                   size="small"
                   style={{ marginBottom: 12 }}
-                  title={t("dataIngestion.import.writeTargetTitle")}
+                  title={
+                    selectedUploadDatasetName
+                      ? `${t("dataIngestion.import.writeTargetTitle")} · ${selectedUploadDatasetName}`
+                      : t("dataIngestion.import.writeTargetTitle")
+                  }
                 >
                   {tableMatchError ? (
                     <Alert message={tableMatchError} showIcon type="warning" />
@@ -4784,7 +4854,7 @@ export function DataIngestionWorkbenchScene({
                 ) : null}
               </>
             )}
-          </Card>
+          </Drawer>
         ) : selectedIngestionSource ? (
           <Card title={t("dataIngestion.import.selectedSource")}>
             <Descriptions column={{ md: 3, xs: 1 }} size="small">
