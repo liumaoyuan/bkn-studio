@@ -380,7 +380,8 @@ export const networkPart = {
   instanceGraphEvidenceConfidence: "Confidence",
   instanceGraphSituationView: "Situation replay",
   instanceGraphBackToRelationGraph: "Back to relation graph",
-  instanceGraphSituationObserved: "{{count}}/{{total}} instances have a current state in this frame",
+  instanceGraphSituationObserved:
+    "{{count}}/{{total}} instances have a current state in this frame",
   instanceGraphSituationLegendCurrent: "Solid: event occurred in this frame",
   instanceGraphSituationLegendPersisted: "Dashed: carried from the previous event",
   instanceGraphSituationZoomIn: "Zoom in",

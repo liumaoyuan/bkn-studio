@@ -6,6 +6,7 @@
  */
 
 import { http } from "@/framework/request/http";
+import { isRequestNotFound } from "@/framework/request/error-message";
 import type {
   KnowledgeNetworkRule,
   RuleAction,
@@ -629,24 +630,34 @@ export async function listKnowledgeNetworkRules(
 
   const page = query.page ?? 1;
   const pageSize = query.pageSize ?? 10;
-  const response = await http.get<BackendListResponse<BackendRule>>(
-    `/bkn-backend/v1/knowledge-networks/${networkId}/rules`,
-    {
-      params: {
-        direction: "desc",
-        limit: pageSize,
-        name_pattern: query.keyword?.trim() || undefined,
-        offset: (page - 1) * pageSize,
-        sort: "update_time",
-        status: query.status || undefined,
-      },
-      skipErrorToast: options.skipErrorToast,
-    },
-  );
+  let responseData: BackendListResponse<BackendRule>;
+  try {
+    responseData = (
+      await http.get<BackendListResponse<BackendRule>>(
+        `/bkn-backend/v1/knowledge-networks/${networkId}/rules`,
+        {
+          params: {
+            direction: "desc",
+            limit: pageSize,
+            name_pattern: query.keyword?.trim() || undefined,
+            offset: (page - 1) * pageSize,
+            sort: "update_time",
+            status: query.status || undefined,
+          },
+          skipErrorToast: options.skipErrorToast,
+        },
+      )
+    ).data;
+  } catch (error) {
+    if (options.skipErrorToast && isRequestNotFound(error)) {
+      return { entries: [], totalCount: 0 };
+    }
+    throw error;
+  }
 
   return {
-    entries: (response.data.entries ?? []).map(mapRule),
-    totalCount: response.data.total_count ?? 0,
+    entries: (responseData.entries ?? []).map(mapRule),
+    totalCount: responseData.total_count ?? 0,
   };
 }
 

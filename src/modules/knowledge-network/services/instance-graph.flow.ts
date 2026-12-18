@@ -7,6 +7,11 @@
 
 type FlowEdge = { source: string; target: string };
 
+export type LinkedFlowOptions = {
+  rootTypeId?: string;
+  typeById?: ReadonlyMap<string, string>;
+};
+
 /**
  * 返回以某个实例为起点的完整关联链路：
  * - 包含直接上游（例如 运单/履约异常 → 订单）；
@@ -16,6 +21,7 @@ type FlowEdge = { source: string; target: string };
 export function collectLinkedFlowNodeIds(
   edges: readonly FlowEdge[],
   rootId: string,
+  options: LinkedFlowOptions = {},
 ): Set<string> {
   const ids = new Set<string>();
   if (!rootId) return ids;
@@ -31,18 +37,48 @@ export function collectLinkedFlowNodeIds(
   }
   ids.add(rootId);
   const upstream = incoming.get(rootId) ?? [];
+  const upstreamIds = new Set(upstream);
   upstream.forEach((id) => ids.add(id));
-  let frontier = [rootId, ...upstream];
+  const canExpandUpstream = Boolean(options.rootTypeId && options.typeById);
+  let frontier = canExpandUpstream ? [rootId, ...upstream] : [rootId];
   for (let depth = 0; depth < 6 && frontier.length > 0; depth += 1) {
     const next: string[] = [];
     for (const id of frontier) {
       for (const target of outgoing.get(id) ?? []) {
         if (ids.has(target)) continue;
+        // 从直接上游继续向下时，不再拉入与根实例同类型的兄弟实例（例如同一客户的其他订单）。
+        if (
+          canExpandUpstream &&
+          id !== rootId &&
+          upstreamIds.has(id) &&
+          options.rootTypeId &&
+          options.typeById?.get(target) === options.rootTypeId
+        ) {
+          continue;
+        }
         ids.add(target);
         next.push(target);
       }
     }
     frontier = next;
+  }
+  if (canExpandUpstream && options.rootTypeId && options.typeById) {
+    const baseIds = [...ids];
+    const baseTypes = new Set(
+      baseIds
+        .map((id) => options.typeById?.get(id))
+        .filter((type): type is string => Boolean(type)),
+    );
+    for (const id of baseIds) {
+      for (const source of incoming.get(id) ?? []) {
+        if (ids.has(source)) continue;
+        const sourceType = options.typeById.get(source);
+        if (!sourceType || sourceType === options.rootTypeId || baseTypes.has(sourceType)) {
+          continue;
+        }
+        ids.add(source);
+      }
+    }
   }
   return ids;
 }

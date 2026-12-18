@@ -17,6 +17,9 @@ export type GraphNode = {
   y: number;
   /** 分组键：实例图里是对象类名，用于按类配色与图例。 */
   groupId?: string;
+  /** 显式对象颜色及其在公共色板中的下标。 */
+  color?: string;
+  paletteIndex?: number;
 };
 
 /** 画布上的边（关系类型）。 */

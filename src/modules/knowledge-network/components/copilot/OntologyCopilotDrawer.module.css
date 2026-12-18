@@ -271,6 +271,13 @@
   line-height: 1.5;
 }
 
+.importSelectionCount {
+  align-self: center;
+  margin-right: auto;
+  color: var(--color-text-secondary);
+  font-size: 12px;
+}
+
 .draftActions {
   display: flex;
   gap: 8px;
@@ -641,14 +648,37 @@
 }
 
 .questionList {
-  margin: 4px 0 0;
-  padding-left: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 8px;
   font-size: 12px;
   color: var(--color-text-primary);
 }
 
-.questionItem + .questionItem {
-  margin-top: 2px;
+.questionCard {
+  padding: 10px 12px;
+  border: 1px solid var(--color-border-secondary);
+  border-radius: 8px;
+  background: var(--color-bg-container);
+}
+
+.questionText {
+  font-weight: 500;
+  line-height: 1.6;
+}
+
+.questionReason {
+  margin-top: 3px;
+  color: var(--color-text-secondary);
+  line-height: 1.5;
+}
+
+.questionOptions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 8px;
 }
 
 .introspectBody {

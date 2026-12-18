@@ -165,6 +165,52 @@ describe("resolveSheetLinkRelationMappings", () => {
     ]);
   });
 
+  it("accepts composite dataset/table ids when filtering selected sheets", () => {
+    const result = resolveSheetLinkRelationMappings({
+      selectedDatasetIds: ["officers::sheet-1", "orgs::sheet-1"],
+      links: [
+        {
+          leftDatasetId: "officers",
+          leftLabel: "军官",
+          rightDatasetId: "orgs",
+          rightLabel: "组织",
+          column: "单位代码",
+          matchRate: 0.92,
+        },
+      ],
+      datasets: [
+        {
+          datasetId: "officers",
+          objects: [
+            {
+              objectTypeId: "officer",
+              fields: [{ sourceColumn: "单位代码", propertyName: "org_ref" }],
+            },
+          ],
+        },
+        {
+          datasetId: "orgs",
+          objects: [
+            {
+              objectTypeId: "organization",
+              fields: [{ sourceColumn: "单位代码", propertyName: "org_id" }],
+            },
+          ],
+        },
+      ],
+      relations: [
+        relation({
+          id: "serves",
+          name: "任职于",
+          sourceObjectTypeId: "officer",
+          targetObjectTypeId: "organization",
+        }),
+      ],
+    });
+
+    expect(result.candidates).toHaveLength(1);
+  });
+
   it("uses relation direction even when the detected link is reversed", () => {
     const result = resolveSheetLinkRelationMappings({
       links: [

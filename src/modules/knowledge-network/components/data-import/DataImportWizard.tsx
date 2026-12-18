@@ -979,7 +979,10 @@ export function DataImportWizard({
         : await listDataImportDatasetTables(spaceId, dataset.id).catch(() => []);
       for (const table of datasetTableList.length > 0 ? datasetTableList : [null]) {
         const rowId = table ? `${dataset.id}::${table.id}` : dataset.id;
-        const rowName = table ? `${dataset.name} / ${table.displayName}` : dataset.name;
+        const rowName =
+          table && table.displayName !== dataset.name
+            ? `${dataset.name} / ${table.displayName}`
+            : dataset.name;
         try {
           const datasetPreview = await previewDataImport({
             spaceId,
@@ -991,10 +994,12 @@ export function DataImportWizard({
           rows.push({
             id: rowId,
             name: rowName,
-            rows: Object.values(datasetPreview.documents ?? {}).reduce(
-              (sum, docs) => sum + docs.length,
-              0,
-            ),
+            rows:
+              datasetPreview.stats?.rows ??
+              Object.values(datasetPreview.documents ?? {}).reduce(
+                (sum, docs) => sum + docs.length,
+                0,
+              ),
             objects: mapping.objects
               .filter((item) => item.fields.length > 0)
               .map((item) => item.objectTypeName),
@@ -1206,7 +1211,7 @@ export function DataImportWizard({
         selectedDatasetIds: preflightSelectedIds,
         links: sheetLinks,
         datasets: preflightRows.map((row) => ({
-          datasetId: row.id,
+          datasetId: row.id.split("::")[0] || row.id,
           objects: row.objectBindings,
         })),
         relations: relationMappings,

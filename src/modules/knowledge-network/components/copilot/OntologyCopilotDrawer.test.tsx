@@ -6,7 +6,7 @@
  */
 
 import { App } from "antd";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import i18n from "@/app/locales/i18n";
@@ -684,7 +684,7 @@ describe("OntologyCopilotDrawer", () => {
   });
 
   it("blocks importing when pre-flight reports unfixed errors", async () => {
-    analyzeCopilot.mockResolvedValue({ ok: true, mode: "heuristic", ir, warnings: [] });
+    analyzeCopilot.mockResolvedValue({ ok: true, mode: "llm", ir, warnings: [] });
     checkCopilotIr.mockResolvedValue({
       ok: true,
       ir,
@@ -960,7 +960,7 @@ describe("OntologyCopilotDrawer", () => {
   });
 
   it("imports the draft into the platform", async () => {
-    analyzeCopilot.mockResolvedValue({ ok: true, mode: "heuristic", ir, warnings: [] });
+    analyzeCopilot.mockResolvedValue({ ok: true, mode: "llm", ir, warnings: [] });
     compileCopilotKnPayload.mockResolvedValue({
       ok: true,
       payload: { id: ir.networkId, name: ir.networkName, branch: "main" },
@@ -1011,6 +1011,16 @@ describe("OntologyCopilotDrawer", () => {
     fireEvent.click(screen.getByText(i18n.t("knowledgeNetwork.copilotGenerate")));
 
     await waitFor(() => expect(screen.getByText("设备运维网络")).toBeInTheDocument());
+    expect(
+      screen.getByText(
+        i18n.t("knowledgeNetwork.copilotImportSelectionCount", {
+          selected: 2,
+          total: 2,
+          relations: 1,
+          relationTotal: 1,
+        }),
+      ),
+    ).toBeInTheDocument();
     fireEvent.click(screen.getByText(i18n.t("knowledgeNetwork.copilotImport")));
 
     await waitFor(() =>
@@ -1025,8 +1035,87 @@ describe("OntologyCopilotDrawer", () => {
     ).toBeInTheDocument();
   });
 
+  it("keeps every repaired object selected on the first import", async () => {
+    const raw: CopilotIr = {
+      networkId: "kn_generated",
+      networkName: "设备与故障网络",
+      objectTypes: [
+        { id: "raw-device", name: "设备", properties: [] },
+        { id: "raw-fault", name: "故障", properties: [] },
+      ],
+      relations: [
+        {
+          id: "raw-device-fault",
+          name: "产生故障",
+          source: "raw-device",
+          target: "raw-fault",
+        },
+      ],
+    };
+    const repaired: CopilotIr = {
+      ...raw,
+      networkId: "kn_generated_abc12",
+      objectTypes: [
+        { id: "device", name: "设备", properties: [] },
+        { id: "fault", name: "故障", properties: [] },
+      ],
+      relations: [
+        {
+          id: "device_fault",
+          name: "产生故障",
+          source: "device",
+          target: "fault",
+        },
+      ],
+    };
+    analyzeCopilot.mockResolvedValue({ ok: true, mode: "llm", ir: raw, warnings: [] });
+    checkCopilotIr.mockImplementation((value: unknown) =>
+      Promise.resolve({
+        ok: true,
+        ir: { ...repaired, networkId: (value as CopilotIr).networkId },
+        changed: true,
+        issues: [],
+        summary: { errors: 0, warnings: 0, fixed: 2 },
+      }),
+    );
+    compileCopilotKnPayload.mockImplementation((draft: CopilotIr) =>
+      Promise.resolve({
+        ok: true,
+        payload: {
+          id: draft.networkId,
+          name: draft.networkName,
+          object_types: draft.objectTypes,
+          relation_types: draft.relations,
+        },
+      }),
+    );
+    importKnowledgeNetwork.mockResolvedValue(undefined);
+    compileCopilotIndexPlan.mockResolvedValue({ ok: false, errors: ["skip"] });
+
+    render(
+      <App>
+        <OntologyCopilotDrawer onClose={() => undefined} open />
+      </App>,
+    );
+    const input = await screen.findByPlaceholderText(
+      i18n.t("knowledgeNetwork.copilotInputPlaceholder"),
+    );
+    fireEvent.change(input, { target: { value: "设备与故障" } });
+    fireEvent.click(screen.getByText(i18n.t("knowledgeNetwork.copilotGenerate")));
+    await waitFor(() => expect(screen.getByText("设备与故障网络")).toBeInTheDocument());
+
+    fireEvent.click(screen.getByText(i18n.t("knowledgeNetwork.copilotImport")));
+
+    await waitFor(() => expect(importKnowledgeNetwork).toHaveBeenCalledTimes(1));
+    const compiledDraft = compileCopilotKnPayload.mock.calls[0][0] as CopilotIr;
+    expect(compiledDraft.objectTypes.map((item) => item.name)).toEqual(["设备", "故障"]);
+    expect(compiledDraft.relations.map((item) => item.name)).toEqual(["产生故障"]);
+    expect(compiledDraft.networkId).toMatch(/^kn_generated_[a-z0-9]+$/);
+    expect(new Set(compiledDraft.objectTypes.map((item) => item.color)).size).toBe(2);
+  });
+
   it("retries with a unique id when the platform reports an existing network", async () => {
-    analyzeCopilot.mockResolvedValue({ ok: true, mode: "heuristic", ir, warnings: [] });
+    analyzeCopilot.mockResolvedValue({ ok: true, mode: "llm", ir, warnings: [] });
     compileCopilotKnPayload.mockResolvedValue({
       ok: true,
       payload: { id: ir.networkId, name: ir.networkName, branch: "main" },
@@ -1061,8 +1150,55 @@ describe("OntologyCopilotDrawer", () => {
     ).toBeInTheDocument();
   });
 
+  it("retries with a unique name when the platform reports an existing network name", async () => {
+    analyzeCopilot.mockResolvedValue({ ok: true, mode: "llm", ir, warnings: [] });
+    compileCopilotKnPayload.mockResolvedValue({
+      ok: true,
+      payload: { id: ir.networkId, name: ir.networkName, branch: "main" },
+    });
+    compileCopilotIndexPlan.mockResolvedValue({ ok: false, errors: ["skip index plan"] });
+    const nameConflict = Object.assign(new Error("network name already exists"), {
+      isAxiosError: true,
+      response: {
+        status: 403,
+        data: {
+          error_code: "BknBackend.KnowledgeNetwork.KNNameExisted",
+          description: "业务知识网络名称已经存在",
+        },
+      },
+    });
+    importKnowledgeNetwork.mockRejectedValueOnce(nameConflict).mockResolvedValueOnce(undefined);
+
+    render(
+      <App>
+        <OntologyCopilotDrawer onClose={() => undefined} open />
+      </App>,
+    );
+
+    const input = await screen.findByPlaceholderText(
+      i18n.t("knowledgeNetwork.copilotInputPlaceholder"),
+    );
+    fireEvent.change(input, { target: { value: "设备与故障" } });
+    fireEvent.click(screen.getByText(i18n.t("knowledgeNetwork.copilotGenerate")));
+
+    await waitFor(() => expect(screen.getByText("设备运维网络")).toBeInTheDocument());
+    fireEvent.click(screen.getByText(i18n.t("knowledgeNetwork.copilotImport")));
+
+    await waitFor(() => expect(importKnowledgeNetwork).toHaveBeenCalledTimes(2));
+    const retried = importKnowledgeNetwork.mock.calls[1][0] as {
+      id?: string;
+      name?: string;
+    };
+    expect(retried.id).toMatch(new RegExp(`^${ir.networkId}_`));
+    expect(retried.name).not.toBe(ir.networkName);
+    expect(retried.name).toContain(ir.networkName);
+    expect(
+      screen.getByText(i18n.t("knowledgeNetwork.copilotImportOk", { name: retried.name })),
+    ).toBeInTheDocument();
+  });
+
   it("opens the imported network from the drawer", async () => {
-    analyzeCopilot.mockResolvedValue({ ok: true, mode: "heuristic", ir, warnings: [] });
+    analyzeCopilot.mockResolvedValue({ ok: true, mode: "llm", ir, warnings: [] });
     compileCopilotKnPayload.mockResolvedValue({
       ok: true,
       payload: { id: ir.networkId, name: ir.networkName, branch: "main" },
@@ -1436,7 +1572,7 @@ describe("OntologyCopilotDrawer", () => {
         commentedColumns: 39,
         hasComments: true,
       },
-      openQuestions: ["t_work_order.assignee_no 指向的维修人员是否有独立人员表？"],
+      openQuestions: ["“维修人员”应该单独作为一个业务对象，还是只作为运单上的信息？"],
     });
 
     render(
@@ -1458,7 +1594,17 @@ describe("OntologyCopilotDrawer", () => {
       ),
     ).toBeInTheDocument();
     expect(screen.getByText(/带注释：6\/6 张表/)).toBeInTheDocument();
-    expect(screen.getByText(/维修人员是否有独立人员表/)).toBeInTheDocument();
+    expect(screen.getByText(/维修人员.*单独作为一个业务对象/)).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", {
+        name: i18n.t("knowledgeNetwork.copilotQuestionOptionKeep"),
+      }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", {
+        name: i18n.t("knowledgeNetwork.copilotQuestionSkip"),
+      }),
+    ).toBeInTheDocument();
   });
   it("reads a live database schema into a draft", async () => {
     testCopilotDatabaseConnection.mockResolvedValue({
@@ -1743,7 +1889,10 @@ describe("OntologyCopilotDrawer", () => {
     fireEvent.click(screen.getByText(i18n.t("knowledgeNetwork.copilotIngestionOpen")));
 
     await waitFor(() => expect(listCopilotIngestionDatasets).toHaveBeenCalledTimes(1));
-    await screen.findByText(i18n.t("knowledgeNetwork.copilotIngestionTitle"));
+    const title = await screen.findByText(i18n.t("knowledgeNetwork.copilotIngestionTitle"));
+    const modal = title.closest(".ant-modal") as HTMLElement;
+    fireEvent.mouseDown(within(modal).getByRole("combobox"));
+    fireEvent.click(await screen.findByText("海洋观测（10 条记录）"));
     fireEvent.click(screen.getByText(i18n.t("knowledgeNetwork.copilotIngestionRun")));
 
     await waitFor(() => expect(analyzeCopilot).toHaveBeenCalledTimes(1));
@@ -1752,6 +1901,104 @@ describe("OntologyCopilotDrawer", () => {
     expect(payload.dataFiles?.map((file) => file.name)).toEqual(["海洋观测.csv"]);
     expect(payload.text).toContain("海洋观测");
     await waitFor(() => expect(screen.getByDisplayValue("设备")).toBeInTheDocument());
+  });
+
+  it("generates one draft from multiple selected data ingestion datasets", async () => {
+    listCopilotIngestionDatasets.mockResolvedValue({
+      spaceName: "默认数据空间",
+      datasets: [
+        {
+          id: "ds-marine",
+          name: "海洋观测",
+          description: "",
+          dataType: "tabular",
+          recordCount: 10,
+        },
+        {
+          id: "ds-product",
+          name: "商品",
+          description: "",
+          dataType: "tabular",
+          recordCount: 5,
+        },
+      ],
+    });
+    buildCopilotIngestionSample.mockImplementation((dataset: { name: string }) =>
+      Promise.resolve({
+        fileName: `${dataset.name}.csv`,
+        file: new File([`name\n${dataset.name}`], `${dataset.name}.csv`, {
+          type: "text/csv",
+        }),
+        rows: 1,
+        columns: ["name"],
+      }),
+    );
+    analyzeCopilot.mockResolvedValue({
+      ok: true,
+      ir,
+      mode: "llm",
+      warnings: [],
+    });
+
+    render(
+      <App>
+        <OntologyCopilotDrawer onClose={() => undefined} open />
+      </App>,
+    );
+    fireEvent.click(screen.getByText(i18n.t("knowledgeNetwork.copilotIngestionOpen")));
+
+    await waitFor(() => expect(listCopilotIngestionDatasets).toHaveBeenCalledTimes(1));
+    const title = await screen.findByText(i18n.t("knowledgeNetwork.copilotIngestionTitle"));
+    const modal = title.closest(".ant-modal") as HTMLElement;
+    fireEvent.mouseDown(within(modal).getByRole("combobox"));
+    fireEvent.click(await screen.findByText("海洋观测（10 条记录）"));
+    fireEvent.click(await screen.findByText("商品（5 条记录）"));
+    fireEvent.click(screen.getByText(i18n.t("knowledgeNetwork.copilotIngestionRun")));
+
+    await waitFor(() => expect(analyzeCopilot).toHaveBeenCalledTimes(1));
+    expect(buildCopilotIngestionSample).toHaveBeenCalledTimes(2);
+    const payload = analyzeCopilot.mock.calls[0][0] as { dataFiles?: File[]; text: string };
+    expect(payload.dataFiles?.map((file) => file.name)).toEqual(["海洋观测.csv", "商品.csv"]);
+    expect(payload.text).toContain("海洋观测");
+    expect(payload.text).toContain("商品");
+  });
+
+  it("does not silently preselect the first data ingestion dataset", async () => {
+    listCopilotIngestionDatasets.mockResolvedValue({
+      spaceName: "默认数据空间",
+      datasets: [
+        {
+          id: "ds-existing",
+          name: "旧业务数据",
+          description: "",
+          dataType: "tabular",
+          recordCount: 10,
+        },
+        {
+          id: "ds-new",
+          name: "新业务数据",
+          description: "",
+          dataType: "tabular",
+          recordCount: 5,
+        },
+      ],
+    });
+
+    render(
+      <App>
+        <OntologyCopilotDrawer onClose={() => undefined} open />
+      </App>,
+    );
+    fireEvent.click(screen.getByText(i18n.t("knowledgeNetwork.copilotIngestionOpen")));
+
+    await waitFor(() => expect(listCopilotIngestionDatasets).toHaveBeenCalledTimes(1));
+    await screen.findByText(i18n.t("knowledgeNetwork.copilotIngestionTitle"));
+    const runButton = screen
+      .getByText(i18n.t("knowledgeNetwork.copilotIngestionRun"))
+      .closest("button");
+    expect(runButton).toBeDisabled();
+    fireEvent.click(screen.getByText(i18n.t("knowledgeNetwork.copilotIngestionRun")));
+    expect(buildCopilotIngestionSample).not.toHaveBeenCalled();
   });
 
   it("merges synonym groups into the canonical object", async () => {

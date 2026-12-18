@@ -145,4 +145,47 @@ describe("buildDataImportMapping", () => {
     expect(mapping.identityMode).toBe("system");
     expect(mapping.objects[0].primaryKeyColumn).toBeUndefined();
   });
+
+  it("keeps the backend suggested objects when no manual mapping is provided", () => {
+    const source = preview();
+    source.mapping = {
+      objects: [
+        {
+          objectTypeId: "device",
+          objectTypeName: "设备",
+          fields: [
+            {
+              sourceColumn: "设备编号",
+              propertyName: "device_code",
+              type: "string",
+            },
+          ],
+        },
+      ],
+    };
+    source.objectTypes.push({
+      id: "shared_status",
+      name: "共享状态对象",
+      primaryKey: "status",
+      properties: [{ name: "status", displayName: "状态", type: "string" }],
+    });
+    source.sourceFields?.push({
+      name: "status",
+      type: "string",
+      distinctCount: 1,
+      nullRate: 0,
+      samples: ["active"],
+    });
+
+    const mapping = buildDataImportMapping(source, {}, {}, "system");
+
+    expect(mapping.objects.map((item) => item.objectTypeId)).toEqual(["device"]);
+    expect(mapping.objects[0]?.fields).toEqual([
+      {
+        sourceColumn: "设备编号",
+        propertyName: "device_code",
+        type: "string",
+      },
+    ]);
+  });
 });

@@ -355,7 +355,11 @@ export function InstanceGraphSection({ networkId }: Props) {
 
   const relatedIds = useMemo(() => {
     if (!merged || !selectedId) return new Set<string>();
-    return collectLinkedFlowNodeIds(merged.edges, selectedId);
+    const root = merged.nodes.find((node) => node.id === selectedId);
+    return collectLinkedFlowNodeIds(merged.edges, selectedId, {
+      rootTypeId: root?.objectTypeId,
+      typeById: new Map(merged.nodes.map((node) => [node.id, node.objectTypeId])),
+    });
   }, [merged, selectedId]);
 
   const filteredNodes = useMemo(
@@ -1129,6 +1133,7 @@ export function InstanceGraphSection({ networkId }: Props) {
               <div className={styles.timeBar}>
                 <Checkbox
                   checked={timeEnabled}
+                  disabled={!hasTemporalEdges}
                   onChange={(event) => {
                     setTimeEnabled(event.target.checked);
                     if (!event.target.checked) {

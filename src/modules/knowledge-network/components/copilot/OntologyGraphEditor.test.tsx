@@ -86,6 +86,16 @@ describe("OntologyGraphEditor", () => {
     expect(screen.getByText(i18n.t("knowledgeNetwork.copilotGraphEditHint"))).toBeInTheDocument();
   });
 
+  it("renders different colors for object types", () => {
+    setup();
+    const fills = Array.from(document.querySelectorAll("[data-graph-node]")).map((group) =>
+      group.querySelector("circle")?.getAttribute("fill"),
+    );
+
+    expect(new Set(fills).size).toBe(2);
+    expect(fills.every((fill) => fill?.includes("-p"))).toBe(true);
+  });
+
   it("pans the canvas by dragging the background", () => {
     setup();
     const svg = screen.getByTestId("ontology-graph-editor");

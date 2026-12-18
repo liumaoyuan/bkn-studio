@@ -178,6 +178,22 @@ describe("DataImportWizard multi-dataset selection", () => {
         description: "",
         recordCount: 1,
         targetTable: "军官履历",
+        defaultTableId: "officers",
+        tables: [
+          {
+            id: "officers",
+            datasetId: "officers",
+            displayName: "军官履历",
+            slug: "officers",
+            isDefault: true,
+            tableType: "table",
+            schemaSignature: "",
+            fieldSchema: [],
+            recordCount: 1,
+            currentVersionNumber: 1,
+            tableRevision: 1,
+          },
+        ],
       },
       {
         id: "orgs",
@@ -186,12 +202,35 @@ describe("DataImportWizard multi-dataset selection", () => {
         description: "",
         recordCount: 1,
         targetTable: "组织架构",
+        defaultTableId: "orgs",
+        tables: [
+          {
+            id: "orgs",
+            datasetId: "orgs",
+            displayName: "组织架构",
+            slug: "orgs",
+            isDefault: true,
+            tableType: "table",
+            schemaSignature: "",
+            fieldSchema: [],
+            recordCount: 1,
+            currentVersionNumber: 1,
+            tableRevision: 1,
+          },
+        ],
       },
     ]);
     serviceMocks.listDataImportSheets.mockResolvedValue([]);
-    serviceMocks.previewDataImport.mockImplementation(({ datasetId }: { datasetId: string }) =>
-      Promise.resolve(previewFor(datasetId)),
-    );
+    serviceMocks.previewDataImport.mockImplementation(({ datasetId }: { datasetId: string }) => {
+      const preview = previewFor(datasetId);
+      if (datasetId !== "officers") {
+        return Promise.resolve(preview);
+      }
+      return Promise.resolve({
+        ...preview,
+        stats: { ...preview.stats, rows: 15 },
+      });
+    });
     serviceMocks.fetchSheetLinks.mockResolvedValue([
       {
         leftDatasetId: "officers",
@@ -262,6 +301,7 @@ describe("DataImportWizard multi-dataset selection", () => {
 
     await screen.findByText("军官履历", {}, { timeout: 5000 });
     await screen.findByText("组织架构", {}, { timeout: 5000 });
+    await waitFor(() => expect(document.body.textContent).toContain("15 行"));
     expect(screen.getByText("已选 0 / 2 个数据集")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "导入所选（0 个）" })).toBeDisabled();
 

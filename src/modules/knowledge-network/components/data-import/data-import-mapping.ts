@@ -120,32 +120,68 @@ export function buildDataImportMapping(
     }
     return partialMatch;
   };
+  const suggestedIds = new Set(
+    source.mapping.objects
+      .filter((item) => item.fields.length > 0)
+      .map((item) => item.objectTypeId),
+  );
   const objects: DataImportObjectMapping[] = source.objectTypes
-    .filter((objectType) => !excluded[objectType.id])
+    .filter((objectType) => {
+      if (Object.prototype.hasOwnProperty.call(excluded, objectType.id)) {
+        return !excluded[objectType.id];
+      }
+      return suggestedIds.size === 0 || suggestedIds.has(objectType.id);
+    })
     .map((objectType) => {
       const existing = source.mapping.objects.find((item) => item.objectTypeId === objectType.id);
-      const fields = sourceFields.flatMap((sourceField) => {
-        const explicit = propertyNames[objectType.id]?.[sourceField.name]?.trim() ?? "";
-        const propertyName = explicit || guessPropertyName(sourceField, objectType);
-        if (!propertyName) return [];
-        const property = objectType.properties.find((item) => item.name === propertyName);
-        return [
-          {
-            sourceColumn: sourceField.name,
-            propertyName,
-            type: targetFieldType(property?.type ?? sourceField.type),
-          },
-        ];
-      });
+      const explicitNames = propertyNames[objectType.id];
+      const fields = explicitNames
+        ? sourceFields.flatMap((sourceField) => {
+            const explicit = explicitNames[sourceField.name]?.trim() ?? "";
+            const propertyName = explicit;
+            if (!propertyName) return [];
+            const property = objectType.properties.find((item) => item.name === propertyName);
+            return [
+              {
+                sourceColumn: sourceField.name,
+                propertyName,
+                type: targetFieldType(property?.type ?? sourceField.type),
+              },
+            ];
+          })
+        : existing
+          ? existing.fields.map((field) => {
+              const property = objectType.properties.find(
+                (item) => item.name === field.propertyName,
+              );
+              return {
+                sourceColumn: field.sourceColumn,
+                propertyName: field.propertyName,
+                type: targetFieldType(property?.type ?? field.type),
+              };
+            })
+          : sourceFields.flatMap((sourceField) => {
+              const propertyName = guessPropertyName(sourceField, objectType);
+              if (!propertyName) return [];
+              const property = objectType.properties.find((item) => item.name === propertyName);
+              return [
+                {
+                  sourceColumn: sourceField.name,
+                  propertyName,
+                  type: targetFieldType(property?.type ?? sourceField.type),
+                },
+              ];
+            });
+      const primaryKeyColumn =
+        identityMode === "business"
+          ? ((objectType.primaryKey
+              ? fields.find((field) => field.propertyName === objectType.primaryKey)?.sourceColumn
+              : undefined) ?? existing?.primaryKeyColumn)
+          : undefined;
       return {
         objectTypeId: objectType.id,
         objectTypeName: objectType.name,
-        primaryKeyColumn:
-          identityMode === "business"
-            ? objectType.primaryKey
-              ? fields.find((field) => field.propertyName === objectType.primaryKey)?.sourceColumn
-              : existing?.primaryKeyColumn
-            : undefined,
+        primaryKeyColumn,
         fields,
       };
     });

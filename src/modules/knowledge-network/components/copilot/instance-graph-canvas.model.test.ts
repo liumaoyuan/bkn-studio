@@ -20,6 +20,7 @@ const nodes: InstanceGraphNode[] = [
     label: "左营舰",
     objectTypeId: "ship",
     objectTypeName: "舰艇",
+    color: "#3b82f6",
     row: { 舰艇ID: "S01" },
   },
   {
@@ -27,6 +28,7 @@ const nodes: InstanceGraphNode[] = [
     label: "左营军港",
     objectTypeId: "naval_base",
     objectTypeName: "军港",
+    color: "#8b5cf6",
     row: { 军港ID: "BASE_ZUOYING" },
   },
 ];
@@ -56,6 +58,7 @@ describe("buildInstanceCanvasGraph", () => {
     const graph = buildInstanceCanvasGraph(nodes, edges);
 
     expect(graph.nodes[0]).toMatchObject({
+      color: "#3b82f6",
       entity_type: "舰艇",
       id: "ship-S01",
       kind: "entity",
