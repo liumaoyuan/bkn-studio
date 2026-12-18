@@ -13,14 +13,16 @@ import { useTranslation } from "react-i18next";
 import { useAppServices } from "@/framework/context/use-app-services";
 import { extractRequestErrorMessage } from "@/framework/request/error-message";
 import { dataIngestionService } from "@/modules/data-ingestion/services/data-ingestion.service";
-import { instanceMountService } from "@/modules/data-ingestion/services/instance-mount.service";
 import type {
   DataIngestionDataset,
   DataIngestionDatasetRecord,
-  DataIngestionInstanceMount,
-  DataIngestionMountKind,
   DataIngestionSpace,
 } from "@/modules/data-ingestion/types/data-ingestion";
+import { instanceMountService } from "@/modules/knowledge-network/services/instance-mount.service";
+import type {
+  InstanceMount,
+  InstanceMountKind,
+} from "@/modules/knowledge-network/types/instance-mount";
 
 const { Text } = Typography;
 const RECORD_PAGE_SIZE = 20;
@@ -92,7 +94,7 @@ export function InstanceDataMountModal({
   const [selectedRecordsByKey, setSelectedRecordsByKey] = useState<
     Record<string, DataIngestionDatasetRecord>
   >({});
-  const [mountKind, setMountKind] = useState<DataIngestionMountKind>("evidence");
+  const [mountKind, setMountKind] = useState<InstanceMountKind>("evidence");
   const [mountReason, setMountReason] = useState("");
   const [loadingSpaces, setLoadingSpaces] = useState(false);
   const [loadingDatasets, setLoadingDatasets] = useState(false);
@@ -229,13 +231,13 @@ export function InstanceDataMountModal({
             </Text>
           </Space>
         ),
-        title: t("dataIngestion.instanceMount.dataSelector.record"),
+        title: t("knowledgeNetwork.instanceMount.dataSelector.record"),
       },
       {
         dataIndex: "data_type",
         key: "type",
         render: (value: string) => <Tag>{value || "record"}</Tag>,
-        title: t("dataIngestion.instanceMount.dataSelector.type"),
+        title: t("knowledgeNetwork.instanceMount.dataSelector.type"),
         width: 110,
       },
       {
@@ -245,13 +247,13 @@ export function InstanceDataMountModal({
             {recordPreview(record) || "-"}
           </Text>
         ),
-        title: t("dataIngestion.instanceMount.dataSelector.preview"),
+        title: t("knowledgeNetwork.instanceMount.dataSelector.preview"),
       },
       {
         dataIndex: "created_at",
         key: "createdAt",
         render: formatTime,
-        title: t("dataIngestion.instanceMount.mountedAt"),
+        title: t("knowledgeNetwork.instanceMount.mountedAt"),
         width: 180,
       },
     ],
@@ -302,14 +304,14 @@ export function InstanceDataMountModal({
     }));
     try {
       const batchItems = await instanceMountService.batchCreateAll(payloads);
-      const mounts = batchItems.flatMap((item): DataIngestionInstanceMount[] =>
+      const mounts = batchItems.flatMap((item): InstanceMount[] =>
         item.mount ? [item.mount] : [],
       );
       const failureItems = batchItems.filter((item) => !item.mount);
       const failures = failureItems.length;
       if (mounts.length) {
         message.success(
-          t("dataIngestion.instanceMount.mountedCount", {
+          t("knowledgeNetwork.instanceMount.mountedCount", {
             count: mounts.length,
           }),
         );
@@ -319,7 +321,7 @@ export function InstanceDataMountModal({
       );
       if (syncFailures.length) {
         message.warning(
-          t("dataIngestion.instanceMount.mediaEvidenceSyncFailed", {
+          t("knowledgeNetwork.instanceMount.mediaEvidenceSyncFailed", {
             error: syncFailures
               .map((mount) => mount.media_sync_error)
               .filter(Boolean)
@@ -337,7 +339,7 @@ export function InstanceDataMountModal({
           ),
         );
         setError(
-          t("dataIngestion.instanceMount.partialFailure", {
+          t("knowledgeNetwork.instanceMount.partialFailure", {
             error: failureItems[0]?.error || "-",
             failed: failures,
             success: mounts.length,
@@ -356,32 +358,32 @@ export function InstanceDataMountModal({
 
   return (
     <Modal
-      cancelText={t("dataIngestion.instanceMount.cancel")}
+      cancelText={t("knowledgeNetwork.instanceMount.cancel")}
       confirmLoading={submitting}
       destroyOnClose
       okButtonProps={{
         disabled: !spaceId || !datasetId || selectedRecords.length === 0,
       }}
-      okText={t("dataIngestion.instanceMount.dataSelector.mountSelected", {
+      okText={t("knowledgeNetwork.instanceMount.dataSelector.mountSelected", {
         count: selectedRecords.length,
       })}
       onCancel={onCancel}
       onOk={() => void submit()}
       open={open}
-      title={t("dataIngestion.instanceMount.dataSelector.title", {
+      title={t("knowledgeNetwork.instanceMount.dataSelector.title", {
         target: instanceDisplay || objectTypeName,
       })}
       width={1040}
     >
       <Space direction="vertical" size={16} style={{ width: "100%" }}>
         <Alert
-          description={t("dataIngestion.instanceMount.dataSelector.description")}
+          description={t("knowledgeNetwork.instanceMount.dataSelector.description")}
           message={
             instanceIdentity
-              ? t("dataIngestion.instanceMount.dataSelector.instanceTarget", {
+              ? t("knowledgeNetwork.instanceMount.dataSelector.instanceTarget", {
                   target: instanceDisplay || "-",
                 })
-              : t("dataIngestion.instanceMount.dataSelector.objectTypeTarget", {
+              : t("knowledgeNetwork.instanceMount.dataSelector.objectTypeTarget", {
                   target: objectTypeName,
                 })
           }
@@ -391,7 +393,7 @@ export function InstanceDataMountModal({
         {error ? <Alert message={error} showIcon type="error" /> : null}
         {!loadingSpaces && readySpaces.length === 0 ? (
           <Alert
-            message={t("dataIngestion.instanceMount.dataSelector.noReadySpace")}
+            message={t("knowledgeNetwork.instanceMount.dataSelector.noReadySpace")}
             showIcon
             type="warning"
           />
@@ -407,7 +409,7 @@ export function InstanceDataMountModal({
               label: `${space.name}${space.status === "ready" ? "" : ` · ${space.status}`}`,
               value: space.id,
             }))}
-            placeholder={t("dataIngestion.instanceMount.dataSelector.spacePlaceholder")}
+            placeholder={t("knowledgeNetwork.instanceMount.dataSelector.spacePlaceholder")}
             showSearch
             style={{ minWidth: 260 }}
             value={spaceId || undefined}
@@ -425,7 +427,7 @@ export function InstanceDataMountModal({
               label: item.name,
               value: item.id,
             }))}
-            placeholder={t("dataIngestion.instanceMount.dataSelector.datasetPlaceholder")}
+            placeholder={t("knowledgeNetwork.instanceMount.dataSelector.datasetPlaceholder")}
             showSearch
             style={{ minWidth: 280 }}
             value={datasetId || undefined}
@@ -437,7 +439,7 @@ export function InstanceDataMountModal({
               setRecordQuery(event.target.value);
               setRecordPage(1);
             }}
-            placeholder={t("dataIngestion.instanceMount.dataSelector.recordSearchPlaceholder")}
+            placeholder={t("knowledgeNetwork.instanceMount.dataSelector.recordSearchPlaceholder")}
             style={{ width: 320 }}
             value={recordQuery}
           />
@@ -447,7 +449,7 @@ export function InstanceDataMountModal({
           columns={columns}
           dataSource={records}
           loading={loadingRecords}
-          locale={{ emptyText: t("dataIngestion.instanceMount.dataSelector.emptyRecords") }}
+          locale={{ emptyText: t("knowledgeNetwork.instanceMount.dataSelector.emptyRecords") }}
           pagination={false}
           rowKey="id"
           rowSelection={{
@@ -489,38 +491,38 @@ export function InstanceDataMountModal({
             description={
               <Space direction="vertical" size={2}>
                 <span>
-                  {t("dataIngestion.instanceMount.previewSelectedRecords", {
+                  {t("knowledgeNetwork.instanceMount.previewSelectedRecords", {
                     count: selectedRecords.length,
                     records: selectedRecords.slice(0, 5).map(recordTitle).join("、"),
                   })}
                 </span>
                 <span>
-                  {t("dataIngestion.instanceMount.previewSource")}: {selectedSpace?.name} /{" "}
+                  {t("knowledgeNetwork.instanceMount.previewSource")}: {selectedSpace?.name} /{" "}
                   {selectedDataset.name}
                 </span>
                 <span>
-                  {t("dataIngestion.instanceMount.previewTarget")}:{" "}
+                  {t("knowledgeNetwork.instanceMount.previewTarget")}:{" "}
                   {instanceDisplay || objectTypeName}
                 </span>
                 <span>
-                  {t("dataIngestion.instanceMount.previewRelation")}:{" "}
-                  {t(`dataIngestion.instanceMount.kinds.${mountKind}`)}
+                  {t("knowledgeNetwork.instanceMount.previewRelation")}:{" "}
+                  {t(`knowledgeNetwork.instanceMount.kinds.${mountKind}`)}
                 </span>
               </Space>
             }
-            message={t("dataIngestion.instanceMount.previewTitle")}
+            message={t("knowledgeNetwork.instanceMount.previewTitle")}
             showIcon
             type="info"
           />
         ) : null}
 
         <Space direction="vertical" size={10} style={{ width: "100%" }}>
-          <Select<DataIngestionMountKind>
+          <Select<InstanceMountKind>
             onChange={setMountKind}
             options={(
               ["evidence", "supporting_data", "source_attachment", "reference"] as const
             ).map((value) => ({
-              label: t(`dataIngestion.instanceMount.kinds.${value}`),
+              label: t(`knowledgeNetwork.instanceMount.kinds.${value}`),
               value,
             }))}
             style={{ width: "100%" }}
@@ -529,7 +531,7 @@ export function InstanceDataMountModal({
           <Input.TextArea
             maxLength={1000}
             onChange={(event) => setMountReason(event.target.value)}
-            placeholder={t("dataIngestion.instanceMount.mountReasonPlaceholder")}
+            placeholder={t("knowledgeNetwork.instanceMount.mountReasonPlaceholder")}
             rows={2}
             showCount
             value={mountReason}

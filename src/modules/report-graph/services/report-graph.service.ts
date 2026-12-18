@@ -8,6 +8,10 @@
 import type { AxiosRequestConfig } from "axios";
 
 import { http } from "@/framework/request/http";
+import {
+  sanitizeDownloadFilename,
+  triggerBrowserDownload,
+} from "@/framework/download/file-download";
 import type {
   AssertionView,
   DeadLetterView,
@@ -22,6 +26,8 @@ import type {
   HardCaseView,
   LexiconTermView,
   PageResult,
+  ProjectionHistoryItem,
+  ReportExportTask,
   ReportDetail,
   ReportGraphCapabilities,
   ReportGraphCollection,
@@ -487,9 +493,10 @@ export const reportGraphService = {
       })
       .then((response) => response.data),
 
-  getReportSourceBlob: (reportId: string) =>
+  getReportSourceBlob: (reportId: string, versionId = "") =>
     scopedHttp
       .get<Blob>(`${PREFIX}/reports/${encodeURIComponent(reportId)}/source`, {
+        params: versionId ? { version_id: versionId } : undefined,
         responseType: "blob",
       })
       .then((response) => response.data),
@@ -501,6 +508,7 @@ export const reportGraphService = {
       charOffset?: number;
       chunkLimit?: number;
       maxChars?: number;
+      versionId?: string;
     } = {},
   ) => {
     const url = `${PREFIX}/reports/${encodeURIComponent(reportId)}/text`;
@@ -508,7 +516,8 @@ export const reportGraphService = {
       params.chunkStart !== undefined ||
       params.charOffset !== undefined ||
       params.chunkLimit !== undefined ||
-      params.maxChars !== undefined;
+      params.maxChars !== undefined ||
+      Boolean(params.versionId);
     return scopedHttp
       .get<ReportSourceText>(
         url,
@@ -519,6 +528,7 @@ export const reportGraphService = {
                 char_offset: params.charOffset,
                 chunk_limit: params.chunkLimit,
                 max_chars: params.maxChars,
+                version_id: params.versionId || undefined,
               },
             }
           : undefined,
@@ -1121,6 +1131,119 @@ export const reportGraphService = {
       .then((response) => response.data),
 
   getSync: () => scopedHttp.get<SyncOverview>(`${PREFIX}/sync`).then((response) => response.data),
+
+  getProjectionHistory: (
+    params: {
+      kind?: "" | "sync" | "rebuild";
+      page?: number;
+      pageSize?: number;
+    } = {},
+  ) =>
+    scopedHttp
+      .get<{
+        items: ProjectionHistoryItem[];
+        total: number;
+        page: number;
+        page_size: number;
+        sync_total: number;
+        rebuild_total: number;
+        retention_days: number;
+      }>(`${PREFIX}/sync/history`, {
+        params: {
+          kind: params.kind || undefined,
+          page: params.page ?? 1,
+          page_size: params.pageSize ?? 20,
+        },
+      })
+      .then((response) => response.data),
+
+  createReportExport: (payload: {
+    report_ids?: string[];
+    graph_id?: string;
+    version_mode?: "current" | "selected" | "all";
+    version_ids?: string[];
+    format?: "json" | "jsonl" | "xlsx" | "csv_zip" | "zip";
+    issued_after?: string;
+    issued_before?: string;
+    review_status?: string;
+    entity_types?: string[];
+    relation_types?: string[];
+    confidence_min?: number | null;
+    include_source?: boolean;
+    include_text?: boolean;
+    include_evidence?: boolean;
+    include_review?: boolean;
+  }) =>
+    scopedHttp
+      .post<ReportExportTask>(`${PREFIX}/exports`, {
+        report_ids: payload.report_ids ?? [],
+        graph_id: payload.graph_id ?? "",
+        version_mode: payload.version_mode ?? "current",
+        version_ids: payload.version_ids ?? [],
+        format: payload.format ?? "zip",
+        issued_after: payload.issued_after ?? "",
+        issued_before: payload.issued_before ?? "",
+        review_status: payload.review_status ?? "",
+        entity_types: payload.entity_types ?? [],
+        relation_types: payload.relation_types ?? [],
+        confidence_min: payload.confidence_min ?? null,
+        include_source: payload.include_source ?? true,
+        include_text: payload.include_text ?? true,
+        include_evidence: payload.include_evidence ?? true,
+        include_review: payload.include_review ?? false,
+      })
+      .then((response) => response.data),
+
+  listReportExports: (
+    params: {
+      graphId?: string;
+      status?: string;
+      page?: number;
+      pageSize?: number;
+    } = {},
+  ) =>
+    scopedHttp
+      .get<{
+        items: ReportExportTask[];
+        total: number;
+        page: number;
+        page_size: number;
+      }>(`${PREFIX}/exports`, {
+        params: {
+          graph_id: params.graphId || undefined,
+          status: params.status || undefined,
+          page: params.page ?? 1,
+          page_size: params.pageSize ?? 20,
+        },
+      })
+      .then((response) => response.data),
+
+  getReportExport: (exportId: string) =>
+    scopedHttp
+      .get<ReportExportTask>(`${PREFIX}/exports/${encodeURIComponent(exportId)}`)
+      .then((response) => response.data),
+
+  cancelReportExport: (exportId: string) =>
+    scopedHttp
+      .post<ReportExportTask>(`${PREFIX}/exports/${encodeURIComponent(exportId)}/cancel`)
+      .then((response) => response.data),
+
+  retryReportExport: (exportId: string) =>
+    scopedHttp
+      .post<ReportExportTask>(`${PREFIX}/exports/${encodeURIComponent(exportId)}/retry`)
+      .then((response) => response.data),
+
+  downloadReportExport: (exportId: string, filename: string) =>
+    scopedHttp
+      .get<Blob>(`${PREFIX}/exports/${encodeURIComponent(exportId)}/download`, {
+        responseType: "blob",
+      })
+      .then((response) => {
+        triggerBrowserDownload(
+          response.data,
+          sanitizeDownloadFilename(filename, `report-export-${exportId}`),
+        );
+      }),
 
   getGraphStatus: () =>
     scopedHttp.get<ReportGraphStatus>(`${PREFIX}/graph-status`).then((response) => response.data),

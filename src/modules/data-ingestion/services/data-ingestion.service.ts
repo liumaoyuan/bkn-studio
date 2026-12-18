@@ -39,6 +39,9 @@ import type {
   DataIngestionDatasetPublication,
   DataIngestionDatasetRecord,
   DataIngestionDatasetSchema,
+  DataIngestionDatasetTable,
+  DataIngestionDatasetVersion,
+  DataIngestionExportTask,
   DataIngestionExcelSheetRunItem,
   DataIngestionQualityReport,
   DataIngestionInspection,
@@ -58,6 +61,7 @@ import type {
   DataIngestionSourceRoutePlan,
   DataIngestionSourceRouteSpec,
   DataIngestionStorageInfo,
+  DataIngestionTableMatchPreview,
   DataIngestionUnifiedTask,
   JsonObject,
 } from "@/modules/data-ingestion/types/data-ingestion";
@@ -1080,6 +1084,18 @@ export const dataIngestionService = {
         triggerBrowserDownload(response.data, sanitizeDownloadFilename(filename, `run-${runId}`));
       }),
 
+  downloadRunCleaningRejected: (runId: string, filename: string) =>
+    scopedHttp
+      .get<Blob>(`${PREFIX}/runs/${encodeURIComponent(runId)}/cleaning/rejected`, {
+        responseType: "blob",
+      })
+      .then((response) => {
+        triggerBrowserDownload(
+          response.data,
+          sanitizeDownloadFilename(filename, `run-${runId}-cleaning-rejected.jsonl`),
+        );
+      }),
+
   getRunAssetBlob: (runId: string) =>
     scopedHttp
       .get<Blob>(`${PREFIX}/runs/${encodeURIComponent(runId)}/asset`, { responseType: "blob" })
@@ -1136,6 +1152,326 @@ export const dataIngestionService = {
         },
       })
       .then((r) => r.data),
+
+  listDatasetTables: (datasetId: string) =>
+    scopedHttp
+      .get<DataIngestionDatasetTable[]>(
+        `${PREFIX}/datasets/${encodeURIComponent(datasetId)}/tables`,
+      )
+      .then((r) => r.data),
+
+  listDatasetTablesForSpace: (spaceId: string, datasetId: string) =>
+    http
+      .get<DataIngestionDatasetTable[]>(
+        `${PREFIX}/datasets/${encodeURIComponent(datasetId)}/tables`,
+        { headers: { "x-data-ingestion-space": spaceId } },
+      )
+      .then((r) => r.data),
+
+  previewDatasetTableMatch: (
+    datasetId: string,
+    payload: {
+      filename: string;
+      template_code: string;
+      source_object?: string;
+      source_id?: string | null;
+      sheet_name?: string;
+      explicit_table_id?: string;
+      inspection: JsonObject;
+    },
+  ) =>
+    scopedHttp
+      .post<DataIngestionTableMatchPreview>(
+        `${PREFIX}/datasets/${encodeURIComponent(datasetId)}/table-match-preview`,
+        payload,
+      )
+      .then((r) => r.data),
+
+  getDatasetTableContract: (datasetId: string, tableId: string, sampleSize = 200) =>
+    scopedHttp
+      .get<DataIngestionDatasetContract>(
+        `${PREFIX}/datasets/${encodeURIComponent(datasetId)}/tables/${encodeURIComponent(tableId)}/contract`,
+        { params: { sample_size: sampleSize } },
+      )
+      .then((r) => r.data),
+
+  listTableRecordsForSpace: (
+    spaceId: string,
+    datasetId: string,
+    tableId: string,
+    params?: { page?: number; pageSize?: number; query?: string; runId?: string },
+  ) =>
+    http
+      .get<{
+        total: number;
+        page: number;
+        page_size: number;
+        table_id: string;
+        table_name: string;
+        items: DataIngestionDatasetRecord[];
+      }>(
+        `${PREFIX}/datasets/${encodeURIComponent(datasetId)}/tables/${encodeURIComponent(tableId)}/records`,
+        {
+          headers: { "x-data-ingestion-space": spaceId },
+          params: {
+            page: params?.page ?? 1,
+            page_size: params?.pageSize ?? 20,
+            q: params?.query || undefined,
+            ...(params?.runId ? { run_id: params.runId } : {}),
+          },
+        },
+      )
+      .then((r) => r.data),
+
+  getTableRecordDetailForSpace: (
+    spaceId: string,
+    datasetId: string,
+    tableId: string,
+    recordId: string,
+  ) =>
+    http
+      .get<DataIngestionDatasetRecord>(
+        `${PREFIX}/datasets/${encodeURIComponent(datasetId)}/tables/${encodeURIComponent(tableId)}/records/${encodeURIComponent(recordId)}`,
+        { headers: { "x-data-ingestion-space": spaceId } },
+      )
+      .then((r) => r.data),
+
+  getTableRecordByStableIdForSpace: (
+    spaceId: string,
+    datasetId: string,
+    tableId: string,
+    stableRecordId: string,
+  ) =>
+    http
+      .get<DataIngestionDatasetRecord>(
+        `${PREFIX}/datasets/${encodeURIComponent(datasetId)}/tables/${encodeURIComponent(tableId)}/records/by-stable-id/${encodeURIComponent(stableRecordId)}`,
+        { headers: { "x-data-ingestion-space": spaceId } },
+      )
+      .then((r) => r.data),
+
+  listTableVersionsForSpace: (spaceId: string, datasetId: string, tableId: string) =>
+    http
+      .get<{
+        dataset_id: string;
+        table_id: string;
+        table_name: string;
+        current_run_id: string;
+        current_version_number: number;
+        table_revision: number;
+        items: DataIngestionDatasetVersion[];
+      }>(
+        `${PREFIX}/datasets/${encodeURIComponent(datasetId)}/tables/${encodeURIComponent(tableId)}/versions`,
+        { headers: { "x-data-ingestion-space": spaceId } },
+      )
+      .then((r) => r.data),
+
+  listDatasetVersionsSummary: (datasetId: string) =>
+    scopedHttp
+      .get<{
+        dataset_id: string;
+        table_count: number;
+        items: DataIngestionDatasetVersion[];
+      }>(`${PREFIX}/datasets/${encodeURIComponent(datasetId)}/versions`)
+      .then((r) => r.data),
+
+  listTableVersionRecordsForSpace: (
+    spaceId: string,
+    datasetId: string,
+    tableId: string,
+    runId: string,
+    params?: { page?: number; pageSize?: number },
+  ) =>
+    http
+      .get<{
+        total: number;
+        page: number;
+        page_size: number;
+        source: string;
+        items: DataIngestionDatasetRecord[];
+      }>(
+        `${PREFIX}/datasets/${encodeURIComponent(datasetId)}/tables/${encodeURIComponent(tableId)}/versions/${encodeURIComponent(runId)}/records`,
+        {
+          headers: { "x-data-ingestion-space": spaceId },
+          params: {
+            page: params?.page ?? 1,
+            page_size: params?.pageSize ?? 20,
+          },
+        },
+      )
+      .then((r) => r.data),
+
+  listAllVersions: (params?: {
+    datasetId?: string;
+    tableId?: string;
+    scope?: string;
+    sourceType?: string;
+    startedAfter?: string;
+    startedBefore?: string;
+    page?: number;
+    pageSize?: number;
+  }) =>
+    scopedHttp
+      .get<{
+        items: Array<
+          DataIngestionDatasetVersion & {
+            dataset_name?: string;
+            batch_id?: string;
+            source_type?: string;
+          }
+        >;
+        total: number;
+        page: number;
+        page_size: number;
+        stats: {
+          datasets_with_versions: number;
+          current_versions: number;
+          history_versions: number;
+          duplicate_skips: number;
+          latest_updated_at: string | null;
+        };
+      }>(`${PREFIX}/versions`, {
+        params: {
+          dataset_id: params?.datasetId || undefined,
+          table_id: params?.tableId || undefined,
+          scope: params?.scope || undefined,
+          source_type: params?.sourceType || undefined,
+          started_after: params?.startedAfter || undefined,
+          started_before: params?.startedBefore || undefined,
+          page: params?.page ?? 1,
+          page_size: params?.pageSize ?? 20,
+        },
+      })
+      .then((r) => r.data),
+
+  compareTableVersionsForSpace: (
+    spaceId: string,
+    datasetId: string,
+    tableId: string,
+    leftRunId: string,
+    rightRunId: string,
+  ) =>
+    http
+      .get<Record<string, unknown>>(
+        `${PREFIX}/datasets/${encodeURIComponent(datasetId)}/tables/${encodeURIComponent(tableId)}/versions/compare`,
+        {
+          headers: { "x-data-ingestion-space": spaceId },
+          params: { left_run_id: leftRunId, right_run_id: rightRunId },
+        },
+      )
+      .then((r) => r.data),
+
+  restorePreviewTableVersionForSpace: (
+    spaceId: string,
+    datasetId: string,
+    tableId: string,
+    runId: string,
+  ) =>
+    http
+      .get<Record<string, unknown>>(
+        `${PREFIX}/datasets/${encodeURIComponent(datasetId)}/tables/${encodeURIComponent(tableId)}/versions/${encodeURIComponent(runId)}/restore-preview`,
+        { headers: { "x-data-ingestion-space": spaceId } },
+      )
+      .then((r) => r.data),
+
+  restoreTableVersionForSpace: (
+    spaceId: string,
+    datasetId: string,
+    tableId: string,
+    runId: string,
+    payload: { expected_current_run_id: string; reason: string; confirm: boolean },
+  ) =>
+    http
+      .post<Record<string, unknown>>(
+        `${PREFIX}/datasets/${encodeURIComponent(datasetId)}/tables/${encodeURIComponent(tableId)}/versions/${encodeURIComponent(runId)}/restore`,
+        payload,
+        { headers: { "x-data-ingestion-space": spaceId } },
+      )
+      .then((r) => r.data),
+
+  deleteDatasetTable: (datasetId: string, tableId: string) =>
+    scopedHttp.delete(
+      `${PREFIX}/datasets/${encodeURIComponent(datasetId)}/tables/${encodeURIComponent(tableId)}`,
+    ),
+
+  publishDatasetTable: (datasetId: string, tableId: string) =>
+    scopedHttp
+      .post<Record<string, unknown>>(
+        `${PREFIX}/datasets/${encodeURIComponent(datasetId)}/tables/${encodeURIComponent(tableId)}/publish`,
+      )
+      .then((r) => r.data),
+
+  createDatasetTableQualityCheck: (datasetId: string, tableId: string) =>
+    scopedHttp
+      .post<DataIngestionQualityCheck>(
+        `${PREFIX}/datasets/${encodeURIComponent(datasetId)}/tables/${encodeURIComponent(tableId)}/quality-checks`,
+      )
+      .then((r) => r.data),
+
+  listDatasetExports: (params?: {
+    datasetId?: string;
+    status?: string;
+    page?: number;
+    pageSize?: number;
+  }) =>
+    scopedHttp
+      .get<{
+        items: DataIngestionExportTask[];
+        total: number;
+        page: number;
+        page_size: number;
+      }>(`${PREFIX}/exports`, {
+        params: {
+          dataset_id: params?.datasetId || undefined,
+          status: params?.status || undefined,
+          page: params?.page ?? 1,
+          page_size: params?.pageSize ?? 20,
+        },
+      })
+      .then((r) => r.data),
+
+  createDatasetExport: (
+    datasetId: string,
+    payload: {
+      table_ids?: string[];
+      export_format: "csv" | "xlsx" | "json" | "jsonl" | "zip";
+      include_history?: boolean;
+      include_raw?: boolean;
+      filters?: JsonObject;
+    },
+  ) =>
+    scopedHttp
+      .post<DataIngestionExportTask>(
+        `${PREFIX}/datasets/${encodeURIComponent(datasetId)}/exports`,
+        payload,
+      )
+      .then((r) => r.data),
+
+  getDatasetExport: (exportId: string) =>
+    scopedHttp
+      .get<DataIngestionExportTask>(`${PREFIX}/exports/${encodeURIComponent(exportId)}`)
+      .then((r) => r.data),
+
+  cancelDatasetExport: (exportId: string) =>
+    scopedHttp
+      .post<DataIngestionExportTask>(`${PREFIX}/exports/${encodeURIComponent(exportId)}/cancel`)
+      .then((r) => r.data),
+
+  retryDatasetExport: (exportId: string) =>
+    scopedHttp
+      .post<DataIngestionExportTask>(`${PREFIX}/exports/${encodeURIComponent(exportId)}/retry`)
+      .then((r) => r.data),
+
+  downloadDatasetExport: (exportId: string, filename: string) =>
+    scopedHttp
+      .get<Blob>(`${PREFIX}/exports/${encodeURIComponent(exportId)}/download`, {
+        responseType: "blob",
+      })
+      .then((response) => {
+        triggerBrowserDownload(
+          response.data,
+          sanitizeDownloadFilename(filename, `dataset-export-${exportId}`),
+        );
+      }),
 
   listScanJobs: () =>
     scopedHttp.get<DataIngestionAutoScanJob[]>(`${PREFIX}/auto-scan/jobs`).then((r) => r.data),

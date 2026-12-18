@@ -7,35 +7,35 @@
 
 import { http } from "@/framework/request/http";
 import type {
-  DataIngestionInstanceMount,
-  DataIngestionInstanceMountBatchItem,
-  DataIngestionInstanceMountBatchResult,
-  DataIngestionInstanceMountCreate,
-  DataIngestionInstanceDeleteResult,
-  DataIngestionInstanceMountPage,
-  DataIngestionInstanceMountReconcileResult,
-} from "@/modules/data-ingestion/types/data-ingestion";
+  InstanceDeleteResult,
+  InstanceMount,
+  InstanceMountBatchItem,
+  InstanceMountBatchResult,
+  InstanceMountCreate,
+  InstanceMountPage,
+  InstanceMountReconcileResult,
+} from "@/modules/knowledge-network/types/instance-mount";
 
 const PREFIX = "/data-ingestion";
 
 export const instanceMountService = {
-  create: (payload: DataIngestionInstanceMountCreate) =>
+  create: (payload: InstanceMountCreate) =>
     http
-      .post<DataIngestionInstanceMount>(`${PREFIX}/instance-mounts`, payload)
+      .post<InstanceMount>(`${PREFIX}/instance-mounts`, payload)
       .then((response) => response.data),
 
-  batchCreate: (mounts: DataIngestionInstanceMountCreate[]) =>
+  batchCreate: (mounts: InstanceMountCreate[]) =>
     http
-      .post<DataIngestionInstanceMountBatchResult>(`${PREFIX}/instance-mounts/batch`, {
+      .post<InstanceMountBatchResult>(`${PREFIX}/instance-mounts/batch`, {
         mounts,
       })
       .then((response) => response.data),
 
-  async batchCreateAll(mounts: DataIngestionInstanceMountCreate[]) {
-    const items: DataIngestionInstanceMountBatchItem[] = [];
+  async batchCreateAll(mounts: InstanceMountCreate[]) {
+    const items: InstanceMountBatchItem[] = [];
     for (let offset = 0; offset < mounts.length; offset += 200) {
       const chunk = mounts.slice(offset, offset + 200);
-      let result: DataIngestionInstanceMountBatchResult;
+      let result: InstanceMountBatchResult;
       try {
         result = await instanceMountService.batchCreate(chunk);
       } catch (error) {
@@ -75,7 +75,7 @@ export const instanceMountService = {
     includeUnhealthy?: boolean;
   }) =>
     http
-      .get<DataIngestionInstanceMount[]>(`${PREFIX}/instance-mounts/by-record`, {
+      .get<InstanceMount[]>(`${PREFIX}/instance-mounts/by-record`, {
         params: {
           source_space_id: params.sourceSpaceId,
           dataset_id: params.datasetId,
@@ -96,7 +96,7 @@ export const instanceMountService = {
     pageSize: number;
   }) =>
     http
-      .get<DataIngestionInstanceMountPage>(`${PREFIX}/instance-mounts/by-record/page`, {
+      .get<InstanceMountPage>(`${PREFIX}/instance-mounts/by-record/page`, {
         params: {
           source_space_id: params.sourceSpaceId,
           dataset_id: params.datasetId,
@@ -116,7 +116,7 @@ export const instanceMountService = {
     includeUnhealthy?: boolean;
   }) =>
     http
-      .get<DataIngestionInstanceMount[]>(`${PREFIX}/instance-mounts/by-instance`, {
+      .get<InstanceMount[]>(`${PREFIX}/instance-mounts/by-instance`, {
         params: {
           target_kn_id: params.targetKnId,
           target_object_type_id: params.targetObjectTypeId,
@@ -132,7 +132,7 @@ export const instanceMountService = {
     includeUnhealthy?: boolean;
   }) =>
     http
-      .get<DataIngestionInstanceMount[]>(`${PREFIX}/instance-mounts/by-object-type`, {
+      .get<InstanceMount[]>(`${PREFIX}/instance-mounts/by-object-type`, {
         params: {
           target_kn_id: params.targetKnId,
           target_object_type_id: params.targetObjectTypeId,
@@ -150,7 +150,7 @@ export const instanceMountService = {
     pageSize: number;
   }) =>
     http
-      .get<DataIngestionInstanceMountPage>(`${PREFIX}/instance-mounts/by-target/page`, {
+      .get<InstanceMountPage>(`${PREFIX}/instance-mounts/by-target/page`, {
         params: {
           target_kn_id: params.targetKnId,
           target_object_type_id: params.targetObjectTypeId,
@@ -171,7 +171,7 @@ export const instanceMountService = {
     pageSize?: number;
   }) =>
     http
-      .get<DataIngestionInstanceMountPage>(`${PREFIX}/instance-mounts/media-evidence/page`, {
+      .get<InstanceMountPage>(`${PREFIX}/instance-mounts/media-evidence/page`, {
         params: {
           target_kn_id: params.targetKnId,
           include_unhealthy: params.includeUnhealthy ?? true,
@@ -183,7 +183,7 @@ export const instanceMountService = {
 
   reconcile: (mountIds: string[] = []) =>
     http
-      .post<DataIngestionInstanceMountReconcileResult>(`${PREFIX}/instance-mounts/reconcile`, {
+      .post<InstanceMountReconcileResult>(`${PREFIX}/instance-mounts/reconcile`, {
         mount_ids: mountIds,
       })
       .then((response) => response.data),
@@ -196,7 +196,7 @@ export const instanceMountService = {
     targetInstanceKeys: Array<Record<string, string | number | boolean>>;
   }) =>
     http
-      .post<DataIngestionInstanceDeleteResult>(`${PREFIX}/instance-mounts/instances/delete`, {
+      .post<InstanceDeleteResult>(`${PREFIX}/instance-mounts/instances/delete`, {
         target_kn_id: payload.targetKnId,
         target_object_type_id: payload.targetObjectTypeId,
         resource_id: payload.resourceId,
@@ -212,12 +212,12 @@ export const instanceMountService = {
 
   get: (mountId: string) =>
     http
-      .get<DataIngestionInstanceMount>(`${PREFIX}/instance-mounts/${encodeURIComponent(mountId)}`)
+      .get<InstanceMount>(`${PREFIX}/instance-mounts/${encodeURIComponent(mountId)}`)
       .then((response) => response.data),
 
   syncMediaEvidence: (mountId: string) =>
     http
-      .post<DataIngestionInstanceMount>(
+      .post<InstanceMount>(
         `${PREFIX}/instance-mounts/${encodeURIComponent(mountId)}/media-evidence/sync`,
       )
       .then((response) => response.data),

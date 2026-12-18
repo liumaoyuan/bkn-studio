@@ -854,6 +854,56 @@ export type SyncOverview = {
     activated_at: string | null;
     finished_at: string | null;
   }>;
+  projection_history?: ProjectionHistoryItem[];
+};
+
+export type ProjectionHistoryItem = {
+  kind: "sync" | "rebuild";
+  id: string;
+  graph_id: string;
+  projection_version: string;
+  trigger: string;
+  batch_key: string;
+  run_ids: string[];
+  status: string;
+  processed: number;
+  succeeded: number;
+  skipped: number;
+  failed: number;
+  dead_lettered: number;
+  deferred: number;
+  reason: string;
+  error: string;
+  created_at: string | null;
+  started_at: string | null;
+  finished_at: string | null;
+  can_activate: boolean;
+  can_rollback: boolean;
+};
+
+export type ReportExportTask = {
+  id: string;
+  space_id: string;
+  graph_id: string;
+  report_ids: string[];
+  version_mode: "current" | "selected" | "all";
+  version_ids: string[];
+  format: "json" | "jsonl" | "xlsx" | "csv_zip" | "zip";
+  options: Record<string, boolean>;
+  filters: Record<string, unknown>;
+  status: "queued" | "running" | "completed" | "failed" | "cancelled" | "expired";
+  progress: number;
+  report_count: number;
+  exported_report_count: number;
+  file_name: string;
+  file_size: number;
+  error_message: string;
+  cancel_requested: boolean;
+  retry_count: number;
+  created_at: string | null;
+  started_at: string | null;
+  finished_at: string | null;
+  expires_at: string | null;
 };
 
 export type DeadLetterView = {

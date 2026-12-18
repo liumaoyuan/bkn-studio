@@ -1,0 +1,782 @@
+/**
+ * Copyright (c) 2026 OpenBKN
+ * SPDX-License-Identifier: LicenseRef-OpenBKN
+ * Licensed under the OpenBKN License, a modified Apache 2.0 with Additional
+ * Conditions. See LICENSE for the full text.
+ */
+
+import { DownloadOutlined, ExportOutlined, ReloadOutlined } from "@ant-design/icons";
+import {
+  Alert,
+  Button,
+  Card,
+  Col,
+  Descriptions,
+  Drawer,
+  Input,
+  Modal,
+  Progress,
+  Row,
+  Select,
+  Skeleton,
+  Space,
+  Statistic,
+  Table,
+  Tag,
+  Typography,
+} from "antd";
+import type { ColumnsType } from "antd/es/table";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { useTranslation } from "react-i18next";
+
+import { useAppServices } from "@/framework/context/use-app-services";
+import { formatDateTimeYmdHms } from "@/framework/i18n/format";
+import { extractRequestErrorMessage } from "@/framework/request/error-message";
+import { dataIngestionService } from "@/modules/data-ingestion/services/data-ingestion.service";
+import type {
+  DataIngestionDataset,
+  DataIngestionDatasetRecord,
+  DataIngestionDatasetVersion,
+  DataIngestionExportTask,
+} from "@/modules/data-ingestion/types/data-ingestion";
+
+const { Text } = Typography;
+
+type VersionRow = DataIngestionDatasetVersion & {
+  dataset_name?: string;
+  batch_id?: string;
+  source_type?: string;
+};
+
+interface VersionManagementPanelProps {
+  datasets: DataIngestionDataset[];
+  initialDatasetId?: string;
+  onOpenDataset: (datasetId: string, tableId?: string) => void;
+  spaceId: string;
+}
+
+function formatTime(value?: string | null) {
+  return value ? formatDateTimeYmdHms(value) : "-";
+}
+
+function textValue(value: unknown, fallback = "-") {
+  if (typeof value === "string") return value || fallback;
+  if (typeof value === "number" || typeof value === "boolean") {
+    return String(value);
+  }
+  if (value === null || value === undefined) return fallback;
+  try {
+    return JSON.stringify(value) || fallback;
+  } catch {
+    return fallback;
+  }
+}
+
+function numberValue(value: unknown) {
+  const parsed = typeof value === "number" ? value : Number(value);
+  return Number.isFinite(parsed) ? parsed : 0;
+}
+
+function statusColor(status: string) {
+  if (status === "success") return "green";
+  if (status === "failed") return "red";
+  if (["queued", "running"].includes(status)) return "blue";
+  return "default";
+}
+
+export function VersionManagementPanel({
+  datasets,
+  initialDatasetId = "",
+  onOpenDataset,
+  spaceId,
+}: VersionManagementPanelProps) {
+  const { t } = useTranslation();
+  const { message } = useAppServices();
+  const [rows, setRows] = useState<VersionRow[]>([]);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState("");
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(20);
+  const [total, setTotal] = useState(0);
+  const [stats, setStats] = useState({
+    datasets_with_versions: 0,
+    current_versions: 0,
+    history_versions: 0,
+    duplicate_skips: 0,
+    latest_updated_at: null as string | null,
+  });
+  const [datasetFilter, setDatasetFilter] = useState(initialDatasetId);
+  const [scopeFilter, setScopeFilter] = useState("");
+  const [sourceFilter, setSourceFilter] = useState("");
+  const [startedAfter, setStartedAfter] = useState("");
+  const [startedBefore, setStartedBefore] = useState("");
+  const [selectedRunIds, setSelectedRunIds] = useState<string[]>([]);
+  const [detailRow, setDetailRow] = useState<VersionRow | null>(null);
+  const [detailRecords, setDetailRecords] = useState<DataIngestionDatasetRecord[]>([]);
+  const [detailLoading, setDetailLoading] = useState(false);
+  const [detailError, setDetailError] = useState("");
+  const [compareOpen, setCompareOpen] = useState(false);
+  const [compareLoading, setCompareLoading] = useState(false);
+  const [compareResult, setCompareResult] = useState<Record<string, unknown> | null>(null);
+  const [restoreTarget, setRestoreTarget] = useState<VersionRow | null>(null);
+  const [restorePreview, setRestorePreview] = useState<Record<string, unknown> | null>(null);
+  const [restoreReason, setRestoreReason] = useState("");
+  const [restoreLoading, setRestoreLoading] = useState(false);
+  const [exportTask, setExportTask] = useState<DataIngestionExportTask | null>(null);
+
+  const loadVersions = useCallback(
+    async (targetPage: number) => {
+      if (!spaceId) return;
+      setLoading(true);
+      setError("");
+      try {
+        const result = await dataIngestionService.listAllVersions({
+          datasetId: datasetFilter || undefined,
+          scope: scopeFilter || undefined,
+          sourceType: sourceFilter || undefined,
+          startedAfter: startedAfter || undefined,
+          startedBefore: startedBefore || undefined,
+          page: targetPage,
+          pageSize,
+        });
+        setRows(result.items);
+        setTotal(result.total);
+        setPage(result.page);
+        setStats(result.stats);
+      } catch (loadError) {
+        setError(extractRequestErrorMessage(loadError));
+      } finally {
+        setLoading(false);
+      }
+    },
+    [datasetFilter, pageSize, scopeFilter, sourceFilter, spaceId, startedAfter, startedBefore],
+  );
+
+  useEffect(() => {
+    if (initialDatasetId) {
+      setDatasetFilter(initialDatasetId);
+    }
+  }, [initialDatasetId]);
+
+  useEffect(() => {
+    if (!spaceId) return;
+    setPage(1);
+    void loadVersions(1);
+  }, [loadVersions, spaceId]);
+
+  useEffect(() => {
+    if (!exportTask || !["queued", "running"].includes(exportTask.status)) return;
+    const timer = window.setInterval(() => {
+      void dataIngestionService
+        .getDatasetExport(exportTask.id)
+        .then(setExportTask)
+        .catch(() => undefined);
+    }, 1200);
+    return () => window.clearInterval(timer);
+  }, [exportTask]);
+
+  async function openDetail(row: VersionRow) {
+    setDetailRow(row);
+    setDetailRecords([]);
+    setDetailError("");
+    setDetailLoading(true);
+    try {
+      const result = await dataIngestionService.listTableVersionRecordsForSpace(
+        spaceId,
+        row.dataset_id,
+        row.table_id,
+        row.run_id,
+        { page: 1, pageSize: 100 },
+      );
+      setDetailRecords(result.items);
+    } catch (loadError) {
+      setDetailError(extractRequestErrorMessage(loadError));
+    } finally {
+      setDetailLoading(false);
+    }
+  }
+
+  async function compareSelected() {
+    if (selectedRunIds.length !== 2) return;
+    const left = rows.find((item) => item.run_id === selectedRunIds[0]);
+    const right = rows.find((item) => item.run_id === selectedRunIds[1]);
+    if (
+      !left ||
+      !right ||
+      left.dataset_id !== right.dataset_id ||
+      left.table_id !== right.table_id
+    ) {
+      message.warning(t("dataIngestion.versions.compareSameTable"));
+      return;
+    }
+    setCompareOpen(true);
+    setCompareResult(null);
+    setCompareLoading(true);
+    try {
+      setCompareResult(
+        await dataIngestionService.compareTableVersionsForSpace(
+          spaceId,
+          left.dataset_id,
+          left.table_id,
+          left.run_id,
+          right.run_id,
+        ),
+      );
+    } catch (compareError) {
+      message.error(extractRequestErrorMessage(compareError));
+    } finally {
+      setCompareLoading(false);
+    }
+  }
+
+  async function openRestore(row: VersionRow) {
+    setRestoreTarget(row);
+    setRestorePreview(null);
+    setRestoreReason("");
+    setRestoreLoading(true);
+    try {
+      setRestorePreview(
+        await dataIngestionService.restorePreviewTableVersionForSpace(
+          spaceId,
+          row.dataset_id,
+          row.table_id,
+          row.run_id,
+        ),
+      );
+    } catch (restoreError) {
+      message.error(extractRequestErrorMessage(restoreError));
+      setRestoreTarget(null);
+    } finally {
+      setRestoreLoading(false);
+    }
+  }
+
+  async function confirmRestore() {
+    if (!restoreTarget || !restorePreview) return;
+    if (!restoreReason.trim()) {
+      message.warning(t("dataIngestion.versions.restoreReasonRequired"));
+      return;
+    }
+    setRestoreLoading(true);
+    try {
+      const result = await dataIngestionService.restoreTableVersionForSpace(
+        spaceId,
+        restoreTarget.dataset_id,
+        restoreTarget.table_id,
+        restoreTarget.run_id,
+        {
+          expected_current_run_id: textValue(restorePreview.current_run_id, ""),
+          reason: restoreReason.trim(),
+          confirm: true,
+        },
+      );
+      message.success(
+        result.no_change
+          ? t("dataIngestion.versions.restoreNoChange")
+          : t("dataIngestion.versions.restored", {
+              version: result.new_version_number,
+            }),
+      );
+      setRestoreTarget(null);
+      await loadVersions(page);
+    } catch (restoreError) {
+      message.error(extractRequestErrorMessage(restoreError));
+    } finally {
+      setRestoreLoading(false);
+    }
+  }
+
+  async function exportVersion(row: VersionRow) {
+    try {
+      const task = await dataIngestionService.createDatasetExport(row.dataset_id, {
+        table_ids: [row.table_id],
+        export_format: "jsonl",
+        include_history: true,
+        include_raw: Boolean(row.raw_snapshot_path),
+        filters: { run_id: row.run_id },
+      });
+      setExportTask(task);
+    } catch (exportError) {
+      message.error(extractRequestErrorMessage(exportError));
+    }
+  }
+
+  const columns: ColumnsType<VersionRow> = [
+    {
+      title: t("dataIngestion.catalog.dataset"),
+      dataIndex: "dataset_name",
+      key: "dataset",
+      width: 180,
+      ellipsis: true,
+      render: (value: string, row) => (
+        <Button onClick={() => onOpenDataset(row.dataset_id, row.table_id)} type="link">
+          {value || row.dataset_id}
+        </Button>
+      ),
+    },
+    {
+      title: t("dataIngestion.detail.tableName"),
+      dataIndex: "table_name",
+      key: "table",
+      width: 160,
+      ellipsis: true,
+    },
+    {
+      title: t("dataIngestion.runs.version"),
+      key: "version",
+      width: 140,
+      render: (_, row) => (
+        <Space>
+          <Text strong>{row.version_number ? `v${row.version_number}` : "-"}</Text>
+          {row.is_current ? (
+            <Tag color="green">{t("dataIngestion.versions.current")}</Tag>
+          ) : (
+            <Tag>{t("dataIngestion.versions.history")}</Tag>
+          )}
+        </Space>
+      ),
+    },
+    {
+      title: t("dataIngestion.runs.status"),
+      dataIndex: "status",
+      key: "status",
+      width: 100,
+      render: (value: string) => <Tag color={statusColor(value)}>{value}</Tag>,
+    },
+    {
+      title: t("dataIngestion.import.fileName"),
+      dataIndex: "source_object",
+      key: "source",
+      ellipsis: true,
+      render: (value: string, row) => value || row.original_name || "-",
+    },
+    {
+      title: t("dataIngestion.versions.changeSummary"),
+      key: "counts",
+      width: 230,
+      render: (_, row) => (
+        <Space wrap size={4}>
+          <Tag color="green">+{row.inserted_count}</Tag>
+          <Tag color="blue">~{row.updated_count}</Tag>
+          <Tag>={row.duplicate_count}</Tag>
+          {row.error_count ? <Tag color="red">!{row.error_count}</Tag> : null}
+        </Space>
+      ),
+    },
+    {
+      title: t("dataIngestion.versions.pipeline"),
+      key: "pipeline",
+      width: 180,
+      render: (_, row) => (
+        <Space direction="vertical" size={0}>
+          <Text>{row.template_code || "-"}</Text>
+          <Text type="secondary">{row.source_type || "-"}</Text>
+        </Space>
+      ),
+    },
+    {
+      title: t("dataIngestion.runs.startedAt"),
+      dataIndex: "created_at",
+      key: "createdAt",
+      width: 170,
+      render: formatTime,
+    },
+    {
+      title: t("dataIngestion.provenance.action"),
+      key: "actions",
+      fixed: "right",
+      width: 280,
+      render: (_, row) => (
+        <Space wrap>
+          <Button onClick={() => void openDetail(row)} size="small" type="link">
+            {t("dataIngestion.versions.detail")}
+          </Button>
+          <Button
+            onClick={() => onOpenDataset(row.dataset_id, row.table_id)}
+            size="small"
+            type="link"
+          >
+            {t("dataIngestion.versions.viewCurrent")}
+          </Button>
+          {row.can_restore && !row.is_current ? (
+            <Button onClick={() => void openRestore(row)} size="small" type="link">
+              {t("dataIngestion.versions.restore")}
+            </Button>
+          ) : null}
+          <Button
+            icon={<ExportOutlined />}
+            onClick={() => void exportVersion(row)}
+            size="small"
+            type="link"
+          >
+            {t("dataIngestion.export.titleShort")}
+          </Button>
+        </Space>
+      ),
+    },
+  ];
+
+  const detailColumns = useMemo<ColumnsType<DataIngestionDatasetRecord>>(
+    () => [
+      {
+        title: t("dataIngestion.contract.stableRecordId"),
+        dataIndex: "stable_record_id",
+        key: "stable",
+        width: 180,
+        render: (value: string) => <Text code>{value || "-"}</Text>,
+      },
+      {
+        title: t("dataIngestion.provenance.payload"),
+        dataIndex: "payload",
+        key: "payload",
+        render: (value: unknown) => {
+          const text = JSON.stringify(value ?? {}, null, 0);
+          return (
+            <Text ellipsis={{ tooltip: text }} title={text}>
+              {text}
+            </Text>
+          );
+        },
+      },
+      {
+        title: t("dataIngestion.versions.changeType"),
+        dataIndex: "change_type",
+        key: "change",
+        width: 120,
+        render: (value: string) => (value ? <Tag>{value}</Tag> : "-"),
+      },
+    ],
+    [t],
+  );
+
+  return (
+    <Space direction="vertical" size={16} style={{ width: "100%" }}>
+      <Row gutter={[16, 16]}>
+        <Col md={4} xs={12}>
+          <Card>
+            <Statistic
+              title={t("dataIngestion.versions.stats.datasets")}
+              value={stats.datasets_with_versions}
+            />
+          </Card>
+        </Col>
+        <Col md={5} xs={12}>
+          <Card>
+            <Statistic
+              title={t("dataIngestion.versions.stats.current")}
+              value={stats.current_versions}
+            />
+          </Card>
+        </Col>
+        <Col md={5} xs={12}>
+          <Card>
+            <Statistic
+              title={t("dataIngestion.versions.stats.history")}
+              value={stats.history_versions}
+            />
+          </Card>
+        </Col>
+        <Col md={5} xs={12}>
+          <Card>
+            <Statistic
+              title={t("dataIngestion.versions.stats.duplicates")}
+              value={stats.duplicate_skips}
+            />
+          </Card>
+        </Col>
+        <Col md={5} xs={24}>
+          <Card>
+            <Statistic
+              title={t("dataIngestion.versions.stats.latest")}
+              value={formatTime(stats.latest_updated_at)}
+            />
+          </Card>
+        </Col>
+      </Row>
+
+      <Card
+        extra={
+          <Space wrap>
+            <Button
+              disabled={selectedRunIds.length !== 2}
+              loading={compareLoading}
+              onClick={() => void compareSelected()}
+            >
+              {t("dataIngestion.versions.compare")}
+            </Button>
+            <Button
+              icon={<ReloadOutlined />}
+              loading={loading}
+              onClick={() => void loadVersions(page)}
+            >
+              {t("dataIngestion.actions.refresh")}
+            </Button>
+          </Space>
+        }
+        title={t("dataIngestion.versions.title")}
+      >
+        <Space direction="vertical" size={16} style={{ width: "100%" }}>
+          {error ? <Alert message={error} showIcon type="error" /> : null}
+          <Space wrap>
+            <Select
+              allowClear
+              onChange={(value) => setDatasetFilter(String(value || ""))}
+              options={datasets.map((dataset) => ({
+                label: dataset.name,
+                value: dataset.id,
+              }))}
+              placeholder={t("dataIngestion.catalog.dataset")}
+              showSearch
+              style={{ width: 220 }}
+              value={datasetFilter || undefined}
+            />
+            <Select
+              allowClear
+              onChange={(value) => setScopeFilter(String(value || ""))}
+              options={[
+                { label: t("dataIngestion.versions.current"), value: "current" },
+                { label: t("dataIngestion.versions.history"), value: "history" },
+                { label: t("dataIngestion.versions.failed"), value: "failed" },
+                { label: t("dataIngestion.versions.duplicate"), value: "duplicate" },
+              ]}
+              placeholder={t("dataIngestion.versions.scope")}
+              style={{ width: 160 }}
+              value={scopeFilter || undefined}
+            />
+            <Select
+              allowClear
+              onChange={(value) => setSourceFilter(String(value || ""))}
+              options={["upload", "auto_scan", "database", "api", "ocr", "structured", "agent"].map(
+                (value) => ({
+                  label: t(`dataIngestion.versions.sources.${value}`),
+                  value,
+                }),
+              )}
+              placeholder={t("dataIngestion.versions.source")}
+              style={{ width: 160 }}
+              value={sourceFilter || undefined}
+            />
+            <Input
+              onChange={(event) => setStartedAfter(event.target.value)}
+              type="datetime-local"
+              value={startedAfter}
+            />
+            <Input
+              onChange={(event) => setStartedBefore(event.target.value)}
+              type="datetime-local"
+              value={startedBefore}
+            />
+          </Space>
+          <Table
+            columns={columns}
+            dataSource={rows}
+            loading={loading}
+            pagination={{
+              current: page,
+              pageSize,
+              total,
+              showSizeChanger: true,
+              onChange: (nextPage, nextSize) => {
+                setPage(nextPage);
+                setPageSize(nextSize);
+              },
+            }}
+            rowKey="run_id"
+            rowSelection={{
+              selectedRowKeys: selectedRunIds,
+              onChange: (keys) => setSelectedRunIds(keys.map(String).slice(-2)),
+            }}
+            scroll={{ x: 1500 }}
+          />
+        </Space>
+      </Card>
+
+      <Drawer
+        destroyOnClose
+        onClose={() => setDetailRow(null)}
+        open={Boolean(detailRow)}
+        title={t("dataIngestion.versions.detailTitle", {
+          version: detailRow?.version_number ?? "-",
+        })}
+        width="min(1180px, 96vw)"
+      >
+        {detailRow ? (
+          <Space direction="vertical" size={16} style={{ width: "100%" }}>
+            <Descriptions bordered column={3} size="small">
+              <Descriptions.Item label={t("dataIngestion.catalog.dataset")}>
+                {detailRow.dataset_name || detailRow.dataset_id}
+              </Descriptions.Item>
+              <Descriptions.Item label={t("dataIngestion.detail.tableName")}>
+                {detailRow.table_name || detailRow.table_id}
+              </Descriptions.Item>
+              <Descriptions.Item label={t("dataIngestion.runs.version")}>
+                v{detailRow.version_number}
+              </Descriptions.Item>
+              <Descriptions.Item label={t("dataIngestion.runs.status")}>
+                <Tag color={statusColor(detailRow.status)}>{detailRow.status}</Tag>
+              </Descriptions.Item>
+              <Descriptions.Item label={t("dataIngestion.versions.pipeline")}>
+                {detailRow.template_code}
+              </Descriptions.Item>
+              <Descriptions.Item label={t("dataIngestion.runs.createdAt")}>
+                {formatTime(detailRow.created_at)}
+              </Descriptions.Item>
+              <Descriptions.Item label={t("dataIngestion.import.fileName")} span={2}>
+                {detailRow.original_name || detailRow.source_object || "-"}
+              </Descriptions.Item>
+              <Descriptions.Item label={t("dataIngestion.versions.restoreMode")}>
+                {detailRow.restore_mode || "-"}
+              </Descriptions.Item>
+            </Descriptions>
+            {detailError ? <Alert message={detailError} showIcon type="error" /> : null}
+            {detailLoading ? (
+              <Skeleton active />
+            ) : (
+              <Table
+                columns={detailColumns}
+                dataSource={detailRecords}
+                pagination={{ pageSize: 20 }}
+                rowKey="id"
+                scroll={{ x: 900 }}
+                size="small"
+              />
+            )}
+          </Space>
+        ) : null}
+      </Drawer>
+
+      <Modal
+        destroyOnClose
+        footer={null}
+        onCancel={() => setCompareOpen(false)}
+        open={compareOpen}
+        title={t("dataIngestion.versions.compareResult")}
+      >
+        {compareLoading ? (
+          <Skeleton active />
+        ) : compareResult ? (
+          <Space direction="vertical" size={12} style={{ width: "100%" }}>
+            <Space wrap>
+              <Tag color="green">+{numberValue(compareResult.added_count)}</Tag>
+              <Tag color="blue">~{numberValue(compareResult.modified_count)}</Tag>
+              <Tag color="red">-{numberValue(compareResult.deleted_count)}</Tag>
+              <Tag>={numberValue(compareResult.unchanged_count)}</Tag>
+            </Space>
+            <pre style={{ maxHeight: 420, overflow: "auto" }}>
+              {JSON.stringify(compareResult, null, 2)}
+            </pre>
+          </Space>
+        ) : (
+          <Alert message={t("dataIngestion.versions.compareUnavailable")} showIcon type="warning" />
+        )}
+      </Modal>
+
+      <Modal
+        destroyOnClose
+        footer={[
+          <Button key="cancel" onClick={() => setRestoreTarget(null)}>
+            {t("common.cancel")}
+          </Button>,
+          <Button
+            disabled={!restorePreview || !restorePreview.can_restore}
+            key="restore"
+            loading={restoreLoading}
+            onClick={() => void confirmRestore()}
+            type="primary"
+          >
+            {t("dataIngestion.versions.restoreConfirm")}
+          </Button>,
+        ]}
+        onCancel={() => setRestoreTarget(null)}
+        open={Boolean(restoreTarget)}
+        title={t("dataIngestion.versions.restoreTitle", {
+          version: restoreTarget?.version_number ?? "-",
+        })}
+      >
+        {restoreLoading && !restorePreview ? (
+          <Skeleton active />
+        ) : restorePreview ? (
+          <Space direction="vertical" size={12} style={{ width: "100%" }}>
+            {!restorePreview.can_restore ? (
+              <Alert
+                message={textValue(
+                  restorePreview.reason,
+                  t("dataIngestion.versions.cannotRestore"),
+                )}
+                showIcon
+                type="warning"
+              />
+            ) : null}
+            <Descriptions bordered column={3} size="small">
+              <Descriptions.Item label={t("dataIngestion.versions.currentVersion")}>
+                v{textValue(restorePreview.current_version_number)}
+              </Descriptions.Item>
+              <Descriptions.Item label={t("dataIngestion.versions.targetVersion")}>
+                v{String(restoreTarget?.version_number || "-")}
+              </Descriptions.Item>
+              <Descriptions.Item label={t("dataIngestion.detail.tableName")}>
+                {textValue(restorePreview.table_name, restoreTarget?.table_name || "-")}
+              </Descriptions.Item>
+            </Descriptions>
+            <Space wrap>
+              {Object.entries(
+                (restorePreview.summary as Record<string, unknown> | undefined) || {},
+              ).map(([key, value]) => (
+                <Tag key={key}>
+                  {key}: {String(value)}
+                </Tag>
+              ))}
+            </Space>
+            <Input.TextArea
+              maxLength={1000}
+              onChange={(event) => setRestoreReason(event.target.value)}
+              placeholder={t("dataIngestion.versions.restoreReason")}
+              rows={3}
+              value={restoreReason}
+            />
+          </Space>
+        ) : null}
+      </Modal>
+
+      <Modal
+        destroyOnClose
+        footer={null}
+        onCancel={() => setExportTask(null)}
+        open={Boolean(exportTask)}
+        title={t("dataIngestion.export.versionExport")}
+      >
+        {exportTask ? (
+          <Space direction="vertical" size={12} style={{ width: "100%" }}>
+            <Progress
+              percent={exportTask.progress}
+              status={exportTask.status === "failed" ? "exception" : undefined}
+            />
+            {exportTask.error_message ? (
+              <Alert message={exportTask.error_message} showIcon type="error" />
+            ) : null}
+            {exportTask.status === "completed" ? (
+              <Button
+                icon={<DownloadOutlined />}
+                onClick={() =>
+                  void dataIngestionService.downloadDatasetExport(
+                    exportTask.id,
+                    exportTask.file_name,
+                  )
+                }
+                type="primary"
+              >
+                {t("dataIngestion.export.download")}
+              </Button>
+            ) : (
+              <Text type="secondary">
+                {t(`dataIngestion.export.statuses.${exportTask.status}`, {
+                  defaultValue: exportTask.status,
+                })}
+              </Text>
+            )}
+          </Space>
+        ) : null}
+      </Modal>
+    </Space>
+  );
+}

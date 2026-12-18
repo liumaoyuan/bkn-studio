@@ -21,16 +21,21 @@ describe("data-ingestion module registration", () => {
       "data-ingestion/runs",
       "data-ingestion/runs/:runId",
       "data-ingestion/catalog",
+      "data-ingestion/versions",
       "data-ingestion/auto-scan",
       "data-ingestion/agent",
     ]);
     expect(dataIngestionModuleManifest.scenes[0].inputs).not.toContain("runId?");
   });
 
-  it("adds one navigation entry under the data group", () => {
+  it("adds ingestion and version navigation entries under the data group", () => {
     expect(dataIngestionNavigation.parentKey).toBe("general-business-knowledge-network");
-    expect(dataIngestionNavigation.items).toHaveLength(1);
+    expect(dataIngestionNavigation.items).toHaveLength(2);
     expect(dataIngestionNavigation.items[0].permission).toBe("data_ingestion:view");
+    expect(dataIngestionNavigation.items[1]).toMatchObject({
+      path: "/data-ingestion/versions",
+      permission: "data_ingestion:view",
+    });
   });
 
   it("declares the same permission points used by navigation and controls", () => {

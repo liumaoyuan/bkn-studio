@@ -185,7 +185,7 @@ describe("object-type-resource.service", () => {
     expect(groups.map((group) => group.id)).toEqual(["source-type:mysql", "p"]);
     expect(groups[1].schemas).toEqual(["bkn", "test"]);
     expect(getMock).toHaveBeenCalledWith("/vega-backend/v1/catalogs", {
-      params: expect.objectContaining({ type: "physical" }),
+      params: expect.objectContaining({ type: "physical" }) as unknown,
     });
   });
 
@@ -215,7 +215,7 @@ describe("object-type-resource.service", () => {
     expect(getMock).toHaveBeenCalledTimes(2);
     for (const id of ["p1", "p2"]) {
       expect(getMock).toHaveBeenCalledWith("/vega-backend/v1/resources", {
-        params: expect.objectContaining({ catalog_id: id, name: "Orders" }),
+        params: expect.objectContaining({ catalog_id: id, name: "Orders" }) as unknown,
       });
     }
   });

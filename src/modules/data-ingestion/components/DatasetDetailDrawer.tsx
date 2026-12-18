@@ -1,0 +1,1220 @@
+/**
+ * Copyright (c) 2026 OpenBKN
+ * SPDX-License-Identifier: LicenseRef-OpenBKN
+ * Licensed under the OpenBKN License, a modified Apache 2.0 with Additional
+ * Conditions. See LICENSE for the full text.
+ */
+
+import {
+  DeleteOutlined,
+  ExportOutlined,
+  FileTextOutlined,
+  HistoryOutlined,
+  ReloadOutlined,
+} from "@ant-design/icons";
+import {
+  Alert,
+  Button,
+  Card,
+  Descriptions,
+  Drawer,
+  Empty,
+  Input,
+  Modal,
+  Popconfirm,
+  Select,
+  Skeleton,
+  Space,
+  Table,
+  Tabs,
+  Tag,
+  Typography,
+} from "antd";
+import type { ColumnsType } from "antd/es/table";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useTranslation } from "react-i18next";
+
+import { useAppServices } from "@/framework/context/use-app-services";
+import { formatDateTimeYmdHms } from "@/framework/i18n/format";
+import { extractRequestErrorMessage } from "@/framework/request/error-message";
+import { DatasetExportModal } from "@/modules/data-ingestion/components/DatasetExportModal";
+import { dataIngestionService } from "@/modules/data-ingestion/services/data-ingestion.service";
+import type {
+  DataIngestionDataset,
+  DataIngestionDatasetContract,
+  DataIngestionDatasetRecord,
+  DataIngestionDatasetTable,
+  DataIngestionDatasetVersion,
+} from "@/modules/data-ingestion/types/data-ingestion";
+
+const { Text } = Typography;
+const PAGE_SIZE = 20;
+
+export type DatasetDetailTab =
+  "records" | "tables" | "contract" | "quality" | "versions" | "publication";
+
+interface DatasetDetailDrawerProps {
+  canManage?: boolean;
+  dataset: DataIngestionDataset | null;
+  initialTableId?: string;
+  initialTab?: DatasetDetailTab;
+  onChanged?: () => void;
+  onClose: () => void;
+  onOpenProvenance: (record: DataIngestionDatasetRecord, table: DataIngestionDatasetTable) => void;
+  onOpenVersions?: (datasetId: string, tableId?: string) => void;
+  open: boolean;
+  spaceId: string;
+  spaceName: string;
+}
+
+function formatTime(value?: string | null) {
+  return value ? formatDateTimeYmdHms(value) : "-";
+}
+
+function formatScalar(value: unknown) {
+  if (value === null || value === undefined || value === "") return "-";
+  if (typeof value === "string" || typeof value === "number" || typeof value === "boolean") {
+    return String(value);
+  }
+  try {
+    return JSON.stringify(value);
+  } catch {
+    return "-";
+  }
+}
+
+function textValue(value: unknown, fallback = "-") {
+  if (typeof value === "string") return value || fallback;
+  if (typeof value === "number" || typeof value === "boolean") {
+    return String(value);
+  }
+  if (value === null || value === undefined) return fallback;
+  try {
+    return JSON.stringify(value) || fallback;
+  } catch {
+    return fallback;
+  }
+}
+
+function numberValue(value: unknown) {
+  const parsed = typeof value === "number" ? value : Number(value);
+  return Number.isFinite(parsed) ? parsed : 0;
+}
+
+function statusColor(status: string) {
+  if (["ready", "passed", "success", "active"].includes(status)) return "green";
+  if (["failed", "error"].includes(status)) return "red";
+  if (["queued", "running", "discovering", "pending"].includes(status)) return "blue";
+  return "default";
+}
+
+export function DatasetDetailDrawer({
+  canManage = true,
+  dataset,
+  initialTableId = "",
+  initialTab = "records",
+  onChanged,
+  onClose,
+  onOpenProvenance,
+  onOpenVersions,
+  open,
+  spaceId,
+  spaceName,
+}: DatasetDetailDrawerProps) {
+  const { t } = useTranslation();
+  const { message } = useAppServices();
+  const [tables, setTables] = useState<DataIngestionDatasetTable[]>([]);
+  const [selectedTableId, setSelectedTableId] = useState("");
+  const [activeTab, setActiveTab] = useState<DatasetDetailTab>(initialTab);
+  const [loadingTables, setLoadingTables] = useState(false);
+  const [tablesError, setTablesError] = useState("");
+  const [records, setRecords] = useState<DataIngestionDatasetRecord[]>([]);
+  const [recordsTotal, setRecordsTotal] = useState(0);
+  const [recordsPage, setRecordsPage] = useState(1);
+  const [recordsSearch, setRecordsSearch] = useState("");
+  const [recordsLoading, setRecordsLoading] = useState(false);
+  const [contract, setContract] = useState<DataIngestionDatasetContract | null>(null);
+  const [contractLoading, setContractLoading] = useState(false);
+  const [contractError, setContractError] = useState("");
+  const [versions, setVersions] = useState<DataIngestionDatasetVersion[]>([]);
+  const [versionsLoading, setVersionsLoading] = useState(false);
+  const [versionsError, setVersionsError] = useState("");
+  const [compareLeft, setCompareLeft] = useState("");
+  const [compareRight, setCompareRight] = useState("");
+  const [compareResult, setCompareResult] = useState<Record<string, unknown> | null>(null);
+  const [compareLoading, setCompareLoading] = useState(false);
+  const [versionRecordsOpen, setVersionRecordsOpen] = useState(false);
+  const [versionRecordsRun, setVersionRecordsRun] = useState<DataIngestionDatasetVersion | null>(
+    null,
+  );
+  const [versionRecords, setVersionRecords] = useState<DataIngestionDatasetRecord[]>([]);
+  const [versionRecordsLoading, setVersionRecordsLoading] = useState(false);
+  const [restoreTarget, setRestoreTarget] = useState<DataIngestionDatasetVersion | null>(null);
+  const [restorePreview, setRestorePreview] = useState<Record<string, unknown> | null>(null);
+  const [restoreReason, setRestoreReason] = useState("");
+  const [restoreLoading, setRestoreLoading] = useState(false);
+  const [exportOpen, setExportOpen] = useState(false);
+  const openedContextRef = useRef("");
+
+  const datasetId = dataset?.id ?? "";
+  const selectedTable = useMemo(
+    () => tables.find((item) => item.id === selectedTableId) ?? null,
+    [selectedTableId, tables],
+  );
+
+  const loadTables = useCallback(async () => {
+    if (!dataset || !spaceId) return;
+    setLoadingTables(true);
+    setTablesError("");
+    const seeded = dataset.tables ?? [];
+    if (seeded.length) setTables(seeded);
+    try {
+      const next = await dataIngestionService.listDatasetTablesForSpace(spaceId, dataset.id);
+      setTables(next);
+      setSelectedTableId((current) => {
+        if (current && next.some((table) => table.id === current)) return current;
+        if (initialTableId && next.some((table) => table.id === initialTableId)) {
+          return initialTableId;
+        }
+        return (
+          next.find((table) => table.is_default)?.id ||
+          dataset.default_table_id ||
+          next[0]?.id ||
+          ""
+        );
+      });
+    } catch (error) {
+      setTablesError(extractRequestErrorMessage(error));
+    } finally {
+      setLoadingTables(false);
+    }
+  }, [dataset, initialTableId, spaceId]);
+
+  const loadRecords = useCallback(
+    async (tableId = selectedTableId, page = recordsPage) => {
+      if (!datasetId || !tableId) {
+        setRecords([]);
+        setRecordsTotal(0);
+        return;
+      }
+      setRecordsLoading(true);
+      try {
+        const result = await dataIngestionService.listTableRecordsForSpace(
+          spaceId,
+          datasetId,
+          tableId,
+          { page, pageSize: PAGE_SIZE, query: recordsSearch },
+        );
+        setRecords(result.items);
+        setRecordsTotal(result.total);
+        setRecordsPage(page);
+      } catch (error) {
+        setRecords([]);
+        setRecordsTotal(0);
+        message.error(extractRequestErrorMessage(error));
+      } finally {
+        setRecordsLoading(false);
+      }
+    },
+    [datasetId, message, recordsPage, recordsSearch, selectedTableId, spaceId],
+  );
+
+  const loadContract = useCallback(async () => {
+    if (!datasetId || !selectedTableId) return;
+    setContractLoading(true);
+    setContractError("");
+    try {
+      const next = await dataIngestionService.getDatasetTableContract(datasetId, selectedTableId);
+      setContract(next);
+    } catch (error) {
+      setContractError(extractRequestErrorMessage(error));
+      setContract(null);
+    } finally {
+      setContractLoading(false);
+    }
+  }, [datasetId, selectedTableId]);
+
+  const loadVersions = useCallback(async () => {
+    if (!datasetId || !selectedTableId) return;
+    setVersionsLoading(true);
+    setVersionsError("");
+    try {
+      const result = await dataIngestionService.listTableVersionsForSpace(
+        spaceId,
+        datasetId,
+        selectedTableId,
+      );
+      setVersions(result.items);
+      setCompareLeft((current) =>
+        current && result.items.some((item) => item.run_id === current)
+          ? current
+          : result.items.find((item) => item.is_current)?.run_id || result.items[0]?.run_id || "",
+      );
+      setCompareRight((current) =>
+        current && result.items.some((item) => item.run_id === current)
+          ? current
+          : result.items.find((item) => !item.is_current)?.run_id || result.items[1]?.run_id || "",
+      );
+    } catch (error) {
+      setVersions([]);
+      setVersionsError(extractRequestErrorMessage(error));
+    } finally {
+      setVersionsLoading(false);
+    }
+  }, [datasetId, selectedTableId, spaceId]);
+
+  useEffect(() => {
+    if (!open) {
+      openedContextRef.current = "";
+      return;
+    }
+    if (!dataset) return;
+    const contextKey = `${dataset.id}|${initialTableId}|${initialTab}`;
+    if (openedContextRef.current === contextKey) return;
+    openedContextRef.current = contextKey;
+    setActiveTab(initialTab);
+    setSelectedTableId(initialTableId || dataset.default_table_id || dataset.tables?.[0]?.id || "");
+    setTables(dataset.tables ?? []);
+    setContract(null);
+    setContractError("");
+    setVersions([]);
+    setVersionsError("");
+    setCompareResult(null);
+    void loadTables();
+  }, [dataset, initialTab, initialTableId, loadTables, open]);
+
+  useEffect(() => {
+    if (!open || !selectedTableId) return;
+    if (activeTab === "records") {
+      void loadRecords(selectedTableId, recordsPage);
+    } else if (["contract", "quality", "publication"].includes(activeTab)) {
+      void loadContract();
+    } else if (activeTab === "versions") {
+      void loadVersions();
+    }
+  }, [activeTab, loadContract, loadRecords, loadVersions, open, recordsPage, selectedTableId]);
+
+  function selectTable(tableId: string) {
+    setSelectedTableId(tableId);
+    setRecordsPage(1);
+    setRecordsSearch("");
+    setRecords([]);
+    setRecordsTotal(0);
+    setContract(null);
+    setVersions([]);
+    setCompareResult(null);
+  }
+
+  async function runQualityCheck() {
+    if (!datasetId || !selectedTableId) return;
+    try {
+      await dataIngestionService.createDatasetTableQualityCheck(datasetId, selectedTableId);
+      message.success(t("dataIngestion.detail.qualityStarted"));
+      window.setTimeout(() => {
+        void loadContract();
+        void loadTables();
+        onChanged?.();
+      }, 1200);
+    } catch (error) {
+      message.error(extractRequestErrorMessage(error));
+    }
+  }
+
+  async function publishTable(tableId = selectedTableId) {
+    if (!datasetId || !tableId) return;
+    try {
+      await dataIngestionService.publishDatasetTable(datasetId, tableId);
+      message.success(t("dataIngestion.detail.published"));
+      await Promise.all([loadTables(), loadContract()]);
+      onChanged?.();
+    } catch (error) {
+      message.error(extractRequestErrorMessage(error));
+    }
+  }
+
+  async function deleteTable(tableId: string) {
+    if (!datasetId) return;
+    try {
+      await dataIngestionService.deleteDatasetTable(datasetId, tableId);
+      message.success(t("dataIngestion.detail.tableDeleted"));
+      const next = await dataIngestionService.listDatasetTablesForSpace(spaceId, datasetId);
+      setTables(next);
+      if (selectedTableId === tableId) {
+        setSelectedTableId(next[0]?.id || "");
+        setRecords([]);
+      }
+      onChanged?.();
+    } catch (error) {
+      message.error(extractRequestErrorMessage(error));
+    }
+  }
+
+  async function compareVersions() {
+    if (!datasetId || !selectedTableId || !compareLeft || !compareRight) return;
+    setCompareLoading(true);
+    try {
+      setCompareResult(
+        await dataIngestionService.compareTableVersionsForSpace(
+          spaceId,
+          datasetId,
+          selectedTableId,
+          compareLeft,
+          compareRight,
+        ),
+      );
+    } catch (error) {
+      message.error(extractRequestErrorMessage(error));
+    } finally {
+      setCompareLoading(false);
+    }
+  }
+
+  async function openVersionRecords(version: DataIngestionDatasetVersion) {
+    if (!datasetId || !selectedTableId) return;
+    setVersionRecordsRun(version);
+    setVersionRecords([]);
+    setVersionRecordsOpen(true);
+    setVersionRecordsLoading(true);
+    try {
+      const result = await dataIngestionService.listTableVersionRecordsForSpace(
+        spaceId,
+        datasetId,
+        selectedTableId,
+        version.run_id,
+        { page: 1, pageSize: 50 },
+      );
+      setVersionRecords(result.items);
+    } catch (error) {
+      message.error(extractRequestErrorMessage(error));
+    } finally {
+      setVersionRecordsLoading(false);
+    }
+  }
+
+  async function openRestore(version: DataIngestionDatasetVersion) {
+    if (!datasetId || !selectedTableId) return;
+    setRestoreTarget(version);
+    setRestorePreview(null);
+    setRestoreReason("");
+    setRestoreLoading(true);
+    try {
+      setRestorePreview(
+        await dataIngestionService.restorePreviewTableVersionForSpace(
+          spaceId,
+          datasetId,
+          selectedTableId,
+          version.run_id,
+        ),
+      );
+    } catch (error) {
+      message.error(extractRequestErrorMessage(error));
+      setRestoreTarget(null);
+    } finally {
+      setRestoreLoading(false);
+    }
+  }
+
+  async function confirmRestore() {
+    if (!datasetId || !selectedTableId || !restoreTarget || !restorePreview) return;
+    if (!restoreReason.trim()) {
+      message.warning(t("dataIngestion.versions.restoreReasonRequired"));
+      return;
+    }
+    setRestoreLoading(true);
+    try {
+      const result = await dataIngestionService.restoreTableVersionForSpace(
+        spaceId,
+        datasetId,
+        selectedTableId,
+        restoreTarget.run_id,
+        {
+          expected_current_run_id: textValue(restorePreview.current_run_id, ""),
+          reason: restoreReason.trim(),
+          confirm: true,
+        },
+      );
+      message.success(
+        result.no_change
+          ? t("dataIngestion.versions.restoreNoChange")
+          : t("dataIngestion.versions.restored", {
+              version: result.new_version_number,
+            }),
+      );
+      setRestoreTarget(null);
+      setRestorePreview(null);
+      await Promise.all([loadVersions(), loadTables()]);
+      onChanged?.();
+    } catch (error) {
+      message.error(extractRequestErrorMessage(error));
+    } finally {
+      setRestoreLoading(false);
+    }
+  }
+
+  const recordColumns = useMemo<ColumnsType<DataIngestionDatasetRecord>>(() => {
+    const keys = new Set<string>();
+    records.slice(0, 20).forEach((record) => {
+      Object.keys(record.payload || {})
+        .filter((key) => !key.startsWith("__"))
+        .forEach((key) => keys.add(key));
+    });
+    return [
+      {
+        title: t("dataIngestion.contract.stableRecordId"),
+        dataIndex: "stable_record_id",
+        key: "stable",
+        width: 150,
+        render: (value: string) => (
+          <Text code title={value}>
+            {value ? value.slice(0, 12) : "-"}
+          </Text>
+        ),
+      },
+      ...Array.from(keys)
+        .slice(0, 8)
+        .map((key) => ({
+          title: key,
+          key,
+          ellipsis: true,
+          render: (_: unknown, record: DataIngestionDatasetRecord) =>
+            formatScalar(record.payload?.[key]),
+        })),
+      {
+        title: t("dataIngestion.runs.createdAt"),
+        dataIndex: "created_at",
+        key: "createdAt",
+        width: 170,
+        render: formatTime,
+      },
+      {
+        title: t("dataIngestion.provenance.action"),
+        key: "actions",
+        fixed: "right",
+        width: 110,
+        render: (_: unknown, record) => (
+          <Button
+            disabled={!selectedTable}
+            onClick={() => {
+              if (selectedTable) onOpenProvenance(record, selectedTable);
+            }}
+            type="link"
+          >
+            {t("dataIngestion.provenance.viewDetail")}
+          </Button>
+        ),
+      },
+    ];
+  }, [onOpenProvenance, records, selectedTable, t]);
+
+  const tableColumns: ColumnsType<DataIngestionDatasetTable> = [
+    {
+      title: t("dataIngestion.detail.tableName"),
+      dataIndex: "display_name",
+      key: "name",
+      render: (value: string, table) => (
+        <Space wrap>
+          <Text strong>{value}</Text>
+          {table.is_default ? (
+            <Tag color="blue">{t("dataIngestion.detail.defaultTable")}</Tag>
+          ) : null}
+          <Tag>{table.table_type}</Tag>
+        </Space>
+      ),
+    },
+    {
+      title: t("dataIngestion.detail.fields"),
+      key: "fields",
+      width: 90,
+      render: (_, table) => table.field_schema?.length ?? 0,
+    },
+    {
+      title: t("dataIngestion.catalog.records"),
+      dataIndex: "record_count",
+      key: "records",
+      width: 100,
+    },
+    {
+      title: t("dataIngestion.runs.version"),
+      key: "version",
+      width: 90,
+      render: (_, table) =>
+        table.current_version_number ? `v${table.current_version_number}` : "-",
+    },
+    {
+      title: t("dataIngestion.detail.quality"),
+      dataIndex: "quality_status",
+      key: "quality",
+      width: 120,
+      render: (value: string) => (
+        <Tag color={statusColor(value)}>
+          {t(`dataIngestion.detail.statuses.${value}`, { defaultValue: value })}
+        </Tag>
+      ),
+    },
+    {
+      title: t("dataIngestion.detail.publication"),
+      dataIndex: "publication_status",
+      key: "publication",
+      width: 130,
+      render: (value: string) => (
+        <Tag color={statusColor(value)}>
+          {t(`dataIngestion.detail.statuses.${value}`, { defaultValue: value })}
+        </Tag>
+      ),
+    },
+    {
+      title: t("dataIngestion.detail.updatedAt"),
+      dataIndex: "updated_at",
+      key: "updatedAt",
+      width: 170,
+      render: formatTime,
+    },
+    {
+      title: t("dataIngestion.provenance.action"),
+      key: "actions",
+      width: 280,
+      render: (_, table) => (
+        <Space wrap>
+          <Button
+            onClick={() => {
+              selectTable(table.id);
+              setActiveTab("records");
+            }}
+            size="small"
+            type="link"
+          >
+            {t("dataIngestion.detail.viewRecords")}
+          </Button>
+          <Button
+            icon={<FileTextOutlined />}
+            onClick={() => {
+              selectTable(table.id);
+              setActiveTab("contract");
+            }}
+            size="small"
+            type="link"
+          >
+            {t("dataIngestion.contract.title")}
+          </Button>
+          <Button
+            onClick={() => {
+              selectTable(table.id);
+              setActiveTab("versions");
+            }}
+            size="small"
+            type="link"
+          >
+            {t("dataIngestion.versions.title")}
+          </Button>
+          {canManage ? (
+            <Popconfirm
+              onConfirm={() => void deleteTable(table.id)}
+              title={t("dataIngestion.detail.deleteTableConfirm")}
+            >
+              <Button danger icon={<DeleteOutlined />} size="small" type="link">
+                {t("common.delete")}
+              </Button>
+            </Popconfirm>
+          ) : null}
+        </Space>
+      ),
+    },
+  ];
+
+  const versionColumns: ColumnsType<DataIngestionDatasetVersion> = [
+    {
+      title: t("dataIngestion.runs.version"),
+      key: "version",
+      width: 130,
+      render: (_, version) => (
+        <Space>
+          <Text strong>{version.version_number ? `v${version.version_number}` : "-"}</Text>
+          {version.is_current ? (
+            <Tag color="green">{t("dataIngestion.versions.current")}</Tag>
+          ) : (
+            <Tag>{t("dataIngestion.versions.history")}</Tag>
+          )}
+        </Space>
+      ),
+    },
+    {
+      title: t("dataIngestion.runs.status"),
+      dataIndex: "status",
+      key: "status",
+      width: 100,
+      render: (value: string) => <Tag color={statusColor(value)}>{value}</Tag>,
+    },
+    {
+      title: t("dataIngestion.import.fileName"),
+      dataIndex: "original_name",
+      key: "fileName",
+      ellipsis: true,
+    },
+    {
+      title: t("dataIngestion.versions.changeSummary"),
+      key: "counts",
+      width: 220,
+      render: (_, version) => (
+        <Space wrap size={4}>
+          <Tag color="green">+{version.inserted_count}</Tag>
+          <Tag color="blue">~{version.updated_count}</Tag>
+          <Tag>={version.duplicate_count}</Tag>
+          {version.error_count ? <Tag color="red">!{version.error_count}</Tag> : null}
+        </Space>
+      ),
+    },
+    {
+      title: t("dataIngestion.runs.createdAt"),
+      dataIndex: "created_at",
+      key: "createdAt",
+      width: 170,
+      render: formatTime,
+    },
+    {
+      title: t("dataIngestion.provenance.action"),
+      key: "actions",
+      width: 220,
+      render: (_, version) => (
+        <Space wrap>
+          <Button onClick={() => void openVersionRecords(version)} size="small" type="link">
+            {t("dataIngestion.versions.viewRecords")}
+          </Button>
+          {version.can_restore && !version.is_current ? (
+            <Button onClick={() => void openRestore(version)} size="small" type="link">
+              {t("dataIngestion.versions.restore")}
+            </Button>
+          ) : null}
+        </Space>
+      ),
+    },
+  ];
+
+  const versionRecordColumns = useMemo<ColumnsType<DataIngestionDatasetRecord>>(
+    () => [
+      {
+        title: t("dataIngestion.contract.stableRecordId"),
+        dataIndex: "stable_record_id",
+        key: "stable",
+        width: 180,
+        render: (value: string) => <Text code>{value || "-"}</Text>,
+      },
+      {
+        title: t("dataIngestion.provenance.payload"),
+        dataIndex: "payload",
+        key: "payload",
+        render: (value: unknown) => (
+          <Text ellipsis title={formatScalar(value)}>
+            {formatScalar(value)}
+          </Text>
+        ),
+      },
+      {
+        title: t("dataIngestion.versions.changeType"),
+        dataIndex: "change_type",
+        key: "change",
+        width: 110,
+        render: (value: string) => (value ? <Tag>{value}</Tag> : "-"),
+      },
+    ],
+    [t],
+  );
+
+  const tabs = [
+    {
+      key: "records",
+      label: t("dataIngestion.detail.tabs.records"),
+      children: (
+        <Space direction="vertical" size={12} style={{ width: "100%" }}>
+          <Space wrap>
+            <Input
+              allowClear
+              onChange={(event) => {
+                setRecordsSearch(event.target.value);
+                setRecordsPage(1);
+              }}
+              placeholder={t("dataIngestion.catalog.recordSearch")}
+              style={{ width: 300 }}
+              value={recordsSearch}
+            />
+            <Button
+              icon={<ReloadOutlined />}
+              loading={recordsLoading}
+              onClick={() => void loadRecords(selectedTableId, recordsPage)}
+            >
+              {t("dataIngestion.actions.refresh")}
+            </Button>
+          </Space>
+          <Table
+            columns={recordColumns}
+            dataSource={records}
+            loading={recordsLoading}
+            locale={{ emptyText: t("dataIngestion.catalog.emptyRecords") }}
+            pagination={{
+              current: recordsPage,
+              pageSize: PAGE_SIZE,
+              total: recordsTotal,
+              onChange: (page) => {
+                setRecordsPage(page);
+                void loadRecords(selectedTableId, page);
+              },
+            }}
+            rowKey="id"
+            scroll={{ x: "max-content" }}
+            size="small"
+          />
+        </Space>
+      ),
+    },
+    {
+      key: "tables",
+      label: t("dataIngestion.detail.tabs.tables"),
+      children: (
+        <Table
+          columns={tableColumns}
+          dataSource={tables}
+          loading={loadingTables}
+          pagination={false}
+          rowKey="id"
+          scroll={{ x: 1250 }}
+          size="small"
+        />
+      ),
+    },
+    {
+      key: "contract",
+      label: t("dataIngestion.detail.tabs.contract"),
+      children: renderContract(),
+    },
+    {
+      key: "quality",
+      label: t("dataIngestion.detail.tabs.quality"),
+      children: renderQuality(),
+    },
+    {
+      key: "versions",
+      label: t("dataIngestion.detail.tabs.versions"),
+      children: (
+        <Space direction="vertical" size={12} style={{ width: "100%" }}>
+          <Space wrap>
+            <Select
+              onChange={setCompareLeft}
+              options={versions.map((version) => ({
+                label: `v${version.version_number} ${version.original_name || ""}`,
+                value: version.run_id,
+              }))}
+              placeholder={t("dataIngestion.versions.compareLeft")}
+              style={{ width: 240 }}
+              value={compareLeft || undefined}
+            />
+            <Select
+              onChange={setCompareRight}
+              options={versions.map((version) => ({
+                label: `v${version.version_number} ${version.original_name || ""}`,
+                value: version.run_id,
+              }))}
+              placeholder={t("dataIngestion.versions.compareRight")}
+              style={{ width: 240 }}
+              value={compareRight || undefined}
+            />
+            <Button
+              disabled={!compareLeft || !compareRight || compareLeft === compareRight}
+              loading={compareLoading}
+              onClick={() => void compareVersions()}
+            >
+              {t("dataIngestion.versions.compare")}
+            </Button>
+            {selectedTableId && onOpenVersions ? (
+              <Button
+                icon={<HistoryOutlined />}
+                onClick={() => onOpenVersions(datasetId, selectedTableId)}
+              >
+                {t("dataIngestion.versions.openPage")}
+              </Button>
+            ) : null}
+          </Space>
+          {compareResult ? (
+            <Alert
+              description={
+                <Space wrap>
+                  <Tag color="green">+{numberValue(compareResult.added_count)}</Tag>
+                  <Tag color="blue">~{numberValue(compareResult.modified_count)}</Tag>
+                  <Tag color="red">-{numberValue(compareResult.deleted_count)}</Tag>
+                  <Tag>={numberValue(compareResult.unchanged_count)}</Tag>
+                </Space>
+              }
+              message={t("dataIngestion.versions.compareResult")}
+              showIcon
+              type="info"
+            />
+          ) : null}
+          {versionsError ? <Alert message={versionsError} showIcon type="error" /> : null}
+          <Table
+            columns={versionColumns}
+            dataSource={versions}
+            loading={versionsLoading}
+            pagination={{ pageSize: 10 }}
+            rowKey="run_id"
+            scroll={{ x: 1050 }}
+            size="small"
+          />
+        </Space>
+      ),
+    },
+    {
+      key: "publication",
+      label: t("dataIngestion.detail.tabs.publication"),
+      children: renderPublication(),
+    },
+  ];
+
+  function renderContract() {
+    if (contractLoading) return <Skeleton active />;
+    if (contractError) {
+      return (
+        <Alert
+          action={
+            <Button onClick={() => void loadContract()} size="small">
+              {t("dataIngestion.actions.retry")}
+            </Button>
+          }
+          message={contractError}
+          showIcon
+          type="error"
+        />
+      );
+    }
+    if (!contract) return <Empty description={t("dataIngestion.import.noPreview")} />;
+    return (
+      <Space direction="vertical" size={16} style={{ width: "100%" }}>
+        <Descriptions bordered column={3} size="small">
+          <Descriptions.Item label={t("dataIngestion.contract.schemaVersion")}>
+            <Text code>{contract.schema.schema_version}</Text>
+          </Descriptions.Item>
+          <Descriptions.Item label={t("dataIngestion.contract.sampleCount")}>
+            {contract.schema.sampled_records} / {contract.schema.total_records}
+          </Descriptions.Item>
+          <Descriptions.Item label={t("dataIngestion.contract.primaryKeys")}>
+            {contract.schema.primary_key_fields.join(", ") || "-"}
+          </Descriptions.Item>
+        </Descriptions>
+        <Table
+          columns={[
+            {
+              title: t("dataIngestion.contract.field"),
+              dataIndex: "name",
+              key: "name",
+              render: (value: string, field) => (
+                <Space>
+                  <Text strong>{value}</Text>
+                  {field.primary_key ? (
+                    <Tag color="blue">{t("dataIngestion.contract.primaryKey")}</Tag>
+                  ) : null}
+                </Space>
+              ),
+            },
+            {
+              title: t("dataIngestion.contract.type"),
+              dataIndex: "data_type",
+              key: "type",
+            },
+            {
+              title: t("dataIngestion.contract.nullable"),
+              dataIndex: "nullable",
+              key: "nullable",
+              render: (value: boolean) => (value ? t("common.yes") : t("common.no")),
+            },
+            {
+              title: t("dataIngestion.contract.completeness"),
+              dataIndex: "completeness",
+              key: "completeness",
+              render: (value: number) => `${Math.round(Number(value || 0) * 1000) / 10}%`,
+            },
+          ]}
+          dataSource={contract.schema.fields}
+          pagination={{ pageSize: 20 }}
+          rowKey="name"
+          size="small"
+        />
+      </Space>
+    );
+  }
+
+  function renderQuality() {
+    if (contractLoading) return <Skeleton active />;
+    if (contractError) return <Alert message={contractError} showIcon type="error" />;
+    if (!contract) return <Empty />;
+    return (
+      <Space direction="vertical" size={16} style={{ width: "100%" }}>
+        <Card
+          extra={
+            <Button onClick={() => void runQualityCheck()} type="primary">
+              {t("dataIngestion.contract.startFullCheck")}
+            </Button>
+          }
+          size="small"
+        >
+          <Descriptions bordered column={3} size="small">
+            <Descriptions.Item label={t("dataIngestion.contract.status")}>
+              <Tag color={contract.quality.status === "passed" ? "green" : "red"}>
+                {contract.quality.status}
+              </Tag>
+            </Descriptions.Item>
+            <Descriptions.Item label={t("dataIngestion.contract.qualityScore")}>
+              {contract.quality.score}
+            </Descriptions.Item>
+            <Descriptions.Item label={t("dataIngestion.contract.completeness")}>
+              {Math.round(Number(contract.quality.completeness || 0) * 1000) / 10}%
+            </Descriptions.Item>
+            <Descriptions.Item label={t("dataIngestion.contract.totalRecords")}>
+              {contract.quality.total_records}
+            </Descriptions.Item>
+            <Descriptions.Item label={t("dataIngestion.contract.duplicates")}>
+              {contract.quality.duplicate_count}
+            </Descriptions.Item>
+            <Descriptions.Item label={t("dataIngestion.contract.errors")}>
+              {contract.quality.error_count}
+            </Descriptions.Item>
+          </Descriptions>
+        </Card>
+        {contract.quality.issues?.length ? (
+          <Table
+            columns={[
+              {
+                title: t("dataIngestion.contract.severity"),
+                dataIndex: "severity",
+                key: "severity",
+                render: (value: string) => (
+                  <Tag color={value === "error" ? "red" : "gold"}>{value}</Tag>
+                ),
+              },
+              {
+                title: t("dataIngestion.contract.field"),
+                dataIndex: "field",
+                key: "field",
+                render: (value?: string) => value || "-",
+              },
+              {
+                title: t("dataIngestion.contract.message"),
+                dataIndex: "message",
+                key: "message",
+              },
+            ]}
+            dataSource={contract.quality.issues}
+            pagination={{ pageSize: 20 }}
+            rowKey={(item) => `${item.code}:${item.field || ""}:${item.message}`}
+            size="small"
+          />
+        ) : (
+          <Alert message={t("dataIngestion.contract.noIssues")} showIcon type="success" />
+        )}
+      </Space>
+    );
+  }
+
+  function renderPublication() {
+    if (contractLoading) return <Skeleton active />;
+    if (contractError) return <Alert message={contractError} showIcon type="error" />;
+    if (!contract) return <Empty />;
+    const publication = contract.publication;
+    return (
+      <Space direction="vertical" size={16} style={{ width: "100%" }}>
+        <Descriptions bordered column={2} size="small">
+          <Descriptions.Item label={t("dataIngestion.contract.status")}>
+            <Tag color={statusColor(publication.status)}>{publication.status}</Tag>
+          </Descriptions.Item>
+          <Descriptions.Item label={t("dataIngestion.contract.catalogId")}>
+            <Text code>{publication.catalog_id || "-"}</Text>
+          </Descriptions.Item>
+          <Descriptions.Item label={t("dataIngestion.contract.resourceId")}>
+            <Text code>{publication.resource_id || "-"}</Text>
+          </Descriptions.Item>
+          <Descriptions.Item label={t("dataIngestion.contract.lastPublished")}>
+            {formatTime(publication.last_published_at)}
+          </Descriptions.Item>
+        </Descriptions>
+        {publication.last_error ? (
+          <Alert message={publication.last_error} showIcon type="error" />
+        ) : null}
+        <Button
+          disabled={!canManage}
+          icon={<ExportOutlined />}
+          onClick={() => void publishTable()}
+          type="primary"
+        >
+          {t("dataIngestion.contract.publish")}
+        </Button>
+      </Space>
+    );
+  }
+
+  return (
+    <>
+      <Drawer
+        destroyOnClose
+        onClose={onClose}
+        open={open}
+        title={`${dataset?.name || t("dataIngestion.catalog.title")} · ${spaceName || spaceId}`}
+        width="min(1280px, 97vw)"
+      >
+        {loadingTables && !tables.length ? (
+          <Skeleton active />
+        ) : tablesError ? (
+          <Alert message={tablesError} showIcon type="error" />
+        ) : (
+          <Space direction="vertical" size={16} style={{ width: "100%" }}>
+            <Card size="small">
+              <Space wrap align="center" style={{ width: "100%" }}>
+                <Text strong>{t("dataIngestion.detail.tableSelector")}</Text>
+                <Select
+                  onChange={selectTable}
+                  options={tables.map((table) => ({
+                    label: `${table.display_name} (${table.record_count})`,
+                    value: table.id,
+                  }))}
+                  style={{ minWidth: 280 }}
+                  value={selectedTableId || undefined}
+                />
+                <Tag>{t("dataIngestion.detail.tableCount", { count: tables.length })}</Tag>
+                {selectedTable ? (
+                  <Tag color={statusColor(selectedTable.quality_status)}>
+                    {selectedTable.quality_status}
+                  </Tag>
+                ) : null}
+                <Button icon={<ExportOutlined />} onClick={() => setExportOpen(true)}>
+                  {t("dataIngestion.export.titleShort")}
+                </Button>
+                <Button
+                  icon={<ReloadOutlined />}
+                  onClick={() => {
+                    void loadTables();
+                    if (activeTab === "records") void loadRecords();
+                    else if (activeTab !== "versions") void loadContract();
+                    else void loadVersions();
+                  }}
+                >
+                  {t("dataIngestion.actions.refresh")}
+                </Button>
+              </Space>
+              <Descriptions bordered column={4} size="small" style={{ marginTop: 12 }}>
+                <Descriptions.Item label={t("dataIngestion.catalog.name")}>
+                  {dataset?.name || "-"}
+                </Descriptions.Item>
+                <Descriptions.Item label={t("dataIngestion.catalog.records")}>
+                  {dataset?.record_count ?? 0}
+                </Descriptions.Item>
+                <Descriptions.Item label={t("dataIngestion.catalog.dataType")}>
+                  {dataset?.data_type || "-"}
+                </Descriptions.Item>
+                <Descriptions.Item label={t("dataIngestion.catalog.lastIngested")}>
+                  {formatTime(dataset?.last_ingested_at)}
+                </Descriptions.Item>
+              </Descriptions>
+            </Card>
+
+            <Tabs
+              activeKey={activeTab}
+              items={tabs}
+              onChange={(key) => setActiveTab(key as DatasetDetailTab)}
+            />
+          </Space>
+        )}
+      </Drawer>
+
+      <Modal
+        destroyOnClose
+        footer={null}
+        onCancel={() => setVersionRecordsOpen(false)}
+        open={versionRecordsOpen}
+        title={t("dataIngestion.versions.versionRecords", {
+          version: versionRecordsRun?.version_number ?? "-",
+        })}
+        width="min(1000px, 96vw)"
+      >
+        <Table
+          columns={versionRecordColumns}
+          dataSource={versionRecords}
+          loading={versionRecordsLoading}
+          pagination={{ pageSize: 20 }}
+          rowKey="id"
+          scroll={{ x: 800 }}
+          size="small"
+        />
+      </Modal>
+
+      <Modal
+        destroyOnClose
+        footer={[
+          <Button key="cancel" onClick={() => setRestoreTarget(null)}>
+            {t("common.cancel")}
+          </Button>,
+          <Button
+            disabled={!restorePreview || !restorePreview.can_restore}
+            key="restore"
+            loading={restoreLoading}
+            onClick={() => void confirmRestore()}
+            type="primary"
+          >
+            {t("dataIngestion.versions.restoreConfirm")}
+          </Button>,
+        ]}
+        onCancel={() => setRestoreTarget(null)}
+        open={Boolean(restoreTarget)}
+        title={t("dataIngestion.versions.restoreTitle", {
+          version: restoreTarget?.version_number ?? "-",
+        })}
+      >
+        {restoreLoading && !restorePreview ? (
+          <Skeleton active />
+        ) : restorePreview ? (
+          <Space direction="vertical" size={12} style={{ width: "100%" }}>
+            {!restorePreview.can_restore ? (
+              <Alert
+                message={textValue(
+                  restorePreview.reason,
+                  t("dataIngestion.versions.cannotRestore"),
+                )}
+                showIcon
+                type="warning"
+              />
+            ) : null}
+            <Descriptions bordered column={3} size="small">
+              <Descriptions.Item label={t("dataIngestion.versions.currentVersion")}>
+                v{textValue(restorePreview.current_version_number)}
+              </Descriptions.Item>
+              <Descriptions.Item label={t("dataIngestion.versions.targetVersion")}>
+                v{String(restoreTarget?.version_number || "-")}
+              </Descriptions.Item>
+              <Descriptions.Item label={t("dataIngestion.detail.tableName")}>
+                {textValue(restorePreview.table_name, selectedTable?.display_name || "-")}
+              </Descriptions.Item>
+            </Descriptions>
+            <Space wrap>
+              {Object.entries(
+                (restorePreview.summary as Record<string, unknown> | undefined) || {},
+              ).map(([key, value]) => (
+                <Tag key={key}>
+                  {key}: {String(value)}
+                </Tag>
+              ))}
+            </Space>
+            <Input.TextArea
+              maxLength={1000}
+              onChange={(event) => setRestoreReason(event.target.value)}
+              placeholder={t("dataIngestion.versions.restoreReason")}
+              rows={3}
+              value={restoreReason}
+            />
+          </Space>
+        ) : null}
+      </Modal>
+
+      <DatasetExportModal
+        dataset={dataset}
+        initialTableId={selectedTableId}
+        onClose={() => setExportOpen(false)}
+        open={exportOpen}
+        tables={tables}
+      />
+    </>
+  );
+}

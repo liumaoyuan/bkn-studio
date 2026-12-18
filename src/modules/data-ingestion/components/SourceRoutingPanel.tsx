@@ -68,6 +68,10 @@ export function SourceRoutingPanel({ canManage, datasets, sources }: SourceRouti
   const [matchField, setMatchField] = useState("file_type");
   const [matchValue, setMatchValue] = useState("csv");
   const [targetDatasetId, setTargetDatasetId] = useState("");
+  const [targetTableId, setTargetTableId] = useState("");
+  const [matchingStrategy, setMatchingStrategy] = useState<"schema_match" | "fixed">(
+    "schema_match",
+  );
   const [templateCode, setTemplateCode] = useState("tabular_standard");
 
   useEffect(() => {
@@ -129,6 +133,8 @@ export function SourceRoutingPanel({ canManage, datasets, sources }: SourceRouti
     return {
       match: { [matchField]: value },
       target_dataset_id: targetDatasetId,
+      ...(targetTableId ? { target_table_id: targetTableId } : {}),
+      matching_strategy: targetTableId ? "fixed" : matchingStrategy,
       template_code: templateCode,
       enabled: true,
     };
@@ -184,6 +190,8 @@ export function SourceRoutingPanel({ canManage, datasets, sources }: SourceRouti
   }
 
   const selectedSource = sources.find((source) => source.id === sourceId);
+  const targetDataset = datasets.find((dataset) => dataset.id === targetDatasetId);
+  const targetTables = targetDataset?.tables ?? [];
   const catalogItems = [
     ...((catalog?.tables as Array<{ name?: string; kind?: string }> | undefined) ?? []).map(
       (item) => item.name || "",
@@ -269,6 +277,16 @@ export function SourceRoutingPanel({ canManage, datasets, sources }: SourceRouti
               {
                 dataIndex: "target_dataset_name",
                 title: t("dataIngestion.agent.targetDataset"),
+                render: (value: string, route) => (
+                  <Space direction="vertical" size={0}>
+                    <Text>{value || route.target_dataset_id}</Text>
+                    {route.target_table_name || route.target_table_id ? (
+                      <Text type="secondary">
+                        {route.target_table_name || route.target_table_id}
+                      </Text>
+                    ) : null}
+                  </Space>
+                ),
               },
               {
                 dataIndex: "template_code",
@@ -350,7 +368,11 @@ export function SourceRoutingPanel({ canManage, datasets, sources }: SourceRouti
             />
             <Select
               disabled={!canManage}
-              onChange={setTargetDatasetId}
+              onChange={(value) => {
+                setTargetDatasetId(value);
+                setTargetTableId("");
+                setMatchingStrategy("schema_match");
+              }}
               options={datasets.map((dataset) => ({
                 label: dataset.name,
                 value: dataset.id,
@@ -361,11 +383,47 @@ export function SourceRoutingPanel({ canManage, datasets, sources }: SourceRouti
               value={targetDatasetId || undefined}
             />
             <Select
+              disabled={!canManage || !targetDatasetId}
+              onChange={(value) => setMatchingStrategy(value)}
+              options={[
+                {
+                  label: t("dataIngestion.sources.matchingStrategies.schema_match"),
+                  value: "schema_match",
+                },
+                {
+                  label: t("dataIngestion.sources.matchingStrategies.fixed"),
+                  value: "fixed",
+                },
+              ]}
+              style={{ minWidth: 150 }}
+              value={matchingStrategy}
+            />
+            <Select
+              allowClear
+              disabled={!canManage || !targetDatasetId}
+              onChange={(value) => {
+                setTargetTableId(String(value || ""));
+                setMatchingStrategy(value ? "fixed" : "schema_match");
+              }}
+              options={targetTables.map((table) => ({
+                label: table.display_name,
+                value: table.id,
+              }))}
+              placeholder={t("dataIngestion.sources.routeTargetTable")}
+              style={{ minWidth: 200 }}
+              value={targetTableId || undefined}
+            />
+            <Select
               disabled={!canManage}
               onChange={setTemplateCode}
-              options={["auto", "tabular_standard", "document_standard", "media_standard"].map(
-                (value) => ({ label: value, value }),
-              )}
+              options={[
+                "auto",
+                "tabular_standard",
+                "structured_standard",
+                "ocr_standard",
+                "document_standard",
+                "media_standard",
+              ].map((value) => ({ label: value, value }))}
               value={templateCode}
             />
             <Button disabled={!canManage} onClick={() => void planNewRoute()}>

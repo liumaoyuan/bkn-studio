@@ -603,8 +603,10 @@ export async function getCatalogResources(ids: string[]) {
     return [];
   }
 
-  const ingestionIds = uniqueIds.filter((id) => id.startsWith("data-ingestion:dataset:"));
-  const vegaIds = uniqueIds.filter((id) => !id.startsWith("data-ingestion:dataset:"));
+  const isIngestionResource = (id: string) =>
+    id.startsWith("data-ingestion:dataset:") || id.startsWith("data-ingestion:table:");
+  const ingestionIds = uniqueIds.filter(isIngestionResource);
+  const vegaIds = uniqueIds.filter((id) => !isIngestionResource(id));
   if (vegaIds.length === 0) {
     return getIngestionCatalogResources(ingestionIds);
   }
@@ -1111,7 +1113,7 @@ export async function previewCatalogResource(
   id: string,
   query: ResourcePreviewQuery,
 ): Promise<ResourcePreviewResult> {
-  if (id.startsWith("data-ingestion:dataset:")) {
+  if (id.startsWith("data-ingestion:dataset:") || id.startsWith("data-ingestion:table:")) {
     return previewIngestionCatalogResource(id, query);
   }
   if (useMock) {

@@ -26,7 +26,7 @@ import { useTranslation } from "react-i18next";
 import { AppButton } from "@/framework/ui/common/AppButton";
 import {
   listDataImportDatasets,
-  listDataImportSheets,
+  listDataImportDatasetTables,
   listDataImportSpaces,
   listDataImportConnections,
   listDataImportRelationMappings,
@@ -45,8 +45,8 @@ import {
   suggestRelationJoins,
   type DataImportConnection,
   type DataImportDataset,
+  type DataImportDatasetTable,
   type DataImportDatasetObjectBinding,
-  type DataImportSheet,
   type DataImportLastImport,
   type DataImportTable,
   type DataImportFilePreview,
@@ -125,7 +125,8 @@ export function DataImportWizard({
   const [datasets, setDatasets] = useState<DataImportDataset[]>([]);
   const [spaceId, setSpaceId] = useState("");
   const [datasetId, setDatasetId] = useState("");
-  const [sheets, setSheets] = useState<DataImportSheet[]>([]);
+  const [datasetTables, setDatasetTables] = useState<DataImportDatasetTable[]>([]);
+  const [datasetTableId, setDatasetTableId] = useState("");
   const [batchImporting, setBatchImporting] = useState(false);
   const [batchResults, setBatchResults] = useState<
     { sheet: string; written: number; failed: number; objects: string[]; error?: string }[]
@@ -201,7 +202,8 @@ export function DataImportWizard({
     setStep(0);
     setDatasets([]);
     setDatasetId("");
-    setSheets([]);
+    setDatasetTables([]);
+    setDatasetTableId("");
     setSheetName("");
     setFile(null);
     setFilePreview(null);
@@ -297,26 +299,27 @@ export function DataImportWizard({
 
   useEffect(() => {
     if (!open || !spaceId || !datasetId) {
-      setSheets([]);
+      setDatasetTables([]);
+      setDatasetTableId("");
       setSheetName("");
       return;
     }
     let cancelled = false;
-    void listDataImportSheets(spaceId, datasetId)
+    setDatasetTables([]);
+    setDatasetTableId("");
+    setSheetName("");
+    void listDataImportDatasetTables(spaceId, datasetId)
       .then((items) => {
         if (cancelled) return;
-        setSheets(items);
-        const largest = items.reduce<DataImportSheet | null>(
-          (best, item) => (best === null || item.rowCount > best.rowCount ? item : best),
-          null,
-        );
-        const onlySheet = items.length === 1 ? items[0].name : "";
-        setSheetName(items.length > 1 ? "" : onlySheet || largest?.name || "");
+        setDatasetTables(items);
+        const preferred =
+          items.find((item) => item.isDefault) ?? (items.length === 1 ? items[0] : undefined);
+        setDatasetTableId(preferred?.id ?? "");
       })
       .catch(() => {
         if (!cancelled) {
-          setSheets([]);
-          setSheetName("");
+          setDatasetTables([]);
+          setDatasetTableId("");
         }
       });
     return () => {
@@ -476,12 +479,10 @@ export function DataImportWizard({
       const result = await previewDataImport({
         spaceId,
         datasetId,
+        tableId: datasetTableId || undefined,
         networkId,
         sheetName: sheetName || undefined,
       });
-      if (result.sheets && result.sheets.length > 0) {
-        setSheets(result.sheets);
-      }
       setWatermarkCandidates(result.watermarkCandidates ?? []);
       setLastImport(result.lastImport ?? null);
       applyPreview(result);
@@ -552,7 +553,10 @@ export function DataImportWizard({
       setMappingPreviewLoading(false);
       return undefined;
     }
-    if (sourceMode === "dataset" && (!spaceId || !datasetId)) {
+    if (
+      sourceMode === "dataset" &&
+      (!spaceId || !datasetId || (datasetTables.length > 1 && !datasetTableId))
+    ) {
       setMappingPreviewLoading(false);
       return undefined;
     }
@@ -574,6 +578,7 @@ export function DataImportWizard({
               })
             : previewDataImport({
                 datasetId,
+                tableId: datasetTableId || undefined,
                 mapping,
                 networkId,
                 sheetName: sheetName || undefined,
@@ -607,6 +612,8 @@ export function DataImportWizard({
   }, [
     connectionId,
     datasetId,
+    datasetTableId,
+    datasetTables,
     excluded,
     file,
     identityMode,
@@ -742,6 +749,7 @@ export function DataImportWizard({
             : await runDataImport({
                 spaceId,
                 datasetId,
+                tableId: datasetTableId || undefined,
                 networkId,
                 mapping,
                 sheetName: sheetName || undefined,
@@ -770,6 +778,7 @@ export function DataImportWizard({
         rows = await fetchDataImportRows({
           spaceId,
           datasetId,
+          tableId: datasetTableId || undefined,
           sheetName: sheetName || undefined,
           limit: 50,
         });
@@ -855,11 +864,14 @@ export function DataImportWizard({
     }
   };
 
-  /** 批量导入全部数据集：逐数据集预览 → 自动映射 → 导入，结果按数据集汇总。 */
+  /** 批量导入全部数据集：逐数据集/表预览 → 自动映射 → 导入，结果按表汇总。 */
   const handleBatchImportDatasets = async (datasetIds?: Iterable<string>) => {
-    const selected = datasetIds ? new Set(datasetIds) : null;
+    const selected = datasetIds ? new Set(Array.from(datasetIds)) : null;
+    const selectedDatasets = selected
+      ? new Set(Array.from(selected, (value) => value.split("::")[0]))
+      : null;
     const importDatasets = selected
-      ? datasets.filter((dataset) => selected.has(dataset.id))
+      ? datasets.filter((dataset) => selectedDatasets?.has(dataset.id))
       : datasets;
     if (!spaceId || importDatasets.length === 0) {
       return;
@@ -876,47 +888,59 @@ export function DataImportWizard({
     }[] = [];
     try {
       for (const dataset of importDatasets) {
-        try {
-          const datasetPreview = await previewDataImport({
-            spaceId,
-            datasetId: dataset.id,
-            networkId,
-          });
-          const mapping = buildDataImportMapping(datasetPreview, {}, {}, "system");
-          const mapped = mapping.objects.filter((item) => item.fields.length > 0);
-          if (mapped.length === 0) {
-            results.push({
-              sheet: dataset.name,
-              written: 0,
-              failed: dataset.recordCount,
-              objects: [],
-              error: "无字段可映射",
-            });
-          } else {
-            const report = await runDataImport({
+        const datasetTableList = dataset.tables?.length
+          ? dataset.tables
+          : await listDataImportDatasetTables(spaceId, dataset.id).catch(() => []);
+        const selectedTables =
+          selected && !selected.has(dataset.id)
+            ? datasetTableList.filter((table) => selected.has(`${dataset.id}::${table.id}`))
+            : datasetTableList;
+        for (const table of selectedTables.length > 0 ? selectedTables : [null]) {
+          try {
+            const datasetPreview = await previewDataImport({
               spaceId,
               datasetId: dataset.id,
+              tableId: table?.id,
               networkId,
-              mapping: { ...mapping, objects: mapped },
-              options: { writeMode },
             });
+            const mapping = buildDataImportMapping(datasetPreview, {}, {}, "system");
+            const mapped = mapping.objects.filter((item) => item.fields.length > 0);
+            const label = table ? `${dataset.name} / ${table.displayName}` : dataset.name;
+            if (mapped.length === 0) {
+              results.push({
+                sheet: label,
+                written: 0,
+                failed: table?.recordCount ?? dataset.recordCount,
+                objects: [],
+                error: "无字段可映射",
+              });
+            } else {
+              const report = await runDataImport({
+                spaceId,
+                datasetId: dataset.id,
+                tableId: table?.id,
+                networkId,
+                mapping: { ...mapping, objects: mapped },
+                options: { writeMode },
+              });
+              results.push({
+                sheet: label,
+                written: report.objects.reduce((sum, item) => sum + item.written, 0),
+                failed: report.objects.reduce((sum, item) => sum + item.failed, 0),
+                objects: report.objects.map((item) => item.objectTypeName),
+              });
+            }
+          } catch (batchError) {
             results.push({
-              sheet: dataset.name,
-              written: report.objects.reduce((sum, item) => sum + item.written, 0),
-              failed: report.objects.reduce((sum, item) => sum + item.failed, 0),
-              objects: report.objects.map((item) => item.objectTypeName),
+              sheet: table ? `${dataset.name} / ${table.displayName}` : dataset.name,
+              written: 0,
+              failed: 0,
+              objects: [],
+              error: batchError instanceof Error ? batchError.message : String(batchError),
             });
           }
-        } catch (batchError) {
-          results.push({
-            sheet: dataset.name,
-            written: 0,
-            failed: 0,
-            objects: [],
-            error: batchError instanceof Error ? batchError.message : String(batchError),
-          });
+          setBatchResults([...results]);
         }
-        setBatchResults([...results]);
       }
     } finally {
       setBatchImporting(false);
@@ -950,60 +974,72 @@ export function DataImportWizard({
       error?: string;
     }[] = [];
     for (const dataset of datasets) {
-      try {
-        const datasetPreview = await previewDataImport({
-          spaceId,
-          datasetId: dataset.id,
-          networkId,
-        });
-        const mapping = buildDataImportMapping(datasetPreview, {}, {}, "system");
-        rows.push({
-          id: dataset.id,
-          name: dataset.name,
-          rows: Object.values(datasetPreview.documents ?? {}).reduce(
-            (sum, docs) => sum + docs.length,
-            0,
-          ),
-          objects: mapping.objects
-            .filter((item) => item.fields.length > 0)
-            .map((item) => item.objectTypeName),
-          objectBindings: mapping.objects
-            .filter((item) => item.fields.length > 0)
-            .map((item) => ({
-              objectTypeId: item.objectTypeId,
-              fields: item.fields.map((field) => ({
-                sourceColumn: field.sourceColumn,
-                propertyName: field.propertyName,
+      const datasetTableList = dataset.tables?.length
+        ? dataset.tables
+        : await listDataImportDatasetTables(spaceId, dataset.id).catch(() => []);
+      for (const table of datasetTableList.length > 0 ? datasetTableList : [null]) {
+        const rowId = table ? `${dataset.id}::${table.id}` : dataset.id;
+        const rowName = table ? `${dataset.name} / ${table.displayName}` : dataset.name;
+        try {
+          const datasetPreview = await previewDataImport({
+            spaceId,
+            datasetId: dataset.id,
+            tableId: table?.id,
+            networkId,
+          });
+          const mapping = buildDataImportMapping(datasetPreview, {}, {}, "system");
+          rows.push({
+            id: rowId,
+            name: rowName,
+            rows: Object.values(datasetPreview.documents ?? {}).reduce(
+              (sum, docs) => sum + docs.length,
+              0,
+            ),
+            objects: mapping.objects
+              .filter((item) => item.fields.length > 0)
+              .map((item) => item.objectTypeName),
+            objectBindings: mapping.objects
+              .filter((item) => item.fields.length > 0)
+              .map((item) => ({
+                objectTypeId: item.objectTypeId,
+                fields: item.fields.map((field) => ({
+                  sourceColumn: field.sourceColumn,
+                  propertyName: field.propertyName,
+                })),
               })),
-            })),
-          zeroObjects: mapping.objects
-            .filter((item) => item.fields.length === 0)
-            .map((item) => item.objectTypeName),
-        });
-      } catch (preflightError) {
-        rows.push({
-          id: dataset.id,
-          name: dataset.name,
-          rows: dataset.recordCount,
-          objects: [],
-          objectBindings: [],
-          zeroObjects: [],
-          error: preflightError instanceof Error ? preflightError.message : String(preflightError),
-        });
+            zeroObjects: mapping.objects
+              .filter((item) => item.fields.length === 0)
+              .map((item) => item.objectTypeName),
+          });
+        } catch (preflightError) {
+          rows.push({
+            id: rowId,
+            name: rowName,
+            rows: table?.recordCount ?? dataset.recordCount,
+            objects: [],
+            objectBindings: [],
+            zeroObjects: [],
+            error:
+              preflightError instanceof Error ? preflightError.message : String(preflightError),
+          });
+        }
+        setPreflightRows([...rows]);
+        setPreflightSelectedIds(initialPreflightSelection(rows, selectionMode));
       }
-      setPreflightRows([...rows]);
-      setPreflightSelectedIds(initialPreflightSelection(rows, selectionMode));
-      const importable = rows.filter((row) => row.objects.length > 0 && row.rows > 0);
-      if (importable.length >= 2) {
-        void fetchSheetLinks({
-          spaceId,
-          datasets: importable.map((row) => ({ datasetId: row.id, label: row.name })),
-        })
-          .then((links) => setSheetLinks(links))
-          .catch(() => setSheetLinks([]));
-      } else {
-        setSheetLinks([]);
-      }
+    }
+    const importable = rows.filter((row) => row.objects.length > 0 && row.rows > 0);
+    if (importable.length >= 2) {
+      void fetchSheetLinks({
+        spaceId,
+        datasets: importable.map((row) => {
+          const [datasetId, tableId] = row.id.split("::");
+          return { datasetId, tableId, label: row.name };
+        }),
+      })
+        .then((links) => setSheetLinks(links))
+        .catch(() => setSheetLinks([]));
+    } else {
+      setSheetLinks([]);
     }
   };
 
@@ -1021,7 +1057,10 @@ export function DataImportWizard({
       const merged = await runMergedDataImport({
         spaceId: spaceId || "default",
         networkId,
-        sheets: sources.map((row) => ({ datasetId: row.id, label: row.name })),
+        sheets: sources.map((row) => {
+          const [datasetId, tableId] = row.id.split("::");
+          return { datasetId, tableId, label: row.name };
+        }),
         options: { writeMode: "replace" },
       });
       const written = merged.report.objects.reduce((total, item) => total + item.written, 0);
@@ -1052,7 +1091,7 @@ export function DataImportWizard({
   };
 
   const handleBatchImport = async () => {
-    if (!spaceId || !datasetId || sheets.length === 0) {
+    if (!spaceId || !datasetId || datasetTables.length === 0) {
       return;
     }
     setBatchImporting(true);
@@ -1066,21 +1105,21 @@ export function DataImportWizard({
       error?: string;
     }[] = [];
     try {
-      for (const sheet of sheets) {
+      for (const table of datasetTables) {
         try {
           const sheetPreview = await previewDataImport({
             spaceId,
             datasetId,
+            tableId: table.id,
             networkId,
-            sheetName: sheet.name,
           });
           const mapping = buildDataImportMapping(sheetPreview, {}, {}, "system");
           const mapped = mapping.objects.filter((item) => item.fields.length > 0);
           if (mapped.length === 0) {
             results.push({
-              sheet: sheet.name,
+              sheet: table.displayName,
               written: 0,
-              failed: sheet.rowCount,
+              failed: table.recordCount,
               objects: [],
               error:
                 "无法自动匹配字段（列名与本体的属性名不一致），请改为「全部工作表」手动映射后导入",
@@ -1089,13 +1128,13 @@ export function DataImportWizard({
             const report = await runDataImport({
               spaceId,
               datasetId,
+              tableId: table.id,
               networkId,
               mapping: { ...mapping, objects: mapped },
-              sheetName: sheet.name,
               options: { writeMode },
             });
             results.push({
-              sheet: sheet.name,
+              sheet: table.displayName,
               written: report.objects.reduce((sum, item) => sum + item.written, 0),
               failed: report.objects.reduce((sum, item) => sum + item.failed, 0),
               objects: report.objects.map((item) => item.objectTypeName),
@@ -1103,7 +1142,7 @@ export function DataImportWizard({
           }
         } catch (batchError) {
           results.push({
-            sheet: sheet.name,
+            sheet: table.displayName,
             written: 0,
             failed: 0,
             objects: [],
@@ -1710,22 +1749,19 @@ export function DataImportWizard({
                   value={datasetId || undefined}
                 />
               </label>
-              {sheets.length > 1 ? (
+              {datasetTables.length > 1 ? (
                 <label className={styles.field}>
                   <span className={styles.label}>{t("knowledgeNetwork.dataImportSheet")}</span>
                   <Select
-                    onChange={(value: string) => setSheetName(value)}
-                    options={[
-                      { label: t("knowledgeNetwork.dataImportSheetAll"), value: "" },
-                      ...sheets.map((item) => ({
-                        label: `${item.name || "--"}（${item.rowCount} 条）`,
-                        value: item.name,
-                      })),
-                    ]}
-                    value={sheetName}
+                    onChange={(value: string) => setDatasetTableId(value)}
+                    options={datasetTables.map((item) => ({
+                      label: `${item.displayName || "--"}（${item.recordCount} 条）`,
+                      value: item.id,
+                    }))}
+                    value={datasetTableId || undefined}
                   />
                   <span className={styles.metaText}>
-                    {t("knowledgeNetwork.dataImportSheetHint", { count: sheets.length })}
+                    {t("knowledgeNetwork.dataImportSheetHint", { count: datasetTables.length })}
                   </span>
                 </label>
               ) : null}
@@ -1734,8 +1770,13 @@ export function DataImportWizard({
                   <Tag>{selectedDataset.dataType}</Tag>
                   <span className={styles.metaText}>
                     {t("knowledgeNetwork.dataImportDatasetMeta", {
-                      count: selectedDataset.recordCount,
-                      table: selectedDataset.targetTable || "--",
+                      count:
+                        datasetTables.find((item) => item.id === datasetTableId)?.recordCount ??
+                        selectedDataset.recordCount,
+                      table:
+                        datasetTables.find((item) => item.id === datasetTableId)?.displayName ||
+                        selectedDataset.targetTable ||
+                        "--",
                     })}
                   </span>
                 </div>
@@ -1841,7 +1882,7 @@ export function DataImportWizard({
             <AppButton onClick={onClose} size="small" type="text">
               {t("knowledgeNetwork.dataImportCancel")}
             </AppButton>
-            {sourceMode === "dataset" && sheets.length <= 1 && datasets.length > 1 ? (
+            {sourceMode === "dataset" && datasetTables.length <= 1 && datasets.length > 1 ? (
               <AppButton
                 disabled={!spaceId || batchImporting}
                 onClick={() => void handlePreflight("none")}
@@ -1850,7 +1891,7 @@ export function DataImportWizard({
                 {t("knowledgeNetwork.dataImportMultiSelect")}
               </AppButton>
             ) : null}
-            {sourceMode === "dataset" && sheets.length <= 1 && datasets.length > 1 ? (
+            {sourceMode === "dataset" && datasetTables.length <= 1 && datasets.length > 1 ? (
               <AppButton
                 disabled={!spaceId || batchImporting}
                 onClick={() => void handlePreflight("all")}
@@ -1859,7 +1900,7 @@ export function DataImportWizard({
                 {t("knowledgeNetwork.dataImportPreflight")}
               </AppButton>
             ) : null}
-            {sourceMode === "dataset" && sheets.length <= 1 && datasets.length > 1 ? (
+            {sourceMode === "dataset" && datasetTables.length <= 1 && datasets.length > 1 ? (
               <AppButton
                 disabled={!spaceId || batchImporting}
                 loading={batchImporting}
@@ -1871,7 +1912,7 @@ export function DataImportWizard({
                   : t("knowledgeNetwork.dataImportBatchDatasets", { count: datasets.length })}
               </AppButton>
             ) : null}
-            {sourceMode === "dataset" && sheets.length > 1 ? (
+            {sourceMode === "dataset" && datasetTables.length > 1 ? (
               <AppButton
                 disabled={!datasetId || batchImporting}
                 loading={batchImporting}
@@ -1880,7 +1921,7 @@ export function DataImportWizard({
               >
                 {batchImporting
                   ? t("knowledgeNetwork.dataImportBatchRunning")
-                  : t("knowledgeNetwork.dataImportBatchAll", { count: sheets.length })}
+                  : t("knowledgeNetwork.dataImportBatchAll", { count: datasetTables.length })}
               </AppButton>
             ) : null}
             {sourceMode === "dataset" && datasetId ? (
@@ -1896,7 +1937,7 @@ export function DataImportWizard({
             <AppButton
               disabled={
                 sourceMode === "dataset"
-                  ? !datasetId
+                  ? !datasetId || (datasetTables.length > 1 && !datasetTableId)
                   : sourceMode === "connection"
                     ? !tableId
                     : !file

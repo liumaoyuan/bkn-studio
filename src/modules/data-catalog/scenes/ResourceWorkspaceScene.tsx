@@ -74,18 +74,24 @@ type ResourceWorkspaceSceneProps = {
 };
 
 function parseIngestionDatasetResource(resourceId: string) {
-  const prefix = "data-ingestion:dataset:";
-  if (!resourceId.startsWith(prefix)) {
+  const tablePrefix = "data-ingestion:table:";
+  const datasetPrefix = "data-ingestion:dataset:";
+  const prefix = resourceId.startsWith(tablePrefix)
+    ? tablePrefix
+    : resourceId.startsWith(datasetPrefix)
+      ? datasetPrefix
+      : "";
+  if (!prefix) {
     return null;
   }
-  const [spaceId, datasetId] = resourceId
+  const [spaceId, datasetId, tableId] = resourceId
     .slice(prefix.length)
     .split(":")
     .map((value) => decodeURIComponent(value));
   if (!spaceId || !datasetId) {
     return null;
   }
-  return { datasetId, spaceId };
+  return { datasetId, spaceId, tableId: tableId || "" };
 }
 
 export function ResourceWorkspaceScene({
@@ -571,6 +577,7 @@ export function ResourceWorkspaceScene({
                       dataset: ingestionTarget.datasetId,
                       drawer: "contract",
                       space: ingestionTarget.spaceId,
+                      ...(ingestionTarget.tableId ? { table: ingestionTarget.tableId } : {}),
                     });
                     void navigate(`/data-ingestion/catalog?${params.toString()}`);
                   }}
@@ -584,6 +591,7 @@ export function ResourceWorkspaceScene({
                       dataset: ingestionTarget.datasetId,
                       drawer: "provenance",
                       space: ingestionTarget.spaceId,
+                      ...(ingestionTarget.tableId ? { table: ingestionTarget.tableId } : {}),
                     });
                     void navigate(`/data-ingestion/catalog?${params.toString()}`);
                   }}

@@ -30,6 +30,14 @@ import {
   mockObjectTypeResources,
 } from "@/modules/knowledge-network/services/mock/state";
 import { useMock, wait } from "@/modules/knowledge-network/services/shared/runtime";
+import {
+  DATA_INGESTION_CATALOG_ID,
+  listIngestionCatalogResources,
+} from "@/modules/data-catalog/services/ingestion-catalog.service";
+import {
+  getCatalogResource,
+  previewCatalogResource,
+} from "@/modules/data-catalog/services/resource.service";
 
 type BackendResourceListEntry = {
   catalog_id?: string;
@@ -473,15 +481,57 @@ export async function queryObjectTypeResources(
     result = await loadPage(query.dataSourceId || catalogIds?.[0], start, pageSize);
   }
 
+  const ingestionPage = query.dataSourceId
+    ? await listIngestionCatalogResources({
+        catalogId: query.dataSourceId,
+        keyword: trimmedName,
+        limit: pageSize,
+        offset: (page - 1) * pageSize,
+      }).catch(() => ({ items: [], total: 0 }))
+    : { items: [], total: 0 };
+  if (query.dataSourceId === DATA_INGESTION_CATALOG_ID) {
+    const selectable = ingestionPage.items.filter(
+      (item) =>
+        !item.id.startsWith("data-ingestion:dataset:") || !item.tags?.includes("multi_table"),
+    );
+    return {
+      items: selectable.map((item) => ({
+        dataSourceId: query.dataSourceId,
+        id: item.id,
+        name: item.name,
+        operations: item.operations,
+      })),
+      total: selectable.length,
+    };
+  }
+
   return {
-    items: (result.entries ?? []).map((item) => ({
-      dataSourceId: item.catalog_id,
-      schema: item.schema,
-      id: item.id,
-      name: item.name ?? item.id,
-      operations: item.operations,
-    })),
-    total: result.total_count ?? 0,
+    items: [
+      ...(result.entries ?? []).map((item) => ({
+        dataSourceId: item.catalog_id,
+        schema: item.schema,
+        id: item.id,
+        name: item.name ?? item.id,
+        operations: item.operations,
+      })),
+      ...ingestionPage.items
+        .filter(
+          (item) =>
+            !item.id.startsWith("data-ingestion:dataset:") || !item.tags?.includes("multi_table"),
+        )
+        .map((item) => ({
+          dataSourceId: query.dataSourceId,
+          id: item.id,
+          name: item.name,
+          operations: item.operations,
+        })),
+    ],
+    total:
+      (result.total_count ?? 0) +
+      ingestionPage.items.filter(
+        (item) =>
+          !item.id.startsWith("data-ingestion:dataset:") || !item.tags?.includes("multi_table"),
+      ).length,
   };
 }
 
@@ -489,6 +539,45 @@ export async function getObjectTypeResourcePreview(
   networkId: string,
   resourceId: string,
 ): Promise<ObjectTypeResourcePreview | null> {
+  if (
+    resourceId.startsWith("data-ingestion:dataset:") ||
+    resourceId.startsWith("data-ingestion:table:")
+  ) {
+    const [resource, preview] = await Promise.all([
+      getCatalogResource(resourceId),
+      previewCatalogResource(resourceId, { offset: 0, limit: 20 }),
+    ]);
+    if (!resource) return null;
+    const rows = preview.rows.map((row) =>
+      Object.fromEntries(
+        Object.entries(row).map(([key, value]) => {
+          if (typeof value === "number" || typeof value === "string") {
+            return [key, value];
+          }
+          if (typeof value === "boolean") {
+            return [key, value ? "true" : "false"];
+          }
+          if (value === null || value === undefined) {
+            return [key, ""];
+          }
+          try {
+            return [key, JSON.stringify(value) || ""];
+          } catch {
+            return [key, ""];
+          }
+        }),
+      ),
+    );
+    return {
+      columns: resource.schema.map((field) => ({
+        dataIndex: field.name,
+        title: field.displayName ?? field.name,
+      })),
+      name: resource.name,
+      rowTotalCount: Number(preview.total) || 0,
+      rows,
+    };
+  }
   if (useMock) {
     const view = (mockObjectTypeResources[networkId] ?? []).find((item) => item.id === resourceId);
     const fields = mockObjectTypeResourceFields[networkId]?.[resourceId] ?? [];
@@ -577,6 +666,18 @@ export async function getObjectTypeResourcePreview(
 }
 
 export async function listObjectTypeResourceFields(networkId: string, resourceId: string) {
+  if (
+    resourceId.startsWith("data-ingestion:dataset:") ||
+    resourceId.startsWith("data-ingestion:table:")
+  ) {
+    const resource = await getCatalogResource(resourceId);
+    return (resource?.schema ?? []).map((field) => ({
+      comment: "",
+      displayName: field.displayName ?? field.name,
+      name: field.name,
+      type: field.type ?? "string",
+    }));
+  }
   if (useMock) {
     return wait(
       (mockObjectTypeResourceFields[networkId]?.[resourceId] ?? []).map((item) => ({
