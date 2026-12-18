@@ -147,12 +147,13 @@ function mappedValues(
   values: InstanceValues,
   original?: InstanceValues,
 ) {
-  const result: Record<string, unknown> = Object.create(null);
+  const result = Object.create(null) as Record<string, unknown>;
   for (const field of schema.fields) {
     const raw = values[field.name];
     if (
       raw === undefined ||
-      (original && (field.primaryKey || String(raw ?? "") === String(original[field.name] ?? "")))
+      (original &&
+        (field.primaryKey || comparableValue(raw) === comparableValue(original[field.name])))
     )
       continue;
     result[field.resourceField] = fieldValue(field, raw);
@@ -160,8 +161,25 @@ function mappedValues(
   return result;
 }
 
+function comparableValue(value: unknown): string {
+  if (value === null || value === undefined) return "";
+  if (
+    typeof value === "string" ||
+    typeof value === "number" ||
+    typeof value === "boolean" ||
+    typeof value === "bigint"
+  ) {
+    return String(value);
+  }
+  try {
+    return JSON.stringify(value) ?? "";
+  } catch {
+    return "";
+  }
+}
+
 function originalIdentity(schema: InstanceEditorSchema, original: InstanceValues) {
-  const identity: Record<string, unknown> = Object.create(null);
+  const identity = Object.create(null) as Record<string, unknown>;
   for (const name of schema.identityFields) {
     const field = schema.fields.find((item) => item.resourceField === name);
     const value = field && original[field.name];
@@ -204,7 +222,8 @@ async function documentPath(schema: InstanceEditorSchema, identity: Record<strin
     !doc._id ||
     doc._id.includes(",") ||
     conditions.some(
-      ({ field, value }) => doc[field] == null || String(doc[field]) !== String(value),
+      ({ field, value }) =>
+        doc[field] == null || comparableValue(doc[field]) !== comparableValue(value),
     )
   ) {
     throw new Error(i18n.t("knowledgeNetwork.instanceEditorDocumentMissing"));

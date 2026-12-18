@@ -15,7 +15,7 @@ const http = vi.hoisted(() => ({
 
 vi.mock("@/framework/request/http", () => ({ http }));
 
-import { instanceMountService } from "@/modules/data-ingestion/services/instance-mount.service";
+import { instanceMountService } from "@/modules/knowledge-network/services/instance-mount.service";
 
 describe("instance-mount service", () => {
   beforeEach(() => {

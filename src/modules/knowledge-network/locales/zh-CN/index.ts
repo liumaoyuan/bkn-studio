@@ -19,6 +19,7 @@ import { contextLoaderPanelPart } from "./context-loader-panel";
 import { cypherQueryPart } from "./cypher-query";
 import { copilotPart } from "./copilot";
 import { rulePart } from "./rule";
+import { instanceMountPart } from "./instance-mount";
 
 export const knowledgeNetworkZhCN = {
   knowledgeNetwork: {
@@ -36,5 +37,6 @@ export const knowledgeNetworkZhCN = {
     ...cypherQueryPart,
     ...copilotPart,
     ...rulePart,
+    ...instanceMountPart,
   },
 } as const;

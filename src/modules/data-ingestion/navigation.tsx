@@ -5,7 +5,7 @@
  * Conditions. See LICENSE for the full text.
  */
 
-import { ImportOutlined } from "@ant-design/icons";
+import { HistoryOutlined, ImportOutlined } from "@ant-design/icons";
 
 import type { ConsoleNavContribution } from "@/app/shell/navigation/types";
 
@@ -17,6 +17,13 @@ export const dataIngestionNavigation: ConsoleNavContribution = {
       labelKey: "dataIngestion.navigation.label",
       icon: <ImportOutlined />,
       path: "/data-ingestion",
+      permission: "data_ingestion:view",
+    },
+    {
+      key: "data-ingestion-versions",
+      labelKey: "dataIngestion.navigation.versions",
+      icon: <HistoryOutlined />,
+      path: "/data-ingestion/versions",
       permission: "data_ingestion:view",
     },
   ],

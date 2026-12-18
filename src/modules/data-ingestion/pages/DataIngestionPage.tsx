@@ -16,6 +16,7 @@ const VIEW_PATHS: Record<DataIngestionView, string> = {
   pipelines: "/data-ingestion/pipelines",
   sources: "/data-ingestion/sources",
   catalog: "/data-ingestion/catalog",
+  versions: "/data-ingestion/versions",
   "auto-scan": "/data-ingestion/auto-scan",
   agent: "/data-ingestion/agent",
 };

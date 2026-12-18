@@ -5,11 +5,11 @@
  * Conditions. See LICENSE for the full text.
  */
 
-import type {
-  DataIngestionInstanceMount,
-  DataIngestionInstanceMountPage,
-} from "@/modules/data-ingestion/types/data-ingestion";
 import type { ObjectTypeResourcePreview } from "@/modules/knowledge-network/types/object-type";
+import type {
+  InstanceMount,
+  InstanceMountPage,
+} from "@/modules/knowledge-network/types/instance-mount";
 
 export const MEDIA_EVIDENCE_OBJECT_TYPE_ID = "media_evidence";
 
@@ -17,7 +17,7 @@ export function isMediaEvidenceObjectType(objectTypeId?: string) {
   return objectTypeId === MEDIA_EVIDENCE_OBJECT_TYPE_ID;
 }
 
-function mountToPreviewRow(mount: DataIngestionInstanceMount) {
+function mountToPreviewRow(mount: InstanceMount) {
   const instanceIdentity = JSON.stringify(mount.target_instance_key ?? {});
   const sources = mount.sources ?? [];
   const visibleSources = sources.length
@@ -59,7 +59,7 @@ function mountToPreviewRow(mount: DataIngestionInstanceMount) {
 }
 
 export function buildMediaEvidencePreview(
-  page: DataIngestionInstanceMountPage,
+  page: InstanceMountPage,
   name = MEDIA_EVIDENCE_OBJECT_TYPE_ID,
 ): ObjectTypeResourcePreview {
   return {

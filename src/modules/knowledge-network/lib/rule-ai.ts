@@ -73,6 +73,23 @@ function isObject(value: unknown): value is JsonObject {
   return !!value && typeof value === "object" && !Array.isArray(value);
 }
 
+function formatUnknownValue(value: unknown): string {
+  if (value === null || value === undefined) return "";
+  if (
+    typeof value === "string" ||
+    typeof value === "number" ||
+    typeof value === "boolean" ||
+    typeof value === "bigint"
+  ) {
+    return String(value);
+  }
+  try {
+    return JSON.stringify(value) ?? "";
+  } catch {
+    return "";
+  }
+}
+
 type PlannedAction = {
   objectTypeId: string;
   kind: RuleActionKind;
@@ -229,7 +246,7 @@ export function parseRuleAiDraft(result: JsonObject, schema: RuleAiSchema, t: Ru
   }
 
   function unknownReference(value: unknown): never {
-    throw new Error(t("knowledgeNetwork.ruleAiUnknown", { value: String(value ?? "") }));
+    throw new Error(t("knowledgeNetwork.ruleAiUnknown", { value: formatUnknownValue(value) }));
   }
 
   function rows(value: unknown): JsonObject[] {

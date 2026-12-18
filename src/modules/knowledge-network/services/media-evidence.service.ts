@@ -5,7 +5,7 @@
  * Conditions. See LICENSE for the full text.
  */
 
-import { instanceMountService } from "@/modules/data-ingestion/services/instance-mount.service";
+import { instanceMountService } from "@/modules/knowledge-network/services/instance-mount.service";
 import { buildMediaEvidencePreview } from "@/modules/knowledge-network/lib/media-evidence-preview";
 import { formatSampleRowLabel } from "@/modules/knowledge-network/lib/object-type-instance-identity";
 import { getKnowledgeNetworkObjectTypeDetail } from "@/modules/knowledge-network/services/knowledge-network.service";

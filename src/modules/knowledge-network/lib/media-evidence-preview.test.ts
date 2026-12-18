@@ -7,13 +7,13 @@
 
 import { describe, expect, it } from "vitest";
 
-import type { DataIngestionInstanceMountPage } from "@/modules/data-ingestion/types/data-ingestion";
 import {
   buildMediaEvidencePreview,
   isMediaEvidenceObjectType,
 } from "@/modules/knowledge-network/lib/media-evidence-preview";
+import type { InstanceMountPage } from "@/modules/knowledge-network/types/instance-mount";
 
-const page: DataIngestionInstanceMountPage = {
+const page: InstanceMountPage = {
   items: [
     {
       asset_path: "artifacts/3.png",

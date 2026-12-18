@@ -31,6 +31,7 @@ const pageHandles = {
   pipelines: "dataIngestion.tabs.pipelines",
   sources: "dataIngestion.tabs.sources",
   catalog: "dataIngestion.tabs.catalog",
+  versions: "dataIngestion.tabs.versions",
   autoScan: "dataIngestion.tabs.autoScan",
   agent: "dataIngestion.tabs.agent",
 } as const;
@@ -78,6 +79,11 @@ export const dataIngestionRoutes: RouteObject[] = [
     path: "data-ingestion/catalog",
     handle: handle(pageHandles.catalog),
     element: page(<DataIngestionPage activeView="catalog" />),
+  },
+  {
+    path: "data-ingestion/versions",
+    handle: handle(pageHandles.versions),
+    element: page(<DataIngestionPage activeView="versions" />),
   },
   {
     path: "data-ingestion/auto-scan",

@@ -60,6 +60,23 @@ export type DataImportDataset = {
   recordCount: number;
   targetTable: string;
   lastIngestedAt?: string;
+  tableCount?: number;
+  defaultTableId?: string;
+  tables?: DataImportDatasetTable[];
+};
+
+export type DataImportDatasetTable = {
+  id: string;
+  datasetId: string;
+  displayName: string;
+  slug: string;
+  isDefault: boolean;
+  tableType: string;
+  schemaSignature: string;
+  fieldSchema: Array<Record<string, unknown>>;
+  recordCount: number;
+  currentVersionNumber: number;
+  tableRevision: number;
 };
 
 export type DataImportSheet = {
@@ -138,6 +155,8 @@ export type DataImportLastImport = {
 
 export type DataImportPreview = {
   dataset: DataImportDataset;
+  table?: DataImportDatasetTable | null;
+  tables?: DataImportDatasetTable[];
   sheets?: DataImportSheet[];
   sheetName?: string;
   mapping: DataImportMapping;
@@ -224,9 +243,24 @@ export async function listDataImportSheets(
   return payload.sheets ?? [];
 }
 
+export async function listDataImportDatasetTables(
+  spaceId: string,
+  datasetId: string,
+): Promise<DataImportDatasetTable[]> {
+  const payload = await requestJson<{
+    ok: boolean;
+    tables?: DataImportDatasetTable[];
+  }>(
+    `${DATASETS_PATH}/${encodeURIComponent(datasetId)}/tables?spaceId=${encodeURIComponent(spaceId)}`,
+    { method: "GET" },
+  );
+  return payload.tables ?? [];
+}
+
 export async function previewDataImport(input: {
   spaceId: string;
   datasetId: string;
+  tableId?: string;
   networkId: string;
   mapping?: DataImportMapping;
   sheetName?: string;
@@ -243,6 +277,7 @@ export type DataImportRow = Record<string, unknown>;
 export async function fetchDataImportRows(input: {
   spaceId: string;
   datasetId: string;
+  tableId?: string;
   sheetName?: string;
   limit?: number;
 }): Promise<DataImportRow[]> {
@@ -344,6 +379,7 @@ export async function runDataFileImport(input: {
 export async function runDataImport(input: {
   spaceId: string;
   datasetId: string;
+  tableId?: string;
   networkId: string;
   mapping: DataImportMapping;
   sheetName?: string;
@@ -354,6 +390,7 @@ export async function runDataImport(input: {
     body: JSON.stringify({
       spaceId: input.spaceId,
       datasetId: input.datasetId,
+      tableId: input.tableId,
       networkId: input.networkId,
       mapping: input.mapping,
       sheetName: input.sheetName,
@@ -386,7 +423,7 @@ const SHEET_LINKS_PATH = "/api/copilot/data/sheet-links";
 
 export async function fetchSheetLinks(input: {
   spaceId: string;
-  datasets: Array<{ datasetId: string; label?: string }>;
+  datasets: Array<{ datasetId: string; tableId?: string; label?: string }>;
 }): Promise<DataImportSheetLink[]> {
   const payload = await requestJson<{ ok: boolean; links: DataImportSheetLink[] }>(
     SHEET_LINKS_PATH,
@@ -529,7 +566,7 @@ export function resolveSheetLinkRelationMappings(input: {
 export async function runMergedDataImport(input: {
   spaceId: string;
   networkId: string;
-  sheets: Array<{ datasetId: string; sheetName?: string; label?: string }>;
+  sheets: Array<{ datasetId: string; tableId?: string; sheetName?: string; label?: string }>;
   options?: DataImportWriteOptions;
 }): Promise<DataImportMergeResult> {
   const payload = await requestJson<{ ok: boolean } & DataImportMergeResult>(MERGE_PATH, {

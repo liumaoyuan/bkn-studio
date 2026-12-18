@@ -7,7 +7,7 @@
 
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import type { DataIngestionInstanceMountPage } from "@/modules/data-ingestion/types/data-ingestion";
+import type { InstanceMountPage } from "@/modules/knowledge-network/types/instance-mount";
 import type {
   ObjectTypeDetail,
   ObjectTypeResourcePreview,
@@ -20,7 +20,7 @@ const { getKnowledgeNetworkObjectTypeDetail, getObjectTypeSampleData, listMediaE
     listMediaEvidence: vi.fn(),
   }));
 
-vi.mock("@/modules/data-ingestion/services/instance-mount.service", () => ({
+vi.mock("@/modules/knowledge-network/services/instance-mount.service", () => ({
   instanceMountService: { listMediaEvidence },
 }));
 
@@ -34,7 +34,7 @@ vi.mock("@/modules/knowledge-network/services/object-type.service", () => ({
 
 import { loadMediaEvidencePreview } from "@/modules/knowledge-network/services/media-evidence.service";
 
-const page: DataIngestionInstanceMountPage = {
+const page: InstanceMountPage = {
   items: [
     {
       asset_path: "artifacts/3.png",

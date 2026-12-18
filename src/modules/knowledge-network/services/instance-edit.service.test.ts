@@ -123,7 +123,9 @@ describe("instance editor writes", () => {
       path + "/data",
       values,
       expect.objectContaining({
-        headers: expect.objectContaining({ "X-HTTP-Method-Override": "POST" }),
+        headers: expect.objectContaining({
+          "X-HTTP-Method-Override": "POST",
+        }) as unknown,
       }),
     );
     mocks.post.mockResolvedValueOnce({ data: { entries: [{ ...values, _id: "doc-a" }] } });

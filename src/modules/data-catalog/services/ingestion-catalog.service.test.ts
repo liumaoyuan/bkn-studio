@@ -150,6 +150,121 @@ describe("ingestion catalog adapter", () => {
       total: 12,
     });
   });
+
+  it("exposes table resources while preserving the dataset aggregate resource", async () => {
+    const multiDataset = {
+      ...dataset,
+      default_table_id: "table-orders",
+      table_count: 2,
+      tables: [
+        {
+          current_version_number: 2,
+          dataset_id: "dataset-1",
+          display_name: "Orders",
+          field_schema: [{ name: "order_id" }],
+          id: "table-orders",
+          is_default: true,
+          publication_status: "ready",
+          quality_status: "passed",
+          record_count: 8,
+          schema_signature: "sig-orders",
+          slug: "orders",
+          table_revision: 2,
+          table_type: "tabular",
+        },
+        {
+          current_version_number: 1,
+          dataset_id: "dataset-1",
+          display_name: "Items",
+          field_schema: [{ name: "item_id" }],
+          id: "table-items",
+          is_default: false,
+          publication_status: "not_published",
+          quality_status: "not_checked",
+          record_count: 4,
+          schema_signature: "sig-items",
+          slug: "items",
+          table_revision: 1,
+          table_type: "tabular",
+        },
+      ],
+    };
+    httpGetMock.mockImplementation((url: string) => {
+      if (url === "/data-ingestion/bootstrap/status") {
+        return Promise.resolve({
+          data: {
+            configured: true,
+            database_label: "mysql://db:3306/bkn",
+          },
+        });
+      }
+      if (url === "/data-ingestion/spaces") {
+        return Promise.resolve({
+          data: [
+            {
+              database_label: "mysql://db:3306/bkn",
+              id: "default",
+              name: "Default data space",
+            },
+          ],
+        });
+      }
+      if (url === "/data-ingestion/datasets") {
+        return Promise.resolve({ data: [multiDataset] });
+      }
+      if (url === "/data-ingestion/datasets/dataset-1/tables/table-orders/schema") {
+        return Promise.resolve({
+          data: {
+            fields: [{ data_type: "integer", name: "order_id", nullable: false }],
+          },
+        });
+      }
+      if (url === "/data-ingestion/datasets/dataset-1/tables/table-orders/records") {
+        return Promise.resolve({
+          data: {
+            items: [{ payload: { order_id: 1 } }],
+            total: 8,
+          },
+        });
+      }
+      throw new Error(`Unexpected URL: ${url}`);
+    });
+
+    const listed = await listIngestionCatalogResources({
+      catalogId: "data-ingestion",
+      limit: 20,
+      offset: 0,
+    });
+    expect(listed.total).toBe(3);
+    expect(listed.items.map((item) => item.id)).toEqual(
+      expect.arrayContaining([
+        "data-ingestion:dataset:default:dataset-1",
+        "data-ingestion:table:default:dataset-1:table-orders",
+        "data-ingestion:table:default:dataset-1:table-items",
+      ]),
+    );
+
+    const resources = await getIngestionCatalogResources([
+      "data-ingestion:table:default:dataset-1:table-orders",
+    ]);
+    expect(resources[0]).toMatchObject({
+      category: "table",
+      columnCount: 1,
+      id: "data-ingestion:table:default:dataset-1:table-orders",
+      rowCount: 8,
+      schema: [{ name: "order_id", type: "integer" }],
+    });
+    await expect(
+      previewIngestionCatalogResource("data-ingestion:dataset:default:dataset-1", {
+        limit: 20,
+        offset: 0,
+      }),
+    ).resolves.toEqual({
+      querySource: "source",
+      rows: [{ order_id: 1 }],
+      total: 8,
+    });
+  });
 });
 
 const catalogRecord = (overrides: Partial<CatalogRecord> = {}): CatalogRecord => ({

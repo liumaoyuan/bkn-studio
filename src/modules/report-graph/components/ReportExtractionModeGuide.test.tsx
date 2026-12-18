@@ -34,12 +34,14 @@ describe("ReportExtractionModeGuide", () => {
 
     expect(screen.getByText("Agent 抽取")).toBeInTheDocument();
     expect(screen.getByText("无 Agent 基础抽取")).toBeInTheDocument();
-    expect(screen.getByText("平台默认规则，或本次明确选择的用户规则")).toBeInTheDocument();
     expect(
-      screen.getByText("平台默认规则，或本次选择的 JSON/YAML 结构化用户规则"),
+      screen.getByText("Agent 平台默认规则，或本次明确选择的 Agent 用户规则"),
     ).toBeInTheDocument();
     expect(
-      screen.getByText("支持上传 JSON/YAML 结构化规则；自然语言规则仍由 Agent 模型执行"),
+      screen.getByText("支持 JSON/YAML 结构化规则和适配器规则；Agent 规则不能在此使用"),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText("无 Agent 平台默认规则，或本次明确选择的无 Agent 用户规则"),
     ).toBeInTheDocument();
   });
 
