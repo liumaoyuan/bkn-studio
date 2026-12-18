@@ -5593,6 +5593,7 @@ export function DataIngestionWorkbenchScene({
           }
         }}
         spaceId={activeSpaceId}
+        templates={templates}
       />
     ),
     "auto-scan": renderAutoScan,

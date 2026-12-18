@@ -38,6 +38,7 @@ import type {
   DataIngestionDatasetRecord,
   DataIngestionDatasetVersion,
   DataIngestionExportTask,
+  DataIngestionPipelineTemplate,
 } from "@/modules/data-ingestion/types/data-ingestion";
 
 const { Text } = Typography;
@@ -53,6 +54,7 @@ interface VersionManagementPanelProps {
   initialDatasetId?: string;
   onOpenDataset: (datasetId: string, tableId?: string) => void;
   spaceId: string;
+  templates: DataIngestionPipelineTemplate[];
 }
 
 function formatTime(value?: string | null) {
@@ -89,6 +91,7 @@ export function VersionManagementPanel({
   initialDatasetId = "",
   onOpenDataset,
   spaceId,
+  templates,
 }: VersionManagementPanelProps) {
   const { t } = useTranslation();
   const { message } = useAppServices();
@@ -301,6 +304,21 @@ export function VersionManagementPanel({
     }
   }
 
+  const templateLabel = useCallback(
+    (code?: string) => templates.find((template) => template.code === code)?.name || code || "-",
+    [templates],
+  );
+
+  const sourceLabel = useCallback(
+    (source?: string) =>
+      source
+        ? t(`dataIngestion.versions.sources.${source}`, {
+            defaultValue: source,
+          })
+        : "-",
+    [t],
+  );
+
   const columns: ColumnsType<VersionRow> = [
     {
       title: t("dataIngestion.catalog.dataset"),
@@ -341,14 +359,22 @@ export function VersionManagementPanel({
       dataIndex: "status",
       key: "status",
       width: 100,
-      render: (value: string) => <Tag color={statusColor(value)}>{value}</Tag>,
+      render: (value: string) => (
+        <Tag color={statusColor(value)}>
+          {t(`dataIngestion.status.${value}`, { defaultValue: value })}
+        </Tag>
+      ),
     },
     {
       title: t("dataIngestion.import.fileName"),
       dataIndex: "source_object",
       key: "source",
-      ellipsis: true,
-      render: (value: string, row) => value || row.original_name || "-",
+      width: 240,
+      ellipsis: { showTitle: false },
+      render: (value: string, row) => {
+        const displayValue = value || row.original_name || "-";
+        return <span title={displayValue}>{displayValue}</span>;
+      },
     },
     {
       title: t("dataIngestion.versions.changeSummary"),
@@ -356,10 +382,20 @@ export function VersionManagementPanel({
       width: 230,
       render: (_, row) => (
         <Space wrap size={4}>
-          <Tag color="green">+{row.inserted_count}</Tag>
-          <Tag color="blue">~{row.updated_count}</Tag>
-          <Tag>={row.duplicate_count}</Tag>
-          {row.error_count ? <Tag color="red">!{row.error_count}</Tag> : null}
+          <Tag color="green">
+            {t("dataIngestion.runs.inserted")} {row.inserted_count}
+          </Tag>
+          <Tag color="blue">
+            {t("dataIngestion.runs.updated")} {row.updated_count}
+          </Tag>
+          <Tag>
+            {t("dataIngestion.runs.duplicates")} {row.duplicate_count}
+          </Tag>
+          {row.error_count ? (
+            <Tag color="red">
+              {t("dataIngestion.status.failed")} {row.error_count}
+            </Tag>
+          ) : null}
         </Space>
       ),
     },
@@ -369,8 +405,10 @@ export function VersionManagementPanel({
       width: 180,
       render: (_, row) => (
         <Space direction="vertical" size={0}>
-          <Text>{row.template_code || "-"}</Text>
-          <Text type="secondary">{row.source_type || "-"}</Text>
+          <Text>{templateLabel(row.template_code)}</Text>
+          <Text type="secondary">
+            {t("dataIngestion.versions.source")}：{sourceLabel(row.source_type)}
+          </Text>
         </Space>
       ),
     },
@@ -586,7 +624,7 @@ export function VersionManagementPanel({
               selectedRowKeys: selectedRunIds,
               onChange: (keys) => setSelectedRunIds(keys.map(String).slice(-2)),
             }}
-            scroll={{ x: 1500 }}
+            scroll={{ x: 1760 }}
           />
         </Space>
       </Card>
@@ -616,7 +654,7 @@ export function VersionManagementPanel({
                 <Tag color={statusColor(detailRow.status)}>{detailRow.status}</Tag>
               </Descriptions.Item>
               <Descriptions.Item label={t("dataIngestion.versions.pipeline")}>
-                {detailRow.template_code}
+                {templateLabel(detailRow.template_code)}
               </Descriptions.Item>
               <Descriptions.Item label={t("dataIngestion.runs.createdAt")}>
                 {formatTime(detailRow.created_at)}
