@@ -91,6 +91,7 @@ import {
 import { classifySourceConnectionError } from "@/modules/data-ingestion/lib/source-connection-error";
 import { isTemplateDataset } from "@/modules/data-ingestion/lib/dataset-role";
 import {
+  DATASET_DATA_TYPES,
   datasetSupportsType,
   isTemplateCompatibleWithInspections,
   requiredDatasetTypeForInspections,
@@ -2402,8 +2403,10 @@ export function DataIngestionWorkbenchScene({
         }
         const recommendedType = {
           tabular_standard: "tabular",
+          structured_standard: "tabular",
           document_standard: "document",
           media_standard: "media",
+          ocr_standard: "ocr",
         }[inspectionResult.recommended_pipeline];
         const dataset = datasets.find((candidate) => candidate.data_type === recommendedType);
         if (dataset) {
@@ -6937,7 +6940,7 @@ export function DataIngestionWorkbenchScene({
           <Form.Item label={t("dataIngestion.catalog.dataType")}>
             <Select
               onChange={(data_type) => setDatasetForm((current) => ({ ...current, data_type }))}
-              options={["tabular", "document", "media", "mixed"].map((value) => ({
+              options={DATASET_DATA_TYPES.map((value) => ({
                 value,
                 label: t(`dataIngestion.dataTypes.${value}`),
               }))}

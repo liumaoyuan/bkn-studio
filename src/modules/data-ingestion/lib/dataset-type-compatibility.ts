@@ -22,9 +22,12 @@ const DATASET_TYPE_BY_FILE_TYPE: Record<string, string> = {
   pdf: "document",
   document: "document",
   txt: "document",
+  structured: "tabular",
   image: "media",
   video: "media",
 };
+
+export const DATASET_DATA_TYPES = ["tabular", "document", "media", "ocr", "mixed"] as const;
 
 export function requiredDatasetType(fileType: string): string {
   return DATASET_TYPE_BY_FILE_TYPE[fileType] || "mixed";
@@ -45,9 +48,13 @@ export function requiredDatasetTypeForInspections(
 }
 
 export function datasetSupportsType(dataset: DataIngestionDataset, requiredType: string | null) {
-  return !requiredType || requiredType === "mixed" || dataset.data_type === "mixed"
-    ? true
-    : dataset.data_type === requiredType;
+  if (!requiredType || requiredType === "mixed" || dataset.data_type === "mixed") {
+    return true;
+  }
+  if (dataset.data_type === "ocr") {
+    return requiredType === "document" || requiredType === "media";
+  }
+  return dataset.data_type === requiredType;
 }
 
 export function isTemplateCompatibleWithInspections(

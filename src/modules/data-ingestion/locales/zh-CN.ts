@@ -1320,6 +1320,7 @@ export const dataIngestionZhCN = {
       tabular: "结构化数据",
       document: "文档数据",
       media: "媒体资产",
+      ocr: "OCR 识别数据",
       mixed: "多源数据",
     },
     autoScan: {

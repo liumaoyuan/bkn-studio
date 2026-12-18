@@ -1381,6 +1381,7 @@ export const dataIngestionEnUS = {
       tabular: "Tabular",
       document: "Documents",
       media: "Media assets",
+      ocr: "OCR data",
       mixed: "Mixed",
     },
     autoScan: {
