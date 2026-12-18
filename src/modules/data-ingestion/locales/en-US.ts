@@ -710,6 +710,7 @@ export const dataIngestionEnUS = {
       delete: "Delete",
       runNow: "Run now",
       open: "Open",
+      more: "More actions",
       openCatalog: "View in Data Catalog",
       openIndex: "Build Index",
       download: "Download Source File",
@@ -1350,6 +1351,7 @@ export const dataIngestionEnUS = {
       publicationPending: "Pending catalog publication",
       dataType: "Data type",
       viewData: "View data",
+      actions: "Actions",
       dataTypeHint:
         "Use Tabular / structured data for CSV, Excel, JSON, XML, YAML, and TSV; Documents for PDF, Word, and TXT; OCR data for OCR on images or scanned PDFs. Select the actual pipeline when ingesting.",
       dataTypeExamples: {

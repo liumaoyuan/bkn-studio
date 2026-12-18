@@ -11,6 +11,8 @@ import {
   DatabaseOutlined,
   DeleteOutlined,
   DownloadOutlined,
+  EditOutlined,
+  EllipsisOutlined,
   FileTextOutlined,
   HistoryOutlined,
   LockOutlined,
@@ -31,6 +33,7 @@ import {
   Descriptions,
   Divider,
   Drawer,
+  Dropdown,
   Empty,
   Form,
   Input,
@@ -52,6 +55,8 @@ import {
   Typography,
   Upload,
   Spin,
+  Tooltip,
+  type MenuProps,
   type TabsProps,
 } from "antd";
 import type { ColumnsType } from "antd/es/table";
@@ -848,7 +853,7 @@ export function DataIngestionWorkbenchScene({
 }: DataIngestionWorkbenchSceneProps) {
   const { t } = useTranslation();
   const navigate = useNavigate();
-  const { message } = useAppServices();
+  const { message, modal } = useAppServices();
   const runtimeConfig = useRuntimeConfig();
   const [searchParams] = useSearchParams();
   const requestedDatasetId = searchParams.get("dataset")?.trim() || "";
@@ -3041,6 +3046,20 @@ export function DataIngestionWorkbenchScene({
     }
   }
 
+  function confirmDeleteDataset(dataset: DataIngestionDataset) {
+    if (!can("data_ingestion:delete")) {
+      return;
+    }
+    void modal.confirm({
+      cancelText: t("dataIngestion.actions.cancel"),
+      content: dataset.name,
+      okButtonProps: { danger: true },
+      okText: t("dataIngestion.actions.delete"),
+      onOk: () => deleteDataset(dataset.id),
+      title: t("dataIngestion.catalog.deleteCascadeConfirm"),
+    });
+  }
+
   function openDatasetEditor(dataset: DataIngestionDataset) {
     setEditingDatasetId(dataset.id);
     setDatasetForm({
@@ -3327,32 +3346,117 @@ export function DataIngestionWorkbenchScene({
     },
   ];
 
+  function datasetActionMenuItems(item: DataIngestionDataset): NonNullable<MenuProps["items"]> {
+    const resourceId = `data-ingestion:dataset:${encodeURIComponent(activeSpaceId)}:${encodeURIComponent(item.id)}`;
+    const defaultTable = item.tables?.find((table) => table.is_default) || item.tables?.[0];
+    const items: NonNullable<MenuProps["items"]> = [
+      {
+        icon: <ApartmentOutlined />,
+        key: "provenance",
+        label: t("dataIngestion.provenance.title"),
+        onClick: () => {
+          setSelectedCatalogDatasetId(item.id);
+          setProvenanceTableId(defaultTable?.id || item.default_table_id || "");
+          setProvenanceTableName(defaultTable?.display_name || "");
+          setProvenanceRecord(null);
+          setProvenanceOpen(true);
+        },
+      },
+      {
+        disabled: !can("data_ingestion:modify"),
+        icon: <EditOutlined />,
+        key: "edit",
+        label: t("dataIngestion.agent.edit"),
+        onClick: () => openDatasetEditor(item),
+      },
+      {
+        icon: <FileTextOutlined />,
+        key: "contract",
+        label: t("dataIngestion.contract.title"),
+        onClick: () => void openDatasetContract(item),
+      },
+    ];
+    if (onOpenCatalogResource) {
+      items.push(
+        {
+          icon: <DatabaseOutlined />,
+          key: "catalog",
+          label: t("dataIngestion.actions.openCatalog"),
+          onClick: () => onOpenCatalogResource(resourceId, "detail"),
+        },
+        {
+          icon: <ThunderboltOutlined />,
+          key: "index",
+          label: t("dataIngestion.actions.openIndex"),
+          onClick: () => onOpenCatalogResource(resourceId, "index"),
+        },
+      );
+    }
+    items.push(
+      { type: "divider" },
+      {
+        danger: true,
+        disabled: !can("data_ingestion:delete"),
+        icon: <DeleteOutlined />,
+        key: "delete",
+        label: t("dataIngestion.actions.delete"),
+        onClick: () => confirmDeleteDataset(item),
+      },
+    );
+    return items;
+  }
+
   const datasetColumns: ColumnsType<DataIngestionDataset> = [
     {
       title: t("dataIngestion.catalog.datasetName"),
       key: "name",
+      width: 240,
       render: (_, item) => (
-        <Space direction="vertical" size={0}>
-          <Text strong>{item.name}</Text>
+        <Space direction="vertical" size={4} style={{ width: "100%" }}>
+          <Text
+            ellipsis={{ tooltip: item.name }}
+            strong
+            style={{ display: "block", maxWidth: 220 }}
+          >
+            {item.name}
+          </Text>
           {item.source_metadata?.kind === "excel_sheet" ? (
             <Space size={4} wrap>
               <Tag color="blue">{t("dataIngestion.catalog.excelSheetBadge")}</Tag>
-              <Text type="secondary">
+              <Text
+                ellipsis={{
+                  tooltip: `${displayValue(item.source_metadata.workbook_name)} / ${displayValue(item.source_metadata.sheet_name)}`,
+                }}
+                style={{ maxWidth: 150 }}
+                type="secondary"
+              >
                 {displayValue(item.source_metadata.workbook_name)} /{" "}
                 {displayValue(item.source_metadata.sheet_name)}
               </Text>
             </Space>
           ) : null}
           {item.source_metadata?.kind === "database_table" ? (
-            <Tag color="cyan">{t("dataIngestion.catalog.databaseTableBadge")}</Tag>
+            <Tag color="cyan" style={{ marginInlineEnd: 0, width: "fit-content" }}>
+              {t("dataIngestion.catalog.databaseTableBadge")}
+            </Tag>
           ) : null}
           {isTemplateDataset(item) ? (
-            <Tag>{t("dataIngestion.catalog.templateDatasetBadge")}</Tag>
+            <Tag style={{ marginInlineEnd: 0, width: "fit-content" }}>
+              {t("dataIngestion.catalog.templateDatasetBadge")}
+            </Tag>
           ) : null}
           {item.publication_status === "pending" ? (
-            <Tag color="gold">{t("dataIngestion.catalog.publicationPending")}</Tag>
+            <Tag color="gold" style={{ marginInlineEnd: 0, width: "fit-content" }}>
+              {t("dataIngestion.catalog.publicationPending")}
+            </Tag>
           ) : null}
-          <Text type="secondary">{item.description || "-"}</Text>
+          <Text
+            ellipsis={{ tooltip: item.description || "-" }}
+            style={{ display: "block", maxWidth: 220 }}
+            type="secondary"
+          >
+            {item.description || "-"}
+          </Text>
         </Space>
       ),
     },
@@ -3360,12 +3464,17 @@ export function DataIngestionWorkbenchScene({
       title: t("dataIngestion.catalog.dataType"),
       dataIndex: "data_type",
       key: "dataType",
-      render: (value: string) => t(`dataIngestion.dataTypes.${value}`, { defaultValue: value }),
+      width: 144,
+      render: (value: string) => (
+        <Tag style={{ marginInlineEnd: 0 }}>
+          {t(`dataIngestion.dataTypes.${value}`, { defaultValue: value })}
+        </Tag>
+      ),
     },
     {
       title: t("dataIngestion.detail.tables"),
       key: "tableCount",
-      width: 230,
+      width: 180,
       render: (_, item) => {
         const tableId =
           item.default_table_id ||
@@ -3373,7 +3482,7 @@ export function DataIngestionWorkbenchScene({
           item.tables?.[0]?.id ||
           "";
         return (
-          <Space wrap>
+          <Space size={2} wrap>
             <Button
               onClick={() => {
                 setSelectedCatalogDatasetId(item.id);
@@ -3402,25 +3511,40 @@ export function DataIngestionWorkbenchScene({
     {
       title: t("dataIngestion.catalog.storageMode"),
       key: "storageMode",
+      width: 236,
       render: (_, item) => (
-        <Space direction="vertical" size={0}>
-          <Tag color={item.storage_mode === "dedicated" ? "blue" : "default"}>
+        <Space direction="vertical" size={4} style={{ width: "100%" }}>
+          <Tag
+            color={item.storage_mode === "dedicated" ? "blue" : "default"}
+            style={{ marginInlineEnd: 0, width: "fit-content" }}
+          >
             {t(`dataIngestion.catalog.storageModes.${item.storage_mode}`, {
               defaultValue: item.storage_mode,
             })}
           </Tag>
-          {item.physical_table ? <Text code>{item.physical_table}</Text> : null}
+          {item.physical_table ? (
+            <Text
+              code
+              ellipsis={{ tooltip: item.physical_table }}
+              style={{ display: "block", maxWidth: 214 }}
+            >
+              {item.physical_table}
+            </Text>
+          ) : null}
         </Space>
       ),
     },
     {
+      align: "right",
       title: t("dataIngestion.catalog.records"),
       dataIndex: "record_count",
       key: "records",
+      width: 84,
     },
     {
       title: t("dataIngestion.catalog.upsertKeys"),
       key: "upsertKeys",
+      width: 140,
       render: (_, item) => (
         <Space wrap size={4}>
           {(item.upsert_keys ?? []).length
@@ -3433,12 +3557,18 @@ export function DataIngestionWorkbenchScene({
       title: t("dataIngestion.catalog.lastIngested"),
       dataIndex: "last_ingested_at",
       key: "lastIngested",
-      render: formatTime,
+      width: 160,
+      render: (value: string | null) => (
+        <span style={{ whiteSpace: "nowrap" }}>{formatTime(value)}</span>
+      ),
     },
     {
+      fixed: "right",
       key: "actions",
+      title: t("dataIngestion.catalog.actions"),
+      width: 124,
       render: (_, item) => (
-        <Space size={4}>
+        <Space size={2} wrap={false}>
           <Button
             onClick={() => {
               setSelectedCatalogDatasetId(item.id);
@@ -3449,73 +3579,25 @@ export function DataIngestionWorkbenchScene({
                 "records",
               );
             }}
+            size="small"
             type="link"
           >
             {t("dataIngestion.catalog.viewData")}
           </Button>
-          <Button
-            icon={<ApartmentOutlined />}
-            onClick={() => {
-              setSelectedCatalogDatasetId(item.id);
-              const defaultTable =
-                item.tables?.find((table) => table.is_default) || item.tables?.[0];
-              setProvenanceTableId(defaultTable?.id || item.default_table_id || "");
-              setProvenanceTableName(defaultTable?.display_name || "");
-              setProvenanceRecord(null);
-              setProvenanceOpen(true);
-            }}
-            type="link"
-          >
-            {t("dataIngestion.provenance.title")}
-          </Button>
-          <Button
-            disabled={!can("data_ingestion:modify")}
-            onClick={() => openDatasetEditor(item)}
-            type="link"
-          >
-            {t("dataIngestion.agent.edit")}
-          </Button>
-          <Button
-            icon={<FileTextOutlined />}
-            onClick={() => void openDatasetContract(item)}
-            type="link"
-          >
-            {t("dataIngestion.contract.title")}
-          </Button>
-          {onOpenCatalogResource ? (
-            <>
+          <Tooltip title={t("dataIngestion.actions.more")}>
+            <Dropdown
+              menu={{ items: datasetActionMenuItems(item) }}
+              placement="bottomRight"
+              trigger={["click"]}
+            >
               <Button
-                onClick={() =>
-                  onOpenCatalogResource(
-                    `data-ingestion:dataset:${encodeURIComponent(activeSpaceId)}:${encodeURIComponent(item.id)}`,
-                    "detail",
-                  )
-                }
-                type="link"
-              >
-                {t("dataIngestion.actions.openCatalog")}
-              </Button>
-              <Button
-                onClick={() =>
-                  onOpenCatalogResource(
-                    `data-ingestion:dataset:${encodeURIComponent(activeSpaceId)}:${encodeURIComponent(item.id)}`,
-                    "index",
-                  )
-                }
-                type="link"
-              >
-                {t("dataIngestion.actions.openIndex")}
-              </Button>
-            </>
-          ) : null}
-          <Popconfirm
-            onConfirm={() => void deleteDataset(item.id)}
-            title={t("dataIngestion.catalog.deleteCascadeConfirm")}
-          >
-            <Button danger disabled={!can("data_ingestion:delete")} type="link">
-              {t("dataIngestion.actions.delete")}
-            </Button>
-          </Popconfirm>
+                aria-label={t("dataIngestion.actions.more")}
+                icon={<EllipsisOutlined />}
+                size="small"
+                type="text"
+              />
+            </Dropdown>
+          </Tooltip>
         </Space>
       ),
     },
@@ -5353,6 +5435,7 @@ export function DataIngestionWorkbenchScene({
               value={datasetSearch}
             />
             <Table
+              className={styles.datasetTable}
               columns={datasetColumns}
               dataSource={visibleDatasets}
               locale={{ emptyText: t("dataIngestion.catalog.emptyDatasets") }}
@@ -5363,7 +5446,9 @@ export function DataIngestionWorkbenchScene({
                 onChange: setCatalogDatasetPage,
               }}
               rowKey="id"
-              scroll={{ x: 1450 }}
+              scroll={{ x: 1308 }}
+              size="middle"
+              tableLayout="fixed"
             />
           </Card>
         ) : null}

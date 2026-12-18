@@ -683,6 +683,7 @@ export const dataIngestionZhCN = {
       delete: "删除",
       runNow: "立即执行",
       open: "查看",
+      more: "更多操作",
       openCatalog: "在数据目录中查看",
       openIndex: "建立索引",
       download: "下载原始文件",
@@ -1292,6 +1293,7 @@ export const dataIngestionZhCN = {
       publicationPending: "等待目录发布",
       dataType: "数据类型",
       viewData: "查看数据",
+      actions: "操作",
       dataTypeHint:
         "CSV、Excel、JSON、XML、YAML、TSV 都选“表格 / 结构化数据”；PDF、Word、TXT 选“文档数据”；图片和扫描 PDF 做 OCR 选“OCR 识别数据”。实际处理管线在入库时再选。",
       dataTypeExamples: {
