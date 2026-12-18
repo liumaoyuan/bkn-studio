@@ -82,7 +82,7 @@ export const dataIngestionRoutes: RouteObject[] = [
   },
   {
     path: "data-ingestion/versions",
-    handle: handle(pageHandles.versions),
+    handle: handle(pageHandles.versions, "data-ingestion-versions"),
     element: page(<DataIngestionPage activeView="versions" />),
   },
   {

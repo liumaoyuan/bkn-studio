@@ -161,6 +161,13 @@ export function DatasetDetailDrawer({
     () => tables.find((item) => item.id === selectedTableId) ?? null,
     [selectedTableId, tables],
   );
+  const totalRecordCount = useMemo(
+    () =>
+      tables.length
+        ? tables.reduce((total, table) => total + numberValue(table.record_count), 0)
+        : numberValue(dataset?.record_count),
+    [dataset?.record_count, tables],
+  );
 
   const loadTables = useCallback(async () => {
     if (!dataset || !spaceId) return;
@@ -1132,7 +1139,7 @@ export function DatasetDetailDrawer({
                   {dataset?.name || "-"}
                 </Descriptions.Item>
                 <Descriptions.Item label={t("dataIngestion.catalog.records")}>
-                  {dataset?.record_count ?? 0}
+                  {totalRecordCount}
                 </Descriptions.Item>
                 <Descriptions.Item label={t("dataIngestion.catalog.dataType")}>
                   {dataset?.data_type || "-"}

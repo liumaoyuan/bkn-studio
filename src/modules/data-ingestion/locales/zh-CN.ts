@@ -1282,6 +1282,7 @@ export const dataIngestionZhCN = {
     },
     catalog: {
       title: "数据集",
+      name: "名称",
       description: "管理入库后的数据集与规范记录；数据集同时会出现在所属数据连接的统一数据目录中。",
       editTitle: "编辑数据集",
       datasetName: "数据集名称",

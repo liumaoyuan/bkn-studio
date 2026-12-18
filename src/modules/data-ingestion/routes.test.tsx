@@ -38,6 +38,27 @@ describe("data-ingestion module registration", () => {
     });
   });
 
+  it("keeps the version workbench highlighted on the versions navigation item", () => {
+    const ingestionRoutes = dataIngestionRoutes.filter(
+      (route) => route.path?.startsWith("data-ingestion") && route.path !== "data-ingestion/versions",
+    );
+    const versionsRoute = dataIngestionRoutes.find(
+      (route) => route.path === "data-ingestion/versions",
+    );
+
+    for (const route of ingestionRoutes) {
+      if (route.handle?.console?.menuKey) {
+        expect(route.handle.console.menuKey).toBe("data-ingestion");
+      }
+    }
+    expect(versionsRoute?.handle).toMatchObject({
+      console: {
+        menuKey: "data-ingestion-versions",
+        titleKey: "dataIngestion.tabs.versions",
+      },
+    });
+  });
+
   it("declares the same permission points used by navigation and controls", () => {
     expect(dataIngestionModuleManifest.permissions).toEqual(
       expect.arrayContaining([

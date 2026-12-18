@@ -168,6 +168,24 @@ type TabKey =
   | "hardCases"
   | "sync";
 
+const REPORT_GRAPH_TAB_KEYS: readonly TabKey[] = [
+  "reports",
+  "entities",
+  "assertions",
+  "timeline",
+  "graph",
+  "review",
+  "rules",
+  "lexicon",
+  "hardCases",
+  "sync",
+];
+
+function reportGraphTabFromSearch(search: string): TabKey {
+  const requested = new URLSearchParams(search).get("tab") as TabKey | null;
+  return requested && REPORT_GRAPH_TAB_KEYS.includes(requested) ? requested : "reports";
+}
+
 type GraphScope = "overview" | "entity";
 
 const GRAPH_OVERVIEW_PAGE_SIZE = 100;
@@ -304,22 +322,12 @@ export function ReportGraphWorkbenchScene() {
   const { t } = useTranslation();
   const navigate = useNavigate();
   const location = useLocation();
-  const [activeTab, setActiveTab] = useState<TabKey>(() => {
-    const requested = new URLSearchParams(location.search).get("tab");
-    const supported: TabKey[] = [
-      "reports",
-      "entities",
-      "assertions",
-      "timeline",
-      "graph",
-      "review",
-      "rules",
-      "lexicon",
-      "hardCases",
-      "sync",
-    ];
-    return supported.includes(requested as TabKey) ? (requested as TabKey) : "reports";
-  });
+  const [activeTab, setActiveTab] = useState<TabKey>(() =>
+    reportGraphTabFromSearch(location.search),
+  );
+  useEffect(() => {
+    setActiveTab(reportGraphTabFromSearch(location.search));
+  }, [location.search]);
   const [spaces, setSpaces] = useState<ReportGraphSpace[]>([]);
   const [spaceId, setSpaceId] = useState("");
   const [graphCollections, setGraphCollections] = useState<ReportGraphCollection[]>([]);
