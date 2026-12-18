@@ -93,6 +93,15 @@ type IngestionCatalogBinding = {
   catalogId: string | null;
 };
 
+export type IngestionDatasetTableSummary = {
+  displayName: string;
+  fieldCount: number;
+  id: string;
+  isDefault: boolean;
+  recordCount: number;
+  resourceId: string;
+};
+
 export const matchIngestionSpaceCatalog = (
   space: Pick<IngestionSpace, "name" | "database_label">,
   catalogs: CatalogRecord[],
@@ -168,6 +177,16 @@ function resourceId(spaceId: string, datasetId: string) {
 
 function tableResourceId(spaceId: string, datasetId: string, tableId: string) {
   return `${TABLE_RESOURCE_PREFIX}${encodeURIComponent(spaceId)}:${encodeURIComponent(datasetId)}:${encodeURIComponent(tableId)}`;
+}
+
+export function isMultiTableIngestionDatasetResource(
+  resource: Pick<CatalogResource, "category" | "id" | "tags">,
+): boolean {
+  return (
+    resource.category === "dataset" &&
+    resource.id.startsWith(DATASET_RESOURCE_PREFIX) &&
+    Boolean(resource.tags?.includes("multi_table"))
+  );
 }
 
 function parseResourceId(
@@ -427,6 +446,33 @@ export async function getIngestionCatalogResources(ids: string[]): Promise<Catal
     });
   }
   return resources;
+}
+
+export async function listIngestionDatasetTableSummaries(
+  resourceId: string,
+): Promise<IngestionDatasetTableSummary[]> {
+  const parsed = parseResourceId(resourceId);
+  if (!parsed || parsed.kind !== "dataset") {
+    return [];
+  }
+  const datasets = await http
+    .get<IngestionDataset[]>("/data-ingestion/datasets", scopedConfig(parsed.spaceId))
+    .then((response) => response.data);
+  const item = datasets.find((dataset) => dataset.id === parsed.datasetId);
+  return [...(item?.tables ?? [])]
+    .sort(
+      (left, right) =>
+        Number(right.is_default) - Number(left.is_default) ||
+        left.display_name.localeCompare(right.display_name),
+    )
+    .map((table) => ({
+      displayName: table.display_name,
+      fieldCount: table.field_schema?.length ?? 0,
+      id: table.id,
+      isDefault: Boolean(table.is_default),
+      recordCount: table.record_count,
+      resourceId: tableResourceId(parsed.spaceId, parsed.datasetId, table.id),
+    }));
 }
 
 export async function previewIngestionCatalogResource(

@@ -10,7 +10,9 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
   getIngestionCatalogRecord,
   getIngestionCatalogResources,
+  isMultiTableIngestionDatasetResource,
   listIngestionCatalogResources,
+  listIngestionDatasetTableSummaries,
   matchIngestionSpaceCatalog,
   previewIngestionCatalogResource,
 } from "@/modules/data-catalog/services/ingestion-catalog.service";
@@ -254,6 +256,33 @@ describe("ingestion catalog adapter", () => {
       rowCount: 8,
       schema: [{ name: "order_id", type: "integer" }],
     });
+    expect(
+      isMultiTableIngestionDatasetResource({
+        category: "dataset",
+        id: "data-ingestion:dataset:default:dataset-1",
+        tags: ["tabular", "multi_table"],
+      }),
+    ).toBe(true);
+    await expect(
+      listIngestionDatasetTableSummaries("data-ingestion:dataset:default:dataset-1"),
+    ).resolves.toEqual([
+      {
+        displayName: "Orders",
+        fieldCount: 1,
+        id: "table-orders",
+        isDefault: true,
+        recordCount: 8,
+        resourceId: "data-ingestion:table:default:dataset-1:table-orders",
+      },
+      {
+        displayName: "Items",
+        fieldCount: 1,
+        id: "table-items",
+        isDefault: false,
+        recordCount: 4,
+        resourceId: "data-ingestion:table:default:dataset-1:table-items",
+      },
+    ]);
     await expect(
       previewIngestionCatalogResource("data-ingestion:dataset:default:dataset-1", {
         limit: 20,
