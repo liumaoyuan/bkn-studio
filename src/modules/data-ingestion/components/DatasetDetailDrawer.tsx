@@ -1142,7 +1142,11 @@ export function DatasetDetailDrawer({
                   {totalRecordCount}
                 </Descriptions.Item>
                 <Descriptions.Item label={t("dataIngestion.catalog.dataType")}>
-                  {dataset?.data_type || "-"}
+                  {dataset?.data_type
+                    ? t(`dataIngestion.dataTypes.${dataset.data_type}`, {
+                        defaultValue: dataset.data_type,
+                      })
+                    : "-"}
                 </Descriptions.Item>
                 <Descriptions.Item label={t("dataIngestion.catalog.lastIngested")}>
                   {formatTime(dataset?.last_ingested_at)}

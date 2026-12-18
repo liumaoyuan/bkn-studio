@@ -1291,6 +1291,15 @@ export const dataIngestionZhCN = {
       templateDatasetBadge: "模板数据集",
       publicationPending: "等待目录发布",
       dataType: "数据类型",
+      dataTypeHint:
+        "CSV、Excel、JSON、XML、YAML、TSV 都选“表格 / 结构化数据”；PDF、Word、TXT 选“文档数据”；图片和扫描 PDF 做 OCR 选“OCR 识别数据”。实际处理管线在入库时再选。",
+      dataTypeExamples: {
+        tabular: "CSV、Excel、JSON、XML、YAML、TSV",
+        document: "PDF、Word、TXT",
+        media: "图片、视频",
+        ocr: "图片、扫描 PDF",
+        mixed: "以上多种类型混合",
+      },
       storageMode: "存储方式",
       oneDatasetOneTable: "一个数据集可包含多张数据表；入库时会按字段结构复用已有表或新建表。",
       storageModeHint: "自动模式会在记录达到阈值后创建独立表；独立表按月份分区。",
@@ -1317,11 +1326,11 @@ export const dataIngestionZhCN = {
       deleteCascadeConfirm: "删除该数据集将同时删除其下全部数据表、记录与表级版本历史，是否继续？",
     },
     dataTypes: {
-      tabular: "结构化数据",
+      tabular: "表格 / 结构化数据",
       document: "文档数据",
       media: "媒体资产",
       ocr: "OCR 识别数据",
-      mixed: "多源数据",
+      mixed: "多源混合数据",
     },
     autoScan: {
       title: "自动扫描",

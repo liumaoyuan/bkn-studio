@@ -1349,6 +1349,15 @@ export const dataIngestionEnUS = {
       templateDatasetBadge: "Template dataset",
       publicationPending: "Pending catalog publication",
       dataType: "Data type",
+      dataTypeHint:
+        "Use Tabular / structured data for CSV, Excel, JSON, XML, YAML, and TSV; Documents for PDF, Word, and TXT; OCR data for OCR on images or scanned PDFs. Select the actual pipeline when ingesting.",
+      dataTypeExamples: {
+        tabular: "CSV, Excel, JSON, XML, YAML, TSV",
+        document: "PDF, Word, TXT",
+        media: "Images, videos",
+        ocr: "Images, scanned PDFs",
+        mixed: "A mixture of the above",
+      },
       storageMode: "Storage mode",
       oneDatasetOneTable:
         "A dataset can contain multiple tables. Ingestion reuses a matching table or creates a new one by schema.",
@@ -1378,11 +1387,11 @@ export const dataIngestionEnUS = {
         "Deleting this dataset also deletes all tables, records, and table-level version history under it. Continue?",
     },
     dataTypes: {
-      tabular: "Tabular",
+      tabular: "Tabular / structured data",
       document: "Documents",
       media: "Media assets",
       ocr: "OCR data",
-      mixed: "Mixed",
+      mixed: "Mixed multi-source data",
     },
     autoScan: {
       title: "Automatic Scans",

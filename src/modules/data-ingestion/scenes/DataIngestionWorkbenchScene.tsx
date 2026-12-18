@@ -6937,12 +6937,17 @@ export function DataIngestionWorkbenchScene({
               value={datasetForm.name}
             />
           </Form.Item>
-          <Form.Item label={t("dataIngestion.catalog.dataType")}>
+          <Form.Item
+            extra={t("dataIngestion.catalog.dataTypeHint")}
+            label={t("dataIngestion.catalog.dataType")}
+          >
             <Select
               onChange={(data_type) => setDatasetForm((current) => ({ ...current, data_type }))}
               options={DATASET_DATA_TYPES.map((value) => ({
                 value,
-                label: t(`dataIngestion.dataTypes.${value}`),
+                label: `${t(`dataIngestion.dataTypes.${value}`)}：${t(
+                  `dataIngestion.catalog.dataTypeExamples.${value}`,
+                )}`,
               }))}
               value={datasetForm.data_type}
             />
