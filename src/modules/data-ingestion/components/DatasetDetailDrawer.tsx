@@ -34,6 +34,11 @@ import { useAppServices } from "@/framework/context/use-app-services";
 import { formatDateTimeYmdHms } from "@/framework/i18n/format";
 import { extractRequestErrorMessage } from "@/framework/request/error-message";
 import { DatasetExportModal } from "@/modules/data-ingestion/components/DatasetExportModal";
+import {
+  resolveCurrentDatasetTable,
+  resolveLoadedDatasetTableId,
+  resolveSeededDatasetTableId,
+} from "@/modules/data-ingestion/lib/dataset-table-selection";
 import { dataIngestionService } from "@/modules/data-ingestion/services/data-ingestion.service";
 import type {
   DataIngestionDataset,
@@ -157,12 +162,17 @@ export function DatasetDetailDrawer({
   const [restoreLoading, setRestoreLoading] = useState(false);
   const [exportOpen, setExportOpen] = useState(false);
   const openedContextRef = useRef("");
+  const tablesRequestIdRef = useRef(0);
+  const recordsRequestIdRef = useRef(0);
+  const contractRequestIdRef = useRef(0);
+  const versionsRequestIdRef = useRef(0);
 
   const datasetId = dataset?.id ?? "";
   const selectedTable = useMemo(
-    () => tables.find((item) => item.id === selectedTableId) ?? null,
-    [selectedTableId, tables],
+    () => resolveCurrentDatasetTable(tables, datasetId, selectedTableId),
+    [datasetId, selectedTableId, tables],
   );
+  const activeTableId = selectedTable?.id ?? "";
   const totalRecordCount = useMemo(
     () =>
       tables.length
@@ -173,37 +183,41 @@ export function DatasetDetailDrawer({
 
   const loadTables = useCallback(async () => {
     if (!dataset || !spaceId) return;
+    const requestId = ++tablesRequestIdRef.current;
     setLoadingTables(true);
     setTablesError("");
     const seeded = dataset.tables ?? [];
     if (seeded.length) setTables(seeded);
     try {
       const next = await dataIngestionService.listDatasetTablesForSpace(spaceId, dataset.id);
+      if (requestId !== tablesRequestIdRef.current) return;
       setTables(next);
-      setSelectedTableId((current) => {
-        if (current && next.some((table) => table.id === current)) return current;
-        if (initialTableId && next.some((table) => table.id === initialTableId)) {
-          return initialTableId;
-        }
-        return (
-          next.find((table) => table.is_default)?.id ||
-          dataset.default_table_id ||
-          next[0]?.id ||
-          ""
-        );
-      });
+      setSelectedTableId((current) =>
+        resolveLoadedDatasetTableId(
+          next,
+          dataset.id,
+          current,
+          initialTableId,
+          dataset.default_table_id || "",
+        ),
+      );
     } catch (error) {
+      if (requestId !== tablesRequestIdRef.current) return;
       setTablesError(extractRequestErrorMessage(error));
     } finally {
-      setLoadingTables(false);
+      if (requestId === tablesRequestIdRef.current) {
+        setLoadingTables(false);
+      }
     }
   }, [dataset, initialTableId, spaceId]);
 
   const loadRecords = useCallback(
     async (tableId = selectedTableId, page = recordsPage) => {
+      const requestId = ++recordsRequestIdRef.current;
       if (!datasetId || !tableId) {
         setRecords([]);
         setRecordsTotal(0);
+        setRecordsLoading(false);
         return;
       }
       setRecordsLoading(true);
@@ -214,76 +228,119 @@ export function DatasetDetailDrawer({
           tableId,
           { page, pageSize: PAGE_SIZE, query: recordsSearch },
         );
+        if (requestId !== recordsRequestIdRef.current) return;
         setRecords(result.items);
         setRecordsTotal(result.total);
         setRecordsPage(page);
       } catch (error) {
+        if (requestId !== recordsRequestIdRef.current) return;
         setRecords([]);
         setRecordsTotal(0);
         message.error(extractRequestErrorMessage(error));
       } finally {
-        setRecordsLoading(false);
+        if (requestId === recordsRequestIdRef.current) {
+          setRecordsLoading(false);
+        }
       }
     },
     [datasetId, message, recordsPage, recordsSearch, selectedTableId, spaceId],
   );
 
-  const loadContract = useCallback(async () => {
-    if (!datasetId || !selectedTableId) return;
-    setContractLoading(true);
-    setContractError("");
-    try {
-      const next = await dataIngestionService.getDatasetTableContract(datasetId, selectedTableId);
-      setContract(next);
-    } catch (error) {
-      setContractError(extractRequestErrorMessage(error));
-      setContract(null);
-    } finally {
-      setContractLoading(false);
-    }
-  }, [datasetId, selectedTableId]);
+  const loadContract = useCallback(
+    async (tableId = selectedTableId) => {
+      const requestId = ++contractRequestIdRef.current;
+      if (!datasetId || !tableId) {
+        setContractLoading(false);
+        return;
+      }
+      setContractLoading(true);
+      setContractError("");
+      try {
+        const next = await dataIngestionService.getDatasetTableContract(datasetId, tableId);
+        if (requestId !== contractRequestIdRef.current) return;
+        setContract(next);
+      } catch (error) {
+        if (requestId !== contractRequestIdRef.current) return;
+        setContractError(extractRequestErrorMessage(error));
+        setContract(null);
+      } finally {
+        if (requestId === contractRequestIdRef.current) {
+          setContractLoading(false);
+        }
+      }
+    },
+    [datasetId, selectedTableId],
+  );
 
-  const loadVersions = useCallback(async () => {
-    if (!datasetId || !selectedTableId) return;
-    setVersionsLoading(true);
-    setVersionsError("");
-    try {
-      const result = await dataIngestionService.listTableVersionsForSpace(
-        spaceId,
-        datasetId,
-        selectedTableId,
-      );
-      setVersions(result.items);
-      setCompareLeft((current) =>
-        current && result.items.some((item) => item.run_id === current)
-          ? current
-          : result.items.find((item) => item.is_current)?.run_id || result.items[0]?.run_id || "",
-      );
-      setCompareRight((current) =>
-        current && result.items.some((item) => item.run_id === current)
-          ? current
-          : result.items.find((item) => !item.is_current)?.run_id || result.items[1]?.run_id || "",
-      );
-    } catch (error) {
-      setVersions([]);
-      setVersionsError(extractRequestErrorMessage(error));
-    } finally {
-      setVersionsLoading(false);
-    }
-  }, [datasetId, selectedTableId, spaceId]);
+  const loadVersions = useCallback(
+    async (tableId = selectedTableId) => {
+      const requestId = ++versionsRequestIdRef.current;
+      if (!datasetId || !tableId) {
+        setVersionsLoading(false);
+        return;
+      }
+      setVersionsLoading(true);
+      setVersionsError("");
+      try {
+        const result = await dataIngestionService.listTableVersionsForSpace(
+          spaceId,
+          datasetId,
+          tableId,
+        );
+        if (requestId !== versionsRequestIdRef.current) return;
+        setVersions(result.items);
+        setCompareLeft((current) =>
+          current && result.items.some((item) => item.run_id === current)
+            ? current
+            : result.items.find((item) => item.is_current)?.run_id || result.items[0]?.run_id || "",
+        );
+        setCompareRight((current) =>
+          current && result.items.some((item) => item.run_id === current)
+            ? current
+            : result.items.find((item) => !item.is_current)?.run_id ||
+              result.items[1]?.run_id ||
+              "",
+        );
+      } catch (error) {
+        if (requestId !== versionsRequestIdRef.current) return;
+        setVersions([]);
+        setVersionsError(extractRequestErrorMessage(error));
+      } finally {
+        if (requestId === versionsRequestIdRef.current) {
+          setVersionsLoading(false);
+        }
+      }
+    },
+    [datasetId, selectedTableId, spaceId],
+  );
 
   useEffect(() => {
     if (!open) {
       openedContextRef.current = "";
+      tablesRequestIdRef.current += 1;
+      recordsRequestIdRef.current += 1;
+      contractRequestIdRef.current += 1;
+      versionsRequestIdRef.current += 1;
       return;
     }
     if (!dataset) return;
     const contextKey = `${dataset.id}|${initialTableId}|${initialTab}`;
     if (openedContextRef.current === contextKey) return;
     openedContextRef.current = contextKey;
+    tablesRequestIdRef.current += 1;
+    recordsRequestIdRef.current += 1;
+    contractRequestIdRef.current += 1;
+    versionsRequestIdRef.current += 1;
+    const seededTables = dataset.tables ?? [];
+    const seededTableId = resolveSeededDatasetTableId(
+      seededTables,
+      dataset.id,
+      initialTableId,
+      dataset.default_table_id || "",
+    );
     setActiveTab(normalizeDetailTab(initialTab));
-    setSelectedTableId(initialTableId || dataset.default_table_id || dataset.tables?.[0]?.id || "");
-    setTables(dataset.tables ?? []);
+    setSelectedTableId(seededTableId);
+    setTables(seededTables);
     setContract(null);
     setContractError("");
     setVersions([]);
@@ -293,15 +350,15 @@ export function DatasetDetailDrawer({
   }, [dataset, initialTab, initialTableId, loadTables, open]);
 
   useEffect(() => {
-    if (!open || !selectedTableId) return;
+    if (!open || !activeTableId) return;
     if (activeTab === "records") {
-      void loadRecords(selectedTableId, recordsPage);
+      void loadRecords(activeTableId, recordsPage);
     } else if (["contract", "quality", "publication"].includes(activeTab)) {
-      void loadContract();
+      void loadContract(activeTableId);
     } else if (activeTab === "versions") {
-      void loadVersions();
+      void loadVersions(activeTableId);
     }
-  }, [activeTab, loadContract, loadRecords, loadVersions, open, recordsPage, selectedTableId]);
+  }, [activeTab, activeTableId, loadContract, loadRecords, loadVersions, open, recordsPage]);
 
   function selectTable(tableId: string) {
     setSelectedTableId(tableId);
@@ -1017,9 +1074,14 @@ export function DatasetDetailDrawer({
                       loading={loadingTables}
                       onClick={() => {
                         void loadTables();
-                        if (activeTab === "records") void loadRecords();
-                        else if (activeTab !== "versions") void loadContract();
-                        else void loadVersions();
+                        if (!activeTableId) return;
+                        if (activeTab === "records") {
+                          void loadRecords(activeTableId, recordsPage);
+                        } else if (activeTab !== "versions") {
+                          void loadContract(activeTableId);
+                        } else {
+                          void loadVersions(activeTableId);
+                        }
                       }}
                     >
                       {t("dataIngestion.actions.refresh")}
