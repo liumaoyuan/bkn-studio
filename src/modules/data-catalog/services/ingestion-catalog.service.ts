@@ -349,20 +349,19 @@ export async function listIngestionCatalogResources(
       name: binding.spaceName,
       database_label: binding.databaseLabel,
     }));
-  const items = (
+  const datasets = (
     await Promise.all(spaces.map((space) => listDatasetsForSpace(space, query.keyword ?? "")))
-  )
-    .flat()
-    .flatMap((item) => [
-      ...(query.category && query.category !== "dataset"
-        ? []
-        : [mapDataset(item, targetedCatalogId ?? DATA_INGESTION_CATALOG_ID)]),
-      ...(query.category && query.category !== "table"
-        ? []
-        : (item.dataset.tables ?? []).map((table) =>
-            mapTable(item, table, targetedCatalogId ?? DATA_INGESTION_CATALOG_ID),
-          )),
-    ]);
+  ).flat();
+  const items = datasets.flatMap((item) => [
+    ...(query.category && query.category !== "dataset"
+      ? []
+      : [mapDataset(item, targetedCatalogId ?? DATA_INGESTION_CATALOG_ID)]),
+    ...(query.category && query.category !== "table"
+      ? []
+      : (item.dataset.tables ?? []).map((table) =>
+          mapTable(item, table, targetedCatalogId ?? DATA_INGESTION_CATALOG_ID),
+        )),
+  ]);
   items.sort(
     (left, right) => left.name.localeCompare(right.name) || left.id.localeCompare(right.id),
   );

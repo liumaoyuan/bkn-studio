@@ -30,11 +30,18 @@ export const knowledgeNetworkModuleManifest = {
     "bkn-backend/knowledge-networks",
     "bkn-backend/concept-groups",
     "bkn-backend/object-types",
+    "bkn-backend/v1/knowledge-networks/{kn_id}/object-types/{ot_id}/instances",
     "bkn-backend/v1/object-metrics",
     "mf-model-manager/v1",
     "ontology-query/v1/object-metrics",
   ],
   scenes: [
+    {
+      id: "knowledge-network.instance-editor",
+      exportName: "ObjectInstanceEditorModal",
+      description: "Create, edit or delete one object instance using the BKN editor schema.",
+      inputs: ["networkId", "branch?", "target", "onClose", "onSaved"],
+    },
     {
       id: "knowledge-network.list",
       exportName: "KnowledgeNetworkListScene",

@@ -11,6 +11,22 @@ export type {
   KnowledgeNetworkWorkspaceSceneProps,
   KnowledgeNetworkWorkspaceSection,
 } from "@/modules/knowledge-network/contracts/scenes";
+export { ObjectInstanceEditorModal } from "./scenes/ObjectInstanceEditorModal";
+export type {
+  ObjectInstanceEditorProps,
+  ObjectInstanceEditorTarget,
+} from "./contracts/instance-editor";
+export type * from "./contracts/object-instance";
+export {
+  getInstanceSchema,
+  createInstance,
+  updateInstance,
+  deleteInstance,
+  batchCreateInstances,
+  batchUpdateInstances,
+  batchDeleteInstances,
+  batchUpsertInstances,
+} from "./services/object-instance.service";
 export { KnowledgeNetworkListScene } from "@/modules/knowledge-network/scenes/KnowledgeNetworkListScene";
 export { ObjectMetricDetailScene } from "@/modules/knowledge-network/scenes/ObjectMetricDetailScene";
 export { ObjectMetricFormScene } from "@/modules/knowledge-network/scenes/ObjectMetricFormScene";
