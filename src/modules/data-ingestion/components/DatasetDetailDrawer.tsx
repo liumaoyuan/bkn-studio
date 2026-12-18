@@ -642,13 +642,19 @@ export function DatasetDetailDrawer({
       dataIndex: "status",
       key: "status",
       width: 100,
-      render: (value: string) => <Tag color={statusColor(value)}>{value}</Tag>,
+      render: (value: string) => (
+        <Tag color={statusColor(value)}>
+          {t(`dataIngestion.status.${value}`, { defaultValue: value })}
+        </Tag>
+      ),
     },
     {
       title: t("dataIngestion.import.fileName"),
       dataIndex: "original_name",
       key: "fileName",
-      ellipsis: true,
+      width: 220,
+      ellipsis: { showTitle: false },
+      render: (value: string) => <span title={value || "-"}>{value || "-"}</span>,
     },
     {
       title: t("dataIngestion.versions.changeSummary"),
@@ -656,10 +662,20 @@ export function DatasetDetailDrawer({
       width: 220,
       render: (_, version) => (
         <Space wrap size={4}>
-          <Tag color="green">+{version.inserted_count}</Tag>
-          <Tag color="blue">~{version.updated_count}</Tag>
-          <Tag>={version.duplicate_count}</Tag>
-          {version.error_count ? <Tag color="red">!{version.error_count}</Tag> : null}
+          <Tag color="green">
+            {t("dataIngestion.runs.inserted")} {version.inserted_count}
+          </Tag>
+          <Tag color="blue">
+            {t("dataIngestion.runs.updated")} {version.updated_count}
+          </Tag>
+          <Tag>
+            {t("dataIngestion.runs.duplicates")} {version.duplicate_count}
+          </Tag>
+          {version.error_count ? (
+            <Tag color="red">
+              {t("dataIngestion.status.failed")} {version.error_count}
+            </Tag>
+          ) : null}
         </Space>
       ),
     },
@@ -836,10 +852,26 @@ export function DatasetDetailDrawer({
             <Alert
               description={
                 <Space wrap>
-                  <Tag color="green">+{numberValue(compareResult.added_count)}</Tag>
-                  <Tag color="blue">~{numberValue(compareResult.modified_count)}</Tag>
-                  <Tag color="red">-{numberValue(compareResult.deleted_count)}</Tag>
-                  <Tag>={numberValue(compareResult.unchanged_count)}</Tag>
+                  <Tag color="green">
+                    {t("dataIngestion.versions.compareCounts.added", {
+                      count: numberValue(compareResult.added_count),
+                    })}
+                  </Tag>
+                  <Tag color="blue">
+                    {t("dataIngestion.versions.compareCounts.modified", {
+                      count: numberValue(compareResult.modified_count),
+                    })}
+                  </Tag>
+                  <Tag color="red">
+                    {t("dataIngestion.versions.compareCounts.deleted", {
+                      count: numberValue(compareResult.deleted_count),
+                    })}
+                  </Tag>
+                  <Tag>
+                    {t("dataIngestion.versions.compareCounts.unchanged", {
+                      count: numberValue(compareResult.unchanged_count),
+                    })}
+                  </Tag>
                 </Space>
               }
               message={t("dataIngestion.versions.compareResult")}
@@ -854,7 +886,7 @@ export function DatasetDetailDrawer({
             loading={versionsLoading}
             pagination={{ pageSize: 10 }}
             rowKey="run_id"
-            scroll={{ x: 1050 }}
+            scroll={{ x: 1200 }}
             size="small"
           />
         </Space>

@@ -695,10 +695,26 @@ export function VersionManagementPanel({
         ) : compareResult ? (
           <Space direction="vertical" size={12} style={{ width: "100%" }}>
             <Space wrap>
-              <Tag color="green">+{numberValue(compareResult.added_count)}</Tag>
-              <Tag color="blue">~{numberValue(compareResult.modified_count)}</Tag>
-              <Tag color="red">-{numberValue(compareResult.deleted_count)}</Tag>
-              <Tag>={numberValue(compareResult.unchanged_count)}</Tag>
+              <Tag color="green">
+                {t("dataIngestion.versions.compareCounts.added", {
+                  count: numberValue(compareResult.added_count),
+                })}
+              </Tag>
+              <Tag color="blue">
+                {t("dataIngestion.versions.compareCounts.modified", {
+                  count: numberValue(compareResult.modified_count),
+                })}
+              </Tag>
+              <Tag color="red">
+                {t("dataIngestion.versions.compareCounts.deleted", {
+                  count: numberValue(compareResult.deleted_count),
+                })}
+              </Tag>
+              <Tag>
+                {t("dataIngestion.versions.compareCounts.unchanged", {
+                  count: numberValue(compareResult.unchanged_count),
+                })}
+              </Tag>
             </Space>
             <pre style={{ maxHeight: 420, overflow: "auto" }}>
               {JSON.stringify(compareResult, null, 2)}

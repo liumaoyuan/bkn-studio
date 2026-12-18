@@ -1663,6 +1663,12 @@ export const dataIngestionZhCN = {
       compareResult: "版本对比结果",
       compareSameTable: "请选择同一数据表的两个版本进行对比",
       compareUnavailable: "无法比较所选版本",
+      compareCounts: {
+        added: "新增 {{count}}",
+        modified: "修改 {{count}}",
+        deleted: "删除 {{count}}",
+        unchanged: "未变化 {{count}}",
+      },
       restore: "恢复此版本",
       restoreTitle: "确认恢复历史版本 v{{version}}",
       restoreConfirm: "确认恢复",

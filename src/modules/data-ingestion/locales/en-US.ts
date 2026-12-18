@@ -1733,6 +1733,12 @@ export const dataIngestionEnUS = {
       compareResult: "Version comparison",
       compareSameTable: "Select two versions from the same table",
       compareUnavailable: "The selected versions cannot be compared",
+      compareCounts: {
+        added: "Added {{count}}",
+        modified: "Modified {{count}}",
+        deleted: "Deleted {{count}}",
+        unchanged: "Unchanged {{count}}",
+      },
       restore: "Restore this version",
       restoreTitle: "Restore historical version v{{version}}",
       restoreConfirm: "Restore",
