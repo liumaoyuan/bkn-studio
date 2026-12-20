@@ -21,6 +21,10 @@ export const OG_PALETTE: OgPaletteEntry[] = [
   { from: "#7ce4f7", to: "#0e8ea8", dot: "#06b6d4" },
   { from: "#ffb085", to: "#e2551b", dot: "#f97316" },
   { from: "#b3c0d4", to: "#5a6b85", dot: "#64748b" },
+  { from: "#ff9b9b", to: "#dc2626", dot: "#ef4444" },
+  { from: "#b7e77d", to: "#4d7c0f", dot: "#84cc16" },
+  { from: "#a5b4fc", to: "#4338ca", dot: "#6366f1" },
+  { from: "#e5b98c", to: "#92400e", dot: "#b45309" },
 ];
 
 /** 稳定哈希：同一对象类名总是得到同一个色板下标。 */
@@ -34,6 +38,14 @@ export function paletteIndexFor(key: string): number {
 
 export function paletteFor(key: string): OgPaletteEntry {
   return OG_PALETTE[paletteIndexFor(key)];
+}
+
+export function paletteIndexForColor(color?: string) {
+  const target = color?.trim().toLowerCase();
+  if (!target) {
+    return -1;
+  }
+  return OG_PALETTE.findIndex((entry) => entry.dot.toLowerCase() === target);
 }
 
 const INSTANCE_TYPE_PALETTE_INDEX: Record<string, number> = {

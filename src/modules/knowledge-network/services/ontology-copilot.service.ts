@@ -71,6 +71,8 @@ export type CopilotIrObjectType = {
   id: string;
   name: string;
   description?: string;
+  /** 对象在智能构建预览、平台对象列表和实例图中的统一颜色。 */
+  color?: string;
   /** 推断出的来源表名（后端规则匹配上传的工作表）。 */
   sourceTable?: string;
   properties: CopilotIrProperty[];

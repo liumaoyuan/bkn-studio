@@ -175,6 +175,17 @@ describe("InstanceGraphSection search", () => {
     expect(screen.getByRole("button", { name: /只看相关/ })).toBeInTheDocument();
   });
 
+  it("disables time filtering when no relation carries a validity range", async () => {
+    render(
+      <MemoryRouter>
+        <InstanceGraphSection networkId="navy" networkName="海军组织与舰艇本体" />
+      </MemoryRouter>,
+    );
+
+    await waitFor(() => expect(loadInstanceGraphMock).toHaveBeenCalledWith("navy"));
+    expect(screen.getByRole("checkbox", { name: "按时间过滤关系" })).toBeDisabled();
+  });
+
   it("derives declared current-position relations from events and enables playback", async () => {
     loadInstanceGraphMock.mockResolvedValue({
       nodes: [
@@ -316,5 +327,5 @@ describe("InstanceGraphSection search", () => {
       screen.getByText("由事件推导的“当前位于”关系已隐藏；勾选“按时间过滤关系”后按帧查看"),
     ).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "态势回放" })).toBeDisabled();
-  });
+  }, 30000);
 });

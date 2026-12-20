@@ -72,6 +72,16 @@ describe("OntologyGraph", () => {
     ).toBeInTheDocument();
   });
 
+  it("renders different colors for object types", () => {
+    render(<OntologyGraph ir={ir} />);
+    const fills = Array.from(document.querySelectorAll("[data-graph-node]")).map((group) =>
+      group.querySelector("circle")?.getAttribute("fill"),
+    );
+
+    expect(new Set(fills).size).toBe(2);
+    expect(fills.every((fill) => fill?.includes("-p"))).toBe(true);
+  });
+
   it("shows edge detail when a relation is clicked", () => {
     render(<OntologyGraph ir={ir} />);
 

@@ -152,9 +152,17 @@ export const copilotPart = {
   copilotSettingsFailed: "Save failed, check the service log.",
   copilotSettingsTestFailed: "Connection failed: {{error}}",
   copilotImport: "Import to platform",
+  copilotImportSelectionCount:
+    "Will import {{selected}}/{{total}} objects and {{relations}}/{{relationTotal}} relations",
+  copilotImportPartialTitle: "Import only part of the draft?",
+  copilotImportPartialDescription:
+    "The draft contains {{total}} objects, but only {{selected}} are selected. The imported network will contain only the selected items.",
+  copilotImportPartialConfirm_one: "Import only 1 object",
+  copilotImportPartialConfirm_other: "Import only {{count}} objects",
   copilotBuildFailed: "This build failed. Fix the model and retry.",
   copilotImporting: "Importing…",
   copilotImportOk: 'Imported "{{name}}". Open it from the list.',
+  copilotImportRetryName: "{{name}} ({{suffix}})",
   copilotOpenNetwork: "Open network",
   copilotPreflightBlocked_one: "Pre-flight check found 1 issue; fix it before importing:",
   copilotPreflightBlocked_other:
@@ -169,6 +177,16 @@ export const copilotPart = {
   copilotSchemaNoComment:
     "No table/column comments: inferred from naming; some entries may be low confidence—please confirm the questions below",
   copilotSchemaQuestions: "Please confirm (reply with the number or add notes)",
+  copilotQuestionReason:
+    "This choice affects how the objects, properties, and relations are organized.",
+  copilotQuestionUseSuggestion: "Continue with the AI suggestion",
+  copilotQuestionSkip: "Skip for now",
+  copilotQuestionOptionKeep: "Keep as a separate object",
+  copilotQuestionOptionMerge: "Keep it as a field on the current object",
+  copilotQuestionOptionCurrent: "The current recognition is correct",
+  copilotQuestionOptionAdjust: "Needs adjustment",
+  copilotQuestionOptionUseCurrent: "Use the current identification",
+  copilotQuestionOptionAutoId: "Keep automatic system IDs",
   copilotBindingTitle:
     "Inferred {{primaryKeys}} primary keys and {{relations}} relation key mappings",
   copilotBindingKit: "Data access kit",
@@ -293,11 +311,11 @@ export const copilotPart = {
   copilotAlignViewsOk_one: "Created 1 alignment view; field-level bindings are ready",
   copilotAlignViewsOk_other: "Created {{count}} alignment views; field-level bindings are ready",
   copilotIngestionOpen: "Pick from data ingestion",
-  copilotIngestionTitle: "Pick a data ingestion dataset",
+  copilotIngestionTitle: "Pick data ingestion datasets (multi-select)",
   copilotIngestionHint:
-    "Datasets already ingested can feed ontology extraction directly (first 200 records are used as samples).",
+    "Pick one or more datasets already ingested in data ingestion as ontology extraction input (first 200 records of each dataset are sampled).",
   copilotIngestionSpace: "Data space: {{name}}",
-  copilotIngestionSelect: "Select a dataset",
+  copilotIngestionSelect: "Select datasets (multi-select)",
   copilotIngestionEmpty: 'No datasets yet. Finish an ingestion run in "Data ingestion" first.',
   copilotIngestionPrompt:
     'Dataset "{{name}}" from data ingestion; infer the ontology from its data.',

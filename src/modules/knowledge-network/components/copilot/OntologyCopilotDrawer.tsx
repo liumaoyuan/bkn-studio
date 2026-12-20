@@ -113,6 +113,11 @@ import {
   COPILOT_DATABASE_OPTIONS,
   getCopilotDatabaseMeta,
 } from "@/modules/knowledge-network/lib/copilot-databases";
+import {
+  prepareCopilotDraft,
+  remapCopilotSelectionAfterRepair,
+} from "@/modules/knowledge-network/lib/copilot-import-preparation";
+import { normalizeCopilotObjectColors } from "@/modules/knowledge-network/lib/copilot-object-colors";
 import { persistMaritimeTimelineRelationMappings } from "@/modules/knowledge-network/services/copilot-maritime-template.service";
 import type { MaritimeTimelineNormalizationResult } from "@/modules/knowledge-network/services/maritime-timeline-dataset";
 import {
@@ -135,6 +140,28 @@ import { VirtualList } from "./VirtualList";
 
 /** 与后端 bkn id 规则保持一致：小写字母开头，只含小写字母/数字/下划线。 */
 const IDENTIFIER = /^[a-z][a-z0-9_]*$/;
+
+function defaultIngestionTableId(dataset: CopilotIngestionDataset): string {
+  return (
+    dataset.defaultTableId || (dataset.tables?.length === 1 ? (dataset.tables[0]?.id ?? "") : "")
+  );
+}
+
+function normalizeIngestionTableIds(
+  datasets: CopilotIngestionDataset[],
+  current: Record<string, string>,
+): Record<string, string> {
+  const next: Record<string, string> = {};
+  datasets.forEach((dataset) => {
+    const tableIds = new Set((dataset.tables ?? []).map((table) => table.id));
+    const existing = current[dataset.id] ?? "";
+    next[dataset.id] =
+      existing && (tableIds.size === 0 || tableIds.has(existing))
+        ? existing
+        : defaultIngestionTableId(dataset);
+  });
+  return next;
+}
 
 /** 把名称转成 ASCII slug；中文等非 ASCII 名称返回 undefined（沿用原 id）。 */
 function slugifyAscii(raw: string): string | undefined {
@@ -304,7 +331,11 @@ export const OntologyCopilotDrawer = forwardRef<
         return;
       }
       const { summary } = result;
-      if (result.changed) setDraftState(result.ir);
+      if (result.changed) {
+        const repaired = prepareCopilotDraft(result.ir);
+        draftRef.current = repaired;
+        setDraftState(repaired);
+      }
       const detail = result.issues
         .slice(0, 5)
         .map(
@@ -440,6 +471,8 @@ export const OntologyCopilotDrawer = forwardRef<
   const [graphFullscreen, setGraphFullscreen] = useState(false);
   const [graphLayout, setGraphLayout] = useState<Record<string, GraphPosition>>({});
   const [importing, setImporting] = useState(false);
+  const importingRef = useRef(false);
+  const [partialImportOpen, setPartialImportOpen] = useState(false);
   const [importedName, setImportedName] = useState<string | null>(null);
   const [importedId, setImportedId] = useState<string | null>(null);
   const [importedKind, setImportedKind] = useState<"created" | "updated">("created");
@@ -544,8 +577,8 @@ export const OntologyCopilotDrawer = forwardRef<
   const [ingestionError, setIngestionError] = useState<string | null>(null);
   const [ingestionSpace, setIngestionSpace] = useState("");
   const [ingestionDatasets, setIngestionDatasets] = useState<CopilotIngestionDataset[]>([]);
-  const [ingestionDatasetId, setIngestionDatasetId] = useState("");
-  const [ingestionTableId, setIngestionTableId] = useState("");
+  const [ingestionDatasetIds, setIngestionDatasetIds] = useState<string[]>([]);
+  const [ingestionTableIds, setIngestionTableIds] = useState<Record<string, string>>({});
   const [timelineImportOpen, setTimelineImportOpen] = useState(false);
   const [timelineImportDatasetId, setTimelineImportDatasetId] = useState("");
   const [timelineImportTableId, setTimelineImportTableId] = useState("");
@@ -573,7 +606,8 @@ export const OntologyCopilotDrawer = forwardRef<
   const setDraft = useCallback(
     (value: CopilotIr | null | ((current: CopilotIr | null) => CopilotIr | null)) => {
       const current = draftRef.current;
-      const next = typeof value === "function" ? value(current) : value;
+      const rawNext = typeof value === "function" ? value(current) : value;
+      const next = rawNext ? normalizeCopilotObjectColors(rawNext) : rawNext;
       if (next === current) {
         return;
       }
@@ -799,8 +833,11 @@ export const OntologyCopilotDrawer = forwardRef<
       if (!saved?.draft || !Array.isArray(saved.draft.objectTypes)) {
         return;
       }
-      draftRef.current = saved.draft;
-      setDraftState(saved.draft);
+      const restoredDraft = saved.baseNetwork
+        ? normalizeCopilotObjectColors(saved.draft)
+        : prepareCopilotDraft(saved.draft);
+      draftRef.current = restoredDraft;
+      setDraftState(restoredDraft);
       setDraftMode(saved.draftMode === "llm" ? "llm" : "heuristic");
       setMessages(Array.isArray(saved.messages) ? saved.messages.slice(-40) : []);
       setBinding(saved.binding ?? null);
@@ -997,100 +1034,147 @@ export const OntologyCopilotDrawer = forwardRef<
       node.scrollTop = node.scrollHeight;
     }
   }, [messages, progress]);
-  const handleSend = useCallback(async () => {
-    const text = input.trim();
-    if (!text || streaming) {
+  const handleSend = useCallback(
+    async (overrideText?: string) => {
+      const text = (overrideText ?? input).trim();
+      if (!text || streaming) {
+        return;
+      }
+      const content = focusedObject
+        ? `${t("knowledgeNetwork.copilotFocusPrefix", { name: focusedObject.name })}\n${text}`
+        : text;
+
+      const outgoing: CopilotChatMessage[] = [...messages, { role: "user", content }];
+      setMessages([...outgoing, { role: "assistant", content: "" }]);
+      if (!overrideText) {
+        setInput("");
+      }
+      setStreaming(true);
+      setProgress(null);
+      setError(null);
+      if (draft && draft.objectTypes.length + draft.relations.length > 16) {
+        setDraftCollapsed(true);
+      }
+
+      try {
+        await streamCopilotChat({
+          sessionId: sessionIdRef.current,
+          messages: outgoing,
+          draft,
+          onEvent: (event) => {
+            if (event.type === "status") {
+              const stageKey = `knowledgeNetwork.copilotStage${event.stage === "replying" ? "Replying" : event.stage === "applying" ? "Applying" : "Thinking"}`;
+              setProgress(t(stageKey));
+              return;
+            }
+            if (event.type === "delta") {
+              setProgress(null);
+              setMessages((prev) => {
+                const next = [...prev];
+                const last = next.at(-1);
+                if (last?.role === "assistant") {
+                  next[next.length - 1] = { ...last, content: last.content + event.text };
+                }
+                return next;
+              });
+              return;
+            }
+            if (event.type === "error") {
+              setError(event.message ?? t("knowledgeNetwork.copilotError"));
+              return;
+            }
+            if (event.type === "done") {
+              if (event.ir) {
+                setDraft(event.ir);
+                setDraftMode("llm");
+                setDraftQuery("");
+                setObjectScope("all");
+                setEndpointFilter("all");
+                setSelectedObjects([]);
+                setSelectedRelations([]);
+              }
+              if (event.applied && event.applied.length > 0) {
+                setMessages((prev) => {
+                  const next = [...prev];
+                  const last = next.at(-1);
+                  if (last?.role === "assistant") {
+                    next[next.length - 1] = { ...last, applied: event.applied };
+                  }
+                  return next;
+                });
+              }
+              if (event.note) {
+                setMessages((prev) => {
+                  const next = [...prev];
+                  const last = next.at(-1);
+                  if (last?.role === "assistant") {
+                    next[next.length - 1] = {
+                      ...last,
+                      content: `${last.content}\n（${event.note}）`,
+                    };
+                  }
+                  return next;
+                });
+              }
+            }
+          },
+        });
+      } catch {
+        setError(t("knowledgeNetwork.copilotError"));
+      } finally {
+        setStreaming(false);
+        setProgress(null);
+      }
+    },
+    [draft, focusedObject, input, messages, streaming, t, setDraft],
+  );
+
+  function openQuestionOptions(question: string) {
+    const normalized = question.toLowerCase();
+    if (/编号|唯一|主键|primary|unique|identifier/.test(normalized)) {
+      return [
+        t("knowledgeNetwork.copilotQuestionOptionUseCurrent"),
+        t("knowledgeNetwork.copilotQuestionOptionAutoId"),
+        t("knowledgeNetwork.copilotQuestionSkip"),
+      ];
+    }
+    if (
+      /独立对象|单独.{0,6}对象|单独管理|选项值|码表|separate object|code table|enum/.test(
+        normalized,
+      )
+    ) {
+      return [
+        t("knowledgeNetwork.copilotQuestionOptionKeep"),
+        t("knowledgeNetwork.copilotQuestionOptionMerge"),
+        t("knowledgeNetwork.copilotQuestionSkip"),
+      ];
+    }
+    if (/业务对象|业务说明|识别|关联|business object|recogn|relationship/.test(normalized)) {
+      return [
+        t("knowledgeNetwork.copilotQuestionOptionCurrent"),
+        t("knowledgeNetwork.copilotQuestionOptionAdjust"),
+        t("knowledgeNetwork.copilotQuestionSkip"),
+      ];
+    }
+    return [
+      t("knowledgeNetwork.copilotQuestionUseSuggestion"),
+      t("knowledgeNetwork.copilotQuestionSkip"),
+    ];
+  }
+
+  function answerOpenQuestion(question: string, option: string) {
+    setOpenQuestions((current) => current.filter((item) => item !== question));
+    if (option === t("knowledgeNetwork.copilotQuestionSkip")) {
       return;
     }
-    const content = focusedObject
-      ? `${t("knowledgeNetwork.copilotFocusPrefix", { name: focusedObject.name })}\n${text}`
-      : text;
-
-    const outgoing: CopilotChatMessage[] = [...messages, { role: "user", content }];
-    setMessages([...outgoing, { role: "assistant", content: "" }]);
-    setInput("");
-    setStreaming(true);
-    setProgress(null);
-    setError(null);
-    if (draft && draft.objectTypes.length + draft.relations.length > 16) {
-      setDraftCollapsed(true);
-    }
-
-    try {
-      await streamCopilotChat({
-        sessionId: sessionIdRef.current,
-        messages: outgoing,
-        draft,
-        onEvent: (event) => {
-          if (event.type === "status") {
-            const stageKey = `knowledgeNetwork.copilotStage${event.stage === "replying" ? "Replying" : event.stage === "applying" ? "Applying" : "Thinking"}`;
-            setProgress(t(stageKey));
-            return;
-          }
-          if (event.type === "delta") {
-            setProgress(null);
-            setMessages((prev) => {
-              const next = [...prev];
-              const last = next.at(-1);
-              if (last?.role === "assistant") {
-                next[next.length - 1] = { ...last, content: last.content + event.text };
-              }
-              return next;
-            });
-            return;
-          }
-          if (event.type === "error") {
-            setError(event.message ?? t("knowledgeNetwork.copilotError"));
-            return;
-          }
-          if (event.type === "done") {
-            if (event.ir) {
-              setDraft(event.ir);
-              setDraftMode("llm");
-              setDraftQuery("");
-              setObjectScope("all");
-              setEndpointFilter("all");
-              setSelectedObjects([]);
-              setSelectedRelations([]);
-            }
-            if (event.applied && event.applied.length > 0) {
-              setMessages((prev) => {
-                const next = [...prev];
-                const last = next.at(-1);
-                if (last?.role === "assistant") {
-                  next[next.length - 1] = { ...last, applied: event.applied };
-                }
-                return next;
-              });
-            }
-            if (event.note) {
-              setMessages((prev) => {
-                const next = [...prev];
-                const last = next.at(-1);
-                if (last?.role === "assistant") {
-                  next[next.length - 1] = {
-                    ...last,
-                    content: `${last.content}\n（${event.note}）`,
-                  };
-                }
-                return next;
-              });
-            }
-          }
-        },
-      });
-    } catch {
-      setError(t("knowledgeNetwork.copilotError"));
-    } finally {
-      setStreaming(false);
-      setProgress(null);
-    }
-  }, [draft, focusedObject, input, messages, streaming, t, setDraft]);
+    void handleSend(`关于“${question}”，我的选择是：${option}。请按这个选择继续调整草案。`);
+  }
 
   /** 把一次分析结果整体落到界面状态：上传生成与数据库内省共用。 */
   const applyAnalyzeResult = useCallback(
     (result: Extract<AnalyzeCopilotResult, { ok: true }>) => {
-      setDraft(result.ir);
+      const prepared = prepareCopilotDraft(result.ir);
+      setDraft(prepared);
       setDraftMode(result.mode);
       setBinding(result.binding ?? null);
       setBindingDetails(result.bindingDetails ?? null);
@@ -1109,8 +1193,8 @@ export const OntologyCopilotDrawer = forwardRef<
       setDraftQuery("");
       setObjectScope("all");
       setEndpointFilter("all");
-      setSelectedObjects(result.ir.objectTypes.map((item) => item.id));
-      setSelectedRelations(result.ir.relations.map((item) => item.id));
+      setSelectedObjects(prepared.objectTypes.map((item) => item.id));
+      setSelectedRelations(prepared.relations.map((item) => item.id));
       setIndexPlan(null);
       setIndexNotice(null);
     },
@@ -1136,9 +1220,13 @@ export const OntologyCopilotDrawer = forwardRef<
 
   /** 按勾选过滤 IR：对象仅保留选中；关系要求两端都选中；行动跟随绑定对象；风险全保留；概念分组裁剪。 */
   const buildSelectedDraft = useCallback(
-    (ir: CopilotIr): CopilotIr => {
-      const objectIds = new Set(selectedObjects);
-      const relationIds = new Set(selectedRelations);
+    (
+      ir: CopilotIr,
+      objectIdList: string[] = selectedObjects,
+      relationIdList: string[] = selectedRelations,
+    ): CopilotIr => {
+      const objectIds = new Set(objectIdList);
+      const relationIds = new Set(relationIdList);
       const relations = ir.relations.filter(
         (relation) =>
           relationIds.has(relation.id) &&
@@ -1530,14 +1618,11 @@ export const OntologyCopilotDrawer = forwardRef<
       const result = await listCopilotIngestionDatasets();
       setIngestionSpace(result.spaceName);
       setIngestionDatasets(result.datasets);
-      setIngestionDatasetId((current) => current || result.datasets[0]?.id || "");
-      setIngestionTableId(
-        (current) =>
-          current ||
-          result.datasets[0]?.defaultTableId ||
-          (result.datasets[0]?.tables?.length === 1 ? result.datasets[0]?.tables?.[0]?.id : "") ||
-          "",
-      );
+      setIngestionTableIds((current) => normalizeIngestionTableIds(result.datasets, current));
+      setIngestionDatasetIds((current) => {
+        const available = new Set(result.datasets.map((item) => item.id));
+        return current.filter((id) => available.has(id));
+      });
     } catch {
       setIngestionError(t("knowledgeNetwork.copilotIngestionFailed"));
     } finally {
@@ -1547,8 +1632,16 @@ export const OntologyCopilotDrawer = forwardRef<
 
   /** 把数据入库数据集的前 N 条记录转成 CSV，交给既有分析链路生成草案。 */
   const handleIngestionGenerate = useCallback(async () => {
-    const dataset = ingestionDatasets.find((item) => item.id === ingestionDatasetId);
-    if (!dataset || ingestionBusy) {
+    const selectedDatasets = ingestionDatasets.filter((item) =>
+      ingestionDatasetIds.includes(item.id),
+    );
+    if (
+      selectedDatasets.length === 0 ||
+      ingestionBusy ||
+      selectedDatasets.some(
+        (dataset) => (dataset.tables?.length ?? 0) > 1 && !ingestionTableIds[dataset.id],
+      )
+    ) {
       return;
     }
     setIngestionBusy(true);
@@ -1560,10 +1653,16 @@ export const OntologyCopilotDrawer = forwardRef<
       setAnalyzeSteps((prev) => [...prev.filter((item) => item.id !== step.id), step]);
     };
     try {
-      const sample = await buildCopilotIngestionSample(dataset, ingestionTableId);
+      const samples = await Promise.all(
+        selectedDatasets.map((dataset) =>
+          buildCopilotIngestionSample(dataset, ingestionTableIds[dataset.id] ?? ""),
+        ),
+      );
       const result = await analyzeCopilotStream({
-        text: t("knowledgeNetwork.copilotIngestionPrompt", { name: dataset.name }),
-        dataFiles: [sample.file],
+        text: t("knowledgeNetwork.copilotIngestionPrompt", {
+          name: selectedDatasets.map((dataset) => dataset.name).join("、"),
+        }),
+        dataFiles: samples.map((sample) => sample.file),
         networkName: "",
         onStep: mergeStep,
       });
@@ -1586,9 +1685,9 @@ export const OntologyCopilotDrawer = forwardRef<
   }, [
     applyAnalyzeResult,
     ingestionBusy,
-    ingestionDatasetId,
+    ingestionDatasetIds,
     ingestionDatasets,
-    ingestionTableId,
+    ingestionTableIds,
     t,
   ]);
 
@@ -1851,6 +1950,8 @@ export const OntologyCopilotDrawer = forwardRef<
     try {
       const loaded = await loadCopilotBaseDraft(baseNetworkId);
       setDraft(loaded.ir);
+      setSelectedObjects(loaded.ir.objectTypes.map((item) => item.id));
+      setSelectedRelations(loaded.ir.relations.map((item) => item.id));
       setBaseNetwork(loaded.network);
       setBasePickerOpen(false);
       setBinding(null);
@@ -1877,18 +1978,26 @@ export const OntologyCopilotDrawer = forwardRef<
    */
   const runImport = useCallback(
     async (mode: "create" | "overwrite") => {
-      if (!draft || importing) {
+      if (!draft || importingRef.current) {
         return;
       }
+      importingRef.current = true;
       setImporting(true);
       setImportError(null);
       setImportedName(null);
       setImportedId(null);
       setImportedKind(mode === "overwrite" && baseNetwork ? "updated" : "created");
       try {
+        const workingDraft = baseNetwork
+          ? normalizeCopilotObjectColors(draft)
+          : prepareCopilotDraft(draft);
+        const beforeSelection = {
+          objectIds: selectedObjects,
+          relationIds: selectedRelations,
+        };
         // 导入前先在本地做确定性检查：能自动修复的直接修掉，修不了的错误拦在这里，
         // 避免把明显不合法（关系端点缺失、ID 重复、主键非法）的草案推到平台再吃 400。
-        const preflight = await checkCopilotIr(draft);
+        const preflight = await checkCopilotIr(workingDraft);
         if (!preflight.ok) {
           setImportError(
             t("knowledgeNetwork.copilotPreflightFailed", {
@@ -1896,9 +2005,6 @@ export const OntologyCopilotDrawer = forwardRef<
             }),
           );
           return;
-        }
-        if (preflight.changed) {
-          setDraftState(preflight.ir);
         }
         const blocking = preflight.issues.filter(
           (issue) => !issue.fixed && issue.level === "error",
@@ -1913,7 +2019,28 @@ export const OntologyCopilotDrawer = forwardRef<
           );
           return;
         }
-        const filteredDraft = buildSelectedDraft(preflight.ir);
+        const repairedDraft = prepareCopilotDraft(preflight.ir);
+        const remappedSelection = remapCopilotSelectionAfterRepair(
+          workingDraft,
+          repairedDraft,
+          beforeSelection,
+        );
+        const selectionChanged =
+          remappedSelection.objectIds.length !== selectedObjects.length ||
+          remappedSelection.objectIds.some((id) => !selectedObjects.includes(id)) ||
+          remappedSelection.relationIds.length !== selectedRelations.length ||
+          remappedSelection.relationIds.some((id) => !selectedRelations.includes(id));
+        if (preflight.changed || repairedDraft !== workingDraft || selectionChanged) {
+          draftRef.current = repairedDraft;
+          setDraftState(repairedDraft);
+          setSelectedObjects(remappedSelection.objectIds);
+          setSelectedRelations(remappedSelection.relationIds);
+        }
+        const filteredDraft = buildSelectedDraft(
+          repairedDraft,
+          remappedSelection.objectIds,
+          remappedSelection.relationIds,
+        );
         if (filteredDraft.objectTypes.length === 0) {
           setImportError(t("knowledgeNetwork.copilotImportNothingSelected"));
           return;
@@ -1927,8 +2054,10 @@ export const OntologyCopilotDrawer = forwardRef<
         if (mode === "create" && baseNetwork) {
           // 另存为新网络：换 id 和名称，避免和原网络冲突。
           const suffix = Date.now().toString(36).slice(-5);
-          const copyName = t("knowledgeNetwork.copilotCopyName", { name: draft.networkName });
-          const copyId = `${draft.networkId}_copy_${suffix}`;
+          const copyName = t("knowledgeNetwork.copilotCopyName", {
+            name: repairedDraft.networkName,
+          });
+          const copyId = `${repairedDraft.networkId}_copy_${suffix}`;
           const payload = {
             ...compiled.payload,
             id: copyId,
@@ -1945,20 +2074,39 @@ export const OntologyCopilotDrawer = forwardRef<
             importKnowledgeNetwork(payload, baseNetwork ? "overwrite" : undefined, "detach");
           try {
             await sendImport(compiled.payload);
-            appliedNetworkId = draft.networkId;
-            setImportedId(draft.networkId);
-            setImportedName(draft.networkName);
+            appliedNetworkId = repairedDraft.networkId;
+            setImportedId(repairedDraft.networkId);
+            setImportedName(repairedDraft.networkName);
           } catch (cause) {
             const message = extractRequestErrorMessage(cause) ?? "";
             if (baseNetwork || !/(KNIDExisted|already\s*exists|已(经)?存在)/i.test(message)) {
               throw cause;
             }
             const suffix = Date.now().toString(36).slice(-5);
-            const uniqueId = `${draft.networkId}_${suffix}`;
-            await sendImport({ ...compiled.payload, id: uniqueId });
+            const uniqueId = `${repairedDraft.networkId}_${suffix}`;
+            const errorCode =
+              (
+                cause as {
+                  response?: { data?: { error_code?: string } };
+                }
+              ).response?.data?.error_code ?? "";
+            const nameConflict =
+              /KNNameExisted$/i.test(errorCode) ||
+              /名称.*已(?:经)?存在|name.*already\s+exists/i.test(message);
+            const uniqueName = nameConflict
+              ? t("knowledgeNetwork.copilotImportRetryName", {
+                  name: repairedDraft.networkName,
+                  suffix,
+                })
+              : repairedDraft.networkName;
+            await sendImport({
+              ...compiled.payload,
+              id: uniqueId,
+              name: uniqueName,
+            });
             appliedNetworkId = uniqueId;
             setImportedId(uniqueId);
-            setImportedName(draft.networkName);
+            setImportedName(uniqueName);
           }
         }
         if (isMaritimeTimelineTemplate(filteredDraft) && appliedNetworkId) {
@@ -1975,10 +2123,20 @@ export const OntologyCopilotDrawer = forwardRef<
           extractRequestErrorMessage(cause) || t("knowledgeNetwork.copilotImportFailed"),
         );
       } finally {
+        importingRef.current = false;
         setImporting(false);
       }
     },
-    [baseNetwork, buildSelectedDraft, draft, importing, onImported, prepareIndexPlan, t],
+    [
+      baseNetwork,
+      buildSelectedDraft,
+      draft,
+      onImported,
+      prepareIndexPlan,
+      selectedObjects,
+      selectedRelations,
+      t,
+    ],
   );
 
   const handleImport = useCallback(() => {
@@ -1986,8 +2144,12 @@ export const OntologyCopilotDrawer = forwardRef<
       setDraftError(t("knowledgeNetwork.copilotImportBlockedDegraded"));
       return;
     }
+    if (draft && draft.objectTypes.length > 1 && selectedObjects.length === 1) {
+      setPartialImportOpen(true);
+      return;
+    }
     void runImport("overwrite");
-  }, [extractDegraded, runImport, t]);
+  }, [draft, extractDegraded, runImport, selectedObjects.length, t]);
 
   const handleSaveAsNew = useCallback(() => runImport("create"), [runImport]);
 
@@ -2721,13 +2883,28 @@ export const OntologyCopilotDrawer = forwardRef<
                       <div className={styles.questionTitle}>
                         {t("knowledgeNetwork.copilotSchemaQuestions")}
                       </div>
-                      <ul className={styles.questionList}>
+                      <div className={styles.questionList}>
                         {openQuestions.map((question) => (
-                          <li className={styles.questionItem} key={question}>
-                            {question}
-                          </li>
+                          <div className={styles.questionCard} key={question}>
+                            <div className={styles.questionText}>{question}</div>
+                            <div className={styles.questionReason}>
+                              {t("knowledgeNetwork.copilotQuestionReason")}
+                            </div>
+                            <div className={styles.questionOptions}>
+                              {openQuestionOptions(question).map((option) => (
+                                <AppButton
+                                  disabled={streaming}
+                                  key={option}
+                                  onClick={() => answerOpenQuestion(question, option)}
+                                  size="small"
+                                >
+                                  {option}
+                                </AppButton>
+                              ))}
+                            </div>
+                          </div>
                         ))}
-                      </ul>
+                      </div>
                     </div>
                   ) : null}
                 </div>
@@ -3332,6 +3509,14 @@ export const OntologyCopilotDrawer = forwardRef<
                 </div>
               ) : null}
               <div className={styles.draftActions}>
+                <span className={styles.importSelectionCount}>
+                  {t("knowledgeNetwork.copilotImportSelectionCount", {
+                    selected: selectedObjects.length,
+                    total: draft.objectTypes.length,
+                    relations: selectedRelations.length,
+                    relationTotal: draft.relations.length,
+                  })}
+                </span>
                 <AppButton icon={<DownloadOutlined />} onClick={() => void handleDownload()}>
                   {t("knowledgeNetwork.copilotDownload")}
                 </AppButton>
@@ -3908,7 +4093,7 @@ export const OntologyCopilotDrawer = forwardRef<
           open={ingestionOpen}
           style={{ top: 120 }}
           title={t("knowledgeNetwork.copilotIngestionTitle")}
-          width={520}
+          width={620}
         >
           <div className={styles.introspectBody}>
             <div className={styles.introspectHint}>
@@ -3921,43 +4106,45 @@ export const OntologyCopilotDrawer = forwardRef<
             ) : null}
             <div className={styles.introspectRow}>
               <Select
+                allowClear
                 loading={ingestionLoading}
-                onChange={(value: string) => {
-                  setIngestionDatasetId(value);
-                  const next = ingestionDatasets.find((item) => item.id === value);
-                  setIngestionTableId(
-                    next?.defaultTableId ||
-                      (next?.tables?.length === 1 ? next.tables[0]?.id : "") ||
-                      "",
-                  );
-                }}
+                mode="multiple"
+                onChange={(values: string[]) => setIngestionDatasetIds(values)}
+                optionFilterProp="label"
                 options={ingestionDatasets.map((item) => ({
                   label: `${item.name}（${item.recordCount} 条记录）`,
                   value: item.id,
                 }))}
                 placeholder={t("knowledgeNetwork.copilotIngestionSelect")}
                 style={{ width: "100%" }}
-                value={ingestionDatasetId || undefined}
+                value={ingestionDatasetIds}
               />
             </div>
-            {(() => {
-              const selected = ingestionDatasets.find((item) => item.id === ingestionDatasetId);
-              if ((selected?.tables?.length ?? 0) <= 1) return null;
-              return (
-                <div className={styles.introspectRow}>
+            {ingestionDatasets
+              .filter(
+                (dataset) =>
+                  ingestionDatasetIds.includes(dataset.id) && (dataset.tables?.length ?? 0) > 1,
+              )
+              .map((dataset) => (
+                <div className={styles.introspectRow} key={dataset.id}>
                   <Select
-                    onChange={(value: string) => setIngestionTableId(value)}
-                    options={(selected?.tables ?? []).map((table) => ({
+                    aria-label={`${dataset.name} · ${t("knowledgeNetwork.dataImportTable")}`}
+                    onChange={(value: string) =>
+                      setIngestionTableIds((current) => ({
+                        ...current,
+                        [dataset.id]: value,
+                      }))
+                    }
+                    options={(dataset.tables ?? []).map((table) => ({
                       label: `${table.name}（${table.recordCount} 条记录）`,
                       value: table.id,
                     }))}
-                    placeholder={t("knowledgeNetwork.dataImportTable")}
+                    placeholder={`${dataset.name} · ${t("knowledgeNetwork.dataImportTable")}`}
                     style={{ width: "100%" }}
-                    value={ingestionTableId || undefined}
+                    value={ingestionTableIds[dataset.id] || undefined}
                   />
                 </div>
-              );
-            })()}
+              ))}
             {!ingestionLoading && ingestionDatasets.length === 0 ? (
               <div className={styles.introspectHint}>
                 {t("knowledgeNetwork.copilotIngestionEmpty")}
@@ -3970,10 +4157,13 @@ export const OntologyCopilotDrawer = forwardRef<
               </AppButton>
               <AppButton
                 disabled={
-                  !ingestionDatasetId ||
-                  ((ingestionDatasets.find((item) => item.id === ingestionDatasetId)?.tables
-                    ?.length ?? 0) > 1 &&
-                    !ingestionTableId)
+                  ingestionDatasetIds.length === 0 ||
+                  ingestionDatasets.some(
+                    (dataset) =>
+                      ingestionDatasetIds.includes(dataset.id) &&
+                      (dataset.tables?.length ?? 0) > 1 &&
+                      !ingestionTableIds[dataset.id],
+                  )
                 }
                 loading={ingestionBusy}
                 onClick={() => void handleIngestionGenerate()}
@@ -4475,6 +4665,38 @@ export const OntologyCopilotDrawer = forwardRef<
                 type="primary"
               >
                 {t("knowledgeNetwork.copilotAbsorbRun")}
+              </AppButton>
+            </div>
+          </div>
+        </Modal>
+        <Modal
+          footer={null}
+          onCancel={() => setPartialImportOpen(false)}
+          open={partialImportOpen}
+          title={t("knowledgeNetwork.copilotImportPartialTitle")}
+          width={520}
+        >
+          <div className={styles.relationBody}>
+            <p className={styles.synonymHint}>
+              {t("knowledgeNetwork.copilotImportPartialDescription", {
+                selected: selectedObjects.length,
+                total: draft?.objectTypes.length ?? 0,
+              })}
+            </p>
+            <div className={styles.propertyActions}>
+              <AppButton onClick={() => setPartialImportOpen(false)}>
+                {t("knowledgeNetwork.copilotIntrospectCancel")}
+              </AppButton>
+              <AppButton
+                onClick={() => {
+                  setPartialImportOpen(false);
+                  void runImport("overwrite");
+                }}
+                type="primary"
+              >
+                {t("knowledgeNetwork.copilotImportPartialConfirm", {
+                  count: selectedObjects.length,
+                })}
               </AppButton>
             </div>
           </div>

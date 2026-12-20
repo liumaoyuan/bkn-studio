@@ -284,6 +284,7 @@ function mapTable(item: SpaceDataset, table: IngestionTable, catalogId: string):
     operations: ["view_detail", "query_data"],
     rowCount: table.record_count,
     schema: [],
+    schemaName: parseIngestionDatabaseEndpoint(item.space.database_label)?.databaseName,
     sourceIdentifier: `${item.space.name} / ${item.dataset.slug} / ${table.slug}`,
     status: "active",
     tags: [table.table_type],
@@ -362,7 +363,7 @@ export async function listIngestionCatalogResources(
         !query.schema ||
         parseIngestionDatabaseEndpoint(binding.databaseLabel)?.databaseName === query.schema,
     )
-    .map((binding) => ({
+    .map((binding): IngestionSpace => ({
       id: binding.spaceId,
       name: binding.spaceName,
       database_label: binding.databaseLabel,

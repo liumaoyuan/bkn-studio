@@ -27,7 +27,7 @@ import {
   type GraphEdge,
   type GraphNode,
 } from "./ontology-graph.layout";
-import { OG_PALETTE, paletteIndexFor } from "./ontology-graph.palette";
+import { OG_PALETTE, paletteIndexFor, paletteIndexForColor } from "./ontology-graph.palette";
 
 const MIN_ZOOM = 0.5;
 const MAX_ZOOM = 2.4;
@@ -146,17 +146,24 @@ export function OntologyGraph({
   const nodes = useMemo<GraphNode[]>(
     () =>
       ir.objectTypes
-        .filter((object) => !visibleIds || visibleIds.has(object.id))
-        .map((object) => ({
-          id: object.id,
-          name: object.name,
-          properties: object.properties.length,
-          evidence: object.evidence?.length ?? 0,
-          groupId: object.sourceTable ?? object.name,
-          x: 0,
-          y: 0,
-        })),
-    [ir.objectTypes, visibleIds],
+        .map((object, index) => ({ object, index }))
+        .filter(({ object }) => !visibleIds || visibleIds.has(object.id))
+        .map(({ object, index }) => {
+          const explicitIndex = paletteIndexForColor(object.color);
+          return {
+            id: object.id,
+            name: object.name,
+            properties: object.properties.length,
+            evidence: object.evidence?.length ?? 0,
+            groupId: object.sourceTable ?? object.name,
+            color: object.color,
+            paletteIndex:
+              explicitIndex >= 0 ? explicitIndex : dense ? undefined : index % OG_PALETTE.length,
+            x: 0,
+            y: 0,
+          };
+        }),
+    [dense, ir.objectTypes, visibleIds],
   );
 
   const edges = useMemo<GraphEdge[]>(
@@ -422,21 +429,19 @@ export function OntologyGraph({
               <stop offset="0" stopColor="#77a4f8" />
               <stop offset="1" stopColor="#2a5ce6" />
             </linearGradient>
-            {dense
-              ? OG_PALETTE.map((entry, index) => (
-                  <linearGradient
-                    id={`${gradientId}-p${index}`}
-                    key={entry.dot}
-                    x1="0"
-                    x2="0.92"
-                    y1="0"
-                    y2="1"
-                  >
-                    <stop offset="0" stopColor={entry.from} />
-                    <stop offset="1" stopColor={entry.to} />
-                  </linearGradient>
-                ))
-              : null}
+            {OG_PALETTE.map((entry, index) => (
+              <linearGradient
+                id={`${gradientId}-p${index}`}
+                key={entry.dot}
+                x1="0"
+                x2="0.92"
+                y1="0"
+                y2="1"
+              >
+                <stop offset="0" stopColor={entry.from} />
+                <stop offset="1" stopColor={entry.to} />
+              </linearGradient>
+            ))}
             <marker
               id="og-arrow"
               markerHeight="7"
@@ -517,6 +522,7 @@ export function OntologyGraph({
               const active = selectedNode === node.id;
               const highlighted = highlightIds?.includes(node.id) ?? false;
               const radius = radiusById.get(node.id) ?? metrics.radius;
+              const paletteIndex = node.paletteIndex ?? paletteIndexFor(node.groupId ?? node.name);
               const pillText =
                 nodeMeta?.(node) ??
                 (node.evidence > 0
@@ -555,9 +561,9 @@ export function OntologyGraph({
                     cx={node.x}
                     cy={node.y}
                     fill={
-                      dense
-                        ? `url(#${gradientId}-p${paletteIndexFor(node.groupId ?? node.name)})`
-                        : `url(#${gradientId})`
+                      node.color && paletteIndexForColor(node.color) < 0
+                        ? node.color
+                        : `url(#${gradientId}-p${paletteIndex})`
                     }
                     r={radius}
                   />

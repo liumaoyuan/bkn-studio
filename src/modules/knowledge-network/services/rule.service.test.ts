@@ -64,6 +64,19 @@ describe("rule.service · request payloads", () => {
     );
   });
 
+  it("treats a missing rule-list endpoint as empty during silent loading", async () => {
+    getMock.mockRejectedValueOnce({
+      isAxiosError: true,
+      response: { status: 404 },
+    });
+    const { listKnowledgeNetworkRules } =
+      await import("@/modules/knowledge-network/services/rule.service");
+
+    await expect(
+      listKnowledgeNetworkRules("kn-1", { page: 1, pageSize: 1 }, { skipErrorToast: true }),
+    ).resolves.toEqual({ entries: [], totalCount: 0 });
+  });
+
   it("sends every listed instance to run", async () => {
     const { runKnowledgeNetworkRule } =
       await import("@/modules/knowledge-network/services/rule.service");

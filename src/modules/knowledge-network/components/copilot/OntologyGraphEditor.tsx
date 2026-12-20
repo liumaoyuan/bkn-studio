@@ -38,6 +38,7 @@ import {
   type GraphEdge,
   type GraphNode,
 } from "./ontology-graph.layout";
+import { OG_PALETTE, paletteIndexFor, paletteIndexForColor } from "./ontology-graph.palette";
 
 /** 画布上节点的位置（SVG 坐标）。 */
 export type GraphPosition = { x: number; y: number };
@@ -236,14 +237,19 @@ export function OntologyGraphEditor({
 
   const graphNodes = useMemo<GraphNode[]>(
     () =>
-      ir.objectTypes.map((object) => ({
-        id: object.id,
-        name: object.name,
-        properties: object.properties.length,
-        evidence: object.evidence?.length ?? 0,
-        x: 0,
-        y: 0,
-      })),
+      ir.objectTypes.map((object, index) => {
+        const explicitIndex = paletteIndexForColor(object.color);
+        return {
+          id: object.id,
+          name: object.name,
+          properties: object.properties.length,
+          evidence: object.evidence?.length ?? 0,
+          color: object.color,
+          paletteIndex: explicitIndex >= 0 ? explicitIndex : index % OG_PALETTE.length,
+          x: 0,
+          y: 0,
+        };
+      }),
     [ir.objectTypes],
   );
 
@@ -722,6 +728,19 @@ export function OntologyGraphEditor({
               <stop offset="0" stopColor="#77a4f8" />
               <stop offset="1" stopColor="#2a5ce6" />
             </linearGradient>
+            {OG_PALETTE.map((entry, index) => (
+              <linearGradient
+                id={`${gradientId}-p${index}`}
+                key={entry.dot}
+                x1="0"
+                x2="0.92"
+                y1="0"
+                y2="1"
+              >
+                <stop offset="0" stopColor={entry.from} />
+                <stop offset="1" stopColor={entry.to} />
+              </linearGradient>
+            ))}
             <marker
               id="oge-arrow"
               markerHeight="7"
@@ -843,7 +862,13 @@ export function OntologyGraphEditor({
                     className={styles.nodeCircle}
                     cx={position.x}
                     cy={position.y}
-                    fill={`url(#${gradientId})`}
+                    fill={
+                      node.color && paletteIndexForColor(node.color) < 0
+                        ? node.color
+                        : `url(#${gradientId}-p${
+                            node.paletteIndex ?? paletteIndexFor(node.groupId ?? node.name)
+                          })`
+                    }
                     r={radius}
                   />
                   <circle

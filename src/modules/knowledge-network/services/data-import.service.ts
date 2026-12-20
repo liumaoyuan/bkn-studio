@@ -485,7 +485,11 @@ export function resolveSheetLinkRelationMappings(input: {
   skipped: number;
 } {
   const datasetById = new Map(input.datasets.map((item) => [item.datasetId, item]));
-  const selectedDatasetIds = input.selectedDatasetIds ? new Set(input.selectedDatasetIds) : null;
+  const selectedDatasetIds = input.selectedDatasetIds
+    ? new Set(
+        Array.from(input.selectedDatasetIds, (value) => String(value).split("::")[0] ?? value),
+      )
+    : null;
   const candidates = new Map<string, DataImportSheetLinkRelationCandidate>();
   let skipped = 0;
 

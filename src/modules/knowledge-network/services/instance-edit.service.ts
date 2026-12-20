@@ -5,14 +5,18 @@
  * Conditions. See LICENSE for the full text.
  */
 
-import JSONBig from "json-bigint";
-
 import i18n from "@/app/locales/i18n";
 import {
   transformPrecisionSafeJSONRequest,
   transformPrecisionSafeJSONResponse,
 } from "@/framework/request/precision-safe-json";
 import { http } from "@/framework/request/http";
+import {
+  fieldValue,
+  propertyTypeToInput,
+  type EditorField,
+  type EditorValues,
+} from "../lib/instance-editor-values";
 import { getObjectTypeResourceDetail } from "@/modules/knowledge-network/services/object-type-resource.service";
 import {
   getKnowledgeNetworkObjectTypeDetail,
@@ -23,15 +27,8 @@ import {
   listKnowledgeNetworkRelationTypes,
 } from "@/modules/knowledge-network/services/relation-type.service";
 
-export type InstanceValues = Record<string, string | number | null | undefined>;
-export type InstanceField = {
-  resourceField: string;
-  name: string;
-  displayName: string;
-  type: string;
-  primaryKey: boolean;
-  required: boolean;
-};
+export type InstanceValues = EditorValues;
+export type InstanceField = EditorField & { resourceField: string };
 
 export type InstanceEditorSchema = {
   objectTypeId: string;
@@ -64,34 +61,6 @@ function toText(value: unknown): string {
     return String(value);
   }
   return "";
-}
-
-function propertyTypeToInput(type: string): "text" | "number" | "boolean" | "datetime" {
-  const normalized = type.toLowerCase();
-  if (
-    [
-      "integer",
-      "unsigned integer",
-      "unsigned_integer",
-      "large_integer",
-      "large integer",
-      "number",
-      "float",
-      "decimal",
-      "int",
-      "bigint",
-      "double",
-    ].includes(normalized)
-  ) {
-    return "number";
-  }
-  if (normalized.includes("bool")) {
-    return "boolean";
-  }
-  if (normalized.includes("date") || normalized.includes("time")) {
-    return "datetime";
-  }
-  return "text";
 }
 
 export { propertyTypeToInput };
@@ -162,7 +131,6 @@ export async function loadInstanceEditorSchema(
   };
 }
 
-const preciseJSON = JSONBig();
 const writeConfig = {
   headers: { "Content-Type": "application/json" },
   skipErrorToast: true,
@@ -172,26 +140,6 @@ const writeConfig = {
 
 function resourcePath(schema: InstanceEditorSchema) {
   return `/vega-backend/v1/resources/${encodeURIComponent(schema.resourceId)}`;
-}
-
-function fieldValue(field: InstanceField, raw: string | number | null): unknown {
-  if (raw === null || raw === "") return null;
-  const value = String(raw);
-  const input = propertyTypeToInput(field.type);
-  if (input === "number") {
-    const text = value.trim();
-    if (/^-?(?:0|[1-9]\d*)(?:\.\d+)?(?:[eE][+-]?\d+)?$/.test(text)) {
-      return preciseJSON.parse(text) as unknown;
-    }
-  } else if (input === "boolean") {
-    if (value === "true" || value === "1") return true;
-    if (value === "false" || value === "0") return false;
-  } else {
-    return value;
-  }
-  throw new Error(
-    i18n.t("knowledgeNetwork.instanceEditorInvalidValue", { field: field.displayName }),
-  );
 }
 
 function mappedValues(

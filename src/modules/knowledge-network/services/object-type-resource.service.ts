@@ -505,6 +505,17 @@ export async function queryObjectTypeResources(
     };
   }
 
+  const ingestionItems = ingestionPage.items
+    .filter(
+      (item) =>
+        !item.id.startsWith("data-ingestion:dataset:") || !item.tags?.includes("multi_table"),
+    )
+    .map((item) => ({
+      dataSourceId: query.dataSourceId,
+      id: item.id,
+      name: item.name,
+      operations: item.operations,
+    }));
   return {
     items: [
       ...(result.entries ?? []).map((item) => ({
@@ -514,24 +525,9 @@ export async function queryObjectTypeResources(
         name: item.name ?? item.id,
         operations: item.operations,
       })),
-      ...ingestionPage.items
-        .filter(
-          (item) =>
-            !item.id.startsWith("data-ingestion:dataset:") || !item.tags?.includes("multi_table"),
-        )
-        .map((item) => ({
-          dataSourceId: query.dataSourceId,
-          id: item.id,
-          name: item.name,
-          operations: item.operations,
-        })),
+      ...ingestionItems,
     ],
-    total:
-      (result.total_count ?? 0) +
-      ingestionPage.items.filter(
-        (item) =>
-          !item.id.startsWith("data-ingestion:dataset:") || !item.tags?.includes("multi_table"),
-      ).length,
+    total: (result.total_count ?? 0) + ingestionItems.length,
   };
 }
 
