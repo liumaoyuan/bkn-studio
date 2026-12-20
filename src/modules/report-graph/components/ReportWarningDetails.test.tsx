@@ -18,6 +18,7 @@ import { ReportWarningDetails } from "@/modules/report-graph/components/ReportWa
 import {
   WARNING_META,
   mergeReportWarnings,
+  warningTitleKey,
 } from "@/modules/report-graph/components/warning-details";
 
 describe("ReportWarningDetails", () => {
@@ -74,6 +75,15 @@ describe("ReportWarningDetails", () => {
     expect(screen.getByText("待审核事实已处理")).toBeInTheDocument();
     expect(screen.getByText("扫描件需要 OCR")).toBeInTheDocument();
     expect(screen.getByText(/当前待审核数量为 0/)).toBeInTheDocument();
+  });
+
+  it("uses the resolved title key when no facts remain pending review", () => {
+    expect(warningTitleKey("facts_require_review", 3)).toBe(
+      "reportGraph.warnings.factsRequireReview.title",
+    );
+    expect(warningTitleKey("facts_require_review", 0)).toBe(
+      "reportGraph.warnings.factsRequireReview.resolvedTitle",
+    );
   });
 
   it("explains quality evaluation and links to the evaluation workspace", () => {

@@ -2466,7 +2466,7 @@ export function ReportGraphWorkbenchScene() {
         </Space>
         {warnings.length ? (
           <Button onClick={() => void openReport(record.id)} size="small" type="link">
-            {t(warningTitleKey(warnings[0].code))} ·{" "}
+            {t(warningTitleKey(warnings[0].code, record.pending_review_count))} ·{" "}
             {t("reportGraph.warnings.openDetails", { count: warnings.length })}
           </Button>
         ) : null}
