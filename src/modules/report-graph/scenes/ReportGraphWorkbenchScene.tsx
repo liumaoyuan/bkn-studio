@@ -5316,6 +5316,7 @@ export function ReportGraphWorkbenchScene() {
           description={t("reportGraph.sync.failureHint")}
           showIcon
           message={t("reportGraph.sync.needsAttention", {
+            count: sync.failed,
             failed: sync.failed,
           })}
           type="error"
@@ -5324,6 +5325,7 @@ export function ReportGraphWorkbenchScene() {
         <Alert
           showIcon
           message={t("reportGraph.sync.inProgress", {
+            count: sync.pending + sync.processing,
             pending: sync.pending + sync.processing,
           })}
           type="info"

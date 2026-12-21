@@ -390,9 +390,15 @@ export const reportGraphEnUS = {
       reviewWarningHint:
         "Lower-confidence relations remain in the relational store but are not projected as confirmed facts. Approve or reject them in Review.",
       goReview: "Go to Review",
-      fallbackRetried: "Re-extracted {{count}} report(s) with the current model",
+      fallbackRetried: "Re-extracted {{count}} reports with the current model",
+      fallbackRetried_one: "Re-extracted {{count}} report with the current model",
+      fallbackRetried_other: "Re-extracted {{count}} reports with the current model",
       fallbackRetryFailed:
-        "Failed to re-extract {{count}} report(s); open details for more information",
+        "Failed to re-extract {{count}} reports; open details for more information",
+      fallbackRetryFailed_one:
+        "Failed to re-extract {{count}} report; open details for more information",
+      fallbackRetryFailed_other:
+        "Failed to re-extract {{count}} reports; open details for more information",
     },
     warnings: {
       title: "Warning details ({{count}})",
@@ -871,7 +877,11 @@ export const reportGraphEnUS = {
       empty: "No events or relation facts in this time range",
       emptyTitle: "No temporal facts to display yet",
       emptyPending:
-        "{{count}} event(s) are awaiting review. Reviewed events appear in the fishbone automatically.",
+        "{{count}} events are awaiting review. Reviewed events appear in the fishbone automatically.",
+      emptyPending_one:
+        "{{count}} event is awaiting review. Reviewed events appear in the fishbone automatically.",
+      emptyPending_other:
+        "{{count}} events are awaiting review. Reviewed events appear in the fishbone automatically.",
       emptyApproved:
         "This graph has no reviewed events or relation facts yet. Complete extraction and review first.",
       goReview: "Go to review",
@@ -983,10 +993,18 @@ export const reportGraphEnUS = {
       batchReject: "Reject selected",
       batchRejectTitle: "Reject pending reviews",
       batchRejectConfirm:
-        "Reject the {{count}} selected item(s)? Rejected items will be removed from the graph.",
-      batchReviewed: "Processed {{count}} selected item(s)",
+        "Reject the {{count}} selected items? Rejected items will be removed from the graph.",
+      batchRejectConfirm_one:
+        "Reject the {{count}} selected item? Rejected items will be removed from the graph.",
+      batchRejectConfirm_other:
+        "Reject the {{count}} selected items? Rejected items will be removed from the graph.",
+      batchReviewed: "Processed {{count}} selected items",
+      batchReviewed_one: "Processed {{count}} selected item",
+      batchReviewed_other: "Processed {{count}} selected items",
       batchReviewedPartial: "Batch review finished: {{succeeded}} succeeded and {{failed}} failed.",
-      batchFailedTitle: "{{count}} review item(s) failed",
+      batchFailedTitle: "{{count}} review items failed",
+      batchFailedTitle_one: "{{count}} review item failed",
+      batchFailedTitle_other: "{{count}} review items failed",
       batchFailedHint:
         "Successful items were refreshed. Failed items remain pending and can be submitted again without re-extracting the report.",
       batchRetryFailed: "Retry failed approvals",
@@ -995,8 +1013,16 @@ export const reportGraphEnUS = {
       alignmentBatchApproveTitle: "Confirm alignments in bulk",
       alignmentBatchApproveConfirm:
         "Merge each of the {{count}} instance groups into its recommended candidate. Other candidates in the same group leave the queue together.",
+      alignmentBatchApproveConfirm_one:
+        "Merge the {{count}} instance group into its recommended candidate. Other candidates in the same group leave the queue together.",
+      alignmentBatchApproveConfirm_other:
+        "Merge each of the {{count}} instance groups into its recommended candidate. Other candidates in the same group leave the queue together.",
       alignmentBatchRejectTitle: "Keep all groups separate",
       alignmentBatchRejectConfirm:
+        "Keep all {{count}} alignment groups separate without merging any candidate.",
+      alignmentBatchRejectConfirm_one:
+        "Keep the {{count}} alignment group separate without merging any candidate.",
+      alignmentBatchRejectConfirm_other:
         "Keep all {{count}} alignment groups separate without merging any candidate.",
       alignmentBatchApprove: "Confirm recommended",
       alignmentBatchReject: "Keep all separate",
@@ -1092,6 +1118,8 @@ export const reportGraphEnUS = {
       snapshotNotFound: "The requested revision snapshot was not found",
       changedFields: "Changed fields",
       eventSearchSummary: "{{count}} / {{total}} candidate events on this page",
+      eventSearchSummary_one: "{{count}} / {{total}} candidate events on this page",
+      eventSearchSummary_other: "{{count}} / {{total}} candidate events on this page",
     },
     sourceClaims: {
       title: "Source claims and current fact",
@@ -1133,7 +1161,9 @@ export const reportGraphEnUS = {
       error: "Error",
       retryCount: "Retry count",
       retryNow: "Retry graph sync",
-      needsAttention: "{{failed}} graph sync item(s) failed. The graph may be incomplete.",
+      needsAttention: "{{failed}} graph sync items failed. The graph may be incomplete.",
+      needsAttention_one: "{{failed}} graph sync item failed. The graph may be incomplete.",
+      needsAttention_other: "{{failed}} graph sync items failed. The graph may be incomplete.",
       failureHint:
         "Failed items are projections from relational facts into the BKN graph; the relational facts are not lost. The system retries automatically with backoff. If failures persist, inspect the reasons below or run a manual sync.",
       viewFailures: "View failure reasons",
@@ -1144,7 +1174,11 @@ export const reportGraphEnUS = {
       failureCount: "Count",
       failureLatest: "Latest failure",
       noFailures: "No current sync failures",
-      inProgress: "Graph sync is running in the background; {{pending}} item(s) are still pending.",
+      inProgress: "Graph sync is running in the background; {{pending}} items are still pending.",
+      inProgress_one:
+        "Graph sync is running in the background; {{pending}} item is still pending.",
+      inProgress_other:
+        "Graph sync is running in the background; {{pending}} items are still pending.",
       autoHint:
         "The graph syncs automatically after extraction and review. Manual sync is normally unnecessary; use “Sync graph now” only when failures are shown.",
       historyTitle: "Projection sync history",

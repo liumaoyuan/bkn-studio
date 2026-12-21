@@ -64,7 +64,11 @@ export const dataCatalogEnUS = {
       },
       defaultTable: "Default table",
       fieldCount: "{{count}} fields",
+      fieldCount_one: "{{count}} field",
+      fieldCount_other: "{{count}} fields",
       recordCount: "{{count}} records",
+      recordCount_one: "{{count}} record",
+      recordCount_other: "{{count}} records",
       viewTable: "View Details",
       buildTableIndex: "Build Index",
       tabDetail: "Detail",
@@ -145,6 +149,10 @@ export const dataCatalogEnUS = {
       },
       ingestionRunsTitle: "Ingestion Runs ({{spaces}} data spaces)",
       ingestionBoundedHint:
+        "To keep large deployments responsive, each data space loads the latest {{count}} runs; active tasks are loaded additionally.",
+      ingestionBoundedHint_one:
+        "To keep large deployments responsive, each data space loads the latest {{count}} run; active tasks are loaded additionally.",
+      ingestionBoundedHint_other:
         "To keep large deployments responsive, each data space loads the latest {{count}} runs; active tasks are loaded additionally.",
       columns: {
         task: "Task ID",

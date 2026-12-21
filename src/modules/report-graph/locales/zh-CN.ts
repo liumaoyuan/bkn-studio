@@ -375,7 +375,11 @@ export const reportGraphZhCN = {
         "中低置信度关系已保留在关系库，但未作为确定事实入图。进入“审核”批量通过或拒绝后即可处理。",
       goReview: "前往审核",
       fallbackRetried: "已用当前模型重新抽取 {{count}} 份报文",
+      fallbackRetried_one: "已用当前模型重新抽取 {{count}} 份报文",
+      fallbackRetried_other: "已用当前模型重新抽取 {{count}} 份报文",
       fallbackRetryFailed: "{{count}} 份报文重新抽取失败，请查看详情",
+      fallbackRetryFailed_one: "{{count}} 份报文重新抽取失败，请查看详情",
+      fallbackRetryFailed_other: "{{count}} 份报文重新抽取失败，请查看详情",
     },
     warnings: {
       title: "警告说明（{{count}} 项）",
@@ -804,6 +808,8 @@ export const reportGraphZhCN = {
       empty: "当前时间范围内没有事件或关系事实",
       emptyTitle: "暂时没有可展示的时间事实",
       emptyPending: "当前有 {{count}} 项事件待审核。完成审核后，事件会自动进入鱼骨图。",
+      emptyPending_one: "当前有 {{count}} 项事件待审核。完成审核后，事件会自动进入鱼骨图。",
+      emptyPending_other: "当前有 {{count}} 项事件待审核。完成审核后，事件会自动进入鱼骨图。",
       emptyApproved: "当前图谱没有已审核的事件或关系事实，请先完成抽取和审核。",
       goReview: "前往审核",
     },
@@ -909,9 +915,15 @@ export const reportGraphZhCN = {
       batchReject: "批量拒绝",
       batchRejectTitle: "批量拒绝待审项",
       batchRejectConfirm: "确定拒绝选中的 {{count}} 项吗？拒绝后将不再进入图谱。",
+      batchRejectConfirm_one: "确定拒绝选中的 {{count}} 项吗？拒绝后将不再进入图谱。",
+      batchRejectConfirm_other: "确定拒绝选中的 {{count}} 项吗？拒绝后将不再进入图谱。",
       batchReviewed: "已批量处理 {{count}} 项",
+      batchReviewed_one: "已批量处理 {{count}} 项",
+      batchReviewed_other: "已批量处理 {{count}} 项",
       batchReviewedPartial: "批量处理完成：成功 {{succeeded}} 项，失败 {{failed}} 项。",
       batchFailedTitle: "有 {{count}} 项审核失败",
+      batchFailedTitle_one: "有 {{count}} 项审核失败",
+      batchFailedTitle_other: "有 {{count}} 项审核失败",
       batchFailedHint:
         "已成功的项目已刷新；失败项目仍保留在待审队列，可直接重新提交，不需要重新抽取。",
       batchRetryFailed: "重新审批失败项",
@@ -920,8 +932,16 @@ export const reportGraphZhCN = {
       alignmentBatchApproveTitle: "批量确认对齐",
       alignmentBatchApproveConfirm:
         "将按每个实例组的推荐候选执行合并，共 {{count}} 个实例组；同组其他候选会一并离开待审队列。",
+      alignmentBatchApproveConfirm_one:
+        "将按每个实例组的推荐候选执行合并，共 {{count}} 个实例组；同组其他候选会一并离开待审队列。",
+      alignmentBatchApproveConfirm_other:
+        "将按每个实例组的推荐候选执行合并，共 {{count}} 个实例组；同组其他候选会一并离开待审队列。",
       alignmentBatchRejectTitle: "批量保留独立",
       alignmentBatchRejectConfirm:
+        "将 {{count}} 个对齐实例组全部保留为独立实体或事件，不执行合并。",
+      alignmentBatchRejectConfirm_one:
+        "将 {{count}} 个对齐实例组全部保留为独立实体或事件，不执行合并。",
+      alignmentBatchRejectConfirm_other:
         "将 {{count}} 个对齐实例组全部保留为独立实体或事件，不执行合并。",
       alignmentBatchApprove: "按推荐项批量确认",
       alignmentBatchReject: "全部保留独立",
@@ -1015,6 +1035,8 @@ export const reportGraphZhCN = {
       snapshotNotFound: "未找到指定修订版本快照",
       changedFields: "变更字段",
       eventSearchSummary: "本页 {{count}} / 共 {{total}} 个候选事件",
+      eventSearchSummary_one: "本页 {{count}} / 共 {{total}} 个候选事件",
+      eventSearchSummary_other: "本页 {{count}} / 共 {{total}} 个候选事件",
     },
     sourceClaims: {
       title: "来源声明与当前事实",
@@ -1057,6 +1079,8 @@ export const reportGraphZhCN = {
       retryCount: "重试次数",
       retryNow: "重试图同步",
       needsAttention: "图谱同步有 {{failed}} 项失败，当前图谱可能不完整。",
+      needsAttention_one: "图谱同步有 {{failed}} 项失败，当前图谱可能不完整。",
+      needsAttention_other: "图谱同步有 {{failed}} 项失败，当前图谱可能不完整。",
       failureHint:
         "失败项来自关系数据库事实到 BKN 图谱的投影队列，不是关系事实丢失。系统会按退避策略自动重试；如果失败持续存在，请打开下方失败原因或点击重试同步。",
       viewFailures: "查看失败原因",
@@ -1068,6 +1092,8 @@ export const reportGraphZhCN = {
       failureLatest: "最近失败",
       noFailures: "当前没有同步失败项",
       inProgress: "后台正在同步图谱，当前还有 {{pending}} 项等待处理。",
+      inProgress_one: "后台正在同步图谱，当前还有 {{pending}} 项等待处理。",
+      inProgress_other: "后台正在同步图谱，当前还有 {{pending}} 项等待处理。",
       autoHint:
         "抽取和审核完成后系统会自动同步图谱，通常无需手动操作；只有出现“失败”时才需要点击“立即同步图谱”。",
       historyTitle: "投影同步历史",

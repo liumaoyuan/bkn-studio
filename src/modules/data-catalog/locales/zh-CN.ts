@@ -61,7 +61,11 @@ export const dataCatalogZhCN = {
       },
       defaultTable: "默认表",
       fieldCount: "{{count}} 个字段",
+      fieldCount_one: "{{count}} 个字段",
+      fieldCount_other: "{{count}} 个字段",
       recordCount: "{{count}} 条记录",
+      recordCount_one: "{{count}} 条记录",
+      recordCount_other: "{{count}} 条记录",
       viewTable: "查看详情",
       buildTableIndex: "建立索引",
       tabDetail: "详情",
@@ -135,6 +139,10 @@ export const dataCatalogZhCN = {
       },
       ingestionRunsTitle: "数据入库任务（{{spaces}} 个数据空间）",
       ingestionBoundedHint:
+        "为保障大数据量下的响应，每个数据空间加载最近 {{count}} 条运行记录；活动任务会额外加载。",
+      ingestionBoundedHint_one:
+        "为保障大数据量下的响应，每个数据空间加载最近 {{count}} 条运行记录；活动任务会额外加载。",
+      ingestionBoundedHint_other:
         "为保障大数据量下的响应，每个数据空间加载最近 {{count}} 条运行记录；活动任务会额外加载。",
       columns: {
         task: "任务 ID",
