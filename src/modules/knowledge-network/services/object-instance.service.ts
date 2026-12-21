@@ -74,7 +74,9 @@ function resolveScope({ networkId, objectTypeId, branch }: InstanceScope): Requi
 function path({ networkId, objectTypeId }: InstanceScope) {
   const network = encodeURIComponent(networkId);
   const objectType = encodeURIComponent(objectTypeId);
-  return "/bkn-backend/v1/knowledge-networks/" + network + "/object-types/" + objectType + "/instances";
+  return (
+    "/bkn-backend/v1/knowledge-networks/" + network + "/object-types/" + objectType + "/instances"
+  );
 }
 
 export async function getInstanceSchema(
@@ -86,7 +88,11 @@ export async function getInstanceSchema(
     ...options,
     params: { branch: scope.branch },
   });
-  if (data?.object_type_id !== scope.objectTypeId || !data.primary_keys?.length || !data.fields?.length) {
+  if (
+    data?.object_type_id !== scope.objectTypeId ||
+    !data.primary_keys?.length ||
+    !data.fields?.length
+  ) {
     throw unsupported();
   }
   const keys = new Set(data.primary_keys);
@@ -138,9 +144,10 @@ function payload(input: InstanceCreateInput | InstanceDeleteInput | InstanceUpda
   const body = {
     ...("properties" in input && { properties: input.properties }),
     ...("primaryKeyValues" in input && { primary_key_values: input.primaryKeyValues }),
-    ...("expectedCurrentValues" in input && input.expectedCurrentValues !== undefined && {
-      expected_current_values: input.expectedCurrentValues,
-    }),
+    ...("expectedCurrentValues" in input &&
+      input.expectedCurrentValues !== undefined && {
+        expected_current_values: input.expectedCurrentValues,
+      }),
   };
   for (const fields of Object.values(body)) {
     if (!fields) continue;

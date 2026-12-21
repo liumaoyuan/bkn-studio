@@ -700,7 +700,8 @@ export const networkPart = {
   instanceBatchBytes: "请求体超过 8 MiB，请拆分后再提交。",
   instanceBatchInvalidResponse: "无法确认批量写入结果，请先按主键核实数据，勿直接重试。",
   instanceEditorUnavailable: "当前实例没有可执行的操作，请检查写入权限和传入的属性。",
-  instanceEditorEventWarning: "实例已写入，但变更事件未入队。请联系管理员核对规则和清理任务，勿重复提交。",
+  instanceEditorEventWarning:
+    "实例已写入，但变更事件未入队。请联系管理员核对规则和清理任务，勿重复提交。",
   instanceEditorLinkSection: "新增关系（写连接字段）",
   instanceEditorLinkAdd: "关联",
   instanceEditorLinkTitle: "关联关系 · {{name}}",

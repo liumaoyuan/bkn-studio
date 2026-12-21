@@ -17,6 +17,20 @@ import type {
 
 import { InstanceGraphSection } from "./InstanceGraphSection";
 
+vi.mock("@/framework/context/use-app-services", () => ({
+  useAppServices: () => ({
+    message: {
+      error: vi.fn(),
+      success: vi.fn(),
+      warning: vi.fn(),
+    },
+  }),
+}));
+
+vi.mock("@/modules/knowledge-network/components/instance-mount/InstanceEvidenceGallery", () => ({
+  InstanceEvidenceGallery: () => null,
+}));
+
 const loadInstanceGraphMock = vi.hoisted(() => vi.fn());
 const expandInstanceNeighborsMock = vi.hoisted(() => vi.fn());
 

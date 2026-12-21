@@ -18,7 +18,17 @@ export function initialPreflightSelection(
   mode: PreflightSelectionMode,
 ): string[] {
   if (mode === "none") return [];
-  return rows.filter((row) => row.rows > 0 && row.objects.length > 0).map((row) => row.id);
+  const selected: string[] = [];
+  const coveredObjects = new Set<string>();
+  for (const row of rows) {
+    if (row.rows <= 0 || row.objects.length === 0) continue;
+    if (row.objects.every((objectType) => coveredObjects.has(objectType))) {
+      continue;
+    }
+    selected.push(row.id);
+    row.objects.forEach((objectType) => coveredObjects.add(objectType));
+  }
+  return selected;
 }
 
 export function chosenImportablePreflightRows<T extends ImportablePreflightRow>(
@@ -27,4 +37,16 @@ export function chosenImportablePreflightRows<T extends ImportablePreflightRow>(
 ): T[] {
   const selected = new Set(selectedIds);
   return rows.filter((row) => selected.has(row.id) && row.rows > 0 && row.objects.length > 0);
+}
+
+export function orderPreflightRowsForReview<T extends ImportablePreflightRow>(
+  rows: readonly T[],
+): T[] {
+  const importable: T[] = [];
+  const attention: T[] = [];
+  for (const row of rows) {
+    if (row.rows > 0 && row.objects.length > 0) importable.push(row);
+    else attention.push(row);
+  }
+  return [...importable, ...attention];
 }

@@ -5,7 +5,18 @@
  * Conditions. See LICENSE for the full text.
  */
 
-import { Alert, Input, Modal, Pagination, Select, Space, Table, Tag, Typography } from "antd";
+import {
+  Alert,
+  Image,
+  Input,
+  Modal,
+  Pagination,
+  Select,
+  Space,
+  Table,
+  Tag,
+  Typography,
+} from "antd";
 import type { ColumnsType } from "antd/es/table";
 import { useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -18,6 +29,7 @@ import type {
   DataIngestionDatasetRecord,
   DataIngestionSpace,
 } from "@/modules/data-ingestion/types/data-ingestion";
+import { isImageCapableDataset } from "@/modules/knowledge-network/services/instance-evidence-batch.service";
 import { instanceMountService } from "@/modules/knowledge-network/services/instance-mount.service";
 import type {
   InstanceMount,
@@ -26,16 +38,22 @@ import type {
 
 const { Text } = Typography;
 const RECORD_PAGE_SIZE = 20;
+const MEDIA_RECORD_PAGE_SIZE = 100;
+const MAX_MEDIA_RECORD_PAGES = 20;
+const IMAGE_EXTENSION = /\.(?:avif|bmp|gif|jpe?g|png|webp)$/i;
+const EVIDENCE_DATASET_PREFIX = "实例图片证据-";
 
 interface InstanceDataMountModalProps {
   instanceDisplay: string;
   instanceIdentity?: Record<string, string | number | boolean>;
+  mediaOnly?: boolean;
   networkId: string;
   objectTypeId: string;
   objectTypeName: string;
   onCancel: () => void;
   onMounted: (complete: boolean) => void;
   open: boolean;
+  syncMediaEvidence?: boolean;
 }
 
 function payloadString(record: DataIngestionDatasetRecord, key: string) {
@@ -65,21 +83,82 @@ function recordPreview(record: DataIngestionDatasetRecord) {
   }
 }
 
+function isImageRecord(record: DataIngestionDatasetRecord) {
+  const mediaType = payloadString(record, "media_type").toLowerCase();
+  if (record.data_type === "image" || mediaType.startsWith("image/")) {
+    return true;
+  }
+  return IMAGE_EXTENSION.test(payloadString(record, "filename") || record.source_object || "");
+}
+
 function formatTime(value: string) {
   if (!value) return "-";
   const date = new Date(value);
   return Number.isNaN(date.getTime()) ? value : date.toLocaleString();
 }
 
+function IngestedImageThumbnail({
+  record,
+  spaceId,
+}: {
+  record: DataIngestionDatasetRecord;
+  spaceId: string;
+}) {
+  const [url, setUrl] = useState("");
+
+  useEffect(() => {
+    if (!spaceId || !record.run_id) {
+      setUrl("");
+      return;
+    }
+    let active = true;
+    let objectUrl = "";
+    setUrl("");
+    void dataIngestionService
+      .getRunAssetPreviewForSpace(spaceId, record.run_id)
+      .then((blob) => {
+        objectUrl = URL.createObjectURL(blob);
+        if (active) {
+          setUrl(objectUrl);
+        } else {
+          URL.revokeObjectURL(objectUrl);
+        }
+      })
+      .catch(() => {
+        if (active) setUrl("");
+      });
+    return () => {
+      active = false;
+      if (objectUrl) URL.revokeObjectURL(objectUrl);
+    };
+  }, [record.run_id, spaceId]);
+
+  if (!url) {
+    return <div aria-hidden style={{ height: 42, width: 56 }} />;
+  }
+  return (
+    <Image
+      alt={recordTitle(record)}
+      height={42}
+      preview
+      src={url}
+      style={{ borderRadius: 6, objectFit: "cover" }}
+      width={56}
+    />
+  );
+}
+
 export function InstanceDataMountModal({
   instanceDisplay,
   instanceIdentity,
+  mediaOnly = false,
   networkId,
   objectTypeId,
   objectTypeName,
   onCancel,
   onMounted,
   open,
+  syncMediaEvidence = true,
 }: InstanceDataMountModalProps) {
   const { t } = useTranslation();
   const { message } = useAppServices();
@@ -150,13 +229,24 @@ export function InstanceDataMountModal({
     setDatasetId("");
     setDatasets([]);
     setRecords([]);
+    setRecordPage(1);
     setRecordTotal(0);
     setSelectedRecordsByKey({});
     setError("");
     void dataIngestionService
       .listDatasetsForSpace(spaceId)
       .then((items) => {
-        if (active) setDatasets(items);
+        if (!active) return;
+        setDatasets(items);
+        if (!mediaOnly) return;
+        const mediaDatasets = items.filter(isImageCapableDataset);
+        const preferredDataset =
+          mediaDatasets.find((item) => item.name === `${EVIDENCE_DATASET_PREFIX}${networkId}`) ??
+          (mediaDatasets.length === 1 ? mediaDatasets[0] : null);
+        if (preferredDataset) {
+          setDatasetId(preferredDataset.id);
+          setRecordPage(1);
+        }
       })
       .catch((loadError) => {
         if (active) setError(extractRequestErrorMessage(loadError));
@@ -167,9 +257,10 @@ export function InstanceDataMountModal({
     return () => {
       active = false;
     };
-  }, [open, spaceId]);
+  }, [mediaOnly, networkId, open, spaceId]);
 
   useEffect(() => {
+    if (mediaOnly) return;
     if (!open || !spaceId || !datasetId) {
       setRecords([]);
       setRecordTotal(0);
@@ -206,7 +297,54 @@ export function InstanceDataMountModal({
       active = false;
       window.clearTimeout(timer);
     };
-  }, [datasetId, open, recordPage, recordQuery, spaceId]);
+  }, [datasetId, mediaOnly, open, recordPage, recordQuery, spaceId]);
+
+  useEffect(() => {
+    if (!mediaOnly) return;
+    if (!open || !spaceId || !datasetId) {
+      setRecords([]);
+      setRecordTotal(0);
+      setLoadingRecords(false);
+      return;
+    }
+    let active = true;
+    setLoadingRecords(true);
+    setRecords([]);
+    setRecordTotal(0);
+    setError("");
+    const timer = window.setTimeout(
+      () => {
+        void (async () => {
+          const images: DataIngestionDatasetRecord[] = [];
+          for (let page = 1; page <= MAX_MEDIA_RECORD_PAGES; page += 1) {
+            const result = await dataIngestionService.listRecordsForSpace(spaceId, datasetId, {
+              page,
+              pageSize: MEDIA_RECORD_PAGE_SIZE,
+              query: recordQuery,
+            });
+            images.push(...result.items.filter(isImageRecord));
+            if (result.items.length === 0 || page * MEDIA_RECORD_PAGE_SIZE >= result.total) {
+              break;
+            }
+          }
+          if (!active) return;
+          setRecords(images);
+          setRecordTotal(images.length);
+        })()
+          .catch((loadError) => {
+            if (active) setError(extractRequestErrorMessage(loadError));
+          })
+          .finally(() => {
+            if (active) setLoadingRecords(false);
+          });
+      },
+      recordQuery.trim() ? 250 : 0,
+    );
+    return () => {
+      active = false;
+      window.clearTimeout(timer);
+    };
+  }, [datasetId, mediaOnly, open, recordQuery, spaceId]);
 
   const selectedSpace = spaces.find((item) => item.id === spaceId) ?? null;
   const selectedDataset = datasets.find((item) => item.id === datasetId) ?? null;
@@ -214,6 +352,15 @@ export function InstanceDataMountModal({
     () => Object.values(selectedRecordsByKey),
     [selectedRecordsByKey],
   );
+  const visibleDatasets = useMemo(
+    () => (mediaOnly ? datasets.filter(isImageCapableDataset) : datasets),
+    [datasets, mediaOnly],
+  );
+  const visibleRecords = useMemo(() => {
+    if (!mediaOnly) return records;
+    const start = (recordPage - 1) * RECORD_PAGE_SIZE;
+    return records.slice(start, start + RECORD_PAGE_SIZE);
+  }, [mediaOnly, recordPage, records]);
 
   const columns = useMemo<ColumnsType<DataIngestionDatasetRecord>>(
     () => [
@@ -222,13 +369,16 @@ export function InstanceDataMountModal({
         ellipsis: true,
         key: "source",
         render: (_value, record) => (
-          <Space direction="vertical" size={0}>
-            <Text strong ellipsis={{ tooltip: recordTitle(record) }}>
-              {recordTitle(record)}
-            </Text>
-            <Text code type="secondary">
-              {record.stable_record_id.slice(0, 16)}
-            </Text>
+          <Space align="center" size={10}>
+            {mediaOnly ? <IngestedImageThumbnail record={record} spaceId={spaceId} /> : null}
+            <Space direction="vertical" size={0}>
+              <Text strong ellipsis={{ tooltip: recordTitle(record) }}>
+                {recordTitle(record)}
+              </Text>
+              <Text code type="secondary">
+                {record.stable_record_id.slice(0, 16)}
+              </Text>
+            </Space>
           </Space>
         ),
         title: t("knowledgeNetwork.instanceMount.dataSelector.record"),
@@ -257,7 +407,7 @@ export function InstanceDataMountModal({
         width: 180,
       },
     ],
-    [t],
+    [mediaOnly, spaceId, t],
   );
 
   async function submit() {
@@ -285,7 +435,7 @@ export function InstanceDataMountModal({
             ? record.payload.file_size
             : 0,
       media_type: payloadString(record, "media_type"),
-      mount_kind: mountKind,
+      mount_kind: mediaOnly ? ("evidence" as const) : mountKind,
       origin: "manual" as const,
       reason: mountReason.trim(),
       record_id: record.id,
@@ -301,6 +451,7 @@ export function InstanceDataMountModal({
       target_kn_id: networkId,
       target_object_type_id: objectTypeId,
       target_scope: targetScope,
+      sync_media_evidence: syncMediaEvidence,
     }));
     try {
       const batchItems = await instanceMountService.batchCreateAll(payloads);
@@ -370,14 +521,23 @@ export function InstanceDataMountModal({
       onCancel={onCancel}
       onOk={() => void submit()}
       open={open}
-      title={t("knowledgeNetwork.instanceMount.dataSelector.title", {
-        target: instanceDisplay || objectTypeName,
-      })}
+      title={t(
+        mediaOnly
+          ? "knowledgeNetwork.instanceMount.mediaSelector.title"
+          : "knowledgeNetwork.instanceMount.dataSelector.title",
+        {
+          target: instanceDisplay || objectTypeName,
+        },
+      )}
       width={1040}
     >
       <Space direction="vertical" size={16} style={{ width: "100%" }}>
         <Alert
-          description={t("knowledgeNetwork.instanceMount.dataSelector.description")}
+          description={t(
+            mediaOnly
+              ? "knowledgeNetwork.instanceMount.mediaSelector.description"
+              : "knowledgeNetwork.instanceMount.dataSelector.description",
+          )}
           message={
             instanceIdentity
               ? t("knowledgeNetwork.instanceMount.dataSelector.instanceTarget", {
@@ -394,6 +554,13 @@ export function InstanceDataMountModal({
         {!loadingSpaces && readySpaces.length === 0 ? (
           <Alert
             message={t("knowledgeNetwork.instanceMount.dataSelector.noReadySpace")}
+            showIcon
+            type="warning"
+          />
+        ) : null}
+        {mediaOnly && spaceId && !loadingDatasets && visibleDatasets.length === 0 ? (
+          <Alert
+            message={t("knowledgeNetwork.instanceMount.mediaSelector.noMediaDataset")}
             showIcon
             type="warning"
           />
@@ -423,11 +590,15 @@ export function InstanceDataMountModal({
               setSelectedRecordsByKey({});
             }}
             optionFilterProp="label"
-            options={datasets.map((item) => ({
+            options={visibleDatasets.map((item) => ({
               label: item.name,
               value: item.id,
             }))}
-            placeholder={t("knowledgeNetwork.instanceMount.dataSelector.datasetPlaceholder")}
+            placeholder={t(
+              mediaOnly
+                ? "knowledgeNetwork.instanceMount.mediaSelector.datasetPlaceholder"
+                : "knowledgeNetwork.instanceMount.dataSelector.datasetPlaceholder",
+            )}
             showSearch
             style={{ minWidth: 280 }}
             value={datasetId || undefined}
@@ -447,9 +618,17 @@ export function InstanceDataMountModal({
 
         <Table<DataIngestionDatasetRecord>
           columns={columns}
-          dataSource={records}
-          loading={loadingRecords}
-          locale={{ emptyText: t("knowledgeNetwork.instanceMount.dataSelector.emptyRecords") }}
+          dataSource={visibleRecords}
+          loading={loadingRecords || (mediaOnly && loadingDatasets)}
+          locale={{
+            emptyText: t(
+              mediaOnly
+                ? !loadingDatasets && !datasetId
+                  ? "knowledgeNetwork.instanceMount.mediaSelector.chooseDataset"
+                  : "knowledgeNetwork.instanceMount.mediaSelector.emptyImages"
+                : "knowledgeNetwork.instanceMount.dataSelector.emptyRecords",
+            ),
+          }}
           pagination={false}
           rowKey="id"
           rowSelection={{
@@ -506,7 +685,7 @@ export function InstanceDataMountModal({
                 </span>
                 <span>
                   {t("knowledgeNetwork.instanceMount.previewRelation")}:{" "}
-                  {t(`knowledgeNetwork.instanceMount.kinds.${mountKind}`)}
+                  {t(`knowledgeNetwork.instanceMount.kinds.${mediaOnly ? "evidence" : mountKind}`)}
                 </span>
               </Space>
             }
@@ -517,17 +696,19 @@ export function InstanceDataMountModal({
         ) : null}
 
         <Space direction="vertical" size={10} style={{ width: "100%" }}>
-          <Select<InstanceMountKind>
-            onChange={setMountKind}
-            options={(
-              ["evidence", "supporting_data", "source_attachment", "reference"] as const
-            ).map((value) => ({
-              label: t(`knowledgeNetwork.instanceMount.kinds.${value}`),
-              value,
-            }))}
-            style={{ width: "100%" }}
-            value={mountKind}
-          />
+          {!mediaOnly ? (
+            <Select<InstanceMountKind>
+              onChange={setMountKind}
+              options={(
+                ["evidence", "supporting_data", "source_attachment", "reference"] as const
+              ).map((value) => ({
+                label: t(`knowledgeNetwork.instanceMount.kinds.${value}`),
+                value,
+              }))}
+              style={{ width: "100%" }}
+              value={mountKind}
+            />
+          ) : null}
           <Input.TextArea
             maxLength={1000}
             onChange={(event) => setMountReason(event.target.value)}

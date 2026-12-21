@@ -7,7 +7,10 @@
 
 import i18n from "@/app/locales/i18n";
 
-import type { ObjectInstanceEditorTarget, ObjectInstanceMutation } from "../contracts/instance-editor";
+import type {
+  ObjectInstanceEditorTarget,
+  ObjectInstanceMutation,
+} from "../contracts/instance-editor";
 import type { InstanceSchema } from "../contracts/object-instance";
 import {
   fieldValue,
@@ -15,26 +18,28 @@ import {
   type EditorField,
   type EditorValues,
 } from "../lib/instance-editor-values";
-import {
-  createInstance,
-  deleteInstance,
-  updateInstance,
-} from "./object-instance.service";
+import { createInstance, deleteInstance, updateInstance } from "./object-instance.service";
 
 function unsupported() {
   return new Error(i18n.t("knowledgeNetwork.instanceEditorUnsupported"));
 }
 
 function scalar(value: unknown): value is string | number | boolean | null {
-  return value === null || typeof value === "string" || typeof value === "boolean" ||
-    (typeof value === "number" && Number.isFinite(value) &&
-      (!Number.isInteger(value) || Number.isSafeInteger(value)));
+  return (
+    value === null ||
+    typeof value === "string" ||
+    typeof value === "boolean" ||
+    (typeof value === "number" &&
+      Number.isFinite(value) &&
+      (!Number.isInteger(value) || Number.isSafeInteger(value)))
+  );
 }
 
 function asInput(field: EditorField, value: string | number | boolean | null) {
   if (value === null) return "";
   if (propertyTypeToInput(field.type) === "boolean") {
-    return String(fieldValue(field, value) ?? "");
+    const normalized = fieldValue(field, value);
+    return typeof normalized === "boolean" ? String(normalized) : "";
   }
   return String(value);
 }
@@ -42,9 +47,9 @@ function asInput(field: EditorField, value: string | number | boolean | null) {
 // Keep the snapshot separate from the form. An edit can only write fields present in that snapshot.
 export function prepareEditor(schema: InstanceSchema, target: ObjectInstanceEditorTarget) {
   if (schema.objectTypeId !== target.objectTypeId) throw unsupported();
-  const original = target.mode === "create" ? target.defaults ?? {} : target.original;
-  const keys: Record<string, unknown> = Object.create(null);
-  const initial: EditorValues = Object.create(null);
+  const original = target.mode === "create" ? (target.defaults ?? {}) : target.original;
+  const keys: Record<string, unknown> = {};
+  const initial: EditorValues = {};
   const fields: EditorField[] = [];
   for (const field of schema.fields) {
     if (target.mode === "delete" && !field.primaryKey) continue;
@@ -56,11 +61,14 @@ export function prepareEditor(schema: InstanceSchema, target: ObjectInstanceEdit
       keys[field.name] = fieldValue(field, value);
     }
     if (target.mode === "edit" && value === undefined) continue;
-    if (!field.primaryKey && /^(json|vector|point|shape|object|array|binary)$/i.test(field.type)) continue;
+    if (!field.primaryKey && /^(json|vector|point|shape|object|array|binary)$/i.test(field.type))
+      continue;
     if (value !== undefined) {
       if (!scalar(value)) {
         if (!field.primaryKey && target.mode === "edit") continue;
-        throw new Error(i18n.t("knowledgeNetwork.instanceEditorInvalidValue", { field: field.displayName }));
+        throw new Error(
+          i18n.t("knowledgeNetwork.instanceEditorInvalidValue", { field: field.displayName }),
+        );
       }
       initial[field.name] = asInput(field, value);
     }
@@ -77,8 +85,8 @@ export async function writeEditor(
 ): Promise<ObjectInstanceMutation> {
   const { fields, keys, initial } = prepareEditor(schema, target);
   const options = { skipErrorToast: true };
-  const properties: Record<string, unknown> = Object.create(null);
-  const expected: Record<string, unknown> = Object.create(null);
+  const properties: Record<string, unknown> = {};
+  const expected: Record<string, unknown> = {};
   if (action !== "delete") {
     for (const field of fields) {
       const name = field.name;
@@ -93,7 +101,8 @@ export async function writeEditor(
           !field.editable ||
           field.primaryKey ||
           String(raw ?? "") === initial[name]
-        ) continue;
+        )
+          continue;
         const previous = target.original[name];
         if (!scalar(previous)) throw unsupported();
         // Preserve the distinction between an existing empty string and a null field.

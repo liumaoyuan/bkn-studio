@@ -188,4 +188,22 @@ describe("buildDataImportMapping", () => {
       },
     ]);
   });
+
+  it("does not invent mappings when the backend returned no suggestion", () => {
+    const source = preview();
+    source.mapping = { objects: [] };
+    source.sourceFields = [
+      {
+        name: "device_code",
+        type: "string",
+        distinctCount: 1,
+        nullRate: 0,
+        samples: ["EQ-001"],
+      },
+    ];
+
+    const mapping = buildDataImportMapping(source, {}, {}, "system");
+
+    expect(mapping.objects.flatMap((item) => item.fields)).toEqual([]);
+  });
 });

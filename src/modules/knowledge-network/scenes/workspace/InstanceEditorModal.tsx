@@ -5,26 +5,25 @@
  * Conditions. See LICENSE for the full text.
  */
 
-import { Alert, Modal, Select } from "antd";
+import { Alert, App, Modal, Select } from "antd";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 
-import {
-  editorError,
-  InstanceEditorDialog,
-} from "../../components/instance-editor/InstanceEditorDialog";
+import { editorError } from "../../components/instance-editor/instance-editor-error";
+import { ObjectInstanceEditorModal } from "../ObjectInstanceEditorModal";
 import { AppButton } from "@/framework/ui/common/AppButton";
+import type { InstanceSchema } from "@/modules/knowledge-network/contracts/object-instance";
 import type { InstanceGraphNode } from "@/modules/knowledge-network/services/instance-graph.service";
 import {
-  createInstance,
-  deleteInstance,
   linkInstanceRelation,
-  loadInstanceEditorSchema,
   loadRelationTargets,
-  updateInstance,
-  type InstanceEditorSchema,
   type RelationLinkTarget,
 } from "@/modules/knowledge-network/services/instance-edit.service";
+import {
+  prepareEditor,
+  writeEditor,
+} from "@/modules/knowledge-network/services/object-instance-editor.service";
+import { getInstanceSchema } from "@/modules/knowledge-network/services/object-instance.service";
 
 type EditorState =
   | { mode: "create"; objectTypeId: string; objectTypeName: string }
@@ -41,70 +40,101 @@ type Props = {
 export function InstanceEditorModal(props: Props) {
   const { state, relation, networkId } = props;
   if (!state && !relation) return null;
-  const typeId = state?.mode === "create" ? state.objectTypeId : (state?.node ?? relation?.node)?.objectTypeId;
-  const nodeId = state?.mode === "edit" ? state.node.id : relation?.node.id;
+
+  if (state && !relation) {
+    const target =
+      state.mode === "create"
+        ? {
+            mode: "create" as const,
+            objectTypeId: state.objectTypeId,
+          }
+        : {
+            mode: "edit" as const,
+            objectTypeId: state.node.objectTypeId,
+            original: state.node.row,
+            label: state.node.label,
+            allowDelete: true,
+          };
+    return (
+      <ObjectInstanceEditorModal
+        key={
+          state.mode === "create"
+            ? `create:${state.objectTypeId}`
+            : `edit:${state.node.objectTypeId}:${state.node.id}`
+        }
+        networkId={networkId}
+        target={target}
+        onClose={props.onClose}
+        onSaved={() => props.onSaved()}
+      />
+    );
+  }
+
+  if (!relation) return null;
   return (
-    <WorkspaceEditor
-      key={JSON.stringify([networkId, typeId, state?.mode, nodeId, relation?.relationTypeId])}
-      {...props}
+    <WorkspaceRelationEditor
+      key={JSON.stringify([networkId, relation.relationTypeId, relation.node.id])}
+      networkId={networkId}
+      relation={relation}
+      onClose={props.onClose}
+      onSaved={props.onSaved}
     />
   );
 }
 
-function WorkspaceEditor({ networkId, state, relation, onClose, onSaved }: Props) {
+function WorkspaceRelationEditor({
+  networkId,
+  relation,
+  onClose,
+  onSaved,
+}: Pick<Props, "networkId" | "onClose" | "onSaved"> & {
+  relation: NonNullable<Props["relation"]>;
+}) {
   const { t } = useTranslation();
-  const [schema, setSchema] = useState<InstanceEditorSchema | null>(null);
+  const { message } = App.useApp();
+  const [schema, setSchema] = useState<InstanceSchema | null>(null);
   const [link, setLink] = useState<RelationLinkTarget | null>(null);
   const [targets, setTargets] = useState<Array<{ id: string; label: string; value: string }>>([]);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [pick, setPick] = useState<string | undefined>();
-
-  const objectTypeId = state
-    ? state.mode === "create"
-      ? state.objectTypeId
-      : state.node.objectTypeId
-    : relation?.node.objectTypeId;
+  const objectTypeId = relation.node.objectTypeId;
 
   useEffect(() => {
+    let cancelled = false;
     setSchema(null);
     setLink(null);
     setTargets([]);
     setPick(undefined);
-    if (!objectTypeId) {
-      setLoading(false);
-      setError(t("knowledgeNetwork.instanceEditorUnsupported"));
-      return;
-    }
-    let cancelled = false;
     setLoading(true);
     setError(null);
     void (async () => {
       try {
-        const next = await loadInstanceEditorSchema(networkId, objectTypeId);
+        const next = await getInstanceSchema({ networkId, objectTypeId }, { skipErrorToast: true });
+        const info = await linkInstanceRelation(networkId, relation.relationTypeId, objectTypeId);
         if (cancelled) return;
-        if (!next) throw new Error(t("knowledgeNetwork.instanceEditorUnsupported"));
+        if (!next.canUpdate) {
+          throw new Error(t("knowledgeNetwork.instanceEditorUnavailable"));
+        }
+        if (
+          info &&
+          !next.fields.some(
+            (field) => field.name === info.localField && !field.primaryKey && field.editable,
+          )
+        ) {
+          throw new Error(t("knowledgeNetwork.instanceEditorLinkProtected"));
+        }
         setSchema(next);
-        if (relation) {
-          const info = await linkInstanceRelation(networkId, relation.relationTypeId, objectTypeId);
-          if (cancelled) return;
-          if (
-            info &&
-            !next.fields.some((field) => field.name === info.localField && !field.primaryKey)
-          ) {
-            throw new Error(t("knowledgeNetwork.instanceEditorLinkProtected"));
-          }
-          setLink(info);
-          if (info) {
-            const options = await loadRelationTargets(
-              networkId,
-              info.targetObjectTypeId,
-              info.remoteField,
-            );
-            if (!cancelled) {
-              setTargets(options);
-            }
+        setLink(info);
+        if (info) {
+          const options = await loadRelationTargets(
+            networkId,
+            info.targetObjectTypeId,
+            info.remoteField,
+          );
+          if (!cancelled) {
+            setTargets(options);
           }
         }
       } catch (cause) {
@@ -122,45 +152,41 @@ function WorkspaceEditor({ networkId, state, relation, onClose, onSaved }: Props
     };
   }, [networkId, objectTypeId, relation, t]);
 
-  // Keep the graph's current storage adapter until its owner migrates the write path.
-  if (!relation && state) {
-    const initial = state.mode === "edit"
-      ? Object.fromEntries(Object.entries(state.node.row).map(([key, value]) => [key, String(value ?? "")]))
-      : {};
-    return (
-      <InstanceEditorDialog<void>
-        title={state.mode === "create"
-          ? t("knowledgeNetwork.instanceEditorCreateTitle", { name: state.objectTypeName })
-          : t("knowledgeNetwork.instanceEditorEditTitle")}
-        label={state.mode === "edit" ? state.node.label : state.objectTypeName}
-        mode={state.mode}
-        fields={schema?.fields ?? []}
-        initial={initial}
-        loading={loading}
-        error={error}
-        onClose={onClose}
-        onSaved={onSaved}
-        onSave={schema
-          ? (values) => state.mode === "edit"
-            ? updateInstance(schema, state.node.row, values)
-            : createInstance(schema, values)
-          : undefined}
-        onDelete={schema && state.mode === "edit" ? () => deleteInstance(schema, state.node.row) : undefined}
-      />
-    );
-  }
-
   async function submitRelation() {
-    if (!relation || !schema || !link || loading || saving) return;
+    if (!schema || !link || loading || saving) return;
     const chosen = targets.find((item) => item.value === pick);
     if (!chosen) {
       setError(t("knowledgeNetwork.instanceEditorPickTarget"));
       return;
     }
+    const localField = schema.fields.find(
+      (field) => field.name === link.localField && !field.primaryKey && field.editable,
+    );
+    if (!localField) {
+      setError(t("knowledgeNetwork.instanceEditorLinkProtected"));
+      return;
+    }
+    const original = Object.hasOwn(relation.node.row, link.localField)
+      ? relation.node.row
+      : { ...relation.node.row, [link.localField]: null };
+    const target = {
+      mode: "edit" as const,
+      objectTypeId,
+      original,
+      label: relation.node.label,
+      allowDelete: false,
+    };
     setError(null);
     setSaving(true);
     try {
-      await updateInstance(schema, relation.node.row, { [link.localField]: chosen.value });
+      const prepared = prepareEditor(schema, target);
+      const result = await writeEditor(schema, target, "update", {
+        ...prepared.initial,
+        [link.localField]: chosen.value,
+      });
+      if (result.eventWarning) {
+        void message.warning(t("knowledgeNetwork.instanceEditorEventWarning"));
+      }
     } catch (cause) {
       setError(editorError(cause));
       return;
@@ -171,7 +197,6 @@ function WorkspaceEditor({ networkId, state, relation, onClose, onSaved }: Props
     onClose();
   }
 
-  if (!relation) return null;
   return (
     <Modal
       destroyOnHidden
@@ -200,7 +225,7 @@ function WorkspaceEditor({ networkId, state, relation, onClose, onSaved }: Props
         <div style={{ display: "flex", gap: 8, justifyContent: "flex-end" }}>
           <AppButton onClick={onClose}>{t("common.cancel")}</AppButton>
           <AppButton
-            disabled={loading || !schema || !link || !pick}
+            disabled={loading || !schema?.canUpdate || !link || !pick}
             loading={saving}
             type="primary"
             onClick={() => void submitRelation()}

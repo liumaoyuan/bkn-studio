@@ -55,7 +55,8 @@ vi.mock("react-i18next", () => ({
         "knowledgeNetwork.dataImportPreflightSelectAll": "全选可导入数据集",
         "knowledgeNetwork.dataImportPreflightSelected": "已选 {{selected}} / {{total}} 个数据集",
         "knowledgeNetwork.dataImportPreflightTitle": "智能导入预检",
-        "knowledgeNetwork.dataImportSheetLink": "Sheet 连接",
+        "knowledgeNetwork.dataImportSheetLink":
+          "Sheet 连接：{{column}} → {{other}}（{{rate}}%）",
         "knowledgeNetwork.dataImportSheetRelationApply": "一键写入关系映射（{{count}} 条）",
         "knowledgeNetwork.dataImportSheetRelationHint":
           "已根据 Sheet 连接探测匹配 {{count}} 条关系连接。",
@@ -297,11 +298,17 @@ describe("DataImportWizard multi-dataset selection", () => {
       { name: "导入多个（自选）" },
       { timeout: 5000 },
     );
+    expect(
+      screen.queryByRole("button", { name: /批量导入全部数据集/ }),
+    ).not.toBeInTheDocument();
     fireEvent.click(multiButton);
 
     await screen.findByText("军官履历", {}, { timeout: 5000 });
     await screen.findByText("组织架构", {}, { timeout: 5000 });
     await waitFor(() => expect(document.body.textContent).toContain("15 行"));
+    expect(serviceMocks.previewDataImport).toHaveBeenCalledWith(
+      expect.objectContaining({ allowFallback: false }),
+    );
     expect(screen.getByText("已选 0 / 2 个数据集")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "导入所选（0 个）" })).toBeDisabled();
 

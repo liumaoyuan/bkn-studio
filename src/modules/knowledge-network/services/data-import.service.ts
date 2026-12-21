@@ -264,6 +264,7 @@ export async function previewDataImport(input: {
   networkId: string;
   mapping?: DataImportMapping;
   sheetName?: string;
+  allowFallback?: boolean;
 }): Promise<DataImportPreview> {
   const payload = await requestJson<{ ok: boolean } & DataImportPreview>(PREVIEW_PATH, {
     method: "POST",

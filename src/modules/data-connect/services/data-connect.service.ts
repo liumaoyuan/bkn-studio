@@ -385,7 +385,10 @@ export async function listDataConnectRecords(
       return { items, total: first.total };
     }),
   );
-  const sorted = sortCatalogs(results.flatMap((result) => result.items), query);
+  const sorted = sortCatalogs(
+    results.flatMap((result) => result.items),
+    query,
+  );
   return {
     items: sorted.slice(end - query.pageSize, end),
     total: results.reduce((sum, result) => sum + result.total, 0),

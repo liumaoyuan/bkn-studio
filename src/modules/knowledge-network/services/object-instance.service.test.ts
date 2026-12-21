@@ -63,7 +63,10 @@ describe("object instance public API", () => {
     });
     const signal = new AbortController().signal;
     const schema = await getInstanceSchema({ ...scope, branch: " draft " }, { signal });
-    expect(http.get).toHaveBeenCalledWith(path + "/schema", { signal, params: { branch: "draft" } });
+    expect(http.get).toHaveBeenCalledWith(path + "/schema", {
+      signal,
+      params: { branch: "draft" },
+    });
     expect(schema.primaryKeys).toEqual(["serial"]);
     expect(schema.fields[0]).toMatchObject({ primaryKey: true, required: true, editable: false });
     expect(schema.canUpdate).toBe(false);
@@ -87,13 +90,16 @@ describe("object instance public API", () => {
     });
     const removed = await deleteInstance(scope, { primaryKeyValues, expectedCurrentValues });
     expect(removed.eventWarning).toBe("instance_event_not_queued");
-    expect(http.delete).toHaveBeenCalledWith(path, expect.objectContaining({
-      data: {
-        branch: "main",
-        primary_key_values: primaryKeyValues,
-        expected_current_values: expectedCurrentValues,
-      },
-    }));
+    expect(http.delete).toHaveBeenCalledWith(
+      path,
+      expect.objectContaining({
+        data: {
+          branch: "main",
+          primary_key_values: primaryKeyValues,
+          expected_current_values: expectedCurrentValues,
+        },
+      }),
+    );
     const config = http.delete.mock.calls[0][1] as { transformResponse: (text: string) => unknown };
     expect(config.transformResponse('{"serial":9007199254740993}')).toEqual({
       serial: primaryKeyValues.serial,
@@ -104,7 +110,12 @@ describe("object instance public API", () => {
     const create = { properties: { ...primaryKeyValues, ...properties } };
     const success = { index: 0, status: 201, action: "create", result: created };
     const change = { index: 0, status: 200, action: "update", result: updated };
-    const deletion = { index: 0, status: 200, action: "delete", result: { primary_key_values: primaryKeyValues } };
+    const deletion = {
+      index: 0,
+      status: 200,
+      action: "delete",
+      result: { primary_key_values: primaryKeyValues },
+    };
     for (const row of [success, change, deletion]) {
       http.post.mockResolvedValueOnce({ data: { succeeded: 1, failed: 0, results: [row] } });
     }
@@ -117,14 +128,18 @@ describe("object instance public API", () => {
         failed: 1,
         results: [
           success,
-          { ...change, index: 1, result: { ...updated, event_warning: "instance_event_not_queued" } },
+          {
+            ...change,
+            index: 1,
+            result: { ...updated, event_warning: "instance_event_not_queued" },
+          },
           { index: 2, status: 409, action: "upsert", error_code: "conflict" },
         ],
       },
     });
     const insert = { primaryKeyValues, properties };
     const batch = await batchUpsertInstances(scope, [insert, item, item]);
-    expect(http.post.mock.calls.map(([url]) => url)).toEqual(
+    expect(http.post.mock.calls.map(([url]) => String(url))).toEqual(
       ["create", "update", "delete", "upsert"].map((action) => path + "/batch-" + action),
     );
     expect(JSON.parse(String(http.post.mock.calls[3][1]))).toEqual({
@@ -133,22 +148,29 @@ describe("object instance public API", () => {
     });
     expect(batch.results).toMatchObject([
       { index: 0, ok: true, action: "create" },
-      { index: 1, ok: true, action: "update", result: { eventWarning: "instance_event_not_queued" } },
+      {
+        index: 1,
+        ok: true,
+        action: "update",
+        result: { eventWarning: "instance_event_not_queued" },
+      },
       { index: 2, ok: false, status: 409, errorCode: "conflict" },
     ]);
   });
 
   it("does not send unsafe numbers, omitted guards, or oversized batches", async () => {
     await expect(createInstance(scope, { properties: { serial: 2 ** 53 } })).rejects.toThrow();
-    await expect(deleteInstance(scope, {
-      primaryKeyValues,
-      expectedCurrentValues: { is_enabled: undefined },
-    })).rejects.toThrow();
+    await expect(
+      deleteInstance(scope, {
+        primaryKeyValues,
+        expectedCurrentValues: { is_enabled: undefined },
+      }),
+    ).rejects.toThrow();
     await expect(batchUpdateInstances(scope, [])).rejects.toThrow(RangeError);
     await expect(batchUpdateInstances(scope, Array(201).fill(item))).rejects.toThrow(RangeError);
-    await expect(batchCreateInstances(scope, [
-      { properties: { note: "\u6cf5".repeat(3 * 1024 * 1024) } },
-    ])).rejects.toThrow(RangeError);
+    await expect(
+      batchCreateInstances(scope, [{ properties: { note: "\u6cf5".repeat(3 * 1024 * 1024) } }]),
+    ).rejects.toThrow(RangeError);
     expect(http.post).not.toHaveBeenCalled();
     expect(http.delete).not.toHaveBeenCalled();
   });
