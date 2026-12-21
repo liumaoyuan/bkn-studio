@@ -102,7 +102,10 @@ export function warningMeta(code?: string) {
   return WARNING_META[code || "unknown"];
 }
 
-export function warningTitleKey(code?: string) {
+export function warningTitleKey(code?: string, pendingReviewCount?: number) {
+  if (code === "facts_require_review" && pendingReviewCount === 0) {
+    return "reportGraph.warnings.factsRequireReview.resolvedTitle";
+  }
   return `reportGraph.warnings.${warningMeta(code)?.key ?? "unknown"}.title`;
 }
 

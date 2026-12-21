@@ -26,6 +26,10 @@ import { hasPermissions } from "@/framework/permission/has-permissions";
 import { AppButton } from "@/framework/ui/common/AppButton";
 import { SceneBackButton } from "@/framework/ui/common/SceneBackButton";
 import { EmptyStatePanel } from "@/framework/ui/common/EmptyStatePanel";
+import {
+  IngestionDatasetTablesPanel,
+  type IngestionDatasetTableTargetTab,
+} from "@/modules/data-catalog/components/IngestionDatasetTablesPanel";
 import { ResourceDetailPanel } from "@/modules/data-catalog/components/ResourceDetailPanel";
 import {
   isResourceDeletionEligible,
@@ -54,6 +58,7 @@ import {
 import {
   DATA_INGESTION_CATALOG_ID,
   getIngestionCatalogRecord,
+  isMultiTableIngestionDatasetResource,
 } from "@/modules/data-catalog/services/ingestion-catalog.service";
 import type { BuildTask, CatalogResource } from "@/modules/data-catalog/types/data-catalog";
 import { hasCatalogResourceOperation } from "@/modules/data-catalog/utils/resource-operations";
@@ -307,6 +312,7 @@ export function ResourceWorkspaceScene({
   const canQueryResource = hasCatalogResourceOperation(resource, "query_data");
   const canAuthorizeResource = Boolean(!catalog?.builtin && canAuthorizeGrants);
   const ingestionTarget = resource ? parseIngestionDatasetResource(resource.id) : null;
+  const multiTableContainer = resource ? isMultiTableIngestionDatasetResource(resource) : false;
   const canViewDataIngestion =
     runtimeConfig.currentUser.permissions.includes("data_ingestion:view");
   // Internal catalogs do not support semantic-understanding tasks. Missing task permission is
@@ -316,7 +322,8 @@ export function ResourceWorkspaceScene({
     resource?.category !== "logical_view" &&
     resource?.category !== "dataset" &&
     resource?.lastDiscoverStatus === "error";
-  const queryBlockReason = resource ? resourceQueryBlockReason(resource) : null;
+  const queryBlockReason =
+    resource && !multiTableContainer ? resourceQueryBlockReason(resource) : null;
   const resourceDisabled = queryBlockReason === "disabled";
   const resourceMissing = queryBlockReason === "missing";
   const resourceStale = queryBlockReason === "stale";
@@ -339,6 +346,16 @@ export function ResourceWorkspaceScene({
   const handleResourceRefreshed = useCallback((latestResource: CatalogResource) => {
     setResource(latestResource);
   }, []);
+
+  const openIngestionTable = useCallback(
+    (tableResourceId: string, targetTab: IngestionDatasetTableTargetTab) => {
+      const params = new URLSearchParams({ tab: targetTab });
+      void navigate(
+        `/data-catalog/resource/${encodeURIComponent(tableResourceId)}?${params.toString()}`,
+      );
+    },
+    [navigate],
+  );
 
   const triggerResourceDiscovery = useCallback(
     async (strategy?: "count_only") => {
@@ -558,10 +575,13 @@ export function ResourceWorkspaceScene({
                 <>
                   <span className={styles.contextDivider}>·</span>
                   <span className={styles.contextMeta}>
-                    {t("dataCatalog.resource.headerIndexState")}{" "}
-                    {taskStatusUnavailable
-                      ? t("dataCatalog.resourceWorkspace.indexStatusUnavailable")
-                      : formatIndexStateLabel(indexState, t)}
+                    {multiTableContainer
+                      ? t("dataCatalog.resourceWorkspace.multiTableDataset")
+                      : `${t("dataCatalog.resource.headerIndexState")} ${
+                          taskStatusUnavailable
+                            ? t("dataCatalog.resourceWorkspace.indexStatusUnavailable")
+                            : formatIndexStateLabel(indexState, t)
+                        }`}
                   </span>
                 </>
               ) : null}
@@ -750,93 +770,106 @@ export function ResourceWorkspaceScene({
           />
         ) : null}
 
-        <Tabs
-          activeKey={tab}
-          className={styles.pageTabs}
-          items={[
-            {
-              key: "detail",
-              label: t("dataCatalog.resourceWorkspace.tabDetail"),
-              children: (
-                <div className={styles.tabPanel}>
-                  {canViewResourceDetail ? (
-                    <ResourceDetailPanel
-                      active={tab === "detail"}
-                      canEdit={canModifyResource}
-                      catalog={catalog}
-                      onEditingChange={setDetailEditing}
-                      onResourceRefreshed={handleResourceRefreshed}
-                      onUpdated={loadAll}
+        {multiTableContainer ? (
+          <div className={styles.tabPanel}>
+            <IngestionDatasetTablesPanel
+              onOpenTable={openIngestionTable}
+              resourceId={resource.id}
+            />
+          </div>
+        ) : (
+          <Tabs
+            activeKey={tab}
+            className={styles.pageTabs}
+            items={[
+              {
+                key: "detail",
+                label: t("dataCatalog.resourceWorkspace.tabDetail"),
+                children: (
+                  <div className={styles.tabPanel}>
+                    {canViewResourceDetail ? (
+                      <ResourceDetailPanel
+                        active={tab === "detail"}
+                        canEdit={canModifyResource}
+                        catalog={catalog}
+                        onEditingChange={setDetailEditing}
+                        onResourceRefreshed={handleResourceRefreshed}
+                        onUpdated={loadAll}
+                        resource={resource}
+                      />
+                    ) : (
+                      <Alert
+                        message={t("dataCatalog.permissionRequired")}
+                        showIcon
+                        type="warning"
+                      />
+                    )}
+                  </div>
+                ),
+              },
+              {
+                key: "preview",
+                label: t("dataCatalog.resourceWorkspace.tabPreview"),
+                children: (
+                  <div className={[styles.tabPanel, styles.tabPanelPreview].join(" ")}>
+                    <ResourcePreviewPanel
+                      active={tab === "preview"}
+                      disabled={!gate.ok || !canQueryResource}
+                      disabledMessage={
+                        canQueryResource
+                          ? previewDisabledMessage
+                          : t("dataCatalog.permissionRequired")
+                      }
                       resource={resource}
                     />
-                  ) : (
-                    <Alert message={t("dataCatalog.permissionRequired")} showIcon type="warning" />
-                  )}
-                </div>
-              ),
-            },
-            {
-              key: "preview",
-              label: t("dataCatalog.resourceWorkspace.tabPreview"),
-              children: (
-                <div className={[styles.tabPanel, styles.tabPanelPreview].join(" ")}>
-                  <ResourcePreviewPanel
-                    active={tab === "preview"}
-                    disabled={!gate.ok || !canQueryResource}
-                    disabledMessage={
-                      canQueryResource
-                        ? previewDisabledMessage
-                        : t("dataCatalog.permissionRequired")
-                    }
-                    resource={resource}
-                  />
-                </div>
-              ),
-            },
-            ...(resource.category === "logical_view"
-              ? []
-              : [
-                  {
-                    key: "index",
-                    label: t("dataCatalog.resourceWorkspace.tabIndex"),
-                    children: (
-                      <div className={styles.tabPanel}>
-                        <ResourceIndexPanel
-                          active={tab === "index"}
-                          catalog={catalog}
-                          indexView={indexView}
-                          indexViewExplicit={indexViewExplicit}
-                          onIndexViewChange={onIndexViewChange}
-                          onLatestTaskLoaded={handleLatestTaskLoaded}
-                          onRefresh={refreshIndexContext}
-                          resource={resource}
-                          taskStatusUnavailable={taskStatusUnavailable}
-                          tasks={sortedTasks}
-                        />
-                      </div>
-                    ),
-                  },
-                ]),
-            ...(hideSemanticUnderstanding
-              ? []
-              : [
-                  {
-                    key: "semantic-understanding",
-                    label: t("dataCatalog.resourceWorkspace.tabSemanticUnderstanding"),
-                    children: (
-                      <div className={styles.tabPanel}>
-                        <ResourceSemanticUnderstandingPanel
-                          active={tab === "semantic-understanding"}
-                          catalog={catalog}
-                          resource={resource}
-                        />
-                      </div>
-                    ),
-                  },
-                ]),
-          ]}
-          onChange={handleTabChange}
-        />
+                  </div>
+                ),
+              },
+              ...(resource.category === "logical_view"
+                ? []
+                : [
+                    {
+                      key: "index",
+                      label: t("dataCatalog.resourceWorkspace.tabIndex"),
+                      children: (
+                        <div className={styles.tabPanel}>
+                          <ResourceIndexPanel
+                            active={tab === "index"}
+                            catalog={catalog}
+                            indexView={indexView}
+                            indexViewExplicit={indexViewExplicit}
+                            onIndexViewChange={onIndexViewChange}
+                            onLatestTaskLoaded={handleLatestTaskLoaded}
+                            onRefresh={refreshIndexContext}
+                            resource={resource}
+                            taskStatusUnavailable={taskStatusUnavailable}
+                            tasks={sortedTasks}
+                          />
+                        </div>
+                      ),
+                    },
+                  ]),
+              ...(hideSemanticUnderstanding
+                ? []
+                : [
+                    {
+                      key: "semantic-understanding",
+                      label: t("dataCatalog.resourceWorkspace.tabSemanticUnderstanding"),
+                      children: (
+                        <div className={styles.tabPanel}>
+                          <ResourceSemanticUnderstandingPanel
+                            active={tab === "semantic-understanding"}
+                            catalog={catalog}
+                            resource={resource}
+                          />
+                        </div>
+                      ),
+                    },
+                  ]),
+            ]}
+            onChange={handleTabChange}
+          />
+        )}
       </section>
       <ObjectAuthorizeDrawer
         objId={resource.id}

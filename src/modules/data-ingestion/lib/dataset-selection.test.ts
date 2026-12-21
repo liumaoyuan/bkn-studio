@@ -9,7 +9,9 @@ import { describe, expect, it } from "vitest";
 
 import {
   isNotFoundError,
+  persistStoredDatasetSelection,
   readRequestedSpaceId,
+  readStoredDatasetSelection,
   reconcileDatasetSelections,
   resolveDataSpaceSelection,
   resolveDatasetSelection,
@@ -57,6 +59,25 @@ describe("dataset selection reconciliation", () => {
     expect(isNotFoundError({ response: { status: 404 } })).toBe(true);
     expect(isNotFoundError({ response: { status: 500 } })).toBe(false);
     expect(isNotFoundError(new Error("network"))).toBe(false);
+  });
+
+  it("persists the selected dataset across page reloads", () => {
+    const values = new Map<string, string>();
+    const storage = {
+      getItem: (key: string) => values.get(key) ?? null,
+      removeItem: (key: string) => {
+        values.delete(key);
+      },
+      setItem: (key: string, value: string) => {
+        values.set(key, value);
+      },
+    };
+
+    persistStoredDatasetSelection("dataset-b", storage);
+    expect(readStoredDatasetSelection(storage)).toBe("dataset-b");
+
+    persistStoredDatasetSelection("", storage);
+    expect(readStoredDatasetSelection(storage)).toBe("");
   });
 });
 
