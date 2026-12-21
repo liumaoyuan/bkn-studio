@@ -9,15 +9,15 @@ import { Alert, Form, Input, InputNumber, Modal, Popconfirm, Select, Spin } from
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
-import { extractRequestErrorDetails } from "@/framework/request/error-message";
 import { AppButton } from "@/framework/ui/common/AppButton";
 
-import { propertyTypeToInput, type EditorField, type EditorValues } from "../../lib/instance-editor-values";
+import { editorError } from "./instance-editor-error";
 
-export function editorError(cause: unknown) {
-  const { description, details } = extractRequestErrorDetails(cause);
-  return details && details !== description ? description + " · " + details : description;
-}
+import {
+  propertyTypeToInput,
+  type EditorField,
+  type EditorValues,
+} from "../../lib/instance-editor-values";
 
 type Props<Result> = {
   title: string;
@@ -110,7 +110,13 @@ export function InstanceEditorDialog<Result>({
           }}
         >
           {mode === "delete" ? <Alert type="warning" showIcon message={confirm} /> : null}
-          <div style={{ display: "grid", columnGap: 12, gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 210px), 1fr))" }}>
+          <div
+            style={{
+              display: "grid",
+              columnGap: 12,
+              gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 210px), 1fr))",
+            }}
+          >
             {fields.map((field) => {
               const disabled =
                 !onSave || (field.primaryKey ? mode === "edit" : field.editable === false);
@@ -120,12 +126,24 @@ export function InstanceEditorDialog<Result>({
                   key={field.name}
                   label={field.displayName + " · " + field.type}
                   name={field.name}
-                  rules={field.required && mode === "create"
-                    ? [{ required: true, whitespace: true, message: t("knowledgeNetwork.instanceEditorRequired") }]
-                    : undefined}
+                  rules={
+                    field.required && mode === "create"
+                      ? [
+                          {
+                            required: true,
+                            whitespace: true,
+                            message: t("knowledgeNetwork.instanceEditorRequired"),
+                          },
+                        ]
+                      : undefined
+                  }
                 >
                   {kind === "number" ? (
-                    <InputNumber stringMode disabled={disabled || saving} style={{ width: "100%" }} />
+                    <InputNumber
+                      stringMode
+                      disabled={disabled || saving}
+                      style={{ width: "100%" }}
+                    />
                   ) : kind === "boolean" ? (
                     <Select
                       disabled={disabled || saving}
@@ -149,14 +167,23 @@ export function InstanceEditorDialog<Result>({
                 okText={t("common.delete")}
                 okButtonProps={{ danger: true }}
                 cancelText={t("common.cancel")}
-                onConfirm={() => submit(onDelete)}
+                onConfirm={() => void submit(onDelete)}
               >
-                <AppButton danger disabled={saving}>{t("common.delete")}</AppButton>
+                <AppButton danger disabled={saving}>
+                  {t("common.delete")}
+                </AppButton>
               </Popconfirm>
             ) : null}
-            <AppButton disabled={saving} onClick={onClose}>{t("common.cancel")}</AppButton>
+            <AppButton disabled={saving} onClick={onClose}>
+              {t("common.cancel")}
+            </AppButton>
             {mode === "delete" && onDelete ? (
-              <AppButton danger loading={saving} type="primary" onClick={() => void submit(onDelete)}>
+              <AppButton
+                danger
+                loading={saving}
+                type="primary"
+                onClick={() => void submit(onDelete)}
+              >
                 {t("common.delete")}
               </AppButton>
             ) : null}

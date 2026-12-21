@@ -9,7 +9,8 @@ import { App } from "antd";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 
-import { editorError, InstanceEditorDialog } from "../components/instance-editor/InstanceEditorDialog";
+import { InstanceEditorDialog } from "../components/instance-editor/InstanceEditorDialog";
+import { editorError } from "../components/instance-editor/instance-editor-error";
 import type {
   ObjectInstanceEditorProps,
   ObjectInstanceEditorTarget,
@@ -33,7 +34,11 @@ export function ObjectInstanceEditorModal(props: ObjectInstanceEditorProps) {
 }
 
 function EditorSession({
-  networkId, branch, target, onSaved, onClose,
+  networkId,
+  branch,
+  target,
+  onSaved,
+  onClose,
 }: ObjectInstanceEditorProps & { branch: string; target: ObjectInstanceEditorTarget }) {
   const { t } = useTranslation();
   const { message } = App.useApp();
@@ -44,9 +49,16 @@ function EditorSession({
   useEffect(() => {
     const controller = new AbortController();
     const { signal } = controller;
-    void getInstanceSchema({ networkId, branch, objectTypeId }, { signal, skipErrorToast: true }).then(
-      (next) => { if (!signal.aborted) setSchema(next); },
-      (cause: unknown) => { if (!signal.aborted) setLoadError(editorError(cause)); },
+    void getInstanceSchema(
+      { networkId, branch, objectTypeId },
+      { signal, skipErrorToast: true },
+    ).then(
+      (next) => {
+        if (!signal.aborted) setSchema(next);
+      },
+      (cause: unknown) => {
+        if (!signal.aborted) setLoadError(editorError(cause));
+      },
     );
     return () => controller.abort();
   }, [networkId, branch, objectTypeId]);
@@ -60,23 +72,28 @@ function EditorSession({
       error = editorError(cause);
     }
   }
-  const canSave = mode === "create"
-    ? schema?.canCreate
-    : mode === "edit" && schema?.canUpdate && prepared?.fields.some((field) => field.editable);
-  const canDelete = schema?.canDelete &&
+  const canSave =
+    mode === "create"
+      ? schema?.canCreate
+      : mode === "edit" && schema?.canUpdate && prepared?.fields.some((field) => field.editable);
+  const canDelete =
+    schema?.canDelete &&
     (target.mode === "delete" || (target.mode === "edit" && target.allowDelete));
   if (schema && !error && !canSave && !canDelete) {
     error = t("knowledgeNetwork.instanceEditorUnavailable");
   }
   const name = schema?.objectTypeName || objectTypeId;
-  const identity = prepared?.fields.filter((field) => field.primaryKey)
-    .map((field) => field.name + "=" + prepared?.initial[field.name]).join(", ");
+  const identity = prepared?.fields
+    .filter((field) => field.primaryKey)
+    .map((field) => field.name + "=" + prepared?.initial[field.name])
+    .join(", ");
   const label = mode === "create" ? name : target.label || identity || name;
-  const title = mode === "create"
-    ? t("knowledgeNetwork.instanceEditorCreateTitle", { name })
-    : mode === "delete"
-      ? t("knowledgeNetwork.instanceEditorDeleteTitle")
-      : t("knowledgeNetwork.instanceEditorEditTitle") + " · " + label;
+  const title =
+    mode === "create"
+      ? t("knowledgeNetwork.instanceEditorCreateTitle", { name })
+      : mode === "delete"
+        ? t("knowledgeNetwork.instanceEditorDeleteTitle")
+        : t("knowledgeNetwork.instanceEditorEditTitle") + " · " + label;
 
   return (
     <InstanceEditorDialog<ObjectInstanceMutation>
@@ -89,9 +106,11 @@ function EditorSession({
       loading={!schema && !loadError}
       error={error}
       onClose={onClose}
-      onSave={schema && canSave
-        ? (values) => writeEditor(schema, target, mode === "create" ? "create" : "update", values)
-        : undefined}
+      onSave={
+        schema && canSave
+          ? (values) => writeEditor(schema, target, mode === "create" ? "create" : "update", values)
+          : undefined
+      }
       onDelete={schema && canDelete ? () => writeEditor(schema, target, "delete") : undefined}
       onSaved={(result) => {
         if (result.eventWarning) {

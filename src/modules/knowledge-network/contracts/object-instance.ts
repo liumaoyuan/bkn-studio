@@ -52,11 +52,16 @@ export type ObjectInstanceMutation = Required<InstanceScope> & {
   eventWarning?: string;
 };
 
-export type InstanceWriteResult = ObjectInstanceMutation & (
-  | { action: "create"; properties: Record<string, unknown> }
-  | { action: "update"; updatedProperties: Record<string, unknown>; previousValues: Record<string, unknown> }
-  | { action: "delete" }
-);
+export type InstanceWriteResult = ObjectInstanceMutation &
+  (
+    | { action: "create"; properties: Record<string, unknown> }
+    | {
+        action: "update";
+        updatedProperties: Record<string, unknown>;
+        previousValues: Record<string, unknown>;
+      }
+    | { action: "delete" }
+  );
 
 export type InstanceBatchOutcome = {
   index: number;

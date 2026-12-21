@@ -748,9 +748,7 @@ describe("DataConnectFormScene · connection preflight", () => {
       expect(mysqlButton.hasAttribute("disabled")).toBe(true);
       expect(mysqlButton.textContent).toContain("dataConnect.connectorTypeUnavailable");
       expect(mysqlButton.textContent).not.toContain("dataConnect.connectorTypeDisabled");
-      expect(mysqlButton.textContent).toContain(
-        "common.entitlement.editionsShort.professional",
-      );
+      expect(mysqlButton.textContent).toContain("common.entitlement.editionsShort.professional");
     },
     HEAVY_SCENE_TIMEOUT_MS,
   );
@@ -805,7 +803,9 @@ describe("DataConnectFormScene · connection preflight", () => {
       const mariadbButton = await findConnectorCard("MariaDB");
       expect(mariadbButton.hasAttribute("disabled")).toBe(!available);
       if (available) {
-        expect(mariadbButton.textContent).not.toContain("common.entitlement.editionsShort.enterprise");
+        expect(mariadbButton.textContent).not.toContain(
+          "common.entitlement.editionsShort.enterprise",
+        );
         expect(mariadbButton.textContent).not.toContain("dataConnect.connectorTypeUnavailable");
       } else {
         expect(mariadbButton.textContent).toContain("common.entitlement.editionsShort.enterprise");
@@ -833,9 +833,7 @@ describe("DataConnectFormScene · connection preflight", () => {
       expect(mysqlButton.hasAttribute("disabled")).toBe(true);
       expect(mysqlButton.textContent).toContain("dataConnect.connectorTypeDisabled");
       expect(mysqlButton.textContent).not.toContain("dataConnect.connectorTypeUnavailable");
-      expect(mysqlButton.textContent).toContain(
-        "common.entitlement.editionsShort.professional",
-      );
+      expect(mysqlButton.textContent).toContain("common.entitlement.editionsShort.professional");
     },
     HEAVY_SCENE_TIMEOUT_MS,
   );

@@ -25,6 +25,7 @@ vi.mock("@/framework/request/http", () => ({ http }));
 const path = "/bkn-backend/v1/knowledge-networks/kn/object-types/device/instances";
 const original = { site: "A", serial: "9007199254740993", name: "Pump", enabled: false };
 const result = { data: { primary_key_values: { site: "A", serial: original.serial } } };
+const anyValue: unknown = expect.anything();
 const field = (name: string, type: string, primaryKey = false) => ({
   name,
   display_name: name,
@@ -87,9 +88,12 @@ describe("ObjectInstanceEditorModal", () => {
     await screen.findByDisplayValue("Pump");
     save();
     await waitFor(() => expect(onSaved).toHaveBeenCalledOnce());
-    expect(http.get).toHaveBeenCalledWith(path + "/schema", expect.objectContaining({
-      params: { branch: "draft" },
-    }));
+    expect(http.get).toHaveBeenCalledWith(
+      path + "/schema",
+      expect.objectContaining({
+        params: { branch: "draft" },
+      }),
+    );
     expect(http.post).toHaveBeenCalledWith(path, expect.anything(), expect.anything());
     const body = transformPrecisionSafeJSONRequest(http.post.mock.calls[0][1]);
     expect(body).toContain('"serial":9007199254740993');
@@ -98,31 +102,40 @@ describe("ObjectInstanceEditorModal", () => {
 
   it("locks the original keys, submits one guarded patch and reports enqueue warnings", async () => {
     let finish!: () => void;
-    http.patch.mockReturnValue(new Promise((resolve) => {
-      finish = () => resolve({
-        data: { ...result.data, event_warning: "instance_event_not_queued" },
-      });
-    }));
+    http.patch.mockReturnValue(
+      new Promise((resolve) => {
+        finish = () =>
+          resolve({
+            data: { ...result.data, event_warning: "instance_event_not_queued" },
+          });
+      }),
+    );
     const { onSaved, onClose } = openEditor({ mode: "edit", objectTypeId: "device", original });
     const input = await screen.findByDisplayValue("Pump");
-    expect((screen.getByDisplayValue("A") as HTMLInputElement).disabled).toBe(true);
+    expect(screen.getByDisplayValue<HTMLInputElement>("A").disabled).toBe(true);
     expect(screen.queryByRole("button", { name: buttonName("common.delete") })).toBeNull();
     fireEvent.change(input, { target: { value: "Motor" } });
     save();
     save();
     await waitFor(() => expect(http.patch).toHaveBeenCalledOnce());
-    expect(http.patch).toHaveBeenCalledWith(path, {
-      branch: "draft",
-      primary_key_values: { site: "A", serial: expect.anything() },
-      properties: { name: "Motor" },
-      expected_current_values: { name: "Pump" },
-    }, expect.anything());
+    expect(http.patch).toHaveBeenCalledWith(
+      path,
+      {
+        branch: "draft",
+        primary_key_values: { site: "A", serial: anyValue },
+        properties: { name: "Motor" },
+        expected_current_values: { name: "Pump" },
+      },
+      expect.anything(),
+    );
     finish();
     await waitFor(() => expect(onClose).toHaveBeenCalledOnce());
-    expect(onSaved).toHaveBeenCalledWith(expect.objectContaining({
-      action: "update",
-      eventWarning: "instance_event_not_queued",
-    }));
+    expect(onSaved).toHaveBeenCalledWith(
+      expect.objectContaining({
+        action: "update",
+        eventWarning: "instance_event_not_queued",
+      }),
+    );
     expect(http.patch).toHaveBeenCalledOnce();
   });
 
@@ -151,8 +164,11 @@ describe("ObjectInstanceEditorModal", () => {
     expect(http.delete).not.toHaveBeenCalled();
     fireEvent.click(button);
     await waitFor(() => expect(onSaved).toHaveBeenCalledOnce());
-    expect(http.delete).toHaveBeenCalledWith(path, expect.objectContaining({
-      data: { branch: "draft", primary_key_values: { site: "A", serial: expect.anything() } },
-    }));
+    expect(http.delete).toHaveBeenCalledWith(
+      path,
+      expect.objectContaining({
+        data: { branch: "draft", primary_key_values: { site: "A", serial: anyValue } },
+      }),
+    );
   });
 });

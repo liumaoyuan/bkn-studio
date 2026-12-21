@@ -6,9 +6,16 @@
 
 ```ts
 import {
-  getInstanceSchema, createInstance, updateInstance, deleteInstance,
-  batchCreateInstances, batchUpdateInstances, batchDeleteInstances, batchUpsertInstances,
-  type InstanceScope, type InstanceUpdateInput,
+  getInstanceSchema,
+  createInstance,
+  updateInstance,
+  deleteInstance,
+  batchCreateInstances,
+  batchUpdateInstances,
+  batchDeleteInstances,
+  batchUpsertInstances,
+  type InstanceScope,
+  type InstanceUpdateInput,
 } from "@/modules/knowledge-network";
 
 const scope: InstanceScope = { networkId: "kn1", objectTypeId: "device", branch: "main" };
@@ -51,11 +58,11 @@ const removed = await deleteInstance(scope, {
 
 第二个参数传数组。同一批的对象类、网络和分支必须一致。每批 1 至 200 条，JSON 请求体最大 8 MiB。超限时调用方分批提交，封装不会自动拆分或重放。
 
-| 方法 | 每个数组元素 |
-| --- | --- |
-| `batchCreateInstances(scope, items)` | 与 `createInstance` 的第二个参数相同 |
-| `batchUpdateInstances(scope, items)` | 与 `updateInstance` 的第二个参数相同 |
-| `batchDeleteInstances(scope, items)` | 与 `deleteInstance` 的第二个参数相同 |
+| 方法                                 | 每个数组元素                               |
+| ------------------------------------ | ------------------------------------------ |
+| `batchCreateInstances(scope, items)` | 与 `createInstance` 的第二个参数相同       |
+| `batchUpdateInstances(scope, items)` | 与 `updateInstance` 的第二个参数相同       |
+| `batchDeleteInstances(scope, items)` | 与 `deleteInstance` 的第二个参数相同       |
 | `batchUpsertInstances(scope, items)` | 同更新。仅在实例不存在且没有原值条件时新增 |
 
 ```ts

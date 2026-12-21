@@ -736,9 +736,12 @@ export const networkPart = {
   instanceEditorNoChanges: "There are no changes to save.",
   instanceBatchSize: "Submit between 1 and 200 instances per batch.",
   instanceBatchBytes: "The request exceeds 8 MiB. Split it into smaller batches.",
-  instanceBatchInvalidResponse: "The batch result is unclear. Check records by primary key before retrying.",
-  instanceEditorUnavailable: "No action is available. Check write access and the supplied properties.",
-  instanceEditorEventWarning: "The write succeeded but its event was not queued. Ask an administrator to check rules and cleanup. Do not submit again.",
+  instanceBatchInvalidResponse:
+    "The batch result is unclear. Check records by primary key before retrying.",
+  instanceEditorUnavailable:
+    "No action is available. Check write access and the supplied properties.",
+  instanceEditorEventWarning:
+    "The write succeeded but its event was not queued. Ask an administrator to check rules and cleanup. Do not submit again.",
   instanceEditorLinkSection: "Add relation (writes link fields)",
   instanceEditorLinkAdd: "Link",
   instanceEditorLinkTitle: "Relation · {{name}}",
