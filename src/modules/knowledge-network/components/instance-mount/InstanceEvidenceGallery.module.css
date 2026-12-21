@@ -1,0 +1,95 @@
+.section {
+  border-top: 1px solid #eef2f7;
+  margin-top: 12px;
+  padding-top: 10px;
+}
+
+.header {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  justify-content: space-between;
+}
+
+.title {
+  align-items: center;
+  color: #0f172a;
+  display: inline-flex;
+  font-size: 12px;
+  font-weight: 600;
+  gap: 5px;
+}
+
+.alert {
+  margin-top: 8px;
+}
+
+.loading {
+  align-items: center;
+  display: flex;
+  justify-content: center;
+  min-height: 88px;
+}
+
+.empty {
+  margin: 8px 0 2px;
+}
+
+.grid {
+  display: grid;
+  gap: 8px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  margin-top: 10px;
+}
+
+.imageCard {
+  background: #fff;
+  border: 1px solid #dbe4f0;
+  border-radius: 8px;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
+  overflow: hidden;
+}
+
+.imageFrame {
+  align-items: center;
+  aspect-ratio: 4 / 3;
+  background: #f1f5f9;
+  display: flex;
+  justify-content: center;
+  overflow: hidden;
+}
+
+.imageWrapper {
+  height: 100%;
+  width: 100%;
+}
+
+.image {
+  height: 100%;
+  object-fit: cover;
+  width: 100%;
+}
+
+.imageFallback {
+  color: #94a3b8;
+  font-size: 22px;
+}
+
+.imageMeta {
+  align-items: center;
+  display: flex;
+  gap: 4px;
+  min-width: 0;
+  padding: 4px 4px 4px 7px;
+}
+
+.imageMeta > :first-child {
+  flex: 1;
+  font-size: 11px;
+  min-width: 0;
+}
+
+.removeButton {
+  flex: 0 0 auto;
+}

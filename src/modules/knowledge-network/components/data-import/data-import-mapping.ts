@@ -75,51 +75,6 @@ export function buildDataImportMapping(
         name: splitNames[index] || `col_${index + 1}`,
       }))
     : rawSourceFields;
-  const normalize = (value: string) =>
-    value
-      .trim()
-      .toLowerCase()
-      .replace(/[\s_\-()（）]/g, "");
-  const guessPropertyName = (
-    sourceField: DataImportSourceField,
-    objectType: DataImportPreview["objectTypes"][number],
-  ): string => {
-    const target = normalize(sourceField.name).replace(/[-_—]?\d+$/, "");
-    let partialMatch = "";
-    let partialMatchLength = 0;
-    for (const property of objectType.properties) {
-      const candidates = [
-        property.name,
-        (property as { displayName?: string }).displayName,
-        (property as { title?: string }).title,
-        (property as { label?: string }).label,
-      ];
-      if (
-        candidates.some(
-          (candidate) =>
-            typeof candidate === "string" &&
-            candidate.trim() !== "" &&
-            normalize(candidate) === target,
-        )
-      ) {
-        return property.name;
-      }
-      for (const candidate of candidates) {
-        if (typeof candidate !== "string") continue;
-        const normalized = normalize(candidate);
-        if (
-          target.length >= 2 &&
-          normalized.length >= 2 &&
-          (target.includes(normalized) || normalized.includes(target)) &&
-          normalized.length > partialMatchLength
-        ) {
-          partialMatch = property.name;
-          partialMatchLength = normalized.length;
-        }
-      }
-    }
-    return partialMatch;
-  };
   const suggestedIds = new Set(
     source.mapping.objects
       .filter((item) => item.fields.length > 0)
@@ -160,18 +115,7 @@ export function buildDataImportMapping(
                 type: targetFieldType(property?.type ?? field.type),
               };
             })
-          : sourceFields.flatMap((sourceField) => {
-              const propertyName = guessPropertyName(sourceField, objectType);
-              if (!propertyName) return [];
-              const property = objectType.properties.find((item) => item.name === propertyName);
-              return [
-                {
-                  sourceColumn: sourceField.name,
-                  propertyName,
-                  type: targetFieldType(property?.type ?? sourceField.type),
-                },
-              ];
-            });
+          : [];
       const primaryKeyColumn =
         identityMode === "business"
           ? ((objectType.primaryKey

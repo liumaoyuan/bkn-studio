@@ -13,6 +13,7 @@ import {
   EditOutlined,
   NodeIndexOutlined,
   PauseCircleOutlined,
+  PictureOutlined,
   PlayCircleOutlined,
   PlusOutlined,
   ReloadOutlined,
@@ -31,6 +32,8 @@ import { InstanceGraphCanvas } from "@/modules/knowledge-network/components/copi
 import { InstanceGraphEdgePanel } from "@/modules/knowledge-network/components/copilot/InstanceGraphEdgePanel";
 import { InstanceEvidenceCard } from "@/modules/knowledge-network/components/copilot/InstanceEvidenceCard";
 import { InstanceRelationEditorModal } from "@/modules/knowledge-network/components/copilot/InstanceRelationEditorModal";
+import { InstanceEvidenceGallery } from "@/modules/knowledge-network/components/instance-mount/InstanceEvidenceGallery";
+import { BatchImageEvidenceModal } from "@/modules/knowledge-network/components/instance-mount/BatchImageEvidenceModal";
 import {
   InstanceSituationView,
   type SituationMarker,
@@ -139,6 +142,8 @@ export function InstanceGraphSection({ networkId }: Props) {
   const [extra, setExtra] = useState<ExtraGraph>(EMPTY_EXTRA);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [selectedEdgeId, setSelectedEdgeId] = useState<string | null>(null);
+  const [batchEvidenceOpen, setBatchEvidenceOpen] = useState(false);
+  const [evidenceRefreshKey, setEvidenceRefreshKey] = useState(0);
   const [focusOnly, setFocusOnly] = useState(false);
   const [query, setQuery] = useState("");
   const [searchFocus, setSearchFocus] = useState<{ nodeId: string; version: number }>({
@@ -837,6 +842,13 @@ export function InstanceGraphSection({ networkId }: Props) {
           </p>
         </div>
         <div className={styles.headerActions}>
+          <AppButton
+            icon={<PictureOutlined />}
+            onClick={() => setBatchEvidenceOpen(true)}
+            size="small"
+          >
+            {t("knowledgeNetwork.instanceMount.batch.entry")}
+          </AppButton>
           <Popover
             content={
               <div className={styles.sideCard}>
@@ -1489,6 +1501,16 @@ export function InstanceGraphSection({ networkId }: Props) {
                     </AppButton>
                   </div>
 
+                  <InstanceEvidenceGallery
+                    instanceDisplay={selected.label}
+                    instanceId={selected.id}
+                    instanceRow={selected.row}
+                    networkId={networkId}
+                    objectTypeId={selected.objectTypeId}
+                    objectTypeName={selected.objectTypeName}
+                    refreshKey={evidenceRefreshKey}
+                  />
+
                   {selectedEvidence ? (
                     <InstanceEvidenceCard
                       evidence={selectedEvidence.evidence}
@@ -1677,6 +1699,18 @@ export function InstanceGraphSection({ networkId }: Props) {
           relations={data?.relations ?? []}
           onClose={() => setRelationEditorEdge(null)}
           onSaved={() => void load()}
+        />
+      ) : null}
+      {batchEvidenceOpen ? (
+        <BatchImageEvidenceModal
+          initialObjectTypeId={selected?.objectTypeId}
+          networkId={networkId}
+          onCancel={() => setBatchEvidenceOpen(false)}
+          onCompleted={() => {
+            setEvidenceRefreshKey((current) => current + 1);
+            setBatchEvidenceOpen(false);
+          }}
+          open
         />
       ) : null}
       <InstanceEditorModal

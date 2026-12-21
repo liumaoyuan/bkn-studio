@@ -10,6 +10,7 @@ import { describe, expect, it } from "vitest";
 import {
   chosenImportablePreflightRows,
   initialPreflightSelection,
+  orderPreflightRowsForReview,
 } from "./data-import-preflight-selection";
 
 type Row = {
@@ -35,5 +36,31 @@ describe("data import preflight selection", () => {
 
   it("returns only checked datasets that can actually be imported", () => {
     expect(chosenImportablePreflightRows(rows, ["officers", "empty"])).toEqual([rows[0]]);
+  });
+
+  it("recommends one dataset per object type when multiple copies are compatible", () => {
+    const duplicates = [
+      { id: "orders-a", rows: 10, objects: ["订单"] },
+      { id: "customers-a", rows: 4, objects: ["客户"] },
+      { id: "orders-b", rows: 10, objects: ["订单"] },
+      { id: "customers-b", rows: 4, objects: ["客户"] },
+    ];
+
+    expect(initialPreflightSelection(duplicates, "all")).toEqual([
+      "orders-a",
+      "customers-a",
+    ]);
+  });
+
+  it("puts writable datasets before unrelated and failed rows for review", () => {
+    const reviewRows = [
+      { id: "unrelated", rows: 10, objects: [], error: "no match" },
+      { id: "target", rows: 6, objects: ["订单"] },
+    ];
+
+    expect(orderPreflightRowsForReview(reviewRows).map((row) => row.id)).toEqual([
+      "target",
+      "unrelated",
+    ]);
   });
 });

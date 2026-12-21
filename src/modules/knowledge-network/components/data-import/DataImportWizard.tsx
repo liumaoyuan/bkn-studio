@@ -83,6 +83,7 @@ import {
 import {
   chosenImportablePreflightRows,
   initialPreflightSelection,
+  orderPreflightRowsForReview,
   type PreflightSelectionMode,
 } from "@/modules/knowledge-network/components/data-import/data-import-preflight-selection";
 
@@ -898,6 +899,7 @@ export function DataImportWizard({
         for (const table of selectedTables.length > 0 ? selectedTables : [null]) {
           try {
             const datasetPreview = await previewDataImport({
+              allowFallback: false,
               spaceId,
               datasetId: dataset.id,
               tableId: table?.id,
@@ -985,6 +987,7 @@ export function DataImportWizard({
             : dataset.name;
         try {
           const datasetPreview = await previewDataImport({
+            allowFallback: false,
             spaceId,
             datasetId: dataset.id,
             tableId: table?.id,
@@ -1113,6 +1116,7 @@ export function DataImportWizard({
       for (const table of datasetTables) {
         try {
           const sheetPreview = await previewDataImport({
+            allowFallback: false,
             spaceId,
             datasetId,
             tableId: table.id,
@@ -1674,6 +1678,7 @@ export function DataImportWizard({
     (row) => row.objects.length > 0 && row.rows > 0,
   );
   const selectedPreflightRows = chosenImportablePreflightRows(preflightRows, preflightSelectedIds);
+  const orderedPreflightRows = orderPreflightRowsForReview(preflightRows);
   const allImportableSelected =
     importablePreflightRows.length > 0 &&
     selectedPreflightRows.length === importablePreflightRows.length;
@@ -1903,18 +1908,6 @@ export function DataImportWizard({
                 size="small"
               >
                 {t("knowledgeNetwork.dataImportPreflight")}
-              </AppButton>
-            ) : null}
-            {sourceMode === "dataset" && datasetTables.length <= 1 && datasets.length > 1 ? (
-              <AppButton
-                disabled={!spaceId || batchImporting}
-                loading={batchImporting}
-                onClick={() => void handleBatchImportDatasets()}
-                size="small"
-              >
-                {batchImporting
-                  ? t("knowledgeNetwork.dataImportBatchRunning")
-                  : t("knowledgeNetwork.dataImportBatchDatasets", { count: datasets.length })}
               </AppButton>
             ) : null}
             {sourceMode === "dataset" && datasetTables.length > 1 ? (
@@ -2440,7 +2433,7 @@ export function DataImportWizard({
           </div>
         ) : (
           <div className={styles.preflightList}>
-            {preflightRows.map((row) => (
+            {orderedPreflightRows.map((row) => (
               <div className={styles.preflightRow} key={row.id}>
                 <div className={styles.preflightName}>
                   <Checkbox
@@ -2473,9 +2466,19 @@ export function DataImportWizard({
                   </div>
                 ) : null}
                 {sheetLinks
-                  .filter((link) => link.leftDatasetId === row.id || link.rightDatasetId === row.id)
+                  .filter((link) => {
+                    const rowDatasetId = row.id.split("::")[0] || row.id;
+                    return (
+                      link.leftDatasetId === rowDatasetId ||
+                      link.rightDatasetId === rowDatasetId
+                    );
+                  })
                   .map((link) => {
-                    const other = link.leftDatasetId === row.id ? link.rightLabel : link.leftLabel;
+                    const rowDatasetId = row.id.split("::")[0] || row.id;
+                    const other =
+                      link.leftDatasetId === rowDatasetId
+                        ? link.rightLabel
+                        : link.leftLabel;
                     return (
                       <p className={styles.preflightLink} key={`${row.id}:${link.column}:${other}`}>
                         {t("knowledgeNetwork.dataImportSheetLink", {

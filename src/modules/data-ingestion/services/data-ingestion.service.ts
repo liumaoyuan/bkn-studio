@@ -1113,6 +1113,14 @@ export const dataIngestionService = {
       })
       .then((response) => response.data),
 
+  getRunAssetPreviewForSpace: (spaceId: string, runId: string) =>
+    http
+      .get<Blob>(`${PREFIX}/runs/${encodeURIComponent(runId)}/asset/preview`, {
+        headers: { "x-data-ingestion-space": spaceId },
+        responseType: "blob",
+      })
+      .then((response) => response.data),
+
   getRunVideoPreview: (runId: string) =>
     scopedHttp
       .get<Blob>(`${PREFIX}/runs/${encodeURIComponent(runId)}/asset/stream`, {

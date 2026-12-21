@@ -108,6 +108,8 @@ export interface InstanceMountCreate {
   origin?: "manual" | "auto" | "ai";
   confidence?: number;
   reason?: string;
+  /** false 时只保留实例挂载和图片预览，不在知识网络里创建 media_evidence 对象。 */
+  sync_media_evidence?: boolean;
 }
 
 export interface InstanceMountBatchItem {

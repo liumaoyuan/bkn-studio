@@ -690,6 +690,10 @@ describe("data-ingestion service", () => {
 
     await expect(dataIngestionService.getRunAssetBlob("run-1")).resolves.toBe(original);
     await expect(dataIngestionService.getRunAssetPreview("run-1")).resolves.toBe(preview);
+    http.get.mockResolvedValueOnce({ data: preview });
+    await expect(
+      dataIngestionService.getRunAssetPreviewForSpace("marine", "run-1"),
+    ).resolves.toBe(preview);
 
     expect(http.get).toHaveBeenNthCalledWith(1, "/data-ingestion/runs/run-1/asset", {
       headers: { "x-data-ingestion-space": "default" },
@@ -697,6 +701,10 @@ describe("data-ingestion service", () => {
     });
     expect(http.get).toHaveBeenNthCalledWith(2, "/data-ingestion/runs/run-1/asset/preview", {
       headers: { "x-data-ingestion-space": "default" },
+      responseType: "blob",
+    });
+    expect(http.get).toHaveBeenNthCalledWith(3, "/data-ingestion/runs/run-1/asset/preview", {
+      headers: { "x-data-ingestion-space": "marine" },
       responseType: "blob",
     });
   });
