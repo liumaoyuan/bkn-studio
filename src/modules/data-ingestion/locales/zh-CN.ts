@@ -1231,6 +1231,7 @@ export const dataIngestionZhCN = {
     },
     catalog: {
       title: "数据集",
+      dataset: "数据集",
       name: "名称",
       description: "管理入库后的数据集与规范记录；数据集同时会出现在所属数据连接的统一数据目录中。",
       editTitle: "编辑数据集",
@@ -1308,6 +1309,7 @@ export const dataIngestionZhCN = {
       lastRun: "上次执行",
       status: "状态",
       enabled: "启用",
+      disabled: "停用",
       scanPath: "扫描目录",
       filePattern: "文件匹配",
       template: "入库管线",

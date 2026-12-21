@@ -907,7 +907,8 @@ export function DatasetDetailDrawer({
               title: t("dataIngestion.contract.nullable"),
               dataIndex: "nullable",
               key: "nullable",
-              render: (value: boolean) => (value ? t("common.yes") : t("common.no")),
+              render: (value: boolean) =>
+                value ? t("dataIngestion.contract.yes") : t("dataIngestion.contract.no"),
             },
             {
               title: t("dataIngestion.contract.completeness"),

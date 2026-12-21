@@ -1285,6 +1285,7 @@ export const dataIngestionEnUS = {
     },
     catalog: {
       title: "Datasets",
+      dataset: "Dataset",
       name: "Name",
       description:
         "Manage ingested datasets and canonical records. Each dataset also appears under its source connection in the unified Data Catalog.",
@@ -1370,6 +1371,7 @@ export const dataIngestionEnUS = {
       lastRun: "Last run",
       status: "Status",
       enabled: "Enabled",
+      disabled: "Disabled",
       scanPath: "Scan directory",
       filePattern: "File pattern",
       template: "Pipeline",
