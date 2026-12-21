@@ -4095,7 +4095,7 @@ export function DataIngestionWorkbenchScene({
                       render: (_value, item) => (
                         <Space>
                           <Button
-                            disabled={!item.inspection || ingesting}
+                            disabled={!item.inspection}
                             onClick={() => {
                               setActiveUploadId(item.id);
                               setActiveSheetIndex(0);
