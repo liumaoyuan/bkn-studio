@@ -362,6 +362,7 @@ describe("data-ingestion service", () => {
     await dataIngestionService.createRun({
       file,
       datasetId: "dataset-1",
+      batchId: "batch-1",
       parsePlan: { header_mode: "manual", header_row: 3 },
       templateCode: "tabular_standard",
     });
@@ -370,6 +371,7 @@ describe("data-ingestion service", () => {
     expect(path).toBe("/data-ingestion/runs");
     expect(body).toBeInstanceOf(FormData);
     expect(body.get("dataset_id")).toBe("dataset-1");
+    expect(body.get("batch_id")).toBe("batch-1");
     expect(body.get("template_code")).toBe("tabular_standard");
     expect(body.get("parse_plan")).toBe(JSON.stringify({ header_mode: "manual", header_row: 3 }));
   });
@@ -383,6 +385,7 @@ describe("data-ingestion service", () => {
     await dataIngestionService.createExcelSheetRuns({
       datasetId: "base-dataset",
       file,
+      batchId: "batch-1",
       sheetNames: ["基础信息", "维修记录"],
       sheetPlans: [
         { header_mode: "manual", header_row: 2, sheet_name: "基础信息" },
@@ -395,6 +398,7 @@ describe("data-ingestion service", () => {
     expect(path).toBe("/data-ingestion/runs/excel-sheets");
     expect(body).toBeInstanceOf(FormData);
     expect(body.get("dataset_id")).toBe("base-dataset");
+    expect(body.get("batch_id")).toBe("batch-1");
     expect(body.get("sheet_names")).toBe(JSON.stringify(["基础信息", "维修记录"]));
     expect(body.get("sheet_plans")).toBe(
       JSON.stringify([

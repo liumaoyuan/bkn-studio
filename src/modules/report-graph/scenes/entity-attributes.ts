@@ -7,6 +7,8 @@
 
 import type { EvidenceView } from "@/modules/report-graph/types/report-graph";
 
+const TEXT_PREVIEW_MAX_CHARS = 1500;
+
 export type EntityAttributeRow = {
   key: string;
   name: string;
@@ -60,7 +62,7 @@ export function buildEntityAttributeRows(
               key: `${attributeName}:${index}`,
               name: attributeName,
               value: formatAttributeValue(item.value ?? item),
-              evidence: textOf(item.quote),
+              evidence: textOf(item.quote).slice(0, TEXT_PREVIEW_MAX_CHARS),
               evidenceId: textOf(item.evidence_id),
               range:
                 item.char_start !== undefined && item.char_end !== undefined
@@ -86,7 +88,7 @@ export function buildEntityAttributeRows(
       key: name,
       name,
       value: formatAttributeValue(value),
-      evidence: evidence?.quote ?? "",
+      evidence: (evidence?.quote ?? "").slice(0, TEXT_PREVIEW_MAX_CHARS),
       evidenceId: evidence?.id ?? "",
       range: evidence ? `${evidence.char_start}-${evidence.char_end}` : "",
     });

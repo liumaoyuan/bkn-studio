@@ -196,6 +196,7 @@ const TIMELINE_ASSERTION_PAGE_SIZE = 50;
 const SOURCE_TEXT_CHUNK_LIMIT = 50;
 const SOURCE_TEXT_DEFAULT_MAX_CHARS = 200_000;
 const SOURCE_TEXT_EXPANDED_MAX_CHARS = 500_000;
+const TEXT_PREVIEW_MAX_CHARS = 1500;
 const MAX_REVIEW_SELECTION_ITEMS = 20_000;
 const CLIENT_TABLE_PAGINATION = {
   pageSize: 10,
@@ -6207,11 +6208,15 @@ export function ReportGraphWorkbenchScene() {
               onOpenText={(reportId) => void openSourceText(reportId)}
             />
             <Card title="Quote">
-              <Typography.Paragraph>{evidenceDetail.evidence.quote}</Typography.Paragraph>
+              <Typography.Paragraph>
+                {evidenceDetail.evidence.quote.slice(0, TEXT_PREVIEW_MAX_CHARS)}
+              </Typography.Paragraph>
             </Card>
             <Card title="Source chunk">
               <Typography.Paragraph>
-                {evidenceDetail.chunk?.text ?? evidenceDetail.evidence.quote}
+                {(
+                  evidenceDetail.chunk?.text ?? evidenceDetail.evidence.quote
+                ).slice(0, TEXT_PREVIEW_MAX_CHARS)}
               </Typography.Paragraph>
             </Card>
           </Space>

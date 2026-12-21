@@ -34,6 +34,7 @@ import { formatDateTimeYmdHms } from "@/framework/i18n/format";
 import { extractRequestErrorMessage } from "@/framework/request/error-message";
 import { dataIngestionService } from "@/modules/data-ingestion/services/data-ingestion.service";
 import { VersionRecordsManager } from "@/modules/data-ingestion/components/VersionRecordsManager";
+import { versionFileNames } from "@/modules/data-ingestion/lib/version-display";
 import type {
   DataIngestionDataset,
   DataIngestionDatasetRecord,
@@ -362,6 +363,20 @@ export function VersionManagementPanel({
     [t],
   );
 
+  const versionFileLabel = useCallback(
+    (row: VersionRow) => {
+      const names = versionFileNames(row);
+      if (!names.length) return "-";
+      return names.length > 1
+        ? t("dataIngestion.versions.fileGroupSummary", {
+            first: names[0],
+            count: names.length,
+          })
+        : names[0];
+    },
+    [t],
+  );
+
   const columns: ColumnsType<VersionRow> = [
     {
       title: t("dataIngestion.catalog.dataset"),
@@ -422,8 +437,12 @@ export function VersionManagementPanel({
       width: 240,
       ellipsis: { showTitle: false },
       render: (value: string, row) => {
-        const displayValue = value || row.original_name || "-";
-        return <span title={displayValue}>{displayValue}</span>;
+        const names = versionFileNames(row);
+        return (
+          <span title={names.join("\n") || value || "-"}>
+            {versionFileLabel(row)}
+          </span>
+        );
       },
     },
     {
@@ -758,7 +777,7 @@ export function VersionManagementPanel({
                 {formatTime(detailRow.created_at)}
               </Descriptions.Item>
               <Descriptions.Item label={t("dataIngestion.import.fileName")} span={2}>
-                {detailRow.original_name || detailRow.source_object || "-"}
+                {versionFileLabel(detailRow)}
               </Descriptions.Item>
               <Descriptions.Item label={t("dataIngestion.versions.restoreMode")}>
                 {detailRow.restore_mode || "-"}

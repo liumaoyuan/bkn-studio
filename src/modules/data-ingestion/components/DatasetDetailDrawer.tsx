@@ -39,6 +39,7 @@ import {
   resolveLoadedDatasetTableId,
   resolveSeededDatasetTableId,
 } from "@/modules/data-ingestion/lib/dataset-table-selection";
+import { versionFileNames } from "@/modules/data-ingestion/lib/version-display";
 import { dataIngestionService } from "@/modules/data-ingestion/services/data-ingestion.service";
 import type {
   DataIngestionDataset,
@@ -590,6 +591,17 @@ export function DatasetDetailDrawer({
     ];
   }, [onOpenProvenance, records, selectedTable, t]);
 
+  const versionFileLabel = (version: DataIngestionDatasetVersion) => {
+    const names = versionFileNames(version);
+    if (!names.length) return "-";
+    return names.length > 1
+      ? t("dataIngestion.versions.fileGroupSummary", {
+          first: names[0],
+          count: names.length,
+        })
+      : names[0];
+  };
+
   const versionColumns: ColumnsType<DataIngestionDatasetVersion> = [
     {
       title: t("dataIngestion.runs.version"),
@@ -623,7 +635,14 @@ export function DatasetDetailDrawer({
       key: "fileName",
       width: 220,
       ellipsis: { showTitle: false },
-      render: (value: string) => <span title={value || "-"}>{value || "-"}</span>,
+      render: (_: string, version) => {
+        const names = versionFileNames(version);
+        return (
+          <span title={names.join("\n") || "-"}>
+            {versionFileLabel(version)}
+          </span>
+        );
+      },
     },
     {
       title: t("dataIngestion.versions.changeSummary"),
@@ -769,7 +788,7 @@ export function DatasetDetailDrawer({
             <Select
               onChange={setCompareLeft}
               options={versions.map((version) => ({
-                label: `v${version.version_number} ${version.original_name || ""}`,
+                label: `v${version.version_number} ${versionFileLabel(version)}`,
                 value: version.run_id,
               }))}
               placeholder={t("dataIngestion.versions.compareLeft")}
@@ -779,7 +798,7 @@ export function DatasetDetailDrawer({
             <Select
               onChange={setCompareRight}
               options={versions.map((version) => ({
-                label: `v${version.version_number} ${version.original_name || ""}`,
+                label: `v${version.version_number} ${versionFileLabel(version)}`,
                 value: version.run_id,
               }))}
               placeholder={t("dataIngestion.versions.compareRight")}

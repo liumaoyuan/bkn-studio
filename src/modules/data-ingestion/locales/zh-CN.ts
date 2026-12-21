@@ -1640,6 +1640,8 @@ export const dataIngestionZhCN = {
       pipelineSignature: "管线签名",
       restoredFrom: "恢复自运行",
       restoreMode: "恢复模式",
+      fileGroupSummary_one: "{{first}} 等 {{count}} 个文件",
+      fileGroupSummary_other: "{{first}} 等 {{count}} 个文件",
       changeSummary: "变更摘要",
       changeType: "变更类型",
       viewRecords: "查看版本数据",

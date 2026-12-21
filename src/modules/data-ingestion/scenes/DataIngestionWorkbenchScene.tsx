@@ -2508,6 +2508,7 @@ export function DataIngestionWorkbenchScene({
     let succeeded = 0;
     let duplicated = 0;
     let failed = 0;
+    let operationBatchId = "";
     const completedUploadItemIds = new Set<string>();
     try {
       for (const item of uploadItems) {
@@ -2529,6 +2530,7 @@ export function DataIngestionWorkbenchScene({
             queuedRuns = await dataIngestionService.createExcelSheetRuns({
               datasetId: selectedDatasetId,
               file: item.file,
+              batchId: operationBatchId || undefined,
               sheetNames: item.selectedSheetNames ?? [],
               sheetPlans: item.sheetPlans,
               sourceId: selectedSourceId || undefined,
@@ -2538,6 +2540,7 @@ export function DataIngestionWorkbenchScene({
             const run = await dataIngestionService.createRun({
               datasetId: selectedDatasetId,
               file: item.file,
+              batchId: operationBatchId || undefined,
               parsePlan: item.inspection?.parse_plan,
               sourceId: selectedSourceId || undefined,
               templateCode: selectedTemplateCode,
@@ -2552,6 +2555,12 @@ export function DataIngestionWorkbenchScene({
           }
           if (!queuedRuns.length) {
             throw new Error(t("dataIngestion.import.noSelectedSheets"));
+          }
+          if (!operationBatchId) {
+            const createdBatchId = queuedRuns.find((queued) => !queued.duplicate)?.run.batch_id;
+            if (createdBatchId) {
+              operationBatchId = createdBatchId;
+            }
           }
           updateUploadItem(item.id, {
             runs: isExcelSplit ? queuedRuns.map((queued) => queued.run) : undefined,

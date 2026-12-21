@@ -811,6 +811,7 @@ export const dataIngestionService = {
     file: File;
     datasetId: string;
     templateCode: string;
+    batchId?: string;
     sourceId?: string;
     parsePlan?: DataIngestionSheetParsePlan;
     resourceKey?: string;
@@ -819,6 +820,9 @@ export const dataIngestionService = {
     const body = new FormData();
     body.append("file", payload.file);
     body.append("dataset_id", payload.datasetId);
+    if (payload.batchId) {
+      body.append("batch_id", payload.batchId);
+    }
     body.append("template_code", payload.templateCode);
     if (payload.sourceId) {
       body.append("source_id", payload.sourceId);
@@ -839,6 +843,7 @@ export const dataIngestionService = {
     file: File;
     datasetId: string;
     templateCode: string;
+    batchId?: string;
     sourceId?: string;
     sheetNames: string[];
     sheetPlans?: DataIngestionSheetParsePlan[];
@@ -848,6 +853,9 @@ export const dataIngestionService = {
     const body = new FormData();
     body.append("file", payload.file);
     body.append("dataset_id", payload.datasetId);
+    if (payload.batchId) {
+      body.append("batch_id", payload.batchId);
+    }
     body.append("template_code", payload.templateCode);
     body.append("sheet_names", JSON.stringify(payload.sheetNames));
     if (payload.sheetPlans?.length) {

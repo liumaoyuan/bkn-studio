@@ -54,6 +54,7 @@ import styles from "./DatasetProvenanceDrawer.module.css";
 const { Text } = Typography;
 const PAGE_SIZE = 10;
 const USAGE_PAGE_SIZE = 10;
+const TEXT_PREVIEW_MAX_CHARS = 1500;
 
 interface DatasetProvenanceDrawerProps {
   dataset: DataIngestionDataset | null;
@@ -324,7 +325,7 @@ export function DatasetProvenanceDrawer({
       : "");
   const textPreview =
     typeof selectedRecord?.payload.text_preview === "string"
-      ? selectedRecord.payload.text_preview
+      ? selectedRecord.payload.text_preview.slice(0, TEXT_PREVIEW_MAX_CHARS)
       : "";
   const isImageAsset = selectedRecord?.data_type === "image";
   const isVideoAsset = selectedRecord?.data_type === "video";

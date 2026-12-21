@@ -1713,6 +1713,8 @@ export const dataIngestionEnUS = {
       pipelineSignature: "Pipeline signature",
       restoredFrom: "Restored from run",
       restoreMode: "Restore mode",
+      fileGroupSummary_one: "{{first}} and 1 file total",
+      fileGroupSummary_other: "{{first}} and {{count}} files total",
       changeSummary: "Change summary",
       changeType: "Change type",
       viewRecords: "View version records",

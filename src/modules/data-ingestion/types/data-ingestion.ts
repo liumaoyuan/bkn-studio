@@ -202,6 +202,10 @@ export interface DataIngestionDatasetVersion {
   pipeline_signature?: string;
   original_name: string;
   source_object: string;
+  file_names?: string[];
+  file_count?: number;
+  run_ids?: string[];
+  batch_id?: string;
   inserted_count: number;
   updated_count: number;
   duplicate_count: number;
