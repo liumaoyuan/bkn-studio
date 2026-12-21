@@ -2479,6 +2479,9 @@ export function DataIngestionWorkbenchScene({
     const item = uploadItems.find((candidate) => candidate.id === id);
     if (item && !ingesting) {
       uploadKeysRef.current.delete(`${item.file.name}:${item.file.size}:${item.file.lastModified}`);
+      if (item.inspection) {
+        inspectedUploadCountRef.current = Math.max(0, inspectedUploadCountRef.current - 1);
+      }
       setUploadItems((current) => current.filter((candidate) => candidate.id !== id));
       if (activeUploadId === id) {
         setUploadPreviewOpen(false);
@@ -2530,6 +2533,7 @@ export function DataIngestionWorkbenchScene({
     let succeeded = 0;
     let duplicated = 0;
     let failed = 0;
+    const completedUploadItemIds = new Set<string>();
     try {
       for (const item of uploadItems) {
         updateUploadItem(item.id, {
@@ -2609,8 +2613,10 @@ export function DataIngestionWorkbenchScene({
             failed += 1;
           } else if (allDuplicate) {
             duplicated += 1;
+            completedUploadItemIds.add(item.id);
           } else {
             succeeded += 1;
+            completedUploadItemIds.add(item.id);
           }
         } catch (error) {
           failed += 1;
@@ -2618,6 +2624,26 @@ export function DataIngestionWorkbenchScene({
             error: extractRequestErrorMessage(error),
             status: "failed",
           });
+        }
+      }
+      if (completedUploadItemIds.size > 0) {
+        const completedItems = uploadItems.filter((item) => completedUploadItemIds.has(item.id));
+        const remainingItems = uploadItems.filter((item) => !completedUploadItemIds.has(item.id));
+        for (const item of completedItems) {
+          uploadKeysRef.current.delete(
+            `${item.file.name}:${item.file.size}:${item.file.lastModified}`,
+          );
+          if (item.inspection) {
+            inspectedUploadCountRef.current = Math.max(0, inspectedUploadCountRef.current - 1);
+          }
+        }
+        setUploadItems((current) =>
+          current.filter((item) => !completedUploadItemIds.has(item.id)),
+        );
+        if (completedUploadItemIds.has(activeUploadId)) {
+          setUploadPreviewOpen(false);
+          setActiveUploadId(remainingItems[0]?.id ?? "");
+          setActiveSheetIndex(0);
         }
       }
       if (duplicated > 0) {
