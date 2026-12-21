@@ -7,6 +7,7 @@
 
 import { describe, expect, it } from "vitest";
 
+import type { AppRouteHandle } from "@/app/shell/route-meta";
 import { dataIngestionNavigation } from "@/modules/data-ingestion/navigation";
 import { dataIngestionRoutes } from "@/modules/data-ingestion/routes";
 import { dataIngestionModuleManifest } from "@/modules/data-ingestion/module.manifest";
@@ -46,8 +47,9 @@ describe("data-ingestion module registration", () => {
     );
 
     for (const route of ingestionRoutes) {
-      if (route.handle?.console?.menuKey) {
-        expect(route.handle.console.menuKey).toBe("data-ingestion");
+      const routeHandle = route.handle as AppRouteHandle | undefined;
+      if (routeHandle?.console?.menuKey) {
+        expect(routeHandle.console.menuKey).toBe("data-ingestion");
       }
     }
     expect(versionsRoute?.handle).toMatchObject({
