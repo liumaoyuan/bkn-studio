@@ -703,6 +703,11 @@ export const dataIngestionService = {
   deleteDataset: (datasetId: string) =>
     scopedHttp.delete(`${PREFIX}/datasets/${encodeURIComponent(datasetId)}`),
 
+  getDataset: (datasetId: string) =>
+    scopedHttp
+      .get<DataIngestionDataset>(`${PREFIX}/datasets/${encodeURIComponent(datasetId)}`)
+      .then((r) => r.data),
+
   getDatasetSchema: (datasetId: string, sampleSize = 200) =>
     scopedHttp
       .get<DataIngestionDatasetSchema>(

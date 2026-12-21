@@ -24,6 +24,13 @@ describe("report-graph module registration", () => {
         titleKey: "reportGraph.title",
       },
     });
+    const agentRoute = reportGraphRoutes.find((route) => route.path === "report-graph/agent");
+    expect(agentRoute?.handle).toMatchObject({
+      console: {
+        menuKey: "report-graph-agent",
+        titleKey: "reportGraph.agent.title",
+      },
+    });
   });
 
   it("adds permission-gated workbench and agent entries", () => {

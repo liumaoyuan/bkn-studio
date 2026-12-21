@@ -710,6 +710,7 @@ export const dataIngestionEnUS = {
       delete: "Delete",
       runNow: "Run now",
       open: "Open",
+      more: "More actions",
       openCatalog: "View in Data Catalog",
       openIndex: "Build Index",
       download: "Download Source File",
@@ -1339,6 +1340,7 @@ export const dataIngestionEnUS = {
     },
     catalog: {
       title: "Datasets",
+      name: "Name",
       description:
         "Manage ingested datasets and canonical records. Each dataset also appears under its source connection in the unified Data Catalog.",
       editTitle: "Edit Dataset",
@@ -1348,6 +1350,17 @@ export const dataIngestionEnUS = {
       templateDatasetBadge: "Template dataset",
       publicationPending: "Pending catalog publication",
       dataType: "Data type",
+      viewData: "View data",
+      actions: "Actions",
+      dataTypeHint:
+        "Use Tabular / structured data for CSV, Excel, JSON, XML, YAML, and TSV; Documents for PDF, Word, and TXT; OCR data for OCR on images or scanned PDFs. Select the actual pipeline when ingesting.",
+      dataTypeExamples: {
+        tabular: "CSV, Excel, JSON, XML, YAML, TSV",
+        document: "PDF, Word, TXT",
+        media: "Images, videos",
+        ocr: "Images, scanned PDFs",
+        mixed: "A mixture of the above",
+      },
       storageMode: "Storage mode",
       oneDatasetOneTable:
         "A dataset can contain multiple tables. Ingestion reuses a matching table or creates a new one by schema.",
@@ -1377,10 +1390,11 @@ export const dataIngestionEnUS = {
         "Deleting this dataset also deletes all tables, records, and table-level version history under it. Continue?",
     },
     dataTypes: {
-      tabular: "Tabular",
+      tabular: "Tabular / structured data",
       document: "Documents",
       media: "Media assets",
-      mixed: "Mixed",
+      ocr: "OCR data",
+      mixed: "Mixed multi-source data",
     },
     autoScan: {
       title: "Automatic Scans",
@@ -1677,6 +1691,15 @@ export const dataIngestionEnUS = {
       tableCount: "{{count}} tables",
       tableName: "Table",
       defaultTable: "Default table",
+      emptyTables: "This dataset has no tables",
+      currentVersion: "Current version",
+      tableTypes: {
+        tabular: "Structured table",
+        document: "Document table",
+        image: "Image table",
+        video: "Video table",
+        mixed: "Mixed table",
+      },
       fields: "Fields",
       quality: "Quality",
       publication: "Publication",
@@ -1733,6 +1756,12 @@ export const dataIngestionEnUS = {
       compareResult: "Version comparison",
       compareSameTable: "Select two versions from the same table",
       compareUnavailable: "The selected versions cannot be compared",
+      compareCounts: {
+        added: "Added {{count}}",
+        modified: "Modified {{count}}",
+        deleted: "Deleted {{count}}",
+        unchanged: "Unchanged {{count}}",
+      },
       restore: "Restore this version",
       restoreTitle: "Restore historical version v{{version}}",
       restoreConfirm: "Restore",

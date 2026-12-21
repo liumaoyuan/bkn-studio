@@ -125,6 +125,25 @@ vi.mock("@/modules/data-catalog/components/ResourceDetailPanel", () => ({
     <div data-testid="detail-schema-name">{resource.schema[0]?.displayName ?? "-"}</div>
   ),
 }));
+vi.mock("@/modules/data-catalog/components/IngestionDatasetTablesPanel", () => ({
+  IngestionDatasetTablesPanel: ({
+    onOpenTable,
+    resourceId,
+  }: {
+    onOpenTable: (resourceId: string, tab: "detail" | "index" | "preview") => void;
+    resourceId: string;
+  }) => (
+    <div data-testid="ingestion-dataset-tables-panel">
+      {resourceId}
+      <button
+        onClick={() => onOpenTable("data-ingestion:table:space:dataset:table", "index")}
+        type="button"
+      >
+        open-table-index
+      </button>
+    </div>
+  ),
+}));
 vi.mock("@/modules/data-catalog/components/ResourceIndexPanel", () => ({
   ResourceIndexPanel: (props: Record<string, unknown>) => {
     indexPanelProps.value = props;
@@ -674,6 +693,37 @@ describe("ResourceWorkspaceScene", () => {
       expect(discoverCatalogResourceMock).not.toHaveBeenCalled();
     },
   );
+
+  it("shows a table selector instead of a metadata error for a multi-table ingestion dataset", async () => {
+    getCatalogResourceMock.mockResolvedValue({
+      ...staleResource,
+      category: "dataset",
+      id: "data-ingestion:dataset:space:dataset",
+      name: "20261218test",
+      schema: [],
+      tags: ["tabular", "multi_table"],
+    });
+
+    render(
+      <ResourceWorkspaceScene
+        indexView="config"
+        onIndexViewChange={vi.fn()}
+        onTabChange={vi.fn()}
+        resourceId="data-ingestion:dataset:space:dataset"
+        tab="index"
+      />,
+    );
+
+    await screen.findByTestId("ingestion-dataset-tables-panel");
+    expect(screen.queryByText("dataCatalog.resourceWorkspace.metadataUnavailableTitle")).toBeNull();
+    expect(screen.queryByTestId("workspace-tabs")).toBeNull();
+    expect(screen.getByText("dataCatalog.resourceWorkspace.multiTableDataset")).toBeTruthy();
+
+    fireEvent.click(screen.getByRole("button", { name: "open-table-index" }));
+    expect(navigateMock).toHaveBeenCalledWith(
+      "/data-catalog/resource/data-ingestion%3Atable%3Aspace%3Adataset%3Atable?tab=index",
+    );
+  });
 
   it.each([
     { enabled: true, emptySchema: false, title: null },

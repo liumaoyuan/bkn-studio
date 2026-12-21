@@ -42,6 +42,18 @@
   padding-top: 4px;
 }
 
+.datasetTable :global(.ant-table-thead > tr > th) {
+  background: var(--ant-color-fill-quaternary);
+  color: var(--ant-color-text);
+  font-weight: 600;
+  vertical-align: middle;
+  white-space: nowrap;
+}
+
+.datasetTable :global(.ant-table-tbody > tr > td) {
+  vertical-align: top;
+}
+
 .fullWidth {
   width: 100%;
 }
