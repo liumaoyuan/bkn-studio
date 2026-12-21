@@ -21,7 +21,6 @@ const mocks = vi.hoisted(() => ({
   getScanRunForSpace: vi.fn(),
   listDataSpaces: vi.fn(),
   listDatasetsForSpacePage: vi.fn(),
-  listPipelineExecutionsForSpacePage: vi.fn(),
   listRunsForSpacePage: vi.fn(),
   services: {
     message: {
@@ -47,7 +46,6 @@ vi.mock("@/modules/data-ingestion/services/data-ingestion.service", () => ({
     getScanRunForSpace: mocks.getScanRunForSpace,
     listDataSpaces: mocks.listDataSpaces,
     listDatasetsForSpacePage: mocks.listDatasetsForSpacePage,
-    listPipelineExecutionsForSpacePage: mocks.listPipelineExecutionsForSpacePage,
     listRunsForSpacePage: mocks.listRunsForSpacePage,
   },
 }));
@@ -114,12 +112,6 @@ describe("IngestionRunTaskPanel", () => {
       page: 1,
       page_size: 200,
       total: 1,
-    });
-    mocks.listPipelineExecutionsForSpacePage.mockResolvedValue({
-      items: [],
-      page: 1,
-      page_size: 200,
-      total: 0,
     });
   });
 

@@ -326,40 +326,6 @@ export interface DataIngestionPipelineTemplate {
   enabled: boolean;
 }
 
-export interface DataIngestionPipelineRunResult {
-  execution_id?: string;
-  pipeline_code: string;
-  status: string;
-  results: Array<{
-    step: number;
-    key: string;
-    tool_name: string;
-    arguments?: JsonObject;
-    result: unknown;
-  }>;
-}
-
-export interface DataIngestionPipelineExecution {
-  id: string;
-  pipeline_code: string;
-  pipeline_name: string;
-  space_id: string;
-  status: string;
-  inputs: JsonObject;
-  step_inputs: JsonObject;
-  results: Array<{
-    step: number;
-    key: string;
-    tool_name: string;
-    arguments?: JsonObject;
-    result: unknown;
-  }>;
-  error_message: string;
-  started_at: string | null;
-  finished_at: string | null;
-  created_at: string;
-}
-
 export interface DataIngestionCustomMcpTool {
   id: string;
   name: string;

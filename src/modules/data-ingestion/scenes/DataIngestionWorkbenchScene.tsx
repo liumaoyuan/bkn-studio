@@ -79,10 +79,6 @@ import { SourceRoutingPanel } from "@/modules/data-ingestion/components/SourceRo
 import { VersionManagementPanel } from "@/modules/data-ingestion/components/VersionManagementPanel";
 import { ReportExtractionImportPanel } from "@/modules/report-graph/components/ReportExtractionImportPanel";
 import { reportGraphService } from "@/modules/report-graph/services/report-graph.service";
-import {
-  PipelineComposerModal,
-  PipelineRunModal,
-} from "@/modules/data-ingestion/components/PipelineComposer";
 import type { DataIngestionWorkbenchSceneProps } from "@/modules/data-ingestion/contracts/scenes";
 import {
   buildControlDatabaseConnectionUrl,
@@ -128,7 +124,6 @@ import {
 } from "@/modules/data-ingestion/services/data-ingestion.service";
 import type {
   DataIngestionAutoScanJob,
-  DataIngestionAgentManifest,
   DataIngestionControlDatabaseStatus,
   DataIngestionDataAsset,
   DataIngestionDatabaseCatalog,
@@ -140,7 +135,6 @@ import type {
   DataIngestionDatasetTable,
   DataIngestionInspection,
   DataIngestionOverview,
-  DataIngestionPipelineRunResult,
   DataIngestionPipelineTemplate,
   DataIngestionQualityCheck,
   DataIngestionRun,
@@ -969,19 +963,6 @@ export function DataIngestionWorkbenchScene({
   const [drawerRunLoading, setDrawerRunLoading] = useState(false);
   const [drawerRunError, setDrawerRunError] = useState("");
   const [pipelineDrawer, setPipelineDrawer] = useState<DataIngestionPipelineTemplate | null>(null);
-  const [pipelineModalOpen, setPipelineModalOpen] = useState(false);
-  const [editingPipeline, setEditingPipeline] = useState<DataIngestionPipelineTemplate | null>(
-    null,
-  );
-  const [creatingPipeline, setCreatingPipeline] = useState(false);
-  const [runPipelineTarget, setRunPipelineTarget] = useState<DataIngestionPipelineTemplate | null>(
-    null,
-  );
-  const [runningPipeline, setRunningPipeline] = useState(false);
-  const [pipelineRunResult, setPipelineRunResult] = useState<DataIngestionPipelineRunResult | null>(
-    null,
-  );
-  const [agentManifest, setAgentManifest] = useState<DataIngestionAgentManifest | null>(null);
   const overviewPollInFlightRef = useRef(false);
   const scanJobsPollInFlightRef = useRef(false);
   const liveDataPollInFlightRef = useRef(false);
@@ -1286,16 +1267,9 @@ export function DataIngestionWorkbenchScene({
           dataIngestionService.listSources(),
           dataIngestionService.listDatasets(),
           dataIngestionService.listTemplates(),
-          dataIngestionService.getAgentManifest(),
         ]);
-        const [
-          overviewResult,
-          storageResult,
-          sourcesResult,
-          datasetsResult,
-          templatesResult,
-          manifestResult,
-        ] = results;
+        const [overviewResult, storageResult, sourcesResult, datasetsResult, templatesResult] =
+          results;
         if (requestId !== coreRequestIdRef.current) {
           return;
         }
@@ -1338,9 +1312,6 @@ export function DataIngestionWorkbenchScene({
         }
         if (templatesResult.status === "fulfilled") {
           setTemplates(templatesResult.value);
-        }
-        if (manifestResult.status === "fulfilled") {
-          setAgentManifest(manifestResult.value);
         }
         const failed = results.find((result) => result.status === "rejected");
         if (failed && results.every((result) => result.status === "rejected")) {
@@ -2637,9 +2608,7 @@ export function DataIngestionWorkbenchScene({
             inspectedUploadCountRef.current = Math.max(0, inspectedUploadCountRef.current - 1);
           }
         }
-        setUploadItems((current) =>
-          current.filter((item) => !completedUploadItemIds.has(item.id)),
-        );
+        setUploadItems((current) => current.filter((item) => !completedUploadItemIds.has(item.id)));
         if (completedUploadItemIds.has(activeUploadId)) {
           setUploadPreviewOpen(false);
           setActiveUploadId(remainingItems[0]?.id ?? "");
@@ -3049,16 +3018,6 @@ export function DataIngestionWorkbenchScene({
     setDatasetModalOpen(true);
   }
 
-  async function deletePipeline(pipelineId: string) {
-    try {
-      await dataIngestionService.deletePipeline(pipelineId);
-      message.success(t("dataIngestion.pipelines.deleted"));
-      await loadCore(true);
-    } catch (error) {
-      message.error(extractRequestErrorMessage(error));
-    }
-  }
-
   async function deleteRun(runId: string) {
     try {
       await dataIngestionService.deleteRun(runId);
@@ -3066,65 +3025,6 @@ export function DataIngestionWorkbenchScene({
       await loadCore(true);
     } catch (error) {
       message.error(extractRequestErrorMessage(error));
-    }
-  }
-
-  async function createPipeline(
-    payload: Parameters<typeof dataIngestionService.createPipeline>[0],
-  ) {
-    setCreatingPipeline(true);
-    try {
-      if (editingPipeline) {
-        await dataIngestionService.updatePipeline(editingPipeline.id, {
-          description: payload.description,
-          name: payload.name,
-          steps: payload.steps,
-          supported_types: payload.supported_types,
-          enabled: payload.enabled,
-        });
-      } else {
-        await dataIngestionService.createPipeline(payload);
-      }
-      setPipelineModalOpen(false);
-      message.success(
-        t(editingPipeline ? "dataIngestion.pipelines.updated" : "dataIngestion.pipelines.created"),
-      );
-      setEditingPipeline(null);
-      await loadCore(true);
-    } catch (error) {
-      message.error(extractRequestErrorMessage(error));
-    } finally {
-      setCreatingPipeline(false);
-    }
-  }
-
-  async function runPipeline(
-    inputs: Record<string, unknown>,
-    stepInputs: Record<string, Record<string, unknown>>,
-  ) {
-    if (!runPipelineTarget) return;
-    setRunningPipeline(true);
-    setPipelineRunResult(null);
-    try {
-      const result = await dataIngestionService.runUserPipeline(
-        runPipelineTarget.id,
-        inputs,
-        stepInputs,
-      );
-      setPipelineRunResult(result);
-      message.success(
-        t("dataIngestion.pipelines.runCompleted", {
-          count: result.results.length,
-        }),
-      );
-      if (activeSpaceId) {
-        void dataIngestionService.syncDataSpaceCatalog(activeSpaceId);
-      }
-      await loadCore(true);
-    } catch (error) {
-      message.error(extractRequestErrorMessage(error));
-    } finally {
-      setRunningPipeline(false);
     }
   }
 
@@ -5088,22 +4988,7 @@ export function DataIngestionWorkbenchScene({
 
   function renderPipelines() {
     return (
-      <Card
-        extra={
-          <Button
-            disabled={!can("data_ingestion:task_manage")}
-            icon={<PlusOutlined />}
-            onClick={() => {
-              setEditingPipeline(null);
-              setPipelineModalOpen(true);
-            }}
-            type="primary"
-          >
-            {t("dataIngestion.pipelines.create")}
-          </Button>
-        }
-        title={t("dataIngestion.pipelines.title")}
-      >
+      <Card title={t("dataIngestion.pipelines.title")}>
         <Paragraph type="secondary">{t("dataIngestion.pipelines.description")}</Paragraph>
         {dataIngestionTemplates.length ? (
           <Row gutter={[16, 16]}>
@@ -5115,69 +5000,36 @@ export function DataIngestionWorkbenchScene({
                     <Button key="detail" onClick={() => setPipelineDrawer(template)} type="link">
                       {t("dataIngestion.pipelines.steps")}
                     </Button>,
-                    ...(template.code.startsWith("user-")
+                    ...(template.code === REPORT_GRAPH_PIPELINE_CODE
                       ? [
                           <Button
-                            key="run"
+                            key="agent"
                             onClick={() => {
-                              setPipelineRunResult(null);
-                              setRunPipelineTarget(template);
+                              void navigate("/report-graph/agent");
                             }}
                             type="link"
                           >
-                            {t("dataIngestion.pipelines.run")}
+                            {t("dataIngestion.pipelines.goToReportAgent")}
                           </Button>,
-                          <Button
-                            key="edit"
-                            disabled={!can("data_ingestion:task_manage")}
-                            onClick={() => {
-                              setEditingPipeline(template);
-                              setPipelineModalOpen(true);
-                            }}
-                            type="link"
-                          >
-                            {t("dataIngestion.agent.edit")}
-                          </Button>,
-                          <Popconfirm
-                            key="delete"
-                            onConfirm={() => void deletePipeline(template.id)}
-                            title={t("dataIngestion.actions.delete")}
-                          >
-                            <Button danger disabled={!can("data_ingestion:delete")} type="link">
-                              {t("dataIngestion.actions.delete")}
-                            </Button>
-                          </Popconfirm>,
+                          <Tag key="agent-only" color="blue">
+                            {t("dataIngestion.pipelines.reportGraphAgentOnly")}
+                          </Tag>,
                         ]
-                      : template.code === REPORT_GRAPH_PIPELINE_CODE
-                        ? [
-                            <Button
-                              key="agent"
-                              onClick={() => {
-                                void navigate("/report-graph/agent");
-                              }}
-                              type="link"
-                            >
-                              {t("dataIngestion.pipelines.goToReportAgent")}
-                            </Button>,
-                            <Tag key="agent-only" color="blue">
-                              {t("dataIngestion.pipelines.reportGraphAgentOnly")}
-                            </Tag>,
-                          ]
-                        : [
-                            <Button
-                              key="use"
-                              onClick={() => {
-                                setSelectedTemplateCode(template.code);
-                                onViewChange("import");
-                              }}
-                              type="link"
-                            >
-                              {t("dataIngestion.pipelines.useTemplate")}
-                            </Button>,
-                            <Tag key="builtin" color="gold">
-                              {t("dataIngestion.pipelines.builtInLocked")}
-                            </Tag>,
-                          ]),
+                      : [
+                          <Button
+                            key="use"
+                            onClick={() => {
+                              setSelectedTemplateCode(template.code);
+                              onViewChange("import");
+                            }}
+                            type="link"
+                          >
+                            {t("dataIngestion.pipelines.useTemplate")}
+                          </Button>,
+                          <Tag key="builtin" color="gold">
+                            {t("dataIngestion.pipelines.builtInLocked")}
+                          </Tag>,
+                        ]),
                   ]}
                   size="small"
                 >
@@ -6482,31 +6334,6 @@ export function DataIngestionWorkbenchScene({
           </Form.Item>
         </Form>
       </Modal>
-
-      <PipelineComposerModal
-        initialTemplate={editingPipeline}
-        onCancel={() => {
-          setEditingPipeline(null);
-          setPipelineModalOpen(false);
-        }}
-        onSave={(payload) => void createPipeline(payload)}
-        open={pipelineModalOpen}
-        saving={creatingPipeline}
-        tools={agentManifest?.tools ?? []}
-      />
-
-      <PipelineRunModal
-        onCancel={() => {
-          setRunPipelineTarget(null);
-          setPipelineRunResult(null);
-        }}
-        onRun={(inputs, stepInputs) => void runPipeline(inputs, stepInputs)}
-        open={Boolean(runPipelineTarget)}
-        result={pipelineRunResult}
-        running={runningPipeline}
-        template={runPipelineTarget}
-        tools={agentManifest?.tools ?? []}
-      />
 
       <Modal
         footer={[

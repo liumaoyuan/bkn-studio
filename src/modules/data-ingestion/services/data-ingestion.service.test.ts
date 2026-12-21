@@ -691,9 +691,9 @@ describe("data-ingestion service", () => {
     await expect(dataIngestionService.getRunAssetBlob("run-1")).resolves.toBe(original);
     await expect(dataIngestionService.getRunAssetPreview("run-1")).resolves.toBe(preview);
     http.get.mockResolvedValueOnce({ data: preview });
-    await expect(
-      dataIngestionService.getRunAssetPreviewForSpace("marine", "run-1"),
-    ).resolves.toBe(preview);
+    await expect(dataIngestionService.getRunAssetPreviewForSpace("marine", "run-1")).resolves.toBe(
+      preview,
+    );
 
     expect(http.get).toHaveBeenNthCalledWith(1, "/data-ingestion/runs/run-1/asset", {
       headers: { "x-data-ingestion-space": "default" },
@@ -744,18 +744,13 @@ describe("data-ingestion service", () => {
     });
   });
 
-  it("lists and deletes persisted user pipeline executions", async () => {
-    await dataIngestionService.listPipelineExecutions();
-    await dataIngestionService.deletePipelineExecution("execution-1");
-
-    expect(http.get).toHaveBeenCalledWith("/data-ingestion/capabilities/pipeline-executions", {
-      headers: { "x-data-ingestion-space": "default" },
-      params: { limit: 200 },
-    });
-    expect(http.delete).toHaveBeenCalledWith(
-      "/data-ingestion/capabilities/pipeline-executions/execution-1",
-      { headers: { "x-data-ingestion-space": "default" } },
-    );
+  it("does not expose user pipeline management APIs", () => {
+    expect(dataIngestionService).not.toHaveProperty("createPipeline");
+    expect(dataIngestionService).not.toHaveProperty("updatePipeline");
+    expect(dataIngestionService).not.toHaveProperty("deletePipeline");
+    expect(dataIngestionService).not.toHaveProperty("runUserPipeline");
+    expect(dataIngestionService).not.toHaveProperty("listPipelineExecutions");
+    expect(dataIngestionService).not.toHaveProperty("deletePipelineExecution");
   });
 
   it("reads the Agent status from the platform model integration", async () => {

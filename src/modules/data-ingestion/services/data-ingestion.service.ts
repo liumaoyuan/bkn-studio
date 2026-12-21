@@ -47,8 +47,6 @@ import type {
   DataIngestionInspection,
   DataIngestionOverview,
   DataIngestionPipelineTemplate,
-  DataIngestionPipelineRunResult,
-  DataIngestionPipelineExecution,
   DataIngestionProvenanceBackfillResult,
   DataIngestionQualityCheck,
   DataIngestionRun,
@@ -774,115 +772,6 @@ export const dataIngestionService = {
     scopedHttp
       .get<DataIngestionPipelineTemplate>(`${PREFIX}/templates/${encodeURIComponent(templateCode)}`)
       .then((r) => r.data),
-
-  createPipeline: (payload: {
-    code: string;
-    name: string;
-    description: string;
-    supported_types: string[];
-    steps: Record<string, unknown>[];
-    enabled: boolean;
-  }) =>
-    scopedHttp
-      .post<DataIngestionPipelineTemplate>(`${PREFIX}/capabilities/pipelines`, payload)
-      .then((r) => r.data),
-
-  updatePipeline: (
-    pipelineId: string,
-    payload: Partial<{
-      name: string;
-      description: string;
-      supported_types: string[];
-      steps: Record<string, unknown>[];
-      enabled: boolean;
-    }>,
-  ) =>
-    scopedHttp
-      .put<DataIngestionPipelineTemplate>(
-        `${PREFIX}/capabilities/pipelines/${encodeURIComponent(pipelineId)}`,
-        payload,
-      )
-      .then((r) => r.data),
-
-  deletePipeline: (pipelineId: string) =>
-    scopedHttp.delete(`${PREFIX}/capabilities/pipelines/${encodeURIComponent(pipelineId)}`),
-
-  runUserPipeline: (
-    pipelineId: string,
-    inputs: Record<string, unknown> = {},
-    stepInputs: Record<string, Record<string, unknown>> = {},
-  ) =>
-    scopedHttp
-      .post<DataIngestionPipelineRunResult>(
-        `${PREFIX}/capabilities/pipelines/${encodeURIComponent(pipelineId)}/run`,
-        {
-          inputs,
-          step_inputs: stepInputs,
-        },
-      )
-      .then((r) => r.data),
-
-  listPipelineExecutions: () =>
-    scopedHttp
-      .get<DataIngestionPipelineExecution[]>(`${PREFIX}/capabilities/pipeline-executions`, {
-        params: { limit: 200 },
-      })
-      .then((r) => r.data),
-
-  listPipelineExecutionsForSpace: (spaceId: string) =>
-    http
-      .get<DataIngestionPipelineExecution[]>(`${PREFIX}/capabilities/pipeline-executions`, {
-        headers: { "x-data-ingestion-space": spaceId },
-        params: { limit: 200 },
-      })
-      .then((r) => r.data),
-
-  listPipelineExecutionsForSpacePage: (spaceId: string, page = 1, pageSize = 200, status = "") =>
-    http
-      .get<{
-        items: DataIngestionPipelineExecution[];
-        page: number;
-        page_size: number;
-        total: number;
-      }>(`${PREFIX}/capabilities/pipeline-executions/page`, {
-        headers: { "x-data-ingestion-space": spaceId },
-        params: {
-          page,
-          page_size: pageSize,
-          status: status || undefined,
-        },
-      })
-      .then((r) => r.data),
-
-  async listAllPipelineExecutionsForSpace(spaceId: string) {
-    const items: DataIngestionPipelineExecution[] = [];
-    let page = 1;
-    let total = 0;
-    do {
-      const result = await dataIngestionService.listPipelineExecutionsForSpacePage(
-        spaceId,
-        page,
-        200,
-      );
-      items.push(...result.items);
-      total = result.total;
-      if (!result.items.length) {
-        break;
-      }
-      page += 1;
-    } while (items.length < total);
-    return items;
-  },
-
-  deletePipelineExecution: (executionId: string) =>
-    scopedHttp.delete(
-      `${PREFIX}/capabilities/pipeline-executions/${encodeURIComponent(executionId)}`,
-    ),
-
-  deletePipelineExecutionForSpace: (spaceId: string, executionId: string) =>
-    http.delete(`${PREFIX}/capabilities/pipeline-executions/${encodeURIComponent(executionId)}`, {
-      headers: { "x-data-ingestion-space": spaceId },
-    }),
 
   getStorageInfo: () =>
     scopedHttp.get<DataIngestionStorageInfo>(`${PREFIX}/storage/info`).then((r) => r.data),

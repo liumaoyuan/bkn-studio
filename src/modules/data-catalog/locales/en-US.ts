@@ -145,8 +145,7 @@ export const dataCatalogEnUS = {
       },
       ingestionRunsTitle: "Ingestion Runs ({{spaces}} data spaces)",
       ingestionBoundedHint:
-        "To keep large deployments responsive, each data space loads the latest {{count}} runs and pipeline executions; active tasks are loaded additionally.",
-      pipelineExecutionsTitle: "User Pipeline Executions",
+        "To keep large deployments responsive, each data space loads the latest {{count}} runs; active tasks are loaded additionally.",
       columns: {
         task: "Task ID",
         catalog: "Catalog",

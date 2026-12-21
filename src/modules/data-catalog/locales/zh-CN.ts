@@ -135,8 +135,7 @@ export const dataCatalogZhCN = {
       },
       ingestionRunsTitle: "数据入库任务（{{spaces}} 个数据空间）",
       ingestionBoundedHint:
-        "为保障大数据量下的响应，每个数据空间加载最近 {{count}} 条运行记录和流水线执行；活动任务会额外加载。",
-      pipelineExecutionsTitle: "用户管线执行记录",
+        "为保障大数据量下的响应，每个数据空间加载最近 {{count}} 条运行记录；活动任务会额外加载。",
       columns: {
         task: "任务 ID",
         catalog: "所属目录",

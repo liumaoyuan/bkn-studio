@@ -33,7 +33,6 @@ import { formatDateTimeYmdHms } from "@/framework/i18n/format";
 import { extractRequestErrorMessage } from "@/framework/request/error-message";
 import { dataIngestionService } from "@/modules/data-ingestion/services/data-ingestion.service";
 import type {
-  DataIngestionPipelineExecution,
   DataIngestionRun,
   DataIngestionRunListItem,
   DataIngestionScanRun,
@@ -94,15 +93,11 @@ export function IngestionRunTaskPanel() {
   const { t } = useTranslation();
   const { message } = useAppServices();
   const [rows, setRows] = useState<IngestionTaskRow[]>([]);
-  const [pipelineExecutions, setPipelineExecutions] = useState<DataIngestionPipelineExecution[]>(
-    [],
-  );
   const [scanRuns, setScanRuns] = useState<ScanTaskRow[]>([]);
   const [spaces, setSpaces] = useState<DataIngestionSpace[]>([]);
   const [status, setStatus] = useState("");
   const [loading, setLoading] = useState(false);
   const [detail, setDetail] = useState<DataIngestionRun | null>(null);
-  const [pipelineDetail, setPipelineDetail] = useState<DataIngestionPipelineExecution | null>(null);
   const [scanDetail, setScanDetail] = useState<ScanTaskRow | null>(null);
   const loadInFlightRef = useRef(false);
   const loadRequestIdRef = useRef(0);
@@ -127,20 +122,18 @@ export function IngestionRunTaskPanel() {
           nextSpaces,
           SPACE_LOAD_CONCURRENCY,
           async (space) => {
-            const [recentRunPage, datasetPage, recentExecutionPage, scans] = await Promise.all([
+            const [recentRunPage, datasetPage, scans] = await Promise.all([
               dataIngestionService.listRunsForSpacePage(space.id, {
                 page: 1,
                 pageSize: TASK_PAGE_SIZE,
                 status: status || undefined,
               }),
               dataIngestionService.listDatasetsForSpacePage(space.id, 1, TASK_PAGE_SIZE),
-              dataIngestionService.listPipelineExecutionsForSpacePage(space.id, 1, TASK_PAGE_SIZE),
               dataIngestionService.listScanRunsForSpace(space.id, {
                 limit: 100,
               }),
             ]);
             let runs = recentRunPage.items;
-            let executions = recentExecutionPage.items;
             if (!status && runs.length >= TASK_PAGE_SIZE) {
               const activeRuns = await Promise.all(
                 ["queued", "running"].map((activeStatus) =>
@@ -157,28 +150,10 @@ export function IngestionRunTaskPanel() {
                 ...new Map([...runs, ...activeRuns.flat()].map((run) => [run.id, run])).values(),
               ];
             }
-            if (executions.length >= TASK_PAGE_SIZE) {
-              const activeExecutions = await Promise.all(
-                ["queued", "running"].map((activeStatus) =>
-                  dataIngestionService
-                    .listPipelineExecutionsForSpacePage(space.id, 1, TASK_PAGE_SIZE, activeStatus)
-                    .then((result) => result.items),
-                ),
-              );
-              executions = [
-                ...new Map(
-                  [...executions, ...activeExecutions.flat()].map((execution) => [
-                    execution.id,
-                    execution,
-                  ]),
-                ).values(),
-              ];
-            }
             const datasetNames = new Map(
               datasetPage.items.map((dataset) => [dataset.id, dataset.name]),
             );
             return {
-              executions,
               scans: scans.map((scan) => ({
                 ...scan,
                 space_id: space.id,
@@ -211,29 +186,10 @@ export function IngestionRunTaskPanel() {
             ...freshRows,
           ].sort((a, b) => b.created_at.localeCompare(a.created_at));
         });
-        const nextExecutions = perSpace.flatMap((item) => item.executions);
         setScanRuns(
           perSpace
             .flatMap((item) => item.scans)
             .sort((a, b) => b.created_at.localeCompare(a.created_at)),
-        );
-        setPipelineExecutions((current) => {
-          if (!silent) {
-            return nextExecutions;
-          }
-          const freshIds = new Set(nextExecutions.map((execution) => execution.id));
-          return [
-            ...current.filter(
-              (execution) =>
-                !freshIds.has(execution.id) && !ACTIVE_RUN_STATUSES.has(execution.status),
-            ),
-            ...nextExecutions,
-          ].sort((a, b) => b.created_at.localeCompare(a.created_at));
-        });
-        setPipelineDetail((current) =>
-          current
-            ? (nextExecutions.find((execution) => execution.id === current.id) ?? current)
-            : null,
         );
       } catch (error) {
         if (!silent && requestId === loadRequestIdRef.current) {
@@ -256,10 +212,8 @@ export function IngestionRunTaskPanel() {
   }, [load]);
 
   const hasActiveTasks = useMemo(
-    () =>
-      rows.some((row) => ACTIVE_RUN_STATUSES.has(row.status)) ||
-      pipelineExecutions.some((execution) => ACTIVE_RUN_STATUSES.has(execution.status)),
-    [pipelineExecutions, rows],
+    () => rows.some((row) => ACTIVE_RUN_STATUSES.has(row.status)),
+    [rows],
   );
 
   useEffect(() => {
@@ -371,22 +325,6 @@ export function IngestionRunTaskPanel() {
     [load, message, t],
   );
 
-  const removePipelineExecution = useCallback(
-    async (execution: DataIngestionPipelineExecution) => {
-      try {
-        await dataIngestionService.deletePipelineExecutionForSpace(
-          execution.space_id,
-          execution.id,
-        );
-        message.success(t("dataIngestion.pipelines.executionDeleted"));
-        await load();
-      } catch (error) {
-        message.error(extractRequestErrorMessage(error));
-      }
-    },
-    [load, message, t],
-  );
-
   const columns = useMemo(
     () => [
       {
@@ -464,76 +402,6 @@ export function IngestionRunTaskPanel() {
       },
     ],
     [openDetail, removeRun, t],
-  );
-
-  const pipelineColumns = useMemo(
-    () => [
-      {
-        key: "pipeline",
-        title: t("dataIngestion.pipelines.executionPipeline"),
-        render: (_: unknown, row: DataIngestionPipelineExecution) => (
-          <Space direction="vertical" size={0}>
-            <strong>{row.pipeline_name}</strong>
-            <code>{row.pipeline_code}</code>
-          </Space>
-        ),
-      },
-      {
-        key: "space",
-        title: t("dataIngestion.spaces.current"),
-        render: (_: unknown, row: DataIngestionPipelineExecution) =>
-          spaces.find((space) => space.id === row.space_id)?.name || row.space_id,
-      },
-      {
-        dataIndex: "status",
-        key: "status",
-        title: t("dataIngestion.runs.status"),
-        render: (value: string) => (
-          <Tag color={statusColor(value)}>
-            {t(`dataIngestion.status.${value}`, { defaultValue: value })}
-          </Tag>
-        ),
-      },
-      {
-        key: "steps",
-        title: t("dataIngestion.pipelines.executionSteps"),
-        render: (_: unknown, row: DataIngestionPipelineExecution) => row.results.length,
-      },
-      {
-        dataIndex: "created_at",
-        key: "created",
-        title: t("dataIngestion.runs.createdAt"),
-        render: (value: string) => formatDateTimeYmdHms(value),
-      },
-      {
-        key: "actions",
-        title: t("dataIngestion.agent.actions"),
-        render: (_: unknown, row: DataIngestionPipelineExecution) => (
-          <Space>
-            <Button onClick={() => setPipelineDetail(row)} type="link">
-              {t("dataIngestion.runs.detail")}
-            </Button>
-            {ACTIVE_RUN_STATUSES.has(row.status) ? (
-              <Tooltip title={t("dataIngestion.runs.activeDeleteBlocked")}>
-                <Button danger disabled icon={<DeleteOutlined />} type="link">
-                  {t("dataIngestion.actions.delete")}
-                </Button>
-              </Tooltip>
-            ) : (
-              <Popconfirm
-                onConfirm={() => void removePipelineExecution(row)}
-                title={t("dataIngestion.actions.delete")}
-              >
-                <Button danger icon={<DeleteOutlined />} type="link">
-                  {t("dataIngestion.actions.delete")}
-                </Button>
-              </Popconfirm>
-            )}
-          </Space>
-        ),
-      },
-    ],
-    [removePipelineExecution, spaces, t],
   );
 
   const scanColumns = useMemo<ColumnsType<ScanTaskRow>>(
@@ -642,20 +510,6 @@ export function IngestionRunTaskPanel() {
           pagination={{ pageSize: 20 }}
           rowKey={(row) => `${row.space_id}:${row.id}`}
           scroll={{ x: 1000 }}
-        />
-      </Card>
-      <Card
-        style={{ marginTop: 16 }}
-        title={t("dataCatalog.taskManagement.pipelineExecutionsTitle")}
-      >
-        <Table
-          columns={pipelineColumns}
-          dataSource={pipelineExecutions}
-          loading={loading}
-          locale={{ emptyText: t("dataIngestion.pipelines.executionEmpty") }}
-          pagination={{ pageSize: 20 }}
-          rowKey="id"
-          scroll={{ x: 900 }}
         />
       </Card>
       <Card style={{ marginTop: 16 }} title={t("dataIngestion.scanRuns.title")}>
@@ -835,52 +689,6 @@ export function IngestionRunTaskPanel() {
               scroll={{ x: 900 }}
               size="small"
             />
-          </Space>
-        ) : null}
-      </Drawer>
-      <Drawer
-        onClose={() => setPipelineDetail(null)}
-        open={Boolean(pipelineDetail)}
-        title={pipelineDetail?.pipeline_name}
-        width="min(900px, 94vw)"
-      >
-        {pipelineDetail ? (
-          <Space direction="vertical" size={16} style={{ width: "100%" }}>
-            <Descriptions bordered column={2} size="small">
-              <Descriptions.Item label="Execution ID">{pipelineDetail.id}</Descriptions.Item>
-              <Descriptions.Item label={t("dataIngestion.runs.status")}>
-                <Tag color={statusColor(pipelineDetail.status)}>
-                  {t(`dataIngestion.status.${pipelineDetail.status}`, {
-                    defaultValue: pipelineDetail.status,
-                  })}
-                </Tag>
-              </Descriptions.Item>
-              <Descriptions.Item label={t("dataIngestion.pipelines.executionSteps")}>
-                {pipelineDetail.results.length}
-              </Descriptions.Item>
-              <Descriptions.Item label={t("dataIngestion.runs.createdAt")}>
-                {formatDateTimeYmdHms(pipelineDetail.created_at)}
-              </Descriptions.Item>
-            </Descriptions>
-            {pipelineDetail.error_message ? (
-              <Card title={t("dataIngestion.runs.error")}>
-                <pre style={{ margin: 0, whiteSpace: "pre-wrap" }}>
-                  {pipelineDetail.error_message}
-                </pre>
-              </Card>
-            ) : null}
-            <Card title={t("dataIngestion.pipelines.executionInputs")}>
-              <pre style={{ margin: 0, whiteSpace: "pre-wrap" }}>
-                {JSON.stringify(pipelineDetail.inputs, null, 2)}
-              </pre>
-            </Card>
-            {pipelineDetail.results.map((item) => (
-              <Card key={`${item.step}-${item.key}`} title={`${item.step}. ${item.tool_name}`}>
-                <pre style={{ margin: 0, whiteSpace: "pre-wrap" }}>
-                  {JSON.stringify(item, null, 2)}
-                </pre>
-              </Card>
-            ))}
           </Space>
         ) : null}
       </Drawer>
