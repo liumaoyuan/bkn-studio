@@ -993,31 +993,7 @@ export function DataIngestionWorkbenchScene({
   const scanJobsRequestIdRef = useRef(0);
   const liveDataRequestIdRef = useRef(0);
   const runDetailRequestIdRef = useRef(0);
-  const autoPublishingDatasetIdsRef = useRef(new Set<string>());
   const autoOpenedDrawerRef = useRef("");
-
-  const publishPendingDatasets = useCallback(async (items: DataIngestionDataset[]) => {
-    const pending = items.filter(
-      (dataset) =>
-        dataset.publication_status === "pending" &&
-        !autoPublishingDatasetIdsRef.current.has(dataset.id),
-    );
-    for (const dataset of pending) {
-      autoPublishingDatasetIdsRef.current.add(dataset.id);
-      try {
-        const publication = await dataIngestionService.publishDataset(dataset.id);
-        setDatasets((current) =>
-          current.map((item) =>
-            item.id === dataset.id ? { ...item, publication_status: publication.status } : item,
-          ),
-        );
-      } catch {
-        // Keep it pending so the next data refresh retries publication.
-      } finally {
-        autoPublishingDatasetIdsRef.current.delete(dataset.id);
-      }
-    }
-  }, []);
 
   const [selectedCatalogDatasetId, setSelectedCatalogDatasetId] = useState("");
   const [datasetSearch, setDatasetSearch] = useState("");
@@ -1357,7 +1333,6 @@ export function DataIngestionWorkbenchScene({
           const nextDatasets = datasetsResult.value;
           setDatasets(nextDatasets);
           setDatasetsLoaded(true);
-          void publishPendingDatasets(nextDatasets);
           setSelectedDatasetId((current) => resolveDatasetSelection(current, nextDatasets));
           setSelectedCatalogDatasetId((current) => resolveDatasetSelection(current, nextDatasets));
         }
@@ -1386,7 +1361,7 @@ export function DataIngestionWorkbenchScene({
         }
       }
     },
-    [activeSpaceId, message, publishPendingDatasets, t],
+    [activeSpaceId, message, t],
   );
 
   const loadScanJobs = useCallback(
@@ -1457,7 +1432,6 @@ export function DataIngestionWorkbenchScene({
         }
         if (nextDatasets !== null) {
           setDatasets(nextDatasets);
-          void publishPendingDatasets(nextDatasets);
         }
       } catch {
         // A later poll retries transient failures while the task is active.
@@ -1467,7 +1441,7 @@ export function DataIngestionWorkbenchScene({
         }
       }
     },
-    [activeSpaceId, publishPendingDatasets],
+    [activeSpaceId],
   );
 
   const loadDataSpaces = useCallback(async () => {
@@ -2556,8 +2530,6 @@ export function DataIngestionWorkbenchScene({
     let succeeded = 0;
     let duplicated = 0;
     let failed = 0;
-    let publicationFailed = 0;
-    const datasetIdsToPublish = new Set<string>();
     try {
       for (const item of uploadItems) {
         updateUploadItem(item.id, {
@@ -2617,10 +2589,6 @@ export function DataIngestionWorkbenchScene({
             completedRuns.push(completedRun);
             if (completedRun.status !== "success") {
               itemFailed = true;
-            } else if (queued.dataset?.id) {
-              datasetIdsToPublish.add(queued.dataset.id);
-            } else {
-              datasetIdsToPublish.add(completedRun.dataset_id);
             }
             if (!queued.duplicate) {
               allDuplicate = false;
@@ -2650,22 +2618,6 @@ export function DataIngestionWorkbenchScene({
             error: extractRequestErrorMessage(error),
             status: "failed",
           });
-        }
-      }
-      if (succeeded > 0 && activeSpaceId) {
-        for (const datasetId of datasetIdsToPublish) {
-          try {
-            await dataIngestionService.publishDataset(datasetId);
-          } catch {
-            publicationFailed += 1;
-          }
-        }
-        if (publicationFailed > 0) {
-          message.warning(
-            t("dataIngestion.import.publicationPartial", {
-              count: publicationFailed,
-            }),
-          );
         }
       }
       if (duplicated > 0) {
@@ -2795,19 +2747,6 @@ export function DataIngestionWorkbenchScene({
             updated: result.run.updated_count,
           }),
         );
-        const publishedDatasetIds = new Set<string>([selectedDatasetId]);
-        if (Array.isArray(result.job.scan_state?.sheet_dataset_ids)) {
-          for (const value of result.job.scan_state.sheet_dataset_ids) {
-            if (typeof value === "string") {
-              publishedDatasetIds.add(value);
-            }
-          }
-        }
-        for (const datasetId of publishedDatasetIds) {
-          void dataIngestionService.publishDataset(datasetId).catch(() => {
-            // Ingestion already succeeded; publication can be retried from the dataset drawer.
-          });
-        }
       } else {
         setSourceIngestionError(result.run.error_message || t("dataIngestion.import.failed"));
         message.error(
