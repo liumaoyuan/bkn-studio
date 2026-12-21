@@ -5,6 +5,7 @@
  * Conditions. See LICENSE for the full text.
  */
 
+import { isFixedActionId, type FixedAction } from "../lib/fixed-action";
 import { isRequestNotFound } from "@/framework/request/error-message";
 import { http } from "@/framework/request/http";
 import { unwrapSingleEntryResponse, type SingleEntryResponse } from "@/framework/request/normalize";
@@ -93,6 +94,14 @@ function resolveActionTypeMutationResultId(value: unknown, fallbackId?: string):
 
 function isBackendActionTypeRecord(value: unknown): value is BackendActionType {
   return typeof value === "object" && value !== null && "id" in value && "name" in value;
+}
+
+export async function listFixedActionTypes(networkId: string) {
+  const response = await http.get<{ entries: FixedAction[] }>(
+    `/bkn-backend/v1/knowledge-networks/${networkId}/action-types`,
+    { params: { catalog: "fixed" } },
+  );
+  return response.data.entries.filter(({ id }) => isFixedActionId(id));
 }
 
 export async function listKnowledgeNetworkActionTypes(networkId: string) {

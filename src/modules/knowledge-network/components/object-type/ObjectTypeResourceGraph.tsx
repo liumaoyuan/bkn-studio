@@ -11,6 +11,7 @@ import {
   Button,
   Descriptions,
   Drawer,
+  Modal,
   Empty,
   Segmented,
   Spin,
@@ -22,6 +23,8 @@ import type { PointerEvent as ReactPointerEvent } from "react";
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
+import { listFixedActionTypes } from "../../services/action-type.service";
+import { type FixedAction, fixedInputLabel } from "../../lib/fixed-action";
 import { extractRequestErrorMessage } from "@/framework/request/error-message";
 import { MediaEvidencePreview } from "@/modules/knowledge-network/components/instance-mount/MediaEvidencePreview";
 import { ObjectMetricGraphDetailDrawer } from "@/modules/knowledge-network/components/object-metric/ObjectMetricGraphDetailDrawer";
@@ -42,7 +45,6 @@ import { loadMediaEvidencePreview } from "@/modules/knowledge-network/services/m
 import {
   getKnowledgeNetworkActionTypeDetail,
   getKnowledgeNetworkObjectTypeDetail,
-  listKnowledgeNetworkActionTypePage,
   listKnowledgeNetworkRelationTypePage,
   listObjectMetricsV1,
 } from "@/modules/knowledge-network/services/knowledge-network.service";
@@ -446,7 +448,7 @@ export function ObjectTypeResourceGraph({
   refreshVersion,
   resourceScope = "all",
 }: Props) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const graphId = useId().replaceAll(":", "");
   const svgRef = useRef<SVGSVGElement | null>(null);
   const dragRef = useRef<
@@ -462,6 +464,8 @@ export function ObjectTypeResourceGraph({
   const [expandedGroup, setExpandedGroup] = useState<ExpandableGroup | null>(null);
   const [relations, setRelations] = useState<KnowledgeNetworkRelationTypeRecord[]>([]);
   const [metrics, setMetrics] = useState<ObjectMetricRecordV1[]>([]);
+  const [fixedActions, setFixedActions] = useState<FixedAction[]>([]);
+  const [viewAction, setViewAction] = useState<FixedAction>();
   const [actions, setActions] = useState<KnowledgeNetworkActionTypeRecord[]>([]);
   const [totals, setTotals] = useState({ actions: 0, metrics: 0, relations: 0 });
   const [loading, setLoading] = useState(true);
@@ -503,6 +507,8 @@ export function ObjectTypeResourceGraph({
     setRelations([]);
     setMetrics([]);
     setActions([]);
+    setFixedActions([]);
+    setViewAction(undefined);
     setTotals({ actions: 0, metrics: 0, relations: 0 });
     setSelected(undefined);
     setFocusedAction(undefined);
@@ -545,17 +551,21 @@ export function ObjectTypeResourceGraph({
     const actionRequest =
       resourceScope === "relations"
         ? Promise.resolve()
-        : listKnowledgeNetworkActionTypePage(networkId, {
-            direction: "asc",
-            limit: PAGE_SIZE,
-            objectTypeId: objectType.id,
-            offset: 0,
-            sort: "name",
-          })
-            .then((result) => {
+        : listFixedActionTypes(networkId)
+            .then((items) => {
               if (!active) return;
-              setActions(result.entries);
-              setTotals((current) => ({ ...current, actions: result.totalCount }));
+              const bound = items.filter((item) => item.object_type_id === objectType.id);
+              setFixedActions(bound);
+              setActions(bound.map((item): KnowledgeNetworkActionTypeRecord => ({
+                id: item.id,
+                name: t(`knowledgeNetwork.fixedAction_${item.id.split(":")[1]}`),
+                actionKind: item.id.startsWith("builtin:create_instance:") ? "create"
+                  : item.id.startsWith("builtin:delete_instance:") ? "delete" : "update",
+                objectTypeId: objectType.id,
+                objectTypeName: item.object_type_name || "",
+                color: "#29469d", description: "", operations: [], tags: [], updateTime: "", updaterName: "",
+              })));
+              setTotals((current) => ({ ...current, actions: bound.length }));
             })
             .catch((error: unknown) => {
               if (!active) return;
@@ -595,7 +605,7 @@ export function ObjectTypeResourceGraph({
     return () => {
       active = false;
     };
-  }, [metricsAvailable, networkId, objectType.id, refreshVersion, reloadVersion, resourceScope]);
+  }, [metricsAvailable, networkId, objectType.id, refreshVersion, reloadVersion, resourceScope, i18n?.language]);
 
   useEffect(() => {
     if (resourceScope !== "all" && section !== resourceScope) {
@@ -766,6 +776,11 @@ export function ObjectTypeResourceGraph({
       const action = actions.find((item) => item.id === initialSelectedResource.id);
       if (action) {
         if (section === "all") setExpandedGroup("actions");
+        const fixed = fixedActions.find((item) => item.id === action.id);
+        if (fixed) {
+          setViewAction(fixed);
+          return;
+        }
         if (section === "actions") {
           setExpandedActions([action]);
           setFocusedAction(action);
@@ -1017,6 +1032,11 @@ export function ObjectTypeResourceGraph({
   };
 
   const activateAction = (action: KnowledgeNetworkActionTypeRecord) => {
+    const fixed = fixedActions.find((item) => item.id === action.id);
+    if (fixed) {
+      setViewAction(fixed);
+      return;
+    }
     if (section === "actions") {
       setExpandedActions((current) =>
         current.some((item) => item.id === action.id) ? current : [...current, action],
@@ -2173,6 +2193,17 @@ export function ObjectTypeResourceGraph({
         </div>
       </div>
 
+      <Modal open={!!viewAction} onCancel={() => setViewAction(undefined)} footer={null}
+        title={viewAction && t(`knowledgeNetwork.fixedAction_${viewAction.id.split(":")[1]}`)}>
+        <Typography.Paragraph>{t("knowledgeNetwork.fixedInfo")}</Typography.Paragraph>
+        <Descriptions column={1} bordered size="small">
+          {viewAction?.parameters.map((item) => (
+            <Descriptions.Item key={item.name} label={fixedInputLabel(item, false, t)}>
+              {item.name} · {item.type} · {t(item.required ? "knowledgeNetwork.fixedRequiredTag" : "knowledgeNetwork.fixedOptionalTag")}
+            </Descriptions.Item>
+          ))}
+        </Descriptions>
+      </Modal>
       <ObjectMetricGraphDetailDrawer
         canModify={canModify}
         metric={selectedMetric}

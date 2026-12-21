@@ -325,20 +325,9 @@ export function WorkspaceOverviewSection({
               </dt>
               <dd>
                 <p>{t("knowledgeNetwork.actionTypes")}</p>
-                <p>{formatOverviewCount(detail?.statistics.actionTypesTotal)}</p>
+                <p>{formatOverviewCount(detail ? 3 + 3 * detail.statistics.objectTypesTotal : undefined)}</p>
               </dd>
             </dl>
-            {canModify ? (
-              <AppButton
-                className={styles.overviewStatAction}
-                onClick={() => {
-                  void navigate(`/knowledge-network/workspace/${networkId}/action-types/create`);
-                }}
-                type="link"
-              >
-                {t("knowledgeNetwork.createActionTypeEntry")}
-              </AppButton>
-            ) : null}
           </div>
         </div>
       </Spin>

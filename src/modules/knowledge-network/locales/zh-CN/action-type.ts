@@ -92,7 +92,7 @@ export const actiontypePart = {
   actionTypeObjectRequired: "请选择绑定对象类。",
   actionTypes: "行动类",
   actionTypeSaveAndExit: "保存并退出",
-  actionTypesDescription: "查看并维护当前知识网络下的行动类资源。",
+  actionTypesDescription: "查看对象类绑定的固定行动、全局行动及输入参数。",
   actionTypesTitle: "行动类",
   actionTypeToolbarHint: "支持行动类列表、两步创建/编辑、执行配置、详情概览与任务管理。",
   actionTypeTriggerCondition: "触发条件",

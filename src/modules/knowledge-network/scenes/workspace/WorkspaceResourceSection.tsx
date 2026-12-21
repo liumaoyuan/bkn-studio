@@ -20,7 +20,6 @@ import { ObjectTypeListPanel } from "@/modules/knowledge-network/components/obje
 import { RelationTypeListPanel } from "@/modules/knowledge-network/components/relation-type/RelationTypeListPanel";
 import { RuleListPanel } from "@/modules/knowledge-network/components/rule/RuleListPanel";
 import {
-  deleteKnowledgeNetworkActionType,
   deleteKnowledgeNetworkConceptGroup,
   deleteKnowledgeNetworkObjectType,
   deleteKnowledgeNetworkRelationType,
@@ -126,20 +125,7 @@ export function WorkspaceResourceSection({
         />
       );
     case "action-types":
-      return (
-        <ActionTypeListPanel
-          canModify={canModify}
-          canDelete={canDelete}
-          networkId={networkId}
-          networkName={networkName}
-          onDelete={async (records) => {
-            await Promise.all(
-              records.map((record) => deleteKnowledgeNetworkActionType(networkId, record.id)),
-            );
-            void message.success(t("common.success"));
-          }}
-        />
-      );
+      return <ActionTypeListPanel key={networkId} networkId={networkId} />;
     case "rules":
       return (
         <RuleListPanel

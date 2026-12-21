@@ -161,7 +161,7 @@ export function KnowledgeNetworkWorkspaceScene({
         key: "action-types",
         label: t("knowledgeNetwork.workspaceActionTypes"),
         icon: <ThunderboltOutlined />,
-        count: detail?.statistics.actionTypesTotal ?? 0,
+        count: detail ? 3 + 3 * detail.statistics.objectTypesTotal : 0,
       },
       {
         key: "instance-graph",
@@ -395,8 +395,7 @@ export function KnowledgeNetworkWorkspaceScene({
                 section === "experience-cypher" ||
                 section === "metrics" ||
                 section === "object-types" ||
-                section === "relation-types" ||
-                section === "action-types"
+                section === "relation-types"
                   ? `${styles.workspaceSectionPage} ${styles.workspaceSectionFlush}`
                   : styles.workspaceSectionPage
               }

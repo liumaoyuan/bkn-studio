@@ -125,7 +125,7 @@ services/
   object-type-logic.service.ts   # 逻辑属性（算子 / 指标模型 / 小模型）
   shared/agent-operator-client.ts   # agent-operator 公共头与分页（复用 execution-factory headers）
   relation-type.service.ts       # 关系类 CRUD / 映射规则
-  action-type.service.ts         # 行动类 CRUD / 执行日志
+  action-type.service.ts         # 固定行动目录 / 历史行动及执行日志
   concept-group.service.ts       # 概念分组 CRUD / 资源归组
   object-metric.service.ts       # 对象指标 V1 CRUD / 数据查询
   shared/runtime.ts              # useMock、wait、formatTimestamp、导入冲突等
@@ -144,7 +144,7 @@ services/
 | 对象类   | `ObjectTypeFormScene` / `ObjectTypeDetailScene`      | `.../object-types/create`            |
 | 概念分组 | `ConceptGroupFormScene` / `ConceptGroupDetailScene`  | `.../concept-groups/create`          |
 | 关系类   | `RelationTypeFormScene` / `RelationTypeMappingScene` | `.../relation-types/create`          |
-| 行动类   | `ActionTypeFormScene` / `ActionTypeExecutionScene`   | `.../action-types/create`            |
+| 行动类   | `ActionTypeListPanel` / `RuleActionEditor`   | `.../action-types`            |
 | 对象指标 | `ObjectMetricFormScene` / `ObjectMetricDetailScene`  | `.../metrics/create`                 |
 
 ## 开发 Mock

@@ -185,8 +185,10 @@ export function RuleRunLogsPanel({ networkId, ruleId }: RuleRunLogsPanelProps) {
         title: t("knowledgeNetwork.ruleRunLogsColumnTrigger"),
         width: 110,
         render: (value: RuleRunLog["triggerEvent"]) => (
-          <Tag color={value === "create" ? "blue" : "purple"}>
-            {value === "create"
+          <Tag color={value === "delete" ? "red" : value === "create" ? "blue" : "purple"}>
+            {value === "delete"
+              ? t("knowledgeNetwork.ruleRunLogTriggerDelete")
+              : value === "create"
               ? t("knowledgeNetwork.ruleRunLogTriggerCreate")
               : t("knowledgeNetwork.ruleRunLogTriggerUpdate")}
           </Tag>

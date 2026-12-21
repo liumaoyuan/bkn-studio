@@ -14,6 +14,7 @@ import type {
   RuleActionFunctionRef,
   RuleActionKind,
   RuleActionPreview,
+  RuleInstanceScope,
   RuleActionValueSource,
   RuleBranch,
   RuleCondition,
@@ -46,6 +47,7 @@ import {
 import { useMock, wait } from "@/modules/knowledge-network/services/shared/runtime";
 
 type BackendActionValueSource = {
+  scope?: RuleInstanceScope;
   kind?: string;
   value?: unknown;
   property?: string;
@@ -66,6 +68,7 @@ type BackendAction = {
 };
 
 type BackendBranch = {
+  trigger_event?: "delete";
   object_type_id?: string;
   condition?: RuleCondition;
   action?: BackendAction;
@@ -165,6 +168,7 @@ type BackendActionExecutionUpdate = BackendActionPreviewUpdate & {
 };
 
 type BackendActionExecution = {
+  action_type_id?: string;
   kind?: string;
   status?: string;
   updates?: BackendActionExecutionUpdate[];
@@ -231,8 +235,18 @@ type BackendExecuteResult = {
 };
 
 function mapValueSource(source: BackendActionValueSource): RuleActionValueSource {
+  if (source.kind === "branch_instance" && source.scope) {
+    return { kind: source.kind, scope: source.scope };
+  }
   if (source.kind === "instance_property") {
-    return { kind: "instance_property", property: source.property ?? "" };
+    const scope = source.scope;
+    if (scope?.relation_type_id && scope.relation_direction) {
+      return { kind: source.kind, property: source.property ?? "", scope: {
+        object_type_id: scope.object_type_id, relation_type_id: scope.relation_type_id,
+        relation_direction: scope.relation_direction,
+      } };
+    }
+    return { kind: source.kind, property: source.property ?? "" };
   }
   if (source.kind === "target_property") {
     return { kind: "target_property", property: source.property ?? "" };
@@ -295,6 +309,7 @@ function mapAction(action: BackendAction | undefined): RuleAction {
 
 function mapBranch(branch: BackendBranch): RuleBranch {
   return {
+    ...(branch.trigger_event === "delete" ? { triggerEvent: "delete" as const } : {}),
     action: mapAction(branch.action),
     condition: branch.condition ?? {},
     objectTypeId: branch.object_type_id ?? "",
@@ -455,7 +470,7 @@ function mapRunLog(record: BackendRuleRunLog): RuleRunLog {
     ruleName: record.rule_name ?? "",
     ruleVersion: record.rule_version ?? 0,
     triggerSource: record.trigger_source ?? "",
-    triggerEvent: record.trigger_event === "update" ? "update" : "create",
+    triggerEvent: record.trigger_event === "delete" ? "delete" : record.trigger_event === "update" ? "update" : "create",
     objectTypeId: record.object_type_id ?? "",
     instanceId: record.instance_id ?? "",
     instanceDisplay: record.instance_display ?? "",
@@ -499,6 +514,7 @@ function mapActionExecution(action: BackendActionExecution | null | undefined) {
   }
   return {
     kind: (action.kind ?? "text") as RuleActionKind,
+    actionTypeId: action.action_type_id,
     status: mapExecuteStatus(action.status),
     updates: (action.updates ?? []).map(mapActionExecutionUpdate),
     updateTotal: action.update_total ?? action.updates?.length ?? 0,
@@ -547,8 +563,8 @@ function mapExecuteResult(
 type RuleServiceOptions = { skipErrorToast?: boolean };
 
 function toBackendValueSource(source: RuleActionValueSource) {
-  if (source.kind === "instance_property" || source.kind === "target_property") {
-    return { kind: source.kind, property: source.property };
+  if (source.kind !== "const") {
+    return source;
   }
   return { kind: "const", value: source.value };
 }
@@ -599,6 +615,7 @@ function toBackendAction(action: RuleAction) {
 
 function toBackendBranch(branch: RuleBranch) {
   return {
+    ...(branch.triggerEvent ? { trigger_event: branch.triggerEvent } : {}),
     object_type_id: branch.objectTypeId,
     condition: branch.condition,
     action: toBackendAction(branch.action),

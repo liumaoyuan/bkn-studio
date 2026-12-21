@@ -5,6 +5,7 @@
  * Conditions. See LICENSE for the full text.
  */
 
+import { fixedActionLabel } from "../../lib/fixed-action";
 import { PlusOutlined, ReloadOutlined, SearchOutlined } from "@ant-design/icons";
 import { Button, Empty, Input, Space, Table, Tag, Tooltip } from "antd";
 import type { TableProps } from "antd";
@@ -20,7 +21,6 @@ import listStyles from "@/modules/knowledge-network/components/shared/ResourceLi
 import {
   RULE_ACTION_KIND_LABEL_KEYS,
   RULE_ACTION_KIND_TAG_COLORS,
-  ruleBranchActionKinds,
   ruleInvolvedObjectTypeIds,
 } from "@/modules/knowledge-network/lib/rule-action";
 import { getKnowledgeNetworkObjectType } from "@/modules/knowledge-network/services/object-type.service";
@@ -207,15 +207,20 @@ export function RuleListPanel({ networkId, networkName, onRulesChanged }: RuleLi
         title: t("knowledgeNetwork.ruleActionKindColumnLabel"),
         width: 200,
         render: (_value, record) => {
-          const kinds = ruleBranchActionKinds(record.branches);
-          if (kinds.length === 0) {
-            return "--";
-          }
+          const actions = new Map((record.branches ?? []).flatMap(({ action }) => {
+            if (!action) return [];
+            const id = action.kind === "execute_operation" ? action.actionTypeId : undefined;
+            const label = id?.startsWith("builtin:")
+              ? fixedActionLabel(id, t, objectTypeNames[id.split(":")[2]])
+              : t(RULE_ACTION_KIND_LABEL_KEYS[action.kind]);
+            return [[label, action.kind] as const];
+          }));
+          if (!actions.size) return "--";
           return (
             <Space size={[0, 4]} wrap>
-              {kinds.map((kind) => (
-                <Tag color={RULE_ACTION_KIND_TAG_COLORS[kind]} key={kind}>
-                  {t(RULE_ACTION_KIND_LABEL_KEYS[kind])}
+              {Array.from(actions, ([label, kind]) => (
+                <Tag color={RULE_ACTION_KIND_TAG_COLORS[kind]} key={label}>
+                  {label}
                 </Tag>
               ))}
             </Space>

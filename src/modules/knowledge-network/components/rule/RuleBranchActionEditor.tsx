@@ -15,14 +15,10 @@ import { Button, Empty, Modal, Space, Tag } from "antd";
 import { useTranslation } from "react-i18next";
 
 import { RuleActionEditor } from "@/modules/knowledge-network/components/rule/RuleActionEditor";
-import type {
-  RuleActionFunctionOption,
-  RuleActionOption,
-  RuleActionUpdateTargetOption,
-} from "@/modules/knowledge-network/components/rule/RuleActionEditor";
+import { branchPropertySources } from "../../lib/rule-action";
+import type { FixedActionOption } from "../../lib/fixed-action";
+import type { RuleActionOption } from "./RuleActionEditor";
 import { RuleConditionBuilder } from "@/modules/knowledge-network/components/rule/RuleConditionBuilder";
-import { RuleScopeOptionLabel } from "@/modules/knowledge-network/components/rule/RuleScopeOptionLabel";
-import { emptyRuleAction } from "@/modules/knowledge-network/lib/rule-action";
 import {
   buildRuleScopeOptions,
   collectRuleConditionLeaves,
@@ -38,14 +34,13 @@ import type {
 import styles from "./RuleBranchActionEditor.module.css";
 
 type Props = {
-  actionTypes: RuleActionOption[];
+  networkId?: string;
+  actionTypes: FixedActionOption[];
   disabled?: boolean;
-  functions: RuleActionFunctionOption[];
-  networkId: string;
   objectTypes: RuleActionOption[];
   onChange?: (branches: RuleBranchDraft[]) => void;
   propertiesByObjectType: Record<string, RulePropertyOption[]>;
-  /** Direct relations offered as condition scopes; non-direct relations are ignored. */
+  /** Conditions use direct relations. Relation actions also use resource mappings. */
   relations?: RuleRelationScopeSource[];
   value?: RuleBranchDraft[];
 };
@@ -60,10 +55,9 @@ function emptyBranch(): RuleBranchDraft {
 }
 
 export function RuleBranchActionEditor({
+  networkId,
   actionTypes,
   disabled,
-  functions,
-  networkId,
   objectTypes,
   onChange,
   propertiesByObjectType,
@@ -102,7 +96,7 @@ export function RuleBranchActionEditor({
             branches.map((item, branchIndex) =>
               branchIndex === index
                 ? {
-                    action: item.action ? emptyRuleAction(item.action.kind) : undefined,
+                    action: undefined,
                     condition: { operation: "and", sub_conditions: first ? [first] : [] },
                     objectTypeId: nextSubject,
                   }
@@ -152,24 +146,18 @@ export function RuleBranchActionEditor({
             const scopeOptions = subjectObjectTypeId
               ? buildRuleScopeOptions(subjectObjectTypeId, relations)
               : [];
-            // An update action may target any object type directly related to the subject, not just
-            // the scopes its branch condition already references.
-            const updateTargetOptions: RuleActionUpdateTargetOption[] = scopeOptions.map(
-              (option) => ({
-                key: option.key,
-                label: (
-                  <RuleScopeOptionLabel
-                    objectType={objectTypeLabel(option.objectTypeId)}
-                    option={option}
-                  />
-                ),
-                objectTypeId: option.objectTypeId,
-                relationDirection: option.relationDirection,
-                relationTypeId: option.relationTypeId,
-              }),
-            );
-            const branchProperties =
-              propertiesByObjectType[subjectObjectTypeId ?? branch.objectTypeId] ?? [];
+            const subjectId = subjectObjectTypeId ?? branch.objectTypeId;
+            const branchProperties = Array.from(branchPropertySources(branch.condition), ([value, source]) => {
+              const { scope, property } = source;
+              const owner = scope?.object_type_id ?? subjectId;
+              const field = propertiesByObjectType[owner]?.find((item) => item.name === property);
+              const name = field?.displayName ? `${field.displayName} (${property})` : property;
+              const relation = relations.find((item) => item.id === scope?.relation_type_id);
+              const path = scope
+                ? `${relation?.name || scope.relation_type_id} ${scope.relation_direction === "forward" ? "→" : "←"} `
+                : "";
+              return { value, source, label: `${path}${objectTypeLabel(owner)} · ${name}` };
+            });
             return (
               <div className={styles.branchCard} key={index}>
                 <div className={styles.branchHeader}>
@@ -232,14 +220,14 @@ export function RuleBranchActionEditor({
                 <div className={styles.block}>
                   <span className={styles.blockLabel}>{t("knowledgeNetwork.ruleActionLabel")}</span>
                   <RuleActionEditor
+                    networkId={networkId}
+                    relations={relations}
                     actionTypes={actionTypes}
                     branchProperties={branchProperties}
                     disabled={disabled}
-                    functions={functions}
-                    networkId={networkId}
+                    subjectId={subjectId}
                     objectTypes={objectTypes}
                     onChange={(action) => updateBranch(index, { action })}
-                    updateTargetOptions={updateTargetOptions}
                     value={branch.action}
                   />
                 </div>

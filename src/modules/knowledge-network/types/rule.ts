@@ -45,14 +45,23 @@ export type RulePropertyOption = {
 /** The built-in action kinds a branch can produce. */
 export type RuleActionKind = "text" | "create_object" | "execute_operation" | "update_property";
 
-/**
- * A value used by an action: a constant, a property of the branch-subject instance that matched
- * (`instance_property`), or a property of the instance being updated (`target_property`, only for
- * `update_property`). `instance_property` always refers to the branch subject.
- */
+/** A missing scope refers to the branch subject. Related fields keep their exact path. */
+export type RuleActionScope = {
+  object_type_id: string;
+  relation_type_id: string;
+  relation_direction: RuleRelationDirection;
+};
+
+export type RuleInstanceScope = RuleActionScope | {
+  object_type_id: string;
+  relation_type_id?: undefined;
+  relation_direction?: undefined;
+};
+
 export type RuleActionValueSource =
+  | { kind: "branch_instance"; scope: RuleInstanceScope }
   | { kind: "const"; value: string | number | boolean | null }
-  | { kind: "instance_property"; property: string }
+  | { kind: "instance_property"; property: string; scope?: RuleActionScope }
   | { kind: "target_property"; property: string };
 
 export type RuleActionPropertyValue = {
@@ -96,6 +105,7 @@ export type RuleAction =
 
 /** One ordered branch: which object type's instances it applies to, its condition, its action. */
 export type RuleBranch = {
+  triggerEvent?: "delete";
   objectTypeId: string;
   condition: RuleCondition;
   action: RuleAction;
@@ -256,6 +266,7 @@ export type RuleCreatedInstance = {
 
 /** The real outcome of one action applied to one matched instance. */
 export type RuleActionExecution = {
+  actionTypeId?: string;
   kind: RuleActionKind;
   status: RuleExecuteStatus;
   updates?: RuleActionExecutionUpdate[];
@@ -304,7 +315,7 @@ export type RuleListResult = {
 };
 
 /** The instance write that fired an automatic rule run. Deleting an instance does not trigger. */
-export type RuleRunLogTriggerEvent = "create" | "update";
+export type RuleRunLogTriggerEvent = "create" | "update" | "delete";
 
 /**
  * A run log state. `running`, `unmatched` and `error` are not execution outcomes: the rule is

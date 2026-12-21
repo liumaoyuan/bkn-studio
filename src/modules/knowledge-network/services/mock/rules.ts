@@ -197,6 +197,7 @@ function matchesMockCondition(condition: RuleCondition, identity: RuleInstanceId
 
 /** `target_property` resolves against the update target; the mock only models subject targets. */
 function resolveMockValue(source: RuleActionValueSource, identity: RuleInstanceIdentity) {
+  if (source.kind === "branch_instance") return identity;
   return source.kind === "const" ? source.value : identity[source.property];
 }
 

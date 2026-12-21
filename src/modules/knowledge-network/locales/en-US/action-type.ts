@@ -100,7 +100,7 @@ export const actiontypePart = {
   actionTypeObjectRequired: "Please select a bound object type.",
   actionTypes: "Action types",
   actionTypeSaveAndExit: "Save and exit",
-  actionTypesDescription: "Review and maintain action types under the active knowledge network.",
+  actionTypesDescription: "View fixed object and global actions and their inputs.",
   actionTypesTitle: "Action types",
   actionTypeToolbarHint:
     "Supports action type list, two-step create/edit, execution config, detail overview, and task management.",

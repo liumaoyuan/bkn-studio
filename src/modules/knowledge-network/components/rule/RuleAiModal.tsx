@@ -44,6 +44,17 @@ function DraftPreview({ catalog, draft }: { catalog: RuleAiCatalog; draft: RuleA
   const relationName = (id: string) => catalog.relations.find((item) => item.id === id)?.name ?? id;
   const sourceText = (source: RuleActionValueSource) => {
     if (source.kind === "const") return JSON.stringify(source.value);
+    if (source.kind === "branch_instance") {
+      const { object_type_id, relation_type_id, relation_direction } = source.scope;
+      return relation_type_id
+        ? `${relationName(relation_type_id)} ${relation_direction === "forward" ? "→" : "←"} ${objectTypeName(object_type_id)}`
+        : t("knowledgeNetwork.linkSubject") + " · " + objectTypeName(object_type_id);
+    }
+    if (source.kind === "instance_property" && source.scope) {
+      const { object_type_id, relation_type_id, relation_direction } = source.scope;
+      const arrow = relation_direction === "forward" ? "→" : "←";
+      return `${relationName(relation_type_id)} ${arrow} ${objectTypeName(object_type_id)} · ${source.property}`;
+    }
     const label =
       source.kind === "target_property"
         ? t("knowledgeNetwork.ruleAiTargetProperty")

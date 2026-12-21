@@ -138,18 +138,6 @@ export function ActionTypeDetailScene() {
           <KnowledgeNetworkResourceDetailActions
             actions={[
               {
-                key: "edit",
-                label: t("common.edit"),
-                onClick: () => {
-                  void navigate(
-                    `/knowledge-network/workspace/${networkId}/action-types/${actionTypeId}/edit`,
-                    { state: knowledgeNetworkReturnState(returnPath) },
-                  );
-                },
-                operation: "modify",
-                type: "primary",
-              },
-              {
                 key: "execution",
                 label: t("knowledgeNetwork.actionTypeExecutionEntry"),
                 onClick: () => {

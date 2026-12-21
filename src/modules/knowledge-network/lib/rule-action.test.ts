@@ -10,6 +10,7 @@ import { describe, expect, it } from "vitest";
 import {
   emptyRuleAction,
   isRuleActionValueEmpty,
+  branchPropertySources,
   ruleActionSummary,
   ruleBranchActionKinds,
   ruleBranchSubjects,
@@ -94,106 +95,80 @@ describe("rule-action", () => {
     );
   });
 
-  it("accepts an update target that the condition references", () => {
-    const action: RuleAction = {
-      kind: "update_property",
-      properties: [{ property: "overdue", value: { kind: "const", value: false } }],
-      updateTargetRelationDirection: "forward",
-      updateTargetRelationTypeId: "rel1",
-      updateTargetTypeId: "ot2",
+  it("requires the full key and a non-key change, and rejects unknown inputs", () => {
+    const schema = {
+      value: "builtin:update_instance:ot1", label: "Update", objectTypeId: "ot1",
+      inputs: [
+        { name: "id", type: "string", primary_key: true, required: true },
+        { name: "status", type: "string", required: false },
+      ],
     };
-    expect(
-      validateRuleBranches([branch(action, root(subjectLeaf(), relatedLeaf()))], context),
-    ).toBe(null);
+    const action: RuleAction = {
+      kind: "execute_operation", targetType: "action_type", actionTypeId: schema.value,
+      parameters: [],
+    };
+    const validate = () => validateRuleBranches([branch(action)], { ...context, actionTypes: [schema] });
+    expect(validate()).toBe("knowledgeNetwork.fixedRequired");
+    action.parameters.push({ name: "id", value: { kind: "instance_property", property: "id" } });
+    expect(validate()).toBe("knowledgeNetwork.fixedUpdateRequired");
+    action.parameters.push({ name: "status", value: { kind: "const", value: "reviewed" } });
+    expect(validate()).toBeNull();
+    action.parameters.push({ name: "unexpected", value: { kind: "const", value: "x" } });
+    expect(validate()).toBe("knowledgeNetwork.fixedLegacy");
   });
 
-  it("accepts an update target the condition does not reference", () => {
+  it("keeps only fields from the current branch, including the direction of a related field", () => {
+    const condition = root(subjectLeaf(), root(relatedLeaf(), subjectLeaf()));
+    const sources = Array.from(branchPropertySources(condition).values());
+    expect(sources).toEqual([
+      { kind: "instance_property", property: "amount" },
+      { kind: "instance_property", property: "overdue",
+        scope: { object_type_id: "ot2", relation_type_id: "rel1", relation_direction: "forward" } },
+    ]);
     const action: RuleAction = {
-      kind: "update_property",
-      properties: [{ property: "status", value: { kind: "const", value: "done" } }],
-      updateTargetRelationDirection: "forward",
-      updateTargetRelationTypeId: "rel2",
-      updateTargetTypeId: "ot3",
-    };
-    const condition: RuleCondition = {
-      operation: "or",
-      sub_conditions: [
-        subjectLeaf(),
-        {
-          field: "overdue",
-          object_type_id: "ot2",
-          operation: "==",
-          relation_direction: "backward",
-          relation_type_id: "rel1",
-          value: true,
-        },
-      ],
+      kind: "execute_operation", targetType: "action_type", actionTypeId: "builtin:create_instance:ot1",
+      parameters: [{ name: "amount", value: sources[0] }, { name: "status", value: sources[1] }],
     };
     expect(validateRuleBranches([branch(action, condition)], context)).toBeNull();
+    expect(validateRuleBranches([branch(action)], context)).toBe("knowledgeNetwork.fixedBranchFieldInvalid");
+    action.parameters[1].value = { kind: "instance_property", property: "status" };
+    expect(validateRuleBranches([branch(action, condition)], context)).toBe("knowledgeNetwork.fixedBranchFieldInvalid");
   });
 
-  it("rejects primary key updates and unknown target properties", () => {
-    const primaryKeyAction: RuleAction = {
-      kind: "update_property",
-      properties: [{ property: "id", value: { kind: "const", value: "x" } }],
-      updateTargetTypeId: "ot1",
-    };
-    expect(validateRuleBranches([branch(primaryKeyAction)], context)).toBe(
-      "knowledgeNetwork.ruleActionUpdatePrimaryKeyForbidden",
-    );
-
-    const unknownAction: RuleAction = {
-      kind: "update_property",
-      properties: [{ property: "unknown", value: { kind: "const", value: "x" } }],
-      updateTargetTypeId: "ot1",
-    };
-    expect(validateRuleBranches([branch(unknownAction)], context)).toBe(
-      "knowledgeNetwork.ruleActionUpdatePropertyInvalid",
-    );
-  });
-
-  it("allows target_property only on update actions and checks the target object type", () => {
-    const textWithTarget: RuleAction = {
-      kind: "update_property",
-      properties: [{ property: "status", value: { kind: "target_property", property: "status" } }],
-      updateTargetTypeId: "ot1",
-    };
-    expect(validateRuleBranches([branch(textWithTarget)], context)).toBe(null);
-
-    const invalidTarget: RuleAction = {
-      kind: "update_property",
-      properties: [
-        { property: "status", value: { kind: "target_property", property: "invoice_amount" } },
-      ],
-      updateTargetTypeId: "ot1",
-    };
-    expect(validateRuleBranches([branch(invalidTarget)], context)).toBe(
-      "knowledgeNetwork.ruleActionValuePropertyInvalid",
-    );
-
-    const createWithTarget: RuleAction = {
-      kind: "create_object",
-      objectTypeId: "ot2",
-      properties: [
-        { property: "overdue", value: { kind: "target_property", property: "overdue" } },
-      ],
-    };
-    expect(validateRuleBranches([branch(createWithTarget)], context)).toBe(
-      "knowledgeNetwork.ruleActionValueTargetPropertyForbidden",
-    );
-  });
-
-  it("rejects an instance property that the subject does not have", () => {
+  it("binds a direct relation to the subject and one matching related scope", () => {
+    const relation = { id: "rel1", sourceObjectTypeId: "ot1", targetObjectTypeId: "ot2", type: "direct" };
     const action: RuleAction = {
-      kind: "create_object",
-      objectTypeId: "ot2",
-      properties: [
-        { property: "invoice_amount", value: { kind: "instance_property", property: "nope" } },
+      kind: "execute_operation", targetType: "action_type", actionTypeId: "builtin:create_relation_instance",
+      parameters: [
+        { name: "relation_type_id", value: { kind: "const", value: "rel1" } },
+        { name: "source_instance", value: { kind: "branch_instance", scope: { object_type_id: "ot1" } } },
+        { name: "target_instance", value: { kind: "branch_instance", scope: {
+          object_type_id: "ot2", relation_type_id: "rel1", relation_direction: "forward",
+        } } },
+        { name: "write_side", value: { kind: "const", value: "source" } },
       ],
     };
-    expect(validateRuleBranches([branch(action)], context)).toBe(
-      "knowledgeNetwork.ruleActionValuePropertyInvalid",
-    );
+    const validate = (condition: RuleCondition) => validateRuleBranches([branch(action, condition)],
+      { ...context, relations: [relation] });
+    expect(validate(root(subjectLeaf(), relatedLeaf()))).toBeNull();
+    expect(validate(root())).toBe("knowledgeNetwork.linkChooseInstance");
+    action.parameters[2].value = { kind: "const", value: '{"invoice_id":"i1"}' };
+    expect(validate(root())).toBeNull();
+    relation.type = "indirect";
+    expect(validate(root())).toBe("knowledgeNetwork.linkWriteSide");
+    action.parameters.pop();
+    expect(validate(root())).toBeNull();
+    relation.type = "filtered_cross_join";
+    expect(validate(root())).toBe("knowledgeNetwork.linkChooseRelation");
+  });
+
+  it("rejects direct functions and text actions", () => {
+    expect(validateRuleBranches([branch({ kind: "text", template: "message" })], context))
+      .toBe("knowledgeNetwork.fixedLegacy");
+    expect(validateRuleBranches([branch({
+      kind: "execute_operation", targetType: "function", parameters: [],
+      function: { boxId: "b", toolId: "t" },
+    })], context)).toBe("knowledgeNetwork.fixedLegacy");
   });
 
   it("summarizes an update action by its target object type", () => {
