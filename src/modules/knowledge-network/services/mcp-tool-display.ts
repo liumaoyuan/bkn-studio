@@ -105,6 +105,7 @@ const LOCAL_TOOLS: Array<{ id: string; groupKey: string; name: string }> = [
   { id: "list_action_executions", groupKey: "logic", name: "Action Execution History" },
   { id: "query_metric", groupKey: "logic", name: "Metric Data Query" },
   { id: "search_capabilities", groupKey: "logic", name: "Capability Search" },
+  { id: "execute_function", groupKey: "logic", name: "Execute Function" },
   { id: "execute_tool", groupKey: "logic", name: "Execute Tool" },
   { id: "list_skills", groupKey: "skill", name: "Skill List" },
   { id: "get_skill_content", groupKey: "skill", name: "View Skill Content" },

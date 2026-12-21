@@ -6,6 +6,20 @@
  */
 
 export const capabilityPart = {
+  functionTest: "Test run",
+  functionRunTitle: "Sandbox test · {{name}}",
+  functionRunDenied: "Execution permission on this knowledge network is required.",
+  functionRunUnavailable: "Mount and enable this function first.",
+  functionRunStart: "Run in sandbox",
+  functionRunClose: "Close",
+  functionRunWarning: "The sandbox runs the saved code without a BKN access token or session. Use test data. External requests made by the code may still take effect.",
+  functionSandboxDenied: "Sandbox tests require function debugging permission (function/adhoc) in Execution Factory.",
+  functionRunNoCode: "No runnable code was returned. Check the function and your access to its definition.",
+  functionRunMissing: "Fill in the required parameters {{names}}.",
+  functionRunInvalid: "Enter a JSON object. Use {} for a function with no inputs.",
+  functionRunCopy: "Copy live MCP call template without test values or session context",
+  functionRunSuccess: "Run succeeded",
+  functionRunFailed: "Run failed",
   capabilityFunctionsTitle: "Functions",
   capabilityFunctionsDescription:
     "Mount functions from the execution factory, or create one here, so agents and SKILLs of this network can call them under governance. A binding points at a function; the toolset only groups the picker.",

@@ -75,6 +75,7 @@ describe("mcpOpsFrom", () => {
     "bkn_start_interaction",
     "bkn_finish_interaction",
     "execute_action",
+    "execute_function",
     "execute_tool",
     "execute_skill",
     "run_code",

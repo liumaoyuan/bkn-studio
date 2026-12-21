@@ -162,6 +162,7 @@ const MCP_TOOL_NAMES = [
   "run_code",
   "run_shell",
   "search_capabilities",
+  "execute_function",
   "execute_tool",
 ] as const;
 

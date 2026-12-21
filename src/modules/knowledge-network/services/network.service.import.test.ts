@@ -25,6 +25,37 @@ describe("importKnowledgeNetwork", () => {
     vi.unstubAllEnvs();
   });
 
+  it("keeps rule and function definitions intact and reports skipped mounts", async () => {
+    const { importKnowledgeNetwork } = await import("./network.service");
+    const payload = {
+      id: "orders",
+      rules: [{ id: "stock", status: "enabled" }],
+      functions: [{ box_id: "box", mounted_tool_ids: ["fn"], definition: { tools: [] } }],
+    };
+    postMock.mockResolvedValue({ data: { capabilities: { skipped: [{ reason: "unusable" }] } } });
+    expect(await importKnowledgeNetwork(payload)).toBe(1);
+    expect(postMock).toHaveBeenCalledWith(
+      "/bkn-backend/v1/knowledge-networks",
+      { ...payload, validate_dependency: false },
+      expect.anything(),
+    );
+  });
+
+  it("uploads a BKN archive without implicitly overwriting the target network", async () => {
+    const { importKnowledgeNetworkArchive } = await import("./network.service");
+    const file = new File(["example"], "orders.tar");
+    await importKnowledgeNetworkArchive(file);
+    expect(postMock).toHaveBeenCalledWith(
+      "/bkn-backend/v1/bkns",
+      expect.any(FormData),
+      expect.objectContaining({
+        params: { import_mode: "normal", binding_policy: "preserve", validate_dependency: false },
+      }),
+    );
+    const body = postMock.mock.calls[0][1] as FormData;
+    expect(body.get("file")).toBe(file);
+  });
+
   it("preserves bindings by default", async () => {
     const { importKnowledgeNetwork } =
       await import("@/modules/knowledge-network/services/network.service");

@@ -326,6 +326,7 @@ export function KnowledgeNetworkWorkspaceScene({
 
     return (
       <WorkspaceResourceSection
+        canExecute={hasKnowledgeNetworkRecordOperation(detail, "execute")}
         canDelete={canDelete}
         canModify={canModify}
         data={workspaceData}

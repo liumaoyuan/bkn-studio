@@ -692,6 +692,7 @@ export const bknTraceZhCN = {
           describe_resource: "数据资源详情",
           execute_action: "执行行动",
           execute_skill: "执行技能",
+          execute_function: "调用函数",
           execute_tool: "执行工具",
           explore_subgraph: "子图探索",
           get_action_execution: "执行结果",

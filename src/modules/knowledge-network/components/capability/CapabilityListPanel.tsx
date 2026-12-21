@@ -34,9 +34,11 @@ import {
   type CapabilityBindingRecord,
   type CapabilitySource,
   type CapabilityType,
+  type FunctionParameterDetail,
 } from "@/modules/knowledge-network/types/knowledge-network";
 import styles from "@/modules/knowledge-network/components/shared/ResourceListPanel.module.css";
 
+import { FunctionRunModal } from "./FunctionRunModal";
 import panelStyles from "./CapabilityListPanel.module.css";
 
 /**
@@ -47,6 +49,8 @@ export type CapabilitySectionKind = "api" | "function" | "mcp" | "skill";
 
 type CapabilityListPanelProps = {
   canDelete: boolean;
+  canExecute?: boolean;
+  networkId?: string;
   canModify: boolean;
   data: CapabilityBindingListResult;
   kind: CapabilitySectionKind;
@@ -105,12 +109,8 @@ const STATUS_TONE: Record<string, "muted" | "ok" | "warn"> = {
 /** One column definition; the function section swaps a few columns for function-specific ones. */
 type CapabilityColumn = NonNullable<TableProps<CapabilityBindingRecord>["columns"]>[number];
 
-/**
- * Parameter names read as one signature line. A function that declares none shows "-", the same
- * placeholder the rest of the list uses for an absent value.
- */
-function formatParameterNames(names: string[]) {
-  return names.length > 0 ? names.join(", ") : "-";
+function parameterDescriptions(details?: FunctionParameterDetail[]) {
+  return details?.map((item) => item.description?.trim()).filter(Boolean).join("\n") || "-";
 }
 
 /**
@@ -188,6 +188,8 @@ function executionFactoryPath(record: CapabilityBindingRecord) {
 
 export function CapabilityListPanel({
   canDelete,
+  canExecute,
+  networkId,
   canModify,
   data,
   kind,
@@ -202,6 +204,7 @@ export function CapabilityListPanel({
   const navigate = useNavigate();
   const location = useLocation();
   const { message, modal, runtimeConfig } = useAppServices();
+  const [testing, setTesting] = useState<CapabilityBindingRecord | null>(null);
   const [keyword, setKeyword] = useState("");
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = usePersistentPageSize(`capability-${kind}`);
@@ -395,20 +398,24 @@ export function CapabilityListPanel({
             render: (value: string) => <ClampedText value={value || "-"} />,
           },
           {
-            dataIndex: "inputParameters",
+            dataIndex: "inputParameterDetails",
             key: "inputParameters",
             title: t("knowledgeNetwork.capabilityColumnInputParameters"),
             width: 220,
             onCell: wrapCell,
-            render: (value: string[]) => <ClampedText value={formatParameterNames(value)} />,
+            render: (details?: FunctionParameterDetail[]) => (
+              <ClampedText value={parameterDescriptions(details)} />
+            ),
           },
           {
-            dataIndex: "outputParameters",
+            dataIndex: "outputParameterDetails",
             key: "outputParameters",
             title: t("knowledgeNetwork.capabilityColumnOutputParameters"),
             width: 220,
             onCell: wrapCell,
-            render: (value: string[]) => <ClampedText value={formatParameterNames(value)} />,
+            render: (details?: FunctionParameterDetail[]) => (
+              <ClampedText value={parameterDescriptions(details)} />
+            ),
           },
         ] satisfies CapabilityColumn[])
       : ([
@@ -484,11 +491,16 @@ export function CapabilityListPanel({
     {
       key: "actions",
       title: t("common.actions"),
-      width: kind === "function" ? 168 : 120,
+      width: kind === "function" ? 248 : 120,
       render: (_: unknown, record) => {
         const isFunctionRow = kind === "function" && Boolean(onOpenFunction);
 
-        if (!isFunctionRow && !canDelete) {
+        const showRun = kind === "function" && Boolean(networkId);
+        const runnable = Boolean(
+          canExecute && record.id && record.boxId && record.capabilityId && record.status === "enabled",
+        );
+
+        if (!isFunctionRow && !showRun && !canDelete) {
           return null;
         }
 
@@ -526,6 +538,23 @@ export function CapabilityListPanel({
 
         return (
           <Space size={4}>
+            {showRun && (
+              <Tooltip
+                title={
+                  !canExecute
+                    ? t("knowledgeNetwork.functionRunDenied")
+                    : !runnable
+                      ? t("knowledgeNetwork.functionRunUnavailable")
+                      : undefined
+                }
+              >
+                <span>
+                  <AppButton disabled={!runnable} onClick={() => setTesting(record)} type="link">
+                    {t("knowledgeNetwork.functionTest")}
+                  </AppButton>
+                </span>
+              </Tooltip>
+            )}
             {editAction}
             {deleteAction}
           </Space>
@@ -718,7 +747,7 @@ export function CapabilityListPanel({
               }
               // The function section carries three extra columns; give them room instead of
               // squeezing the description into the same fixed total as the other sections.
-              scroll={{ x: kind === "function" ? 1280 : 1100 }}
+              scroll={{ x: kind === "function" ? 1360 : 1100 }}
               size="middle"
             />
           )}
@@ -737,6 +766,14 @@ export function CapabilityListPanel({
         </div>
       </section>
 
+      {kind === "function" && networkId && testing && (
+        <FunctionRunModal
+          key={networkId + ":" + rowKey(testing)}
+          networkId={networkId}
+          record={testing}
+          onClose={() => setTesting(null)}
+        />
+      )}
       <CapabilityMountModal
         capabilityType={capabilityType}
         toolKind={toolKind}

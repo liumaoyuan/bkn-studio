@@ -44,6 +44,20 @@ export function normalizeExecuteDependencies(
 }
 
 export async function executeFunction(input: FunctionExecuteInput): Promise<FunctionExecuteResult> {
+  return executeFunctionCode(input, "execute");
+}
+
+/** Only the dedicated route guarantees the sandbox receives no caller credential. */
+export async function executeFunctionInSandbox(
+  input: FunctionExecuteInput,
+): Promise<FunctionExecuteResult> {
+  return executeFunctionCode(input, "sandbox");
+}
+
+async function executeFunctionCode(
+  input: FunctionExecuteInput,
+  route: "execute" | "sandbox",
+): Promise<FunctionExecuteResult> {
   if (useMock) {
     return {
       output: { echo: input.event ?? {}, status: "ok" },
@@ -54,7 +68,7 @@ export async function executeFunction(input: FunctionExecuteInput): Promise<Func
   const dependencies = normalizeExecuteDependencies(input.dependencies);
 
   const response = await http.post<BackendFunctionExecute>(
-    `${API_PREFIX}/function/execute`,
+    `${API_PREFIX}/function/${route}`,
     {
       code: input.code,
       event: input.event,

@@ -16,6 +16,7 @@ import { AppButton } from "@/framework/ui/common/AppButton";
 import {
   KnowledgeNetworkImportBindingError,
   importKnowledgeNetwork,
+  importKnowledgeNetworkArchive,
   KnowledgeNetworkImportConflictError,
 } from "@/modules/knowledge-network/services/knowledge-network.service";
 import {
@@ -62,6 +63,7 @@ export function KnowledgeNetworkImportButton({
   const [bindingError, setBindingError] = useState<KnowledgeNetworkImportBindingError | null>(null);
   const [conflictMessage, setConflictMessage] = useState<string | null>(null);
   const [submittingAction, setSubmittingAction] = useState<ImportSubmitAction | null>(null);
+  const [archive, setArchive] = useState<File | null>(null);
   const [pendingPayload, setPendingPayload] = useState<ImportPayload | null>(null);
   const isSubmitting = submittingAction !== null;
 
@@ -70,6 +72,7 @@ export function KnowledgeNetworkImportButton({
     setBindingError(null);
     setConflictMessage(null);
     setPendingPayload(null);
+    setArchive(null);
     form.resetFields();
   };
 
@@ -81,8 +84,14 @@ export function KnowledgeNetworkImportButton({
     setSubmittingAction(action);
 
     try {
-      await importKnowledgeNetwork(payload, importMode, bindingPolicy);
-      void message.success(t("knowledgeNetwork.importSuccess"));
+      const skipped = archive
+        ? await importKnowledgeNetworkArchive(archive, importMode, bindingPolicy)
+        : await importKnowledgeNetwork(payload, importMode, bindingPolicy);
+      if (skipped) {
+        void message.warning(t("knowledgeNetwork.importSkippedCapabilities", { count: skipped }));
+      } else {
+        void message.success(t("knowledgeNetwork.importSuccess"));
+      }
       closeImportDialog();
       await onImported();
     } catch (error) {
@@ -90,6 +99,7 @@ export function KnowledgeNetworkImportButton({
         setBindingError(null);
         setPendingPayload(payload);
         setConflictMessage(error.message);
+        if (archive) return;
         form.setFieldsValue({
           name: stringFromUnknown(payload.name),
           identifier: stringFromUnknown(payload.id, stringFromUnknown(payload.code)),
@@ -111,6 +121,17 @@ export function KnowledgeNetworkImportButton({
   };
 
   const parseUploadFile = (file: File) => {
+    if (/\.(tar|tar\.gz|tgz|zip)$/i.test(file.name)) {
+      setArchive(file);
+      setPendingPayload({});
+      setBindingPolicy("preserve");
+      setBindingError(null);
+      setConflictMessage(null);
+      form.resetFields();
+      setImportDialogOpen(true);
+      return;
+    }
+    setArchive(null);
     const reader = new FileReader();
 
     reader.onload = (event) => {
@@ -133,7 +154,7 @@ export function KnowledgeNetworkImportButton({
   return (
     <>
       <Upload
-        accept=".json"
+        accept=".json,.tar,.tar.gz,.tgz,.zip"
         beforeUpload={(file) => {
           if (file.size > IMPORT_MAX_FILE_SIZE_BYTES) {
             void message.error(
@@ -172,32 +193,34 @@ export function KnowledgeNetworkImportButton({
                 >
                   {t("knowledgeNetwork.importOverwrite")}
                 </AppButton>,
-                <AppButton
-                  disabled={isSubmitting && submittingAction !== "create"}
-                  key="create"
-                  loading={submittingAction === "create"}
-                  onClick={() => {
-                    void form.validateFields().then((values) => {
-                      if (!pendingPayload) {
-                        return;
-                      }
+                !archive && (
+                  <AppButton
+                    disabled={isSubmitting && submittingAction !== "create"}
+                    key="create"
+                    loading={submittingAction === "create"}
+                    onClick={() => {
+                      void form.validateFields().then((values) => {
+                        if (!pendingPayload) {
+                          return;
+                        }
 
-                      return finishImport(
-                        {
-                          ...pendingPayload,
-                          code: values.identifier,
-                          id: values.identifier,
-                          name: values.name,
-                        },
-                        undefined,
-                        "create",
-                      );
-                    });
-                  }}
-                  type="primary"
-                >
-                  {t("common.create")}
-                </AppButton>,
+                        return finishImport(
+                          {
+                            ...pendingPayload,
+                            code: values.identifier,
+                            id: values.identifier,
+                            name: values.name,
+                          },
+                          undefined,
+                          "create",
+                        );
+                      });
+                    }}
+                    type="primary"
+                  >
+                    {t("common.create")}
+                  </AppButton>
+                ),
                 <AppButton disabled={isSubmitting} key="cancel" onClick={closeImportDialog}>
                   {t("common.cancel")}
                 </AppButton>,
@@ -217,6 +240,10 @@ export function KnowledgeNetworkImportButton({
         rootClassName={modalStyles.businessModal}
         title={t("knowledgeNetwork.importTitle")}
       >
+        {archive && <Typography.Paragraph>{archive.name}</Typography.Paragraph>}
+        {(archive || Array.isArray(pendingPayload?.rules) || Array.isArray(pendingPayload?.functions)) && (
+          <Alert type="warning" showIcon description={t("knowledgeNetwork.importAutomationHint")} />
+        )}
         <Typography.Paragraph>
           {t("knowledgeNetwork.importBindingPolicyDescription")}
         </Typography.Paragraph>
@@ -271,19 +298,23 @@ export function KnowledgeNetworkImportButton({
         {conflictMessage ? (
           <>
             <Alert description={conflictMessage} showIcon type="error" />
-            <Typography.Paragraph>{t("knowledgeNetwork.importConflictTip")}</Typography.Paragraph>
-            <Form form={form} layout="vertical">
-              <Form.Item
-                label={t("knowledgeNetwork.name")}
-                name="name"
-                rules={[{ required: true, message: t("knowledgeNetwork.nameRequired") }]}
-              >
-                <Input />
-              </Form.Item>
-              <Form.Item label={t("knowledgeNetwork.identifier")} name="identifier">
-                <Input />
-              </Form.Item>
-            </Form>
+            {!archive && (
+              <>
+                <Typography.Paragraph>{t("knowledgeNetwork.importConflictTip")}</Typography.Paragraph>
+                <Form form={form} layout="vertical">
+                  <Form.Item
+                    label={t("knowledgeNetwork.name")}
+                    name="name"
+                    rules={[{ required: true, message: t("knowledgeNetwork.nameRequired") }]}
+                  >
+                    <Input />
+                  </Form.Item>
+                  <Form.Item label={t("knowledgeNetwork.identifier")} name="identifier">
+                    <Input />
+                  </Form.Item>
+                </Form>
+              </>
+            )}
           </>
         ) : null}
       </Modal>

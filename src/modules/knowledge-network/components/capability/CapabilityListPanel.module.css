@@ -59,6 +59,7 @@
    live on an inner block — browsers ignore `max-height` on a table cell — and line-clamp also
    marks the cut with an ellipsis. */
 .clampedText {
+  white-space: pre-line;
   display: -webkit-box;
   overflow: hidden;
   -webkit-box-orient: vertical;

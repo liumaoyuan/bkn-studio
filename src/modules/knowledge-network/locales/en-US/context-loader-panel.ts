@@ -74,6 +74,7 @@ export const contextLoaderPanelPart = {
       list_action_executions: "Action Execution History",
       query_metric: "Metric Data Query",
       search_capabilities: "Capability Search",
+      execute_function: "Execute Function",
       execute_tool: "Execute Tool",
       list_skills: "Skill List",
       get_skill_content: "View Skill Content",

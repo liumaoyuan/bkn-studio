@@ -51,6 +51,7 @@ const CAPABILITY_SECTION_TYPE = {
 
 type WorkspaceResourceSectionProps = {
   canDelete: boolean;
+  canExecute?: boolean;
   canModify: boolean;
   data: WorkspaceData;
   networkId: string;
@@ -60,6 +61,7 @@ type WorkspaceResourceSectionProps = {
 
 export function WorkspaceResourceSection({
   canDelete,
+  canExecute,
   canModify,
   data,
   networkId,
@@ -174,6 +176,8 @@ export function WorkspaceResourceSection({
       return (
         <>
           <CapabilityListPanel
+            canExecute={canExecute}
+            networkId={networkId}
             canDelete={canModify}
             canModify={canModify}
             data={sectionData}

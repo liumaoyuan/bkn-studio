@@ -49,6 +49,7 @@ export const contextLoaderPanelPart = {
       list_action_executions: "行动执行记录",
       query_metric: "指标数据查询",
       search_capabilities: "能力检索",
+      execute_function: "调用函数",
       execute_tool: "调用工具",
       list_skills: "技能列表",
       get_skill_content: "查看技能内容",

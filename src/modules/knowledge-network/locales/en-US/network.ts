@@ -117,13 +117,16 @@ export const networkPart = {
     "Use lowercase letters, numbers, underscores, or hyphens. It must start with a letter or number.",
   identifierRequired: "Please enter a knowledge network ID.",
   importButton: "Import",
+  importFunctionConflict: "A name or ID conflict prevented creation of independent functions. Retry the import. Existing functions were preserved.",
+  importAutomationHint: "Only import trusted files. Both options create separate copies of bundled functions and bind them to the target network. Enabled rules can run on data changes.",
+  importSkippedCapabilities: "The network was imported. Check the {{count}} capabilities that could not be mounted.",
   importBindingPolicyDescription:
     "The file may reference data sources or tools outside this environment. Choose how to handle those bindings.",
   importBindingPolicyDetachDescription:
-    "For migration to another environment. The network model is imported, but data sources, logic-property tools, action sources, and relation backing resources are cleared and must be configured again in the target environment.",
+    "For migration to another environment. Reconfigure data sources, external tools, external action sources and relation backing resources after import.",
   importBindingPolicyDetachTitle: "Detach bindings",
   importBindingPolicyPreserveDescription:
-    "For restore in the same environment or a full clone with identical resource IDs. The original data-source, tool, and action-source bindings are retained; the import fails if any target binding is missing.",
+    "For a restore or clone with matching external resource IDs. The target must have the original data sources, external tools and external action sources.",
   importBindingPolicyPreserveTitle: "Preserve bindings",
   importBindingPolicyTitle: "Choose how to handle external dependencies",
   importBindingInvalidTitle: "Import bindings are incomplete",

@@ -914,6 +914,7 @@ function timelineBusinessName(interfaceName: string) {
   switch (interfaceName) {
     case "search_capabilities":
       return p16Text("timeline.interface.searchCapabilities");
+    case "execute_function":
     case "execute_tool":
       return p16Text("timeline.interface.executeTool");
     case "query_object_instance":

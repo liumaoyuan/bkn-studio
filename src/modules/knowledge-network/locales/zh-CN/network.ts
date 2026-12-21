@@ -109,13 +109,16 @@ export const networkPart = {
   identifierPattern: "仅支持小写字母、数字、下划线和连字符，且需以小写字母或数字开头。",
   identifierRequired: "请输入知识网络 ID。",
   importButton: "导入",
+  importFunctionConflict: "创建独立函数时发生标识或名称冲突，请重新导入。现有函数未被覆盖。",
+  importAutomationHint: "请只导入可信文件。随包函数会创建独立副本并绑定到目标知识网络，两种绑定方式均保留这些函数。已启用的规则可在数据变更时触发。",
+  importSkippedCapabilities: "知识网络已导入，有 {{count}} 项能力未能挂载，请在网络中检查。",
   importBindingPolicyDescription:
     "导入文件可能引用当前环境之外的数据源或工具。请选择如何处理这些绑定。",
   importBindingPolicyDetachDescription:
-    "适用于跨环境迁移。导入模型结构，但清空数据源、逻辑属性工具、行动执行源和关系后端资源；导入后需在目标环境重新配置。",
+    "适用于跨环境迁移。清空数据源、外部工具、外部行动执行源和关系后端资源，导入后需重新配置。",
   importBindingPolicyDetachTitle: "脱离绑定",
   importBindingPolicyPreserveDescription:
-    "适用于同一环境恢复或资源 ID 完全一致的全量克隆。保留原数据源、工具和行动执行来源；目标环境缺少任一绑定时，导入会失败。",
+    "适用于同一环境恢复或外部资源 ID 一致的克隆。保留原数据源、外部工具和外部行动执行来源，目标环境需具备这些资源。",
   importBindingPolicyPreserveTitle: "保留绑定",
   importBindingPolicyTitle: "选择外部依赖处理方式",
   importBindingInvalidTitle: "导入绑定不完整",

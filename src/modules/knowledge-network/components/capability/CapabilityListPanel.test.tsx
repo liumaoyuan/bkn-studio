@@ -84,10 +84,13 @@ function renderPanel(
   data: CapabilityBindingListResult = emptyData,
   onCreateFunction = vi.fn(),
   canDelete = false,
+  canExecute = false,
 ) {
   return render(
     <CapabilityListPanel
       canDelete={canDelete}
+      canExecute={canExecute}
+      networkId="kn-1"
       canModify={canModify}
       data={data}
       kind={kind}
@@ -129,6 +132,43 @@ function dataFor(kind: CapabilitySectionKind): CapabilityBindingListResult {
     totalCount: 1,
   };
 }
+
+describe("Function signatures and test run", () => {
+  it("shows descriptions only and never falls back to parameter names", () => {
+    const data = dataFor("function");
+    Object.assign(data.entries[0], {
+      inputParameters: ["sku"],
+      inputParameterDetails: [{ name: "sku", description: "Product code" }, { name: "secret" }],
+      outputParameters: ["total"],
+      outputParameterDetails: [{ name: "total", description: "Stock" }],
+    });
+    renderPanel("function", false, data);
+    expect(screen.getByTitle("Product code")).toBeTruthy();
+    expect(screen.getByTitle("Stock")).toBeTruthy();
+    expect(screen.queryByText(/^(sku|total|secret)$/)).toBeNull();
+    cleanup();
+    delete data.entries[0].inputParameterDetails;
+    data.entries[0].inputParameters.push("location");
+    renderPanel("function", false, data);
+    expect(screen.queryByText(/sku, location/)).toBeNull();
+    expect(screen.getAllByTitle("-").length).toBeGreaterThan(0);
+  });
+
+  it.each([
+    [true, "enabled", "binding", false],
+    [false, "enabled", "binding", true],
+    [true, "disabled", "binding", true],
+    [true, "enabled", "", true],
+  ] as const)("execute=%s status=%s binding=%s", (execute, status, id, disabled) => {
+    const data = dataFor("function");
+    Object.assign(data.entries[0], { id, status });
+    renderPanel("function", false, data, vi.fn(), false, execute);
+    const button = screen.getByRole<HTMLButtonElement>("button", {
+      name: "knowledgeNetwork.functionTest",
+    });
+    expect(button.disabled).toBe(disabled);
+  });
+});
 
 describe("CapabilityListPanel restricted empty state", () => {
   it("describes a non-modifiable empty section without mount instructions", () => {

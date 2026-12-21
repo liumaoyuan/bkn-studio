@@ -1441,7 +1441,8 @@ export function createMcpSession(env: ContextLoaderEnv, auth?: McpAuth): McpSess
         await initialize(signal);
         response = await callOnce(name, args, signal);
       }
-      if (response.status === 400 || response.status === 404) {
+      // A function may already have performed writes. Never replay it on an ambiguous failure.
+      if (name !== "execute_function" && (response.status === 400 || response.status === 404)) {
         // Session expired; reconnect once and retry.
         sessionId = null;
         await initialize(signal);

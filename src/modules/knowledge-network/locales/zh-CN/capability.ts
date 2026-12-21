@@ -6,6 +6,20 @@
  */
 
 export const capabilityPart = {
+  functionTest: "测试运行",
+  functionRunTitle: "沙箱测试 · {{name}}",
+  functionRunDenied: "需要该知识网络的执行权限",
+  functionRunUnavailable: "请先挂载并启用函数",
+  functionRunStart: "在沙箱中运行",
+  functionRunClose: "关闭",
+  functionRunWarning: "沙箱运行已保存的函数代码，无 BKN 访问令牌和会话。请使用测试数据，代码自行发出的外部请求仍可能生效。",
+  functionSandboxDenied: "沙箱测试需要执行工厂的函数调试权限（function/adhoc）。",
+  functionRunNoCode: "未获取到可运行的函数代码，请检查函数内容及查看权限。",
+  functionRunMissing: "请填写必填参数 {{names}}",
+  functionRunInvalid: "输入参数必须是 JSON 对象，无参数时请填写 {}。",
+  functionRunCopy: "复制正式调用的 MCP 模板（不含测试值和会话上下文）",
+  functionRunSuccess: "运行成功",
+  functionRunFailed: "运行失败",
   capabilityFunctionsTitle: "函数",
   capabilityFunctionsDescription:
     "挂载或直接新建执行工厂的函数，供本知识网络的 Agent 与 SKILL 受管调用。绑定的是函数，工具集只是选择时的分组。",

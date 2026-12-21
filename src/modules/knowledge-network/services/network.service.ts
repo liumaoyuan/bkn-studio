@@ -414,16 +414,42 @@ export async function importKnowledgeNetwork(
     return;
   }
 
+  return submitNetworkImport(requestBody, importMode, bindingPolicy);
+}
+
+export async function importKnowledgeNetworkArchive(
+  file: File,
+  importMode?: KnowledgeNetworkImportMode,
+  bindingPolicy: KnowledgeNetworkBindingPolicy = "preserve",
+) {
+  const form = new FormData();
+  form.append("file", file);
+  return submitNetworkImport(form, importMode, bindingPolicy);
+}
+
+async function submitNetworkImport(
+  body: Record<string, unknown> | FormData,
+  importMode: KnowledgeNetworkImportMode | undefined,
+  bindingPolicy: KnowledgeNetworkBindingPolicy,
+) {
+  const archive = body instanceof FormData;
   try {
-    await http.post("/bkn-backend/v1/knowledge-networks", requestBody, {
-      params: {
-        binding_policy: bindingPolicy,
-        import_mode: importMode,
-        validate_dependency: false,
+    // Archive uploads default to overwrite on the server. Always ask for a conflict first.
+    const response = await http.post<{ capabilities?: { skipped?: unknown[] } }>(
+      archive ? "/bkn-backend/v1/bkns" : "/bkn-backend/v1/knowledge-networks",
+      body,
+      {
+        params: {
+          binding_policy: bindingPolicy,
+          import_mode: archive ? (importMode ?? "normal") : importMode,
+          validate_dependency: false,
+        },
+        ...(archive ? { headers: { "Content-Type": "multipart/form-data" } } : {}),
+        skipErrorToast: true,
+        timeout: KNOWLEDGE_NETWORK_IMPORT_TIMEOUT_MS,
       },
-      skipErrorToast: true,
-      timeout: KNOWLEDGE_NETWORK_IMPORT_TIMEOUT_MS,
-    });
+    );
+    return response.data?.capabilities?.skipped?.length ?? 0;
   } catch (error) {
     const response = (
       error as {
@@ -441,6 +467,10 @@ export async function importKnowledgeNetwork(
 
     if (KNOWLEDGE_NETWORK_IMPORT_CONFLICT_ERROR_CODES.has(errorCode ?? "")) {
       throwImportConflict(description ?? i18n.t("knowledgeNetwork.importConflictTitle"));
+    }
+
+    if (details === "function_archive_conflict") {
+      throw new Error(i18n.t("knowledgeNetwork.importFunctionConflict"));
     }
 
     if (errorCode === KNOWLEDGE_NETWORK_IMPORT_BINDING_ERROR_CODE) {
