@@ -10,13 +10,13 @@ import {
   Alert,
   Button,
   Card,
+  Checkbox,
   Col,
   Descriptions,
   Drawer,
   Empty,
   Input,
   Modal,
-  Popconfirm,
   Row,
   Select,
   Skeleton,
@@ -160,6 +160,10 @@ export function DatasetDetailDrawer({
   const [restorePreview, setRestorePreview] = useState<Record<string, unknown> | null>(null);
   const [restoreReason, setRestoreReason] = useState("");
   const [restoreLoading, setRestoreLoading] = useState(false);
+  const [deleteTableOpen, setDeleteTableOpen] = useState(false);
+  const [deleteTableReason, setDeleteTableReason] = useState("");
+  const [deleteTablePermanent, setDeleteTablePermanent] = useState(false);
+  const [deletingTable, setDeletingTable] = useState(false);
   const [exportOpen, setExportOpen] = useState(false);
   const openedContextRef = useRef("");
   const tablesRequestIdRef = useRef(0);
@@ -398,13 +402,27 @@ export function DatasetDetailDrawer({
     }
   }
 
-  async function deleteTable(tableId: string) {
+  async function deleteTable(
+    tableId: string,
+    options: { reason: string; permanent: boolean },
+  ) {
     if (!datasetId) return;
     try {
-      await dataIngestionService.deleteDatasetTable(datasetId, tableId);
-      message.success(t("dataIngestion.detail.tableDeleted"));
+      await dataIngestionService.deleteDatasetTable(datasetId, tableId, {
+        reason: options.reason,
+        expected_current_run_id:
+          tables.find((table) => table.id === tableId)?.current_run_id || "",
+        permanent: options.permanent,
+        confirm: true,
+      });
+      message.success(
+        options.permanent
+          ? t("dataIngestion.detail.tablePermanentlyDeleted")
+          : t("dataIngestion.detail.tableDeleted"),
+      );
       const next = await dataIngestionService.listDatasetTablesForSpace(spaceId, datasetId);
       setTables(next);
+      onChanged?.();
       if (selectedTableId === tableId) {
         setSelectedTableId(next[0]?.id || "");
         setRecords([]);
@@ -1177,16 +1195,19 @@ export function DatasetDetailDrawer({
                 {selectedTable ? (
                   <Card
                     extra={
-                      canManage ? (
-                        <Popconfirm
-                          onConfirm={() => void deleteTable(selectedTable.id)}
-                          title={t("dataIngestion.detail.deleteTableConfirm")}
-                        >
-                          <Button danger icon={<DeleteOutlined />} size="small" type="text">
-                            {t("common.delete")}
-                          </Button>
-                        </Popconfirm>
-                      ) : null
+                      <Button
+                        danger
+                        icon={<DeleteOutlined />}
+                        onClick={() => {
+                          setDeleteTableReason("");
+                          setDeleteTablePermanent(false);
+                          setDeleteTableOpen(true);
+                        }}
+                        size="small"
+                        type="text"
+                      >
+                        {t("common.delete")}
+                      </Button>
                     }
                     size="small"
                     title={
@@ -1320,6 +1341,61 @@ export function DatasetDetailDrawer({
             />
           </Space>
         ) : null}
+      </Modal>
+
+      <Modal
+        confirmLoading={deletingTable}
+        okButtonProps={{
+          danger: true,
+          disabled: !deleteTableReason.trim(),
+        }}
+        okText={
+          deleteTablePermanent
+            ? t("dataIngestion.catalog.permanentDelete")
+            : t("dataIngestion.actions.delete")
+        }
+        onCancel={() => {
+          setDeleteTableOpen(false);
+          setDeleteTableReason("");
+          setDeleteTablePermanent(false);
+        }}
+        onOk={() => {
+          if (!selectedTable || !deleteTableReason.trim()) return;
+          setDeletingTable(true);
+          void deleteTable(selectedTable.id, {
+            reason: deleteTableReason.trim(),
+            permanent: deleteTablePermanent,
+          }).finally(() => {
+            setDeletingTable(false);
+            setDeleteTableOpen(false);
+            setDeleteTableReason("");
+          });
+        }}
+        open={deleteTableOpen}
+        title={`${t("common.delete")} · ${selectedTable?.display_name || ""}`}
+      >
+        <Space direction="vertical" size={12} style={{ width: "100%" }}>
+          <Alert
+            message={
+              deleteTablePermanent
+                ? t("dataIngestion.detail.deleteTablePermanentHint")
+                : t("dataIngestion.detail.deleteTableHint")
+            }
+            showIcon
+            type={deleteTablePermanent ? "error" : "warning"}
+          />
+          <Checkbox
+            checked={deleteTablePermanent}
+            onChange={(event) => setDeleteTablePermanent(event.target.checked)}
+          >
+            {t("dataIngestion.detail.deleteTablePermanentOption")}
+          </Checkbox>
+          <Input
+            onChange={(event) => setDeleteTableReason(event.target.value)}
+            placeholder={t("dataIngestion.detail.deleteTableReason")}
+            value={deleteTableReason}
+          />
+        </Space>
       </Modal>
 
       <DatasetExportModal

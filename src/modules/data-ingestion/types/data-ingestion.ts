@@ -149,6 +149,7 @@ export interface DataIngestionDataset {
   partition_mode?: string;
   record_count: number;
   current_run_id?: string;
+  current_version_number?: number;
   lifecycle_status?: string;
   table_count?: number;
   default_table_id?: string;
@@ -175,6 +176,8 @@ export interface DataIngestionDatasetTable {
   current_run_id: string;
   current_version_number: number;
   table_revision: number;
+  lifecycle_status?: string;
+  deleted_at?: string | null;
   source_metadata?: JsonObject | null;
   quality_status: string;
   publication_status: string;
@@ -191,6 +194,7 @@ export interface DataIngestionDatasetVersion {
   table_name: string;
   status: string;
   version_number: number;
+  dataset_version_number?: number;
   is_current: boolean;
   resource_key: string;
   member_key: string;
@@ -201,7 +205,10 @@ export interface DataIngestionDatasetVersion {
   inserted_count: number;
   updated_count: number;
   duplicate_count: number;
+  deleted_count?: number;
   error_count: number;
+  operation_type?: string;
+  change_reason?: string;
   snapshot_record_count?: number;
   can_restore?: boolean;
   restored_from_run_id?: string;

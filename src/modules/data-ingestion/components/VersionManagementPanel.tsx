@@ -33,6 +33,7 @@ import { useAppServices } from "@/framework/context/use-app-services";
 import { formatDateTimeYmdHms } from "@/framework/i18n/format";
 import { extractRequestErrorMessage } from "@/framework/request/error-message";
 import { dataIngestionService } from "@/modules/data-ingestion/services/data-ingestion.service";
+import { VersionRecordsManager } from "@/modules/data-ingestion/components/VersionRecordsManager";
 import type {
   DataIngestionDataset,
   DataIngestionDatasetRecord,
@@ -52,6 +53,7 @@ type VersionRow = DataIngestionDatasetVersion & {
 interface VersionManagementPanelProps {
   datasets: DataIngestionDataset[];
   initialDatasetId?: string;
+  onDataChanged?: () => void;
   onOpenDataset: (datasetId: string, tableId?: string) => void;
   spaceId: string;
   templates: DataIngestionPipelineTemplate[];
@@ -89,6 +91,7 @@ function statusColor(status: string) {
 export function VersionManagementPanel({
   datasets,
   initialDatasetId = "",
+  onDataChanged,
   onOpenDataset,
   spaceId,
   templates,
@@ -184,14 +187,23 @@ export function VersionManagementPanel({
     setDetailError("");
     setDetailLoading(true);
     try {
-      const result = await dataIngestionService.listTableVersionRecordsForSpace(
-        spaceId,
-        row.dataset_id,
-        row.table_id,
-        row.run_id,
-        { page: 1, pageSize: 100 },
-      );
-      setDetailRecords(result.items);
+      const items: DataIngestionDatasetRecord[] = [];
+      let pageNumber = 1;
+      for (;;) {
+        const result = await dataIngestionService.listTableVersionRecordsForSpace(
+          spaceId,
+          row.dataset_id,
+          row.table_id,
+          row.run_id,
+          { page: pageNumber, pageSize: 200 },
+        );
+        items.push(...result.items);
+        if (!result.items.length || items.length >= result.total) {
+          break;
+        }
+        pageNumber += 1;
+      }
+      setDetailRecords(items);
     } catch (loadError) {
       setDetailError(extractRequestErrorMessage(loadError));
     } finally {
@@ -282,6 +294,7 @@ export function VersionManagementPanel({
       );
       setRestoreTarget(null);
       await loadVersions(page);
+      onDataChanged?.();
     } catch (restoreError) {
       message.error(extractRequestErrorMessage(restoreError));
     } finally {
@@ -301,6 +314,36 @@ export function VersionManagementPanel({
       setExportTask(task);
     } catch (exportError) {
       message.error(extractRequestErrorMessage(exportError));
+    }
+  }
+
+  async function restoreDeletedDataset(row: VersionRow) {
+    try {
+      await dataIngestionService.restoreDataset(row.dataset_id, {
+        reason: t("dataIngestion.versions.restoreDatasetReason"),
+        confirm: true,
+      });
+      message.success(t("dataIngestion.versions.datasetRestored"));
+      setDetailRow(null);
+      await loadVersions(1);
+      onDataChanged?.();
+    } catch (restoreError) {
+      message.error(extractRequestErrorMessage(restoreError));
+    }
+  }
+
+  async function restoreDeletedTable(row: VersionRow) {
+    try {
+      await dataIngestionService.restoreDatasetTable(row.dataset_id, row.table_id, {
+        reason: t("dataIngestion.versions.restoreTableReason"),
+        confirm: true,
+      });
+      message.success(t("dataIngestion.versions.tableRestored"));
+      setDetailRow(null);
+      await loadVersions(1);
+      onDataChanged?.();
+    } catch (restoreError) {
+      message.error(extractRequestErrorMessage(restoreError));
     }
   }
 
@@ -344,8 +387,15 @@ export function VersionManagementPanel({
       key: "version",
       width: 140,
       render: (_, row) => (
-        <Space>
-          <Text strong>{row.version_number ? `v${row.version_number}` : "-"}</Text>
+        <Space wrap>
+          <Text strong>
+            {t("dataIngestion.versions.tableVersionShort")}{" "}
+            {row.version_number ? `v${row.version_number}` : "-"}
+          </Text>
+          <Text type="secondary">
+            {t("dataIngestion.versions.datasetVersionShort")} v
+            {row.dataset_version_number || "-"}
+          </Text>
           {row.is_current ? (
             <Tag color="green">{t("dataIngestion.versions.current")}</Tag>
           ) : (
@@ -388,6 +438,13 @@ export function VersionManagementPanel({
           <Tag color="blue">
             {t("dataIngestion.runs.updated")} {row.updated_count}
           </Tag>
+          {row.deleted_count ? (
+            <Tag color="red">
+              {t("dataIngestion.versions.deletedCount", {
+                count: row.deleted_count,
+              })}
+            </Tag>
+          ) : null}
           <Tag>
             {t("dataIngestion.runs.duplicates")} {row.duplicate_count}
           </Tag>
@@ -405,10 +462,21 @@ export function VersionManagementPanel({
       width: 180,
       render: (_, row) => (
         <Space direction="vertical" size={0}>
-          <Text>{templateLabel(row.template_code)}</Text>
+          <Text>
+            {row.operation_type && row.operation_type !== "ingest"
+              ? t(`dataIngestion.versions.operations.${row.operation_type}`, {
+                  defaultValue: row.operation_type,
+                })
+              : templateLabel(row.template_code)}
+          </Text>
           <Text type="secondary">
             {t("dataIngestion.versions.source")}：{sourceLabel(row.source_type)}
           </Text>
+          {row.change_reason ? (
+            <Text ellipsis={{ tooltip: row.change_reason }} type="secondary">
+              {row.change_reason}
+            </Text>
+          ) : null}
         </Space>
       ),
     },
@@ -426,19 +494,49 @@ export function VersionManagementPanel({
       width: 280,
       render: (_, row) => (
         <Space wrap>
-          <Button onClick={() => void openDetail(row)} size="small" type="link">
-            {t("dataIngestion.versions.detail")}
-          </Button>
-          <Button
-            onClick={() => onOpenDataset(row.dataset_id, row.table_id)}
-            size="small"
-            type="link"
-          >
-            {t("dataIngestion.versions.viewCurrent")}
-          </Button>
-          {row.can_restore && !row.is_current ? (
+          {row.table_id ? (
+            <Button onClick={() => void openDetail(row)} size="small" type="link">
+              {t("dataIngestion.versions.detail")}
+            </Button>
+          ) : row.template_code === "report_graph_standard" ? (
+            <Tag color="blue">{t("dataIngestion.versions.reportGraphIndependent")}</Tag>
+          ) : (
+            <Text type="secondary">-</Text>
+          )}
+          {row.operation_type !== "delete_dataset" &&
+          row.operation_type !== "delete_table" &&
+          row.operation_type !== "permanent_delete_table" ? (
+            <Button
+              onClick={() => onOpenDataset(row.dataset_id, row.table_id)}
+              size="small"
+              type="link"
+            >
+              {t("dataIngestion.versions.viewCurrent")}
+            </Button>
+          ) : null}
+          {row.can_restore &&
+          !row.is_current &&
+          row.operation_type !== "delete_table" ? (
             <Button onClick={() => void openRestore(row)} size="small" type="link">
               {t("dataIngestion.versions.restore")}
+            </Button>
+          ) : null}
+          {row.operation_type === "delete_dataset" ? (
+            <Button
+              onClick={() => void restoreDeletedDataset(row)}
+              size="small"
+              type="link"
+            >
+              {t("dataIngestion.versions.restoreDataset")}
+            </Button>
+          ) : null}
+          {row.operation_type === "delete_table" ? (
+            <Button
+              onClick={() => void restoreDeletedTable(row)}
+              size="small"
+              type="link"
+            >
+              {t("dataIngestion.versions.restoreTable")}
             </Button>
           ) : null}
           <Button
@@ -584,7 +682,7 @@ export function VersionManagementPanel({
             <Select
               allowClear
               onChange={(value) => setSourceFilter(String(value || ""))}
-              options={["upload", "auto_scan", "database", "api", "ocr", "structured", "agent"].map(
+              options={["upload", "auto_scan", "database", "api", "ocr", "structured", "report_graph", "agent", "version_management"].map(
                 (value) => ({
                   label: t(`dataIngestion.versions.sources.${value}`),
                   value,
@@ -669,6 +767,26 @@ export function VersionManagementPanel({
             {detailError ? <Alert message={detailError} showIcon type="error" /> : null}
             {detailLoading ? (
               <Skeleton active />
+            ) : detailRow.is_current &&
+              detailRow.table_id &&
+              detailRow.operation_type !== "delete_table" ? (
+              <VersionRecordsManager
+                currentRunId={detailRow.run_id}
+                datasetId={detailRow.dataset_id}
+                error={detailError}
+                loading={detailLoading}
+                onChanged={async () => {
+                  setDetailRow(null);
+                  setSelectedRunIds([]);
+                  await loadVersions(1);
+                  onDataChanged?.();
+                }}
+                records={detailRecords}
+                spaceId={spaceId}
+                tableId={detailRow.table_id}
+              />
+            ) : detailError ? (
+              <Alert message={detailError} showIcon type="error" />
             ) : (
               <Table
                 columns={detailColumns}

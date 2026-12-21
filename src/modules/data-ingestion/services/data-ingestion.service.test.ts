@@ -753,6 +753,85 @@ describe("data-ingestion service", () => {
     expect(dataIngestionService).not.toHaveProperty("deletePipelineExecution");
   });
 
+  it("submits version-managed record updates and deletions", async () => {
+    const updatePayload = {
+      updates: [
+        {
+          record_id: "record-1",
+          payload: { name: "updated" },
+        },
+      ],
+      expected_current_run_id: "run-1",
+      reason: "修正数据",
+      confirm: true,
+    };
+    await dataIngestionService.updateTableRecordsForSpace(
+      "marine",
+      "dataset-1",
+      "table-1",
+      updatePayload,
+    );
+    expect(http.post).toHaveBeenCalledWith(
+      "/data-ingestion/datasets/dataset-1/tables/table-1/records/update",
+      updatePayload,
+      { headers: { "x-data-ingestion-space": "marine" } },
+    );
+
+    const deletePayload = {
+      record_ids: ["record-1"],
+      expected_current_run_id: "run-1",
+      reason: "删除错误数据",
+      confirm: true,
+      permanent: true,
+    };
+    await dataIngestionService.deleteTableRecordsForSpace(
+      "marine",
+      "dataset-1",
+      "table-1",
+      deletePayload,
+    );
+    expect(http.post).toHaveBeenCalledWith(
+      "/data-ingestion/datasets/dataset-1/tables/table-1/records/delete",
+      deletePayload,
+      { headers: { "x-data-ingestion-space": "marine" } },
+    );
+  });
+
+  it("passes versioned and permanent delete options", async () => {
+    await dataIngestionService.deleteDataset("dataset-1", {
+      reason: "删除数据集",
+      permanent: false,
+      confirm: true,
+    });
+    expect(http.delete).toHaveBeenCalledWith("/data-ingestion/datasets/dataset-1", {
+      headers: { "x-data-ingestion-space": "default" },
+      params: {
+        permanent: false,
+        reason: "删除数据集",
+        confirm: true,
+      },
+    });
+
+    await dataIngestionService.deleteDatasetTable("dataset-1", "table-1", {
+      reason: "彻底删除表",
+      expected_current_run_id: "run-1",
+      permanent: true,
+      confirm: true,
+    });
+    expect(http.delete).toHaveBeenCalledWith(
+      "/data-ingestion/datasets/dataset-1/tables/table-1",
+      {
+        headers: { "x-data-ingestion-space": "default" },
+        params: {
+          reason: "彻底删除表",
+          expected_current_run_id: "run-1",
+          permanent: true,
+          confirm: true,
+        },
+      },
+    );
+  });
+
   it("reads the Agent status from the platform model integration", async () => {
     await dataIngestionService.getAgentStatus();
 

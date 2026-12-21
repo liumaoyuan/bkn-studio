@@ -847,7 +847,7 @@ export function DataIngestionWorkbenchScene({
 }: DataIngestionWorkbenchSceneProps) {
   const { t } = useTranslation();
   const navigate = useNavigate();
-  const { message, modal } = useAppServices();
+  const { message } = useAppServices();
   const runtimeConfig = useRuntimeConfig();
   const [searchParams] = useSearchParams();
   const requestedDatasetId = searchParams.get("dataset")?.trim() || "";
@@ -905,6 +905,12 @@ export function DataIngestionWorkbenchScene({
 
   const [datasetModalOpen, setDatasetModalOpen] = useState(false);
   const [editingDatasetId, setEditingDatasetId] = useState<string | null>(null);
+  const [deleteDatasetTarget, setDeleteDatasetTarget] = useState<DataIngestionDataset | null>(
+    null,
+  );
+  const [deleteDatasetReason, setDeleteDatasetReason] = useState("");
+  const [deleteDatasetPermanent, setDeleteDatasetPermanent] = useState(false);
+  const [deletingDataset, setDeletingDataset] = useState(false);
   const [datasetForm, setDatasetForm] = useState({
     name: "",
     description: "",
@@ -2339,9 +2345,7 @@ export function DataIngestionWorkbenchScene({
       const inspectionResult = await dataIngestionService.inspectUpload(item.file);
       const selectedSheetNames =
         inspectionResult.file_type === "excel"
-          ? inspectionResult.sheets
-              .filter((sheet) => sheet.state === "visible")
-              .map((sheet) => sheet.name)
+          ? inspectionResult.sheets.map((sheet) => sheet.name)
           : undefined;
       const sheetPlans = inspectionResult.sheets.map((sheet) => ({
         ...sheet.parse_plan,
@@ -2963,9 +2967,16 @@ export function DataIngestionWorkbenchScene({
     }
   }
 
-  async function deleteDataset(datasetId: string) {
+  async function deleteDataset(
+    datasetId: string,
+    options: { reason: string; permanent: boolean },
+  ) {
     try {
-      await dataIngestionService.deleteDataset(datasetId);
+      await dataIngestionService.deleteDataset(datasetId, {
+        permanent: options.permanent,
+        reason: options.reason,
+        confirm: true,
+      });
       setDatasets((current) => current.filter((dataset) => dataset.id !== datasetId));
       if (selectedDatasetId === datasetId) {
         setSelectedDatasetId("");
@@ -2973,7 +2984,11 @@ export function DataIngestionWorkbenchScene({
       if (selectedCatalogDatasetId === datasetId) {
         setSelectedCatalogDatasetId("");
       }
-      message.success(t("dataIngestion.catalog.deleted"));
+      message.success(
+        options.permanent
+          ? t("dataIngestion.catalog.permanentlyDeleted")
+          : t("dataIngestion.catalog.deleted"),
+      );
       await loadCore(true);
     } catch (error) {
       message.error(extractRequestErrorMessage(error));
@@ -2981,17 +2996,9 @@ export function DataIngestionWorkbenchScene({
   }
 
   function confirmDeleteDataset(dataset: DataIngestionDataset) {
-    if (!can("data_ingestion:delete")) {
-      return;
-    }
-    void modal.confirm({
-      cancelText: t("dataIngestion.actions.cancel"),
-      content: dataset.name,
-      okButtonProps: { danger: true },
-      okText: t("dataIngestion.actions.delete"),
-      onOk: () => deleteDataset(dataset.id),
-      title: t("dataIngestion.catalog.deleteCascadeConfirm"),
-    });
+    setDeleteDatasetTarget(dataset);
+    setDeleteDatasetReason("");
+    setDeleteDatasetPermanent(false);
   }
 
   function openDatasetEditor(dataset: DataIngestionDataset) {
@@ -3261,7 +3268,6 @@ export function DataIngestionWorkbenchScene({
       { type: "divider" },
       {
         danger: true,
-        disabled: !can("data_ingestion:delete"),
         icon: <DeleteOutlined />,
         key: "delete",
         label: t("dataIngestion.actions.delete"),
@@ -5384,6 +5390,7 @@ export function DataIngestionWorkbenchScene({
       <VersionManagementPanel
         datasets={datasets}
         initialDatasetId={searchParams.get("dataset")?.trim() || ""}
+        onDataChanged={() => void loadCore(true)}
         onOpenDataset={(datasetId, tableId) => {
           const dataset = datasets.find((item) => item.id === datasetId);
           if (dataset) {
@@ -6333,6 +6340,60 @@ export function DataIngestionWorkbenchScene({
             />
           </Form.Item>
         </Form>
+      </Modal>
+
+      <Modal
+        confirmLoading={deletingDataset}
+        okButtonProps={{
+          danger: true,
+          disabled: !deleteDatasetReason.trim(),
+        }}
+        okText={
+          deleteDatasetPermanent
+            ? t("dataIngestion.catalog.permanentDelete")
+            : t("dataIngestion.actions.delete")
+        }
+        onCancel={() => {
+          setDeleteDatasetTarget(null);
+          setDeleteDatasetReason("");
+          setDeleteDatasetPermanent(false);
+        }}
+        onOk={() => {
+          if (!deleteDatasetTarget || !deleteDatasetReason.trim()) return;
+          setDeletingDataset(true);
+          void deleteDataset(deleteDatasetTarget.id, {
+            reason: deleteDatasetReason.trim(),
+            permanent: deleteDatasetPermanent,
+          }).finally(() => {
+            setDeletingDataset(false);
+            setDeleteDatasetTarget(null);
+          });
+        }}
+        open={Boolean(deleteDatasetTarget)}
+        title={`${t("dataIngestion.actions.delete")} · ${deleteDatasetTarget?.name || ""}`}
+      >
+        <Space direction="vertical" size={12} style={{ width: "100%" }}>
+          <Alert
+            message={
+              deleteDatasetPermanent
+                ? t("dataIngestion.catalog.permanentDeleteHint")
+                : t("dataIngestion.catalog.deleteHint")
+            }
+            showIcon
+            type={deleteDatasetPermanent ? "error" : "warning"}
+          />
+          <Checkbox
+            checked={deleteDatasetPermanent}
+            onChange={(event) => setDeleteDatasetPermanent(event.target.checked)}
+          >
+            {t("dataIngestion.catalog.permanentDeleteOption")}
+          </Checkbox>
+          <Input
+            onChange={(event) => setDeleteDatasetReason(event.target.value)}
+            placeholder={t("dataIngestion.catalog.deleteReason")}
+            value={deleteDatasetReason}
+          />
+        </Space>
       </Modal>
 
       <Modal

@@ -698,8 +698,28 @@ export const dataIngestionService = {
       .put<DataIngestionDataset>(`${PREFIX}/datasets/${encodeURIComponent(datasetId)}`, payload)
       .then((r) => r.data),
 
-  deleteDataset: (datasetId: string) =>
-    scopedHttp.delete(`${PREFIX}/datasets/${encodeURIComponent(datasetId)}`),
+  deleteDataset: (
+    datasetId: string,
+    params?: { permanent?: boolean; reason?: string; confirm?: boolean },
+  ) =>
+    scopedHttp.delete(`${PREFIX}/datasets/${encodeURIComponent(datasetId)}`, {
+      params: {
+        permanent: params?.permanent ?? false,
+        reason: params?.reason || "删除数据集",
+        confirm: params?.confirm ?? true,
+      },
+    }),
+
+  restoreDataset: (datasetId: string, payload: { reason: string; confirm?: boolean }) =>
+    scopedHttp
+      .post<DataIngestionDataset>(
+        `${PREFIX}/datasets/${encodeURIComponent(datasetId)}/restore`,
+        {
+          reason: payload.reason,
+          confirm: payload.confirm ?? true,
+        },
+      )
+      .then((r) => r.data),
 
   getDataset: (datasetId: string) =>
     scopedHttp
@@ -1151,6 +1171,105 @@ export const dataIngestionService = {
       )
       .then((r) => r.data),
 
+  updateTableRecordsForSpace: (
+    spaceId: string,
+    datasetId: string,
+    tableId: string,
+    payload: {
+      updates: Array<{
+        record_id?: string;
+        stable_record_id?: string;
+        payload: JsonObject;
+        replace_payload?: boolean;
+      }>;
+      expected_current_run_id?: string;
+      reason: string;
+      confirm?: boolean;
+      replace_payload?: boolean;
+      action?: "edit" | "replace";
+    },
+  ) =>
+    http
+      .post<Record<string, unknown>>(
+        `${PREFIX}/datasets/${encodeURIComponent(datasetId)}/tables/${encodeURIComponent(tableId)}/records/update`,
+        payload,
+        { headers: { "x-data-ingestion-space": spaceId } },
+      )
+      .then((r) => r.data),
+
+  deleteTableRecordsForSpace: (
+    spaceId: string,
+    datasetId: string,
+    tableId: string,
+    payload: {
+      record_ids: string[];
+      expected_current_run_id?: string;
+      reason: string;
+      confirm?: boolean;
+      permanent?: boolean;
+    },
+  ) =>
+    http
+      .post<Record<string, unknown>>(
+        `${PREFIX}/datasets/${encodeURIComponent(datasetId)}/tables/${encodeURIComponent(tableId)}/records/delete`,
+        payload,
+        { headers: { "x-data-ingestion-space": spaceId } },
+      )
+      .then((r) => r.data),
+
+  replaceTableRecordFileForSpace: (
+    spaceId: string,
+    datasetId: string,
+    tableId: string,
+    recordId: string,
+    payload: {
+      file: File;
+      reason: string;
+      expected_current_run_id?: string;
+      confirm?: boolean;
+    },
+  ) => {
+    const body = new FormData();
+    body.append("file", payload.file);
+    body.append("reason", payload.reason);
+    body.append("expected_current_run_id", payload.expected_current_run_id ?? "");
+    body.append("confirm", String(payload.confirm ?? true));
+    return http
+      .post<Record<string, unknown>>(
+        `${PREFIX}/datasets/${encodeURIComponent(datasetId)}/tables/${encodeURIComponent(tableId)}/records/${encodeURIComponent(recordId)}/replace-file`,
+        body,
+        { headers: { "x-data-ingestion-space": spaceId } },
+      )
+      .then((r) => r.data);
+  },
+
+  replaceDatasetTableFileForSpace: (
+    spaceId: string,
+    datasetId: string,
+    tableId: string,
+    payload: {
+      file: File;
+      reason: string;
+      expected_current_run_id?: string;
+      confirm?: boolean;
+      sheet_name?: string;
+    },
+  ) => {
+    const body = new FormData();
+    body.append("file", payload.file);
+    body.append("reason", payload.reason);
+    body.append("expected_current_run_id", payload.expected_current_run_id ?? "");
+    body.append("confirm", String(payload.confirm ?? true));
+    if (payload.sheet_name) body.append("sheet_name", payload.sheet_name);
+    return http
+      .post<Record<string, unknown>>(
+        `${PREFIX}/datasets/${encodeURIComponent(datasetId)}/tables/${encodeURIComponent(tableId)}/replace-file`,
+        body,
+        { headers: { "x-data-ingestion-space": spaceId } },
+      )
+      .then((r) => r.data);
+  },
+
   listTableVersionsForSpace: (spaceId: string, datasetId: string, tableId: string) =>
     http
       .get<{
@@ -1290,10 +1409,39 @@ export const dataIngestionService = {
       )
       .then((r) => r.data),
 
-  deleteDatasetTable: (datasetId: string, tableId: string) =>
+  deleteDatasetTable: (
+    datasetId: string,
+    tableId: string,
+    params?: {
+      reason?: string;
+      expected_current_run_id?: string;
+      permanent?: boolean;
+      confirm?: boolean;
+    },
+  ) =>
     scopedHttp.delete(
       `${PREFIX}/datasets/${encodeURIComponent(datasetId)}/tables/${encodeURIComponent(tableId)}`,
+      {
+        params: {
+          reason: params?.reason || "删除整表",
+          expected_current_run_id: params?.expected_current_run_id || undefined,
+          permanent: params?.permanent ?? false,
+          confirm: params?.confirm ?? true,
+        },
+      },
     ),
+
+  restoreDatasetTable: (
+    datasetId: string,
+    tableId: string,
+    payload: { reason: string; confirm?: boolean },
+  ) =>
+    scopedHttp
+      .post<Record<string, unknown>>(
+        `${PREFIX}/datasets/${encodeURIComponent(datasetId)}/tables/${encodeURIComponent(tableId)}/restore`,
+        payload,
+      )
+      .then((r) => r.data),
 
   publishDatasetTable: (datasetId: string, tableId: string) =>
     scopedHttp

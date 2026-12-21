@@ -506,7 +506,9 @@ export const dataIngestionEnUS = {
         uploadHint:
           "Upload TXT, MD, DOCX, PDF, a shooting-bulletin CSV/Excel, or an annotated image. Homogeneous document, tabular, or image ZIP archives are also supported.",
         replaceHint: "Click to replace the current file",
-        batchHint:
+        batchHint_one:
+          "Multi-file and batched submission are supported, up to {{count}} file per batch. Homogeneous ZIP archives are safely expanded and processed file by file; mixed-type archives are not yet supported.",
+        batchHint_other:
           "Multi-file and batched submission are supported, up to {{count}} files per batch. Homogeneous ZIP archives are safely expanded and processed file by file; mixed-type archives are not yet supported.",
         ruleNoticeTitle: "No-Agent rule selection",
         ruleNotice:
@@ -654,7 +656,8 @@ export const dataIngestionEnUS = {
       openTasks: "Open task management",
       tasksMovedHint:
         "Ingestion and report extraction tasks are viewed, cancelled, and restarted in Task Management. This page manages data assets only.",
-      records: "{{count}} records",
+      records_one: "{{count}} record",
+      records_other: "{{count}} records",
       reports: "{{count}} reports",
       entities: "{{count}} entities",
       relations: "{{count}} relations",
@@ -673,16 +676,21 @@ export const dataIngestionEnUS = {
       resumeTask: "Re-run (full restart)",
       retryFailedTask: "Retry this failed task",
       taskRetried: "Failed task restarted",
-      retrySelectedTasks: "Retry selected failed tasks ({{count}})",
+      retrySelectedTasks_one: "Retry selected failed task ({{count}})",
+      retrySelectedTasks_other: "Retry selected failed tasks ({{count}})",
       retrySelectedHint:
         "Only failed or cancelled tasks can be selected. Selected tasks are retried individually.",
-      retrySelectedSuccess: "Submitted {{count}} failed tasks for retry",
-      retrySelectedPartial:
-        "{{count}} tasks failed to restart. Review the error and retry them individually.",
+      retrySelectedSuccess_one: "Submitted {{count}} failed task for retry",
+      retrySelectedSuccess_other: "Submitted {{count}} failed tasks for retry",
+      retrySelectedPartial_one:
+        "{{count}} task failed to restart. Review the error and retry it individually.",
+      retrySelectedPartial_other:
+        "{{count}} tasks failed to restart. Review the errors and retry them individually.",
       viewSource: "View extraction source",
       sourceUnavailable: "This task has no source file available",
       retrySubmittedHint: "Retry submitted; status refreshes every 2 seconds",
-      retryInFlight: "Submitting or tracking {{count}} retry task(s)",
+      retryInFlight_one: "Submitting or tracking {{count}} retry task",
+      retryInFlight_other: "Submitting or tracking {{count}} retry tasks",
       taskCancelled: "Queued task cancelled",
       taskCancelledCooperative:
         "Cooperative cancellation requested; a running task stops at the next safe check",
@@ -955,7 +963,10 @@ export const dataIngestionEnUS = {
         unsupported_type: "The ZIP contains an unsupported file type: {{detail}}",
         mixed_types:
           "Mixed-type ZIP archives are not supported. All files must belong to one data group.",
-        too_many_files: "The ZIP contains more than {{count}} files. Split it before uploading.",
+        too_many_files_one:
+          "The ZIP contains more than {{count}} file. Split it before uploading.",
+        too_many_files_other:
+          "The ZIP contains more than {{count}} files. Split it before uploading.",
         file_too_large: "A file in the ZIP exceeds 128 MB: {{detail}}",
         archive_too_large: "The expanded ZIP exceeds the 256 MB limit.",
         compression_ratio: "The ZIP has an unsafe compression ratio.",
@@ -1320,6 +1331,15 @@ export const dataIngestionEnUS = {
       created: "Dataset created",
       updated: "Dataset updated",
       deleted: "Dataset deleted",
+      permanentlyDeleted: "Dataset permanently deleted",
+      deleteHint:
+        "By default the dataset is removed from the current list while historical versions, snapshots, and audit records remain available.",
+      permanentDelete: "Permanently delete",
+      permanentDeleteOption:
+        "Permanently delete (also remove all tables, records, version history, and physical data; irreversible)",
+      permanentDeleteHint:
+        "Permanent deletion cannot be undone. Confirm that the dataset and all of its history are no longer needed.",
+      deleteReason: "Deletion reason (required)",
       deleteCascadeConfirm:
         "Deleting this dataset also deletes all tables, records, and table-level version history under it. Continue?",
     },
@@ -1469,7 +1489,8 @@ export const dataIngestionEnUS = {
       messageGraphAttachmentHint:
         "Up to 20 files and 1 GB total; ordinary reports, shooting-bulletin CSV/Excel/ZIP files, and annotated images are supported",
       attachmentSent: "Attached file",
-      attachmentsSummary: "{{count}} files selected, {{size}} MB total",
+      attachmentsSummary_one: "{{count}} file selected, {{size}} MB total",
+      attachmentsSummary_other: "{{count}} files selected, {{size}} MB total",
       attachmentInspectPending: "Inspecting",
       attachmentInspectReady: "{{type}} · {{pipeline}}",
       attachmentInspectFailed: "Inspection failed",
@@ -1622,7 +1643,8 @@ export const dataIngestionEnUS = {
     detail: {
       tables: "Data tables",
       tableSelector: "Current table",
-      tableCount: "{{count}} tables",
+      tableCount_one: "{{count}} table",
+      tableCount_other: "{{count}} tables",
       tableName: "Table",
       defaultTable: "Default table",
       emptyTables: "This dataset has no tables",
@@ -1632,6 +1654,8 @@ export const dataIngestionEnUS = {
         document: "Document table",
         image: "Image table",
         video: "Video table",
+        media: "Media asset table",
+        ocr: "OCR table",
         mixed: "Mixed table",
       },
       fields: "Fields",
@@ -1650,6 +1674,14 @@ export const dataIngestionEnUS = {
       qualityStarted: "Table quality check queued",
       published: "Table submitted for publication",
       tableDeleted: "Table deleted",
+      tablePermanentlyDeleted: "Table permanently deleted",
+      deleteTableHint:
+        "By default the table is removed from the current dataset version while old versions and snapshots remain recoverable.",
+      deleteTablePermanentOption:
+        "Permanently delete (remove all records, history, snapshots, and the physical table; irreversible)",
+      deleteTablePermanentHint:
+        "Permanent deletion cannot be undone for this table or any of its history.",
+      deleteTableReason: "Deletion reason (required)",
       deleteTableConfirm:
         "Delete only this table and its records. Other tables in the dataset are unaffected. Continue?",
       statuses: {
@@ -1706,6 +1738,83 @@ export const dataIngestionEnUS = {
       currentVersion: "Current version",
       targetVersion: "Target version",
       cannotRestore: "This version cannot be restored",
+      reportGraphIndependent: "Report graph version",
+      tableVersionShort: "Table",
+      datasetVersionShort: "Dataset",
+      restoreDataset: "Restore dataset",
+      restoreTable: "Restore table",
+      restoreDatasetReason: "Restore the deleted dataset from version management",
+      datasetRestored: "Dataset restored",
+      restoreTableReason: "Restore the deleted table from version management",
+      tableRestored: "Table restored",
+      deletedCount_one: "Deleted {{count}} record",
+      deletedCount_other: "Deleted {{count}} records",
+      operations: {
+        edit: "Manual edit",
+        replace: "Replace",
+        delete: "Delete data",
+        permanent_delete: "Permanently delete data",
+        delete_table: "Delete table",
+        restore_table: "Restore table",
+        restore: "Restore history",
+        permanent_delete_table: "Permanently delete table",
+        delete_dataset: "Delete dataset",
+        restore_dataset: "Restore dataset",
+        source_cleared: "Remove source snapshot",
+        source_deleted: "Remove deleted source",
+        source_pruned: "Prune missing sources",
+        sheet_removed: "Remove worksheet",
+      },
+      recordsManager: {
+        stableId: "Stable record ID",
+        content: "Record content",
+        changeType: "Change type",
+        actions: "Actions",
+        edit: "Edit",
+        replaceFile: "Replace file",
+        delete: "Delete",
+        added: "Added",
+        modified: "Modified",
+        deleted: "Deleted",
+        editSelected: "Edit selected data",
+        replaceSelectedFile: "Replace selected file",
+        deleteSelected: "Delete selected data",
+        replaceWholeTable: "Upload to replace table",
+        refresh: "Refresh",
+        editTitle: "Edit selected data",
+        editHint:
+          "Edit each record payload in the JSON array. Only changed records are submitted and a new table and dataset version are created.",
+        editReason: "Edit reason (required)",
+        replaceRecordTitle: "Replace record file",
+        replaceRecordHint:
+          "Supports image, video, document, and OCR page records. Other records remain unchanged and the old file stays in history.",
+        replaceReason: "Replacement reason (required)",
+        deleteTitle_one: "Delete {{count}} record",
+        deleteTitle_other: "Delete {{count}} records",
+        deleteVersionedHint:
+          "Deletes data from the current version; historical versions remain recoverable",
+        deletePermanentHint:
+          "Permanent deletion also removes all historical snapshots and revisions and cannot be undone",
+        deletePermanentOption:
+          "Permanently delete (also remove all historical snapshots and revisions; irreversible)",
+        deleteReason: "Deletion reason (required)",
+        replaceTableTitle: "Upload file to replace the table",
+        replaceTableHint:
+          "The filename does not select the target. Replacement affects only this table and creates new table and dataset versions.",
+        sheetName:
+          "Excel sheet name (required when an Excel workbook contains multiple sheets)",
+        replaceTableReason: "Replacement reason (required)",
+        selectFile: "Select a file",
+        reasonRequired: "Enter a reason",
+        invalidJson: "The edited content is not valid JSON",
+        emptyUpdates: "Keep at least one record to update",
+        payloadRequired: "Every record must contain an object payload",
+        editSuccess: "Data updated and a new version was created",
+        replaceSuccess: "Record file replaced and a new version was created",
+        deleteSuccess: "Data deleted and a new version was created",
+        permanentDeleteSuccess: "Data permanently deleted",
+        replaceTableSuccess: "Table replaced and a new version was created",
+      },
       stats: {
         datasets: "Datasets with versions",
         current: "Current versions",
@@ -1720,7 +1829,9 @@ export const dataIngestionEnUS = {
         api: "API",
         ocr: "OCR",
         structured: "Structured",
+        report_graph: "Report graph",
         agent: "Agent",
+        version_management: "Version management",
       },
     },
     export: {
