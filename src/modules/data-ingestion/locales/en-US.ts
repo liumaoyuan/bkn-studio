@@ -798,6 +798,8 @@ export const dataIngestionEnUS = {
       publish: "Publish and start discovery",
       published: "Publication submitted and resource discovery started",
       status: "Publication status",
+      qualityStatusLabel: "Quality status",
+      qualityCheckStatusLabel: "Check status",
       catalogId: "Vega catalog ID",
       resourceId: "Vega resource ID",
       lastPublished: "Last published",

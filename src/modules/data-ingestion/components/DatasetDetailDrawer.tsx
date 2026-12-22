@@ -960,9 +960,11 @@ export function DatasetDetailDrawer({
           size="small"
         >
           <Descriptions bordered column={3} size="small">
-            <Descriptions.Item label={t("dataIngestion.contract.status")}>
+            <Descriptions.Item label={t("dataIngestion.contract.qualityStatusLabel")}>
               <Tag color={contract.quality.status === "passed" ? "green" : "red"}>
-                {contract.quality.status}
+                {t(`dataIngestion.contract.qualityStatus.${contract.quality.status}`, {
+                  defaultValue: contract.quality.status,
+                })}
               </Tag>
             </Descriptions.Item>
             <Descriptions.Item label={t("dataIngestion.contract.qualityScore")}>
@@ -990,7 +992,11 @@ export function DatasetDetailDrawer({
                 dataIndex: "severity",
                 key: "severity",
                 render: (value: string) => (
-                  <Tag color={value === "error" ? "red" : "gold"}>{value}</Tag>
+                  <Tag color={value === "error" ? "red" : "gold"}>
+                    {t(`dataIngestion.contract.severityLevels.${value}`, {
+                      defaultValue: value,
+                    })}
+                  </Tag>
                 ),
               },
               {

@@ -770,6 +770,8 @@ export const dataIngestionZhCN = {
       publish: "发布并启动资源发现",
       published: "已提交 Vega 发布，资源发现任务已启动",
       status: "发布状态",
+      qualityStatusLabel: "质量状态",
+      qualityCheckStatusLabel: "检查状态",
       catalogId: "Vega 目录 ID",
       resourceId: "Vega 资源 ID",
       lastPublished: "最近发布时间",

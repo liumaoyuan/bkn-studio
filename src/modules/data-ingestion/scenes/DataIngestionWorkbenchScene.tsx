@@ -5666,10 +5666,14 @@ export function DataIngestionWorkbenchScene({
             onDownload={() => void downloadRunAsset(drawerRun)}
             onOpenVersions={
               drawerRun.table_id
-                ? () =>
+                ? () => {
+                    runDetailRequestIdRef.current += 1;
+                    setRunDetailOpen(false);
+                    setDrawerRunLoading(false);
                     void navigate(
                       `/data-ingestion/versions?dataset=${encodeURIComponent(drawerRun.dataset_id)}&table=${encodeURIComponent(drawerRun.table_id || "")}`,
-                    )
+                    );
+                  }
                 : undefined
             }
             onRetry={() => void retryRun(drawerRun)}
@@ -5752,6 +5756,9 @@ export function DataIngestionWorkbenchScene({
                                 (candidate) => candidate.id === scanRunDetail.job_id,
                               );
                               if (!job?.dataset_id) return;
+                              setScanRunDetailOpen(false);
+                              setScanRunDetail(null);
+                              setScanRunDetailError("");
                               const params = new URLSearchParams({
                                 dataset: job.dataset_id,
                                 table: event.table_id || "",
@@ -5950,7 +5957,7 @@ export function DataIngestionWorkbenchScene({
               title={t("dataIngestion.contract.fullQualityTitle")}
             >
               <Descriptions bordered column={3} size="small">
-                <Descriptions.Item label={t("dataIngestion.contract.status")}>
+                <Descriptions.Item label={t("dataIngestion.contract.qualityCheckStatusLabel")}>
                   <Tag
                     color={
                       fullQualityCheck?.status === "completed"
@@ -6108,6 +6115,7 @@ export function DataIngestionWorkbenchScene({
         onClose={closeDatasetDetail}
         onOpenProvenance={(record, table) => openDatasetProvenance(record, table)}
         onOpenVersions={(datasetId, tableId) => {
+          setDatasetDetailOpen(false);
           const params = new URLSearchParams();
           params.set("dataset", datasetId);
           if (tableId) params.set("table", tableId);
