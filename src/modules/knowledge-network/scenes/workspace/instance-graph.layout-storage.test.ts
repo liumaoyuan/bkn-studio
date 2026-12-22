@@ -39,6 +39,18 @@ describe("instance graph layout storage", () => {
     expect(loadLayoutStore("kn_bad")).toEqual({ offsets: {}, view: DEFAULT_VIEW });
   });
 
+  it("ignores layouts saved by the previous crowded-layout version", () => {
+    window.localStorage.setItem(
+      "bkn-studio:instance-graph:layout:v2:kn_old",
+      JSON.stringify({
+        offsets: { old: { x: 1, y: 2 } },
+        view: { zoom: 1, pan: { x: 0, y: 0 } },
+      }),
+    );
+
+    expect(loadLayoutStore("kn_old")).toEqual({ offsets: {}, view: DEFAULT_VIEW });
+  });
+
   it("drops invalid offsets and clamps zoom", () => {
     window.localStorage.setItem(
       layoutStorageKey("kn_clamp"),

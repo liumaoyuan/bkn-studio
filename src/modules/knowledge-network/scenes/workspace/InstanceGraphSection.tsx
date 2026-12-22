@@ -158,6 +158,8 @@ export function InstanceGraphSection({ networkId }: Props) {
   const [timePlaying, setTimePlaying] = useState(false);
   const [showFrameEvents, setShowFrameEvents] = useState(false);
   const [typeFilters, setTypeFilters] = useState<string[]>([]);
+  const typeFilterResetKey = typeFilters.join("\u0000");
+  const previousTypeFilterResetKeyRef = useRef(typeFilterResetKey);
   const [viewMode, setViewMode] = useState<"net" | "tree" | "situation">("net");
   const [collapsedIds, setCollapsedIds] = useState<Set<string>>(new Set());
   const [expanding, setExpanding] = useState(false);
@@ -407,6 +409,14 @@ export function InstanceGraphSection({ networkId }: Props) {
     projectedEventCount,
     timeSnapshots.length,
   ]);
+
+  useEffect(() => {
+    if (previousTypeFilterResetKeyRef.current === typeFilterResetKey) {
+      return;
+    }
+    previousTypeFilterResetKeyRef.current = typeFilterResetKey;
+    setResetToken((current) => current + 1);
+  }, [typeFilterResetKey]);
 
   const timeEdges = useMemo(() => {
     const edges = merged?.edges ?? [];
@@ -1382,7 +1392,9 @@ export function InstanceGraphSection({ networkId }: Props) {
                   <Empty description={t("knowledgeNetwork.instanceGraphNoMatch")} />
                 ) : (
                   <InstanceGraphCanvas
-                    defaultShowIsolatedNodes={projectedEventCount > 0}
+                    defaultShowIsolatedNodes={
+                      projectedEventCount > 0 || visibleCanvasGraph.edges.length === 0
+                    }
                     emphasizedNodeIds={emphasizedNodeIds}
                     edges={visibleCanvasGraph.edges}
                     emptyText={t("knowledgeNetwork.instanceGraphEmpty")}

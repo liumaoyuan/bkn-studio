@@ -232,4 +232,82 @@ describe("InstanceGraphCanvas", () => {
     fireEvent.pointerEnter(screen.getByLabelText("节点：节点0"));
     expect(screen.getByText("关系1")).toBeInTheDocument();
   });
+
+  it("lays out a large graph organically without overlapping nodes", () => {
+    const counts = [42, 32, 24, 14, 8, 4];
+    const largeNodes: InstanceGraphNode[] = counts.flatMap((count, typeIndex) =>
+      Array.from({ length: count }, (_, index) => ({
+        id: `large-${typeIndex}-${index}`,
+        label: `${typeIndex}-${index}`,
+        objectTypeId: `type-${typeIndex}`,
+        objectTypeName: `类型${typeIndex}`,
+        row: {},
+      })),
+    );
+
+    render(
+      <InstanceGraphCanvas
+        defaultShowIsolatedNodes
+        edges={[]}
+        emptyText="暂无实例"
+        height={560}
+        nodes={largeNodes}
+        width={1400}
+      />,
+    );
+
+    const positions = screen.getAllByLabelText(/^节点：/).map((node) => {
+      const match = /translate\(([-\d.]+), ([-\d.]+)\)/.exec(node.getAttribute("transform") ?? "");
+      if (!match) {
+        throw new Error(`missing node position for ${node.getAttribute("aria-label")}`);
+      }
+      return {
+        type: node.getAttribute("aria-label")?.split("：")[1]?.split("-")[0] ?? "",
+        x: Number(match[1]),
+        y: Number(match[2]),
+      };
+    });
+    expect(positions).toHaveLength(124);
+
+    let minimumDistance = Number.POSITIVE_INFINITY;
+    for (let left = 0; left < positions.length; left += 1) {
+      for (let right = left + 1; right < positions.length; right += 1) {
+        minimumDistance = Math.min(
+          minimumDistance,
+          Math.hypot(
+            positions[left].x - positions[right].x,
+            positions[left].y - positions[right].y,
+          ),
+        );
+      }
+    }
+    expect(minimumDistance).toBeGreaterThan(30);
+
+    expect(new Set(positions.map((position) => Math.round(position.x))).size).toBeGreaterThan(60);
+    expect(new Set(positions.map((position) => Math.round(position.y))).size).toBeGreaterThan(60);
+  });
+
+  it("shows names for a filtered set of isolated instances", () => {
+    const isolatedNodes: InstanceGraphNode[] = Array.from({ length: 24 }, (_, index) => ({
+      id: `stock-${index}`,
+      label: `库存${index}`,
+      objectTypeId: "inventory",
+      objectTypeName: "库存",
+      row: {},
+    }));
+
+    render(
+      <InstanceGraphCanvas
+        defaultShowIsolatedNodes
+        edges={[]}
+        emptyText="暂无实例"
+        height={560}
+        nodes={isolatedNodes}
+        width={1200}
+      />,
+    );
+
+    expect(screen.getByText("库存0")).toBeInTheDocument();
+    expect(screen.getByText("库存23")).toBeInTheDocument();
+  });
 });

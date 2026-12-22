@@ -163,6 +163,18 @@ function normalizeIngestionTableIds(
   return next;
 }
 
+function orderIngestionDatasetIds(
+  datasets: CopilotIngestionDataset[],
+  selectedIds: string[],
+): string[] {
+  const order = new Map(datasets.map((dataset, index) => [dataset.id, index]));
+  return [...selectedIds].sort(
+    (left, right) =>
+      (order.get(left) ?? Number.POSITIVE_INFINITY) -
+      (order.get(right) ?? Number.POSITIVE_INFINITY),
+  );
+}
+
 /** 把名称转成 ASCII slug；中文等非 ASCII 名称返回 undefined（沿用原 id）。 */
 function slugifyAscii(raw: string): string | undefined {
   const slug = raw
@@ -4109,7 +4121,9 @@ export const OntologyCopilotDrawer = forwardRef<
                 allowClear
                 loading={ingestionLoading}
                 mode="multiple"
-                onChange={(values: string[]) => setIngestionDatasetIds(values)}
+                onChange={(values: string[]) =>
+                  setIngestionDatasetIds(orderIngestionDatasetIds(ingestionDatasets, values))
+                }
                 optionFilterProp="label"
                 options={ingestionDatasets.map((item) => ({
                   label: `${item.name}（${item.recordCount} 条记录）`,
@@ -4117,7 +4131,7 @@ export const OntologyCopilotDrawer = forwardRef<
                 }))}
                 placeholder={t("knowledgeNetwork.copilotIngestionSelect")}
                 style={{ width: "100%" }}
-                value={ingestionDatasetIds}
+                value={orderIngestionDatasetIds(ingestionDatasets, ingestionDatasetIds)}
               />
             </div>
             {ingestionDatasets

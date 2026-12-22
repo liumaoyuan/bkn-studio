@@ -18,6 +18,7 @@ import { listInstanceRelations } from "@/modules/knowledge-network/services/inst
 import { listDataImportRelationMappings } from "@/modules/knowledge-network/services/data-import.service";
 import {
   resolveRelationValidity,
+  suggestRelationValidity,
   type RelationValidityConfig,
 } from "@/modules/knowledge-network/services/relation-validity";
 
@@ -491,7 +492,11 @@ export async function loadInstanceGraph(
       const detail = await getKnowledgeNetworkRelationTypeDetail(networkId, relation.id).catch(
         () => null,
       );
-      const validityConfig = validityByRelation.get(relation.id) ?? {};
+      const configuredValidity = validityByRelation.get(relation.id);
+      const validityConfig =
+        configuredValidity?.validFromProperty || configuredValidity?.validToProperty
+          ? configuredValidity
+          : suggestRelationValidity(sourceRows);
       const mappings = detail?.propertyMappings ?? [];
       let joinPairs = mappings
         .map((mapping) => [mapping.sourcePropertyName, mapping.targetPropertyName] as const)

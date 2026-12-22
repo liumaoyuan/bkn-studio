@@ -9,6 +9,7 @@ import type {
   DataImportFieldType,
   DataImportMapping,
   DataImportObjectMapping,
+  DataImportObjectType,
   DataImportPreview,
   DataImportSourceField,
 } from "@/modules/knowledge-network/services/data-import.service";
@@ -52,6 +53,31 @@ export function targetFieldType(type?: string): DataImportFieldType {
   }
   if (normalized.includes("bool")) return "boolean";
   return "string";
+}
+
+/**
+ * 后端会按列名做宽松建议；预检只接受有业务主键证据的映射，
+ * 避免“状态说明、类型代码”这类通用列把无关数据集误判为可写入对象。
+ */
+export function trustedDataImportMapping(
+  source: Pick<DataImportPreview, "mapping" | "objectTypes">,
+): DataImportMapping {
+  const objectTypes = new Map<string, DataImportObjectType>(
+    source.objectTypes.map((objectType) => [objectType.id, objectType]),
+  );
+  return {
+    ...source.mapping,
+    objects: source.mapping.objects.filter((item) => {
+      if (item.fields.length === 0) {
+        return false;
+      }
+      const objectType = objectTypes.get(item.objectTypeId);
+      if (!objectType?.primaryKey) {
+        return item.fields.length >= 2;
+      }
+      return item.fields.some((field) => field.propertyName === objectType.primaryKey);
+    }),
+  };
 }
 
 export function buildDataImportMapping(

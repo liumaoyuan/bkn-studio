@@ -181,6 +181,59 @@ describe("instance-graph.service - loadInstanceGraph", () => {
     });
   });
 
+  it("关系未配置有效期时，从记录时间推断实例边时间", async () => {
+    listObjectTypesMock.mockResolvedValue([
+      { id: "order", name: "订单", dataSource: { id: "res-order", type: "resource" } },
+      { id: "line", name: "订单行", dataSource: { id: "res-line", type: "resource" } },
+    ]);
+    listInstancesMock.mockImplementation((_networkId: string, objectTypeId: string) => {
+      if (objectTypeId === "order") {
+        return Promise.resolve({
+          rows: [
+            {
+              _instance_id: "order-1",
+              _display: "SO-1",
+              order_id: "SO-1",
+              recorded_at: "2026-12-11T10:00:00.000Z",
+            },
+          ],
+          total: 1,
+        });
+      }
+      return Promise.resolve({
+        rows: [
+          {
+            _instance_id: "line-1",
+            _display: "OL-1",
+            order_id: "SO-1",
+            recorded_at: "2026-12-11T10:00:00.000Z",
+          },
+        ],
+        total: 1,
+      });
+    });
+    listRelationsMock.mockResolvedValue([
+      {
+        id: "contains",
+        name: "包含订单行",
+        sourceObjectTypeId: "order",
+        targetObjectTypeId: "line",
+      },
+    ]);
+    getRelationDetailMock.mockResolvedValue({
+      propertyMappings: [{ sourcePropertyName: "order_id", targetPropertyName: "order_id" }],
+    });
+
+    const { loadInstanceGraph } =
+      await import("@/modules/knowledge-network/services/instance-graph.service");
+    const data = await loadInstanceGraph("orders");
+
+    expect(data.edges[0]).toMatchObject({
+      validFrom: "2026-12-11T10:00:00.000Z",
+      validTo: null,
+    });
+  });
+
   it("显式关系映射已有匹配时，不让值重叠兜底覆盖正确连接列", async () => {
     listObjectTypesMock.mockResolvedValue([
       { id: "event", name: "事件", dataSource: { id: "res-event", type: "resource" } },

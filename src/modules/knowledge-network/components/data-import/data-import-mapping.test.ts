@@ -7,7 +7,10 @@
 
 import { describe, expect, it } from "vitest";
 
-import { buildDataImportMapping } from "@/modules/knowledge-network/components/data-import/data-import-mapping";
+import {
+  buildDataImportMapping,
+  trustedDataImportMapping,
+} from "@/modules/knowledge-network/components/data-import/data-import-mapping";
 import type { DataImportPreview } from "@/modules/knowledge-network/services/data-import.service";
 
 function preview(): DataImportPreview {
@@ -205,5 +208,35 @@ describe("buildDataImportMapping", () => {
     const mapping = buildDataImportMapping(source, {}, {}, "system");
 
     expect(mapping.objects.flatMap((item) => item.fields)).toEqual([]);
+  });
+
+  it("keeps only suggested object mappings backed by a required primary key", () => {
+    const source = preview();
+    source.mapping = {
+      objects: [
+        {
+          objectTypeId: "device",
+          objectTypeName: "设备",
+          primaryKeyColumn: "设备编号",
+          fields: [{ sourceColumn: "设备名称", propertyName: "device_name", type: "string" }],
+        },
+        {
+          objectTypeId: "ignored",
+          objectTypeName: "忽略对象",
+          fields: [{ sourceColumn: "名称", propertyName: "name", type: "string" }],
+        },
+      ],
+    };
+
+    expect(trustedDataImportMapping(source).objects.map((item) => item.objectTypeId)).toEqual([]);
+
+    source.mapping.objects[0].fields.push({
+      sourceColumn: "设备编号",
+      propertyName: "device_code",
+      type: "string",
+    });
+    expect(trustedDataImportMapping(source).objects.map((item) => item.objectTypeId)).toEqual([
+      "device",
+    ]);
   });
 });

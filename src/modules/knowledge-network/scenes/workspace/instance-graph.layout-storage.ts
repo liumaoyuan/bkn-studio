@@ -23,7 +23,7 @@ export type InstanceGraphLayoutStore = {
   view: InstanceGraphView;
 };
 
-const STORAGE_PREFIX = "bkn-studio:instance-graph:layout:v2";
+const STORAGE_PREFIX = "bkn-studio:instance-graph:layout:v3";
 const MIN_ZOOM = 0.2;
 const MAX_ZOOM = 4;
 

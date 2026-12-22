@@ -99,6 +99,15 @@
   flex: 1;
 }
 
+.preflightActions {
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+
+.preflightActions > * {
+  flex-shrink: 0;
+}
+
 .preflightHint {
   color: #64748b;
   font-size: 12px;

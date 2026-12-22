@@ -8,12 +8,17 @@
 import type {
   ObjectTypeDataProperty,
   ObjectTypeDataSource,
+  ObjectTypeMappedField,
   ObjectTypeResourceField,
 } from "@/modules/knowledge-network/types/knowledge-network";
 
 import { canBeDisplayKey, canBePrimaryKey, DATA_PROPERTY_COMMENT_MAX_LENGTH } from "./constants";
 
 export type MappingFilter = "all" | "mapped" | "unmapped";
+
+function toMappedField(field: ObjectTypeResourceField): ObjectTypeMappedField {
+  return { name: field.name, displayName: field.displayName, type: field.type };
+}
 
 export function matchObjectResourceFields(
   properties: ObjectTypeDataProperty[],
@@ -27,14 +32,14 @@ export function matchObjectResourceFields(
       return { ...property, mappedField: undefined };
     }
     used.add(field.name);
-    return { ...property, mappedField: field };
+    return { ...property, mappedField: toMappedField(field) };
   });
   return matched.map((property) => {
     if (property.mappedField) return property;
     const field = byName.get(property.name);
     if (!field || field.type !== property.type || used.has(field.name)) return property;
     used.add(field.name);
-    return { ...property, mappedField: field };
+    return { ...property, mappedField: toMappedField(field) };
   });
 }
 
@@ -60,7 +65,7 @@ export function importObjectResourceFields(
       primaryKey: false,
       displayKey: false,
       incrementalKey: false,
-      mappedField: { name: field.name, displayName: field.displayName, type: field.type },
+      mappedField: toMappedField(field),
     });
     names.add(name);
     labels.add(displayName);

@@ -34,7 +34,8 @@ const END_NAME =
   /(?:^|[_\s-])(?:end|to|until|expire|valid_to)(?:$|[_\s-])|结束|终止|失效|离任|卸任|期满|任职止|任期结束|离泊时间|离港时间|出港时间|返航时间|撤离时间|调离时间|免职时间|退役时间|服役结束/i;
 const PERIOD_NAME = /期间|任期|任职|驻扎|驻泊|靠泊|服役期|部署期|履历|经历|period|range|interval/i;
 const NON_PERIOD_END_NAME = /页面截止|统计截止|数据截止/i;
-const GENERIC_DATE_NAME = /日期|时间|时刻|date|time/i;
+const GENERIC_DATE_NAME =
+  /日期|时间|时刻|date|time|(?:^|_)(?:recorded|observed|occurred|reported|event)_at$/i;
 const AUDIT_TIME_NAME =
   /(?:created|updated|deleted|processed|ingested|imported|exported)_?(?:at|time)|创建时间|更新时间|处理时间|导入时间|导出时间|删除时间/i;
 
@@ -95,6 +96,10 @@ function firstDate(value: unknown, boundary: DateBoundary): string | null {
 }
 
 function rangeDates(value: unknown): { from: string | null; to: string | null } {
+  const exact = parseExactDateTime(value);
+  if (exact) {
+    return { from: exact, to: null };
+  }
   const tokens = dateTokens(value);
   const from = tokens[0] ? parseDateToken(tokens[0], "start") : null;
   const to = tokens[1]

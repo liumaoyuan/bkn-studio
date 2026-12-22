@@ -40,6 +40,118 @@ export type EdgeLabelSelectionInput = {
 
 type Rect = { left: number; top: number; right: number; bottom: number };
 
+export type OrganicLayoutNode = {
+  id: string;
+};
+
+export type OrganicLayoutEdge = {
+  source: string;
+  target: string;
+};
+
+function stableHash(value: string): number {
+  let hash = 2166136261;
+  for (let index = 0; index < value.length; index += 1) {
+    hash ^= value.charCodeAt(index);
+    hash = Math.imul(hash, 16777619);
+  }
+  return hash >>> 0;
+}
+
+function unitNoise(value: string): number {
+  return stableHash(value) / 0xffffffff - 0.5;
+}
+
+/**
+ * Large graphs start from a sunflower distribution, then let real edges pull
+ * related instances together while short-range repulsion prevents heavy
+ * overlap. This keeps the layout free-form like small graphs instead of
+ * arranging instances into a rigid grid.
+ */
+export function organicLargeGraphLayout<N extends OrganicLayoutNode, E extends OrganicLayoutEdge>(
+  nodes: readonly N[],
+  edges: readonly E[],
+  width: number,
+  height: number,
+): Record<string, Position> {
+  if (nodes.length === 0) {
+    return {};
+  }
+  const ordered = [...nodes].sort((left, right) => stableHash(left.id) - stableHash(right.id));
+  const centerX = width / 2;
+  const centerY = height / 2;
+  const radiusX = Math.max(80, width / 2 - Math.min(78, width * 0.065));
+  const radiusY = Math.max(60, height / 2 - Math.min(56, height * 0.1));
+  const goldenAngle = Math.PI * (3 - Math.sqrt(5));
+  const positions: Record<string, Position> = {};
+  ordered.forEach((node, index) => {
+    const distance = Math.sqrt((index + 0.5) / ordered.length);
+    const angle = index * goldenAngle;
+    const jitterX = unitNoise(`${node.id}:x`) * 12;
+    const jitterY = unitNoise(`${node.id}:y`) * 10;
+    positions[node.id] = {
+      x: clamp(centerX + Math.cos(angle) * radiusX * distance + jitterX, 54, width - 54),
+      y: clamp(centerY + Math.sin(angle) * radiusY * distance + jitterY, 46, height - 46),
+    };
+  });
+
+  const nodeIds = new Set(nodes.map((node) => node.id));
+  const graphEdges = edges.filter((edge) => nodeIds.has(edge.source) && nodeIds.has(edge.target));
+  const minimumSpacing = nodes.length > 150 ? 38 : nodes.length > 90 ? 42 : 48;
+  const iterations = nodes.length > 150 ? 36 : nodes.length > 90 ? 44 : 54;
+  for (let iteration = 0; iteration < iterations; iteration += 1) {
+    const forces = Object.fromEntries(nodes.map((node) => [node.id, { x: 0, y: 0 }])) as Record<
+      string,
+      Position
+    >;
+    for (let leftIndex = 0; leftIndex < nodes.length; leftIndex += 1) {
+      for (let rightIndex = leftIndex + 1; rightIndex < nodes.length; rightIndex += 1) {
+        const left = nodes[leftIndex];
+        const right = nodes[rightIndex];
+        const leftPosition = positions[left.id];
+        const rightPosition = positions[right.id];
+        const deltaX = rightPosition.x - leftPosition.x;
+        const deltaY = rightPosition.y - leftPosition.y;
+        const distance = Math.max(1, Math.hypot(deltaX, deltaY));
+        if (distance >= minimumSpacing) continue;
+        const push = (minimumSpacing - distance) * 0.56;
+        const unitX = deltaX / distance;
+        const unitY = deltaY / distance;
+        forces[left.id].x -= unitX * push;
+        forces[left.id].y -= unitY * push;
+        forces[right.id].x += unitX * push;
+        forces[right.id].y += unitY * push;
+      }
+    }
+    for (const edge of graphEdges) {
+      const source = positions[edge.source];
+      const target = positions[edge.target];
+      const deltaX = target.x - source.x;
+      const deltaY = target.y - source.y;
+      const distance = Math.max(1, Math.hypot(deltaX, deltaY));
+      const targetDistance = nodes.length > 100 ? 190 : 165;
+      const pull = clamp((distance - targetDistance) * 0.012, -3.2, 3.2);
+      const unitX = deltaX / distance;
+      const unitY = deltaY / distance;
+      forces[edge.source].x += unitX * pull;
+      forces[edge.source].y += unitY * pull;
+      forces[edge.target].x -= unitX * pull;
+      forces[edge.target].y -= unitY * pull;
+    }
+    for (const node of nodes) {
+      const position = positions[node.id];
+      const force = forces[node.id];
+      const centerPullX = (centerX - position.x) * 0.0025;
+      const centerPullY = (centerY - position.y) * 0.0035;
+      positions[node.id] = {
+        x: clamp(position.x + (force.x + centerPullX) * 0.52, 54, width - 54),
+        y: clamp(position.y + (force.y + centerPullY) * 0.52, 46, height - 46),
+      };
+    }
+  }
+  return positions;
+}
+
 /**
  * Parallel instances can produce multiple edges with the same relation name
  * between the same pair of nodes. Rendering every label on top of each other

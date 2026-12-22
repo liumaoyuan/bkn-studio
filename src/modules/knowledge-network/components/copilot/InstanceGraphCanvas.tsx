@@ -24,6 +24,7 @@ import {
 } from "./instance-graph-canvas.model";
 import {
   fitPositionsToCanvas,
+  organicLargeGraphLayout,
   placeNodeLabels,
   selectVisibleEdgeLabelIds,
 } from "./instance-graph-canvas.layout";
@@ -181,6 +182,9 @@ function organicLayout(
   width: number,
   height: number,
 ): Record<string, Position> {
+  if (nodes.length > 28 && !rootEntityId) {
+    return organicLargeGraphLayout(nodes, edges, width, height);
+  }
   const result = layoutNodes(nodes, edges, rootEntityId, width, height);
   const root = selectLayoutRoot(nodes, edges, rootEntityId);
   if (!root) {
@@ -291,6 +295,7 @@ export function InstanceGraphCanvas({
     () => buildInstanceCanvasGraph(resolvedLayoutNodes, resolvedLayoutEdges),
     [resolvedLayoutEdges, resolvedLayoutNodes],
   );
+  const layoutPaddingY = layoutGraphData.nodes.length > 28 ? 44 : 96;
   const svgRef = useRef<SVGSVGElement | null>(null);
   const dragRef = useRef<DragState | null>(null);
   const pointerSelectedNodeRef = useRef("");
@@ -324,7 +329,7 @@ export function InstanceGraphCanvas({
       },
       width,
       height,
-      { paddingY: 96 },
+      { paddingY: layoutPaddingY },
     );
     setPositions(next);
     setView({
@@ -340,6 +345,7 @@ export function InstanceGraphCanvas({
     height,
     layoutGraphData.edges,
     layoutGraphData.nodes,
+    layoutPaddingY,
     rootEntityId,
     width,
   ]);
@@ -362,11 +368,19 @@ export function InstanceGraphCanvas({
         organicLayout(layoutGraphData.nodes, layoutGraphData.edges, rootEntityId, width, height),
         width,
         height,
-        { paddingY: 96 },
+        { paddingY: layoutPaddingY },
       ),
     );
     setView({ x: 0, y: 0, zoom: 1 });
-  }, [height, layoutGraphData.edges, layoutGraphData.nodes, resetToken, rootEntityId, width]);
+  }, [
+    height,
+    layoutGraphData.edges,
+    layoutGraphData.nodes,
+    layoutPaddingY,
+    resetToken,
+    rootEntityId,
+    width,
+  ]);
 
   const focusKey =
     focusNodeId && focusVersion !== undefined
@@ -407,15 +421,21 @@ export function InstanceGraphCanvas({
           node.id === selectedNodeId ||
           (nodeDegrees.get(node.id) ?? 0) > 0,
       );
+  const labelIsolatedSet =
+    graphData.edges.length === 0 && displayNodes.length <= 28
+      ? displayNodes
+      : displayNodes.filter((node) => (nodeDegrees.get(node.id) ?? 0) > 0);
   const defaultLabelIds = new Set(
-    [...displayNodes]
-      .filter((node) => (nodeDegrees.get(node.id) ?? 0) > 0)
+    [...labelIsolatedSet]
       .sort(
         (left, right) =>
           (nodeDegrees.get(right.id) ?? 0) - (nodeDegrees.get(left.id) ?? 0) ||
           right.confidence - left.confidence,
       )
-      .slice(0, 16)
+      .slice(
+        0,
+        graphData.edges.length === 0 && displayNodes.length <= 28 ? displayNodes.length : 16,
+      )
       .map((node) => node.id),
   );
   const isolatedCount = graphData.nodes.filter(

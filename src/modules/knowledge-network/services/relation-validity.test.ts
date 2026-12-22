@@ -58,6 +58,20 @@ describe("relation validity", () => {
     });
   });
 
+  it("recognizes recorded_at as an observed time when there is no explicit period", () => {
+    expect(
+      suggestRelationValidity([
+        {
+          order_id: "SO-1",
+          recorded_at: "2026-12-11T10:00:00.000Z",
+        },
+      ]),
+    ).toEqual({
+      validFromProperty: "recorded_at",
+      validToProperty: "recorded_at",
+    });
+  });
+
   it("falls back to a single non-audit date column", () => {
     expect(
       suggestRelationValidity([

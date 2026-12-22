@@ -495,6 +495,10 @@ export const networkPart = {
   dataImportPreflightTitle: "Smart import check",
   dataImportPreflightHint:
     "Dry-run each dataset to see which object types receive rows and which have no matched fields.",
+  dataImportPreflightDuplicate:
+    "Multiple datasets can write to: {{names}}. The most recently ingested dataset has been selected; please review.",
+  dataImportPreflightDuplicateHint:
+    "Confirm that the selected datasets represent the version you want to import. You can change the selection manually.",
   dataImportPreflightRunning: "Checking datasets…",
   dataImportPreflightSelectAll: "Select all importable datasets",
   dataImportPreflightSelected: "{{selected}} of {{total}} datasets selected",

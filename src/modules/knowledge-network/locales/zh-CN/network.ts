@@ -470,6 +470,10 @@ export const networkPart = {
   dataImportPreflight: "智能导入（预检）",
   dataImportPreflightTitle: "智能导入预检",
   dataImportPreflightHint: "逐个数据集试映射，确认每个数据集会写入哪些对象类、哪些没有匹配字段。",
+  dataImportPreflightDuplicate:
+    "发现多份可写入「{{names}}」的数据集，已优先选择最近入库的一份，请核对。",
+  dataImportPreflightDuplicateHint:
+    "请确认当前勾选的是希望导入的数据版本；如需其他版本，可手动取消或勾选。",
   dataImportPreflightRunning: "正在预检，请稍候…",
   dataImportPreflightSelectAll: "全选可导入数据集",
   dataImportPreflightSelected: "已选 {{selected}} / {{total}} 个数据集",

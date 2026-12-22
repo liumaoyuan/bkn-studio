@@ -189,6 +189,24 @@ describe("InstanceGraphSection search", () => {
     expect(screen.getByRole("button", { name: /只看相关/ })).toBeInTheDocument();
   });
 
+  it("shows filtered instances when the selected object type has no visible edges", async () => {
+    render(
+      <MemoryRouter>
+        <InstanceGraphSection networkId="navy" networkName="海军组织与舰艇本体" />
+      </MemoryRouter>,
+    );
+
+    await waitFor(() => expect(loadInstanceGraphMock).toHaveBeenCalledWith("navy"));
+    const selector = document.querySelector('[class*="typeFilter"]');
+    const control = selector?.querySelector(".ant-select-selector");
+    expect(control).not.toBeNull();
+    fireEvent.mouseDown(control as Element);
+    fireEvent.click(await screen.findByText("军港 (2)"));
+
+    expect(await screen.findByLabelText("节点：左营军港")).toBeInTheDocument();
+    expect(await screen.findByLabelText("节点：马公军港")).toBeInTheDocument();
+  });
+
   it("disables time filtering when no relation carries a validity range", async () => {
     render(
       <MemoryRouter>

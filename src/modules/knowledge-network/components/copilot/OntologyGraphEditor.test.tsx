@@ -76,6 +76,42 @@ function setup() {
   return { onChange, onLayoutChange, onEditProperties };
 }
 
+function setupCompact() {
+  const onChange = vi.fn();
+  const onLayoutChange = vi.fn();
+  const onEditProperties = vi.fn();
+  render(
+    <OntologyGraphEditor
+      compact
+      ir={ir}
+      onChange={onChange}
+      onEditProperties={onEditProperties}
+      onLayoutChange={onLayoutChange}
+    />,
+  );
+  return { onChange, onLayoutChange, onEditProperties };
+}
+
+function zoomOutCompact() {
+  const button = screen.getByRole("button", {
+    name: i18n.t("knowledgeNetwork.copilotGraphZoomOut"),
+  });
+  fireEvent.click(button);
+  fireEvent.click(button);
+  const transform = screen
+    .getByTestId("ontology-graph-editor")
+    .querySelector("g")
+    ?.getAttribute("transform");
+  const match = /^translate\(([-\d.]+) ([-\d.]+)\) scale\(([-\d.]+)\)$/.exec(transform ?? "");
+  if (!match) {
+    throw new Error(`unexpected graph transform: ${transform}`);
+  }
+  return {
+    pan: { x: Number(match[1]), y: Number(match[2]) },
+    scale: Number(match[3]),
+  };
+}
+
 describe("OntologyGraphEditor", () => {
   it("renders object types and relations on the canvas", () => {
     setup();
@@ -107,6 +143,234 @@ describe("OntologyGraphEditor", () => {
     fireEvent.pointerUp(svg, { pointerId: 1 });
 
     expect(group?.getAttribute("transform")).toBe("translate(60 40) scale(1)");
+  });
+
+  it("keeps the compact preview clear after selecting an object", () => {
+    setupCompact();
+    const node = nodeByName("设备");
+    const svg = screen.getByTestId("ontology-graph-editor");
+
+    fireEvent.pointerDown(node, { button: 0, clientX: 100, clientY: 100, pointerId: 1 });
+    fireEvent.pointerUp(svg, { button: 0, clientX: 100, clientY: 100, pointerId: 1 });
+    fireEvent.click(node);
+
+    expect(screen.queryByText("device_id")).not.toBeInTheDocument();
+  });
+
+  it("defers pointer capture until a node drag has actually started", () => {
+    setupCompact();
+    const node = nodeByName("设备");
+    const svg = screen.getByTestId("ontology-graph-editor");
+    const setPointerCapture = vi.fn();
+    Object.defineProperty(svg, "setPointerCapture", {
+      configurable: true,
+      value: setPointerCapture,
+    });
+
+    fireEvent.pointerDown(node, { button: 0, clientX: 100, clientY: 100, pointerId: 1 });
+    expect(setPointerCapture).not.toHaveBeenCalled();
+
+    fireEvent.pointerMove(svg, { button: 0, clientX: 110, clientY: 100, pointerId: 1 });
+    expect(setPointerCapture).toHaveBeenCalledWith(1);
+  });
+
+  it("does not capture a simple click on a relation edge", () => {
+    setupCompact();
+    const edge = document.querySelector("[data-graph-edge] rect") as Element;
+    const svg = screen.getByTestId("ontology-graph-editor");
+    const setPointerCapture = vi.fn();
+    Object.defineProperty(svg, "setPointerCapture", {
+      configurable: true,
+      value: setPointerCapture,
+    });
+
+    fireEvent.pointerDown(edge, { button: 0, clientX: 100, clientY: 100, pointerId: 1 });
+    expect(setPointerCapture).not.toHaveBeenCalled();
+  });
+
+  it("does not start node interaction from a right-button pointer down", () => {
+    setupCompact();
+    const node = nodeByName("设备");
+    const svg = screen.getByTestId("ontology-graph-editor");
+    const setPointerCapture = vi.fn();
+    Object.defineProperty(svg, "setPointerCapture", {
+      configurable: true,
+      value: setPointerCapture,
+    });
+
+    fireEvent.pointerDown(node, { button: 2, clientX: 100, clientY: 100, pointerId: 1 });
+
+    expect(setPointerCapture).not.toHaveBeenCalled();
+    fireEvent.contextMenu(node);
+    expect(menuItem(i18n.t("knowledgeNetwork.copilotGraphDelete"))).toBeInTheDocument();
+  });
+
+  it("keeps the context menu inside the compact preview bounds", () => {
+    render(<OntologyGraphEditor compact height={520} ir={ir} onChange={vi.fn()} width={400} />);
+
+    fireEvent.contextMenu(nodeByName("设备"), { clientX: 390, clientY: 100 });
+    const menu = document.querySelector('[class*="menu_"]') as HTMLElement;
+
+    expect(menu).toBeInTheDocument();
+    expect(parseFloat(menu.style.left)).toBeLessThanOrEqual(240);
+  });
+
+  it("keeps a dragged node under the pointer when the graph is zoomed out", () => {
+    setupCompact();
+    const svg = screen.getByTestId("ontology-graph-editor");
+    const { scale } = zoomOutCompact();
+    const node = nodeByName("设备");
+    const before = Number(node.querySelector("circle")?.getAttribute("cx"));
+
+    fireEvent.pointerDown(node, { button: 0, clientX: 100, clientY: 100, pointerId: 1 });
+    fireEvent.pointerMove(svg, { button: 0, clientX: 200, clientY: 100, pointerId: 1 });
+    fireEvent.pointerUp(svg, { button: 0, clientX: 200, clientY: 100, pointerId: 1 });
+
+    const after = Number(node.querySelector("circle")?.getAttribute("cx"));
+    expect(after - before).toBeCloseTo(100 / scale, 5);
+  });
+
+  it("lets a right-side node reach the visible right edge while zoomed out", () => {
+    render(<OntologyGraphEditor compact height={620} ir={ir} onChange={vi.fn()} width={400} />);
+    const svg = screen.getByTestId("ontology-graph-editor");
+    const { pan, scale } = zoomOutCompact();
+    const nodes = Array.from(document.querySelectorAll("[data-graph-node]"));
+    const rightmost = nodes.reduce((best, node) => {
+      const cx = Number(node.querySelector("circle")?.getAttribute("cx"));
+      const bestCx = Number(best.querySelector("circle")?.getAttribute("cx"));
+      return cx > bestCx ? node : best;
+    });
+    const circle = rightmost.querySelector("circle") as Element;
+    const before = {
+      x: Number(circle.getAttribute("cx")),
+      y: Number(circle.getAttribute("cy")),
+    };
+    const radius = Number(circle.getAttribute("r"));
+
+    fireEvent.pointerDown(rightmost, {
+      button: 0,
+      clientX: pan.x + before.x * scale,
+      clientY: pan.y + before.y * scale,
+      pointerId: 1,
+    });
+    fireEvent.pointerMove(svg, {
+      button: 0,
+      clientX: 800,
+      clientY: pan.y + before.y * scale,
+      pointerId: 1,
+    });
+    fireEvent.pointerUp(svg, {
+      button: 0,
+      clientX: 800,
+      clientY: pan.y + before.y * scale,
+      pointerId: 1,
+    });
+
+    const after = Number(circle.getAttribute("cx"));
+    const expectedMax = (400 - pan.x) / scale - (radius + 6);
+    expect(after).toBeCloseTo(expectedMax, 5);
+  });
+
+  it("fits moved nodes back into view when resetting a zoomed view", () => {
+    render(
+      <OntologyGraphEditor
+        compact
+        height={620}
+        ir={ir}
+        layout={{
+          component: { x: 100, y: 300 },
+          device: { x: 460, y: 300 },
+        }}
+        onChange={vi.fn()}
+        width={400}
+      />,
+    );
+
+    fireEvent.click(
+      screen.getByRole("button", {
+        name: i18n.t("knowledgeNetwork.copilotGraphZoomReset"),
+      }),
+    );
+
+    const transform = screen
+      .getByTestId("ontology-graph-editor")
+      .querySelector("g")
+      ?.getAttribute("transform");
+    const match = /^translate\(([-\d.]+) ([-\d.]+)\) scale\(([-\d.]+)\)$/.exec(transform ?? "");
+    expect(match).not.toBeNull();
+    const panX = Number(match?.[1]);
+    const scale = Number(match?.[3]);
+    const device = nodeByName("设备");
+    const circle = device.querySelector("circle") as Element;
+    const screenRight =
+      panX + (Number(circle.getAttribute("cx")) + Number(circle.getAttribute("r"))) * scale;
+
+    expect(screenRight).toBeLessThanOrEqual(400);
+  });
+
+  it("hit-tests a relation handle in graph coordinates when zoomed out", () => {
+    setupCompact();
+    const svg = screen.getByTestId("ontology-graph-editor");
+    const { pan, scale } = zoomOutCompact();
+    const source = nodeByName("设备");
+    const target = nodeByName("部件");
+    const handle = source.querySelector("[data-graph-handle]") as Element;
+    const sourceGraph = {
+      x: Number(handle.getAttribute("cx")),
+      y: Number(handle.getAttribute("cy")),
+    };
+    const targetCircle = target.querySelector("circle") as Element;
+    const targetGraph = {
+      x: Number(targetCircle.getAttribute("cx")),
+      y: Number(targetCircle.getAttribute("cy")),
+    };
+    const sourceClient = {
+      x: pan.x + sourceGraph.x * scale,
+      y: pan.y + sourceGraph.y * scale,
+    };
+    const targetClient = {
+      x: pan.x + targetGraph.x * scale,
+      y: pan.y + targetGraph.y * scale,
+    };
+
+    fireEvent.pointerDown(handle, {
+      button: 0,
+      clientX: sourceClient.x,
+      clientY: sourceClient.y,
+      pointerId: 1,
+    });
+    fireEvent.pointerMove(svg, {
+      button: 0,
+      clientX: targetClient.x,
+      clientY: targetClient.y,
+      pointerId: 1,
+    });
+    fireEvent.pointerUp(svg, {
+      button: 0,
+      clientX: targetClient.x,
+      clientY: targetClient.y,
+      pointerId: 1,
+    });
+
+    expect(
+      screen.getByText(i18n.t("knowledgeNetwork.copilotGraphRelationName")),
+    ).toBeInTheDocument();
+  });
+
+  it("places the rename input at the zoomed node position", () => {
+    setupCompact();
+    const { pan, scale } = zoomOutCompact();
+    const node = nodeByName("设备");
+    const position = {
+      x: Number(node.querySelector("circle")?.getAttribute("cx")),
+      y: Number(node.querySelector("circle")?.getAttribute("cy")),
+    };
+
+    fireEvent.doubleClick(node);
+    const input = screen.getByDisplayValue("设备");
+
+    expect(input.style.left).toBe(`${pan.x + position.x * scale}px`);
+    expect(input.style.top).toBe(`${pan.y + position.y * scale}px`);
   });
 
   it("renames an object on double click", () => {

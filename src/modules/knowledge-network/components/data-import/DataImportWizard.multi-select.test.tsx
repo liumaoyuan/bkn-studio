@@ -5,8 +5,8 @@
  * Conditions. See LICENSE for the full text.
  */
 
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 const serviceMocks = vi.hoisted(() => ({
   fetchSheetLinks: vi.fn(),
@@ -16,6 +16,7 @@ const serviceMocks = vi.hoisted(() => ({
   listDataImportSpaces: vi.fn(),
   previewDataImport: vi.fn(),
   runDataImport: vi.fn(),
+  runMergedDataImport: vi.fn(),
   saveDataImportRelationMapping: vi.fn(),
 }));
 
@@ -33,6 +34,7 @@ vi.mock("@/modules/knowledge-network/services/data-import.service", async (impor
     listDataImportSpaces: serviceMocks.listDataImportSpaces,
     previewDataImport: serviceMocks.previewDataImport,
     runDataImport: serviceMocks.runDataImport,
+    runMergedDataImport: serviceMocks.runMergedDataImport,
     saveDataImportRelationMapping: serviceMocks.saveDataImportRelationMapping,
   };
 });
@@ -48,15 +50,19 @@ vi.mock("react-i18next", () => ({
         "knowledgeNetwork.dataImportMultiSelect": "导入多个（自选）",
         "knowledgeNetwork.dataImportNext": "下一步",
         "knowledgeNetwork.dataImportPreflight": "智能导入（预检）",
+        "knowledgeNetwork.dataImportPreflightDuplicate":
+          "发现多个可写入「{{names}}」的数据集，已优先选择最近入库的一份，请核对。",
+        "knowledgeNetwork.dataImportPreflightDuplicateHint":
+          "请确认当前选中的是希望导入的数据版本。",
         "knowledgeNetwork.dataImportPreflightHint": "预检说明",
         "knowledgeNetwork.dataImportPreflightImportSelected": "导入所选（{{count}} 个）",
         "knowledgeNetwork.dataImportPreflightMergeSelected": "合并导入所选（{{count}} 个）",
+        "knowledgeNetwork.dataImportPreflightUseWide": "用宽表导入（推荐）",
         "knowledgeNetwork.dataImportPreflightRunning": "正在预检",
         "knowledgeNetwork.dataImportPreflightSelectAll": "全选可导入数据集",
         "knowledgeNetwork.dataImportPreflightSelected": "已选 {{selected}} / {{total}} 个数据集",
         "knowledgeNetwork.dataImportPreflightTitle": "智能导入预检",
-        "knowledgeNetwork.dataImportSheetLink":
-          "Sheet 连接：{{column}} → {{other}}（{{rate}}%）",
+        "knowledgeNetwork.dataImportSheetLink": "Sheet 连接：{{column}} → {{other}}（{{rate}}%）",
         "knowledgeNetwork.dataImportSheetRelationApply": "一键写入关系映射（{{count}} 条）",
         "knowledgeNetwork.dataImportSheetRelationHint":
           "已根据 Sheet 连接探测匹配 {{count}} 条关系连接。",
@@ -68,6 +74,9 @@ vi.mock("react-i18next", () => ({
         "knowledgeNetwork.dataImportSpace": "数据空间",
         "knowledgeNetwork.dataImportSpacePlaceholder": "请选择数据空间",
         "knowledgeNetwork.dataImportTitle": "导入数据",
+        "knowledgeNetwork.dataImportDone": "完成",
+        "knowledgeNetwork.dataImportReportOk": "导入完成，用时 {{seconds}} 秒",
+        "knowledgeNetwork.dataImportReportFail": "导入完成，但存在失败数据",
         "knowledgeNetwork.dataImportPreviewObjectType": "对象类",
         "knowledgeNetwork.dataImportPreviewTitle": "预览",
         "knowledgeNetwork.dataImportPreflightNoObjects": "无可写入对象类",
@@ -139,6 +148,33 @@ function previewFor(datasetId: string) {
   };
 }
 
+function datasetFor(id: string, name: string, tableId = id, tableName = name, recordCount = 1) {
+  return {
+    id,
+    name,
+    dataType: "tabular",
+    description: "",
+    recordCount,
+    targetTable: tableName,
+    defaultTableId: tableId,
+    tables: [
+      {
+        id: tableId,
+        datasetId: id,
+        displayName: tableName,
+        slug: tableId,
+        isDefault: true,
+        tableType: "table",
+        schemaSignature: "",
+        fieldSchema: [],
+        recordCount,
+        currentVersionNumber: 1,
+        tableRevision: 1,
+      },
+    ],
+  };
+}
+
 describe("DataImportWizard multi-dataset selection", () => {
   beforeAll(() => {
     Object.defineProperty(window, "matchMedia", {
@@ -156,6 +192,18 @@ describe("DataImportWizard multi-dataset selection", () => {
     });
   });
 
+  beforeEach(() => {
+    serviceMocks.fetchSheetLinks.mockReset();
+    serviceMocks.listDataImportDatasets.mockReset();
+    serviceMocks.listDataImportRelationMappings.mockReset();
+    serviceMocks.listDataImportSheets.mockReset();
+    serviceMocks.listDataImportSpaces.mockReset();
+    serviceMocks.previewDataImport.mockReset();
+    serviceMocks.runDataImport.mockReset();
+    serviceMocks.runMergedDataImport.mockReset();
+    serviceMocks.saveDataImportRelationMapping.mockReset();
+  });
+
   afterAll(() => {
     serviceMocks.fetchSheetLinks.mockReset();
     serviceMocks.listDataImportDatasets.mockReset();
@@ -164,6 +212,7 @@ describe("DataImportWizard multi-dataset selection", () => {
     serviceMocks.listDataImportSpaces.mockReset();
     serviceMocks.previewDataImport.mockReset();
     serviceMocks.runDataImport.mockReset();
+    serviceMocks.runMergedDataImport.mockReset();
     serviceMocks.saveDataImportRelationMapping.mockReset();
   });
 
@@ -243,6 +292,16 @@ describe("DataImportWizard multi-dataset selection", () => {
         column: "当前单位 → 组织名称",
         matchRate: 0.95,
       },
+      {
+        leftDatasetId: "officers",
+        leftLabel: "军官履历",
+        rightDatasetId: "orgs",
+        rightLabel: "组织架构",
+        leftColumn: "创建人",
+        rightColumn: "创建人",
+        column: "创建人 → 创建人",
+        matchRate: 0.8,
+      },
     ]);
     serviceMocks.listDataImportRelationMappings.mockResolvedValue([
       {
@@ -298,9 +357,7 @@ describe("DataImportWizard multi-dataset selection", () => {
       { name: "导入多个（自选）" },
       { timeout: 5000 },
     );
-    expect(
-      screen.queryByRole("button", { name: /批量导入全部数据集/ }),
-    ).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /批量导入全部数据集/ })).not.toBeInTheDocument();
     fireEvent.click(multiButton);
 
     await screen.findByText("军官履历", {}, { timeout: 5000 });
@@ -322,6 +379,7 @@ describe("DataImportWizard multi-dataset selection", () => {
     expect(
       await screen.findByText("任职于: current_unit → org_name", {}, { timeout: 5000 }),
     ).toBeInTheDocument();
+    expect(screen.getAllByText(/Sheet 连接：/)).toHaveLength(2);
 
     fireEvent.click(screen.getByRole("button", { name: "一键写入关系映射（1 条）" }));
     await waitFor(() =>
@@ -342,5 +400,377 @@ describe("DataImportWizard multi-dataset selection", () => {
       serviceMocks.runDataImport.mock.calls as Array<[{ datasetId: string }]>
     ).map(([input]) => input.datasetId);
     expect(importedIds).toEqual(["officers", "orgs"]);
+    expect(
+      await screen.findByRole("button", { name: /完\s*成/ }, { timeout: 5000 }),
+    ).toBeInTheDocument();
+  }, 30_000);
+
+  it("prefers the newest dataset and warns when duplicate object mappings exist", async () => {
+    const dataset = (id: string, name: string, lastIngestedAt: string) => ({
+      id,
+      name,
+      dataType: "tabular",
+      description: "",
+      recordCount: 4,
+      targetTable: name,
+      lastIngestedAt,
+      defaultTableId: id,
+      tables: [
+        {
+          id,
+          datasetId: id,
+          displayName: name,
+          slug: id,
+          isDefault: true,
+          tableType: "table",
+          schemaSignature: "",
+          fieldSchema: [],
+          recordCount: 4,
+          currentVersionNumber: 1,
+          tableRevision: 1,
+        },
+      ],
+    });
+    serviceMocks.listDataImportSpaces.mockResolvedValue([
+      { id: "default", name: "默认空间", databaseLabel: "MariaDB", isDefault: true },
+    ]);
+    serviceMocks.listDataImportDatasets.mockResolvedValue([
+      dataset("orders-old", "订单旧数据", "2026-12-21T09:00:00Z"),
+      dataset("orders-new", "订单新数据", "2026-12-22T09:00:00Z"),
+    ]);
+    serviceMocks.listDataImportSheets.mockResolvedValue([]);
+    serviceMocks.listDataImportRelationMappings.mockResolvedValue([]);
+    serviceMocks.fetchSheetLinks.mockResolvedValue([]);
+    serviceMocks.previewDataImport.mockImplementation(({ datasetId }: { datasetId: string }) => {
+      const preview = previewFor("officers");
+      return Promise.resolve({
+        ...preview,
+        dataset: {
+          ...preview.dataset,
+          id: datasetId,
+          name: datasetId === "orders-new" ? "订单新数据" : "订单旧数据",
+        },
+        mapping: {
+          ...preview.mapping,
+          objects: preview.mapping.objects.map((item) => ({
+            ...item,
+            objectTypeId: "order",
+            objectTypeName: "订单",
+          })),
+        },
+        objectTypes: preview.objectTypes.map((item) => ({
+          ...item,
+          id: "order",
+          name: "订单",
+        })),
+      });
+    });
+
+    render(<DataImportWizard networkId="orders" onClose={vi.fn()} open />);
+
+    fireEvent.click(
+      await screen.findByRole("button", { name: "智能导入（预检）" }, { timeout: 5000 }),
+    );
+    await screen.findByText("订单旧数据");
+    await screen.findByText("订单新数据");
+    await waitFor(() => expect(screen.getByText("已选 1 / 2 个数据集")).toBeInTheDocument());
+
+    const oldRow = screen.getByText("订单旧数据").closest("div")!;
+    const newRow = screen.getByText("订单新数据").closest("div")!;
+    expect(within(oldRow).getByRole("checkbox")).not.toBeChecked();
+    expect(within(newRow).getByRole("checkbox")).toBeChecked();
+    expect(
+      screen.getByText("发现多个可写入「订单」的数据集，已优先选择最近入库的一份，请核对。"),
+    ).toBeInTheDocument();
+  }, 30_000);
+
+  it("does not mark unrelated datasets as importable when their primary keys do not match", async () => {
+    serviceMocks.listDataImportSpaces.mockResolvedValue([
+      { id: "default", name: "默认空间", databaseLabel: "MariaDB", isDefault: true },
+    ]);
+    serviceMocks.listDataImportDatasets.mockResolvedValue([
+      datasetFor("navy", "海军", "navy-table", "海军", 50),
+      datasetFor("orders", "订单", "orders-table", "订单", 5),
+    ]);
+    serviceMocks.previewDataImport.mockImplementation(({ datasetId }: { datasetId: string }) => {
+      if (datasetId === "navy") {
+        return Promise.resolve({
+          ...previewFor("officers"),
+          dataset: {
+            ...previewFor("officers").dataset,
+            id: "navy",
+            name: "海军",
+          },
+          mapping: {
+            identityMode: "system",
+            objects: [
+              {
+                objectTypeId: "exception",
+                objectTypeName: "履约异常",
+                fields: [
+                  {
+                    sourceColumn: "类型代码",
+                    propertyName: "exception_type",
+                    type: "string",
+                  },
+                ],
+              },
+              {
+                objectTypeId: "warehouse",
+                objectTypeName: "仓库",
+                fields: [
+                  {
+                    sourceColumn: "状态说明",
+                    propertyName: "status",
+                    type: "string",
+                  },
+                ],
+              },
+            ],
+          },
+          objectTypes: [
+            {
+              id: "exception",
+              name: "履约异常",
+              primaryKey: "exception_id",
+              properties: [
+                { name: "exception_id", displayName: "异常ID", type: "string" },
+                { name: "exception_type", displayName: "类型", type: "string" },
+              ],
+            },
+            {
+              id: "warehouse",
+              name: "仓库",
+              primaryKey: "warehouse_id",
+              properties: [
+                { name: "warehouse_id", displayName: "仓库ID", type: "string" },
+                { name: "status", displayName: "状态", type: "string" },
+              ],
+            },
+          ],
+        });
+      }
+      return Promise.resolve({
+        ...previewFor("officers"),
+        dataset: {
+          ...previewFor("officers").dataset,
+          id: "orders",
+          name: "订单",
+        },
+        mapping: {
+          identityMode: "system",
+          objects: [
+            {
+              objectTypeId: "order",
+              objectTypeName: "订单",
+              fields: [
+                { sourceColumn: "order_id", propertyName: "order_id", type: "string" },
+                { sourceColumn: "status", propertyName: "status", type: "string" },
+              ],
+            },
+          ],
+        },
+        objectTypes: [
+          {
+            id: "order",
+            name: "订单",
+            primaryKey: "order_id",
+            properties: [
+              { name: "order_id", displayName: "订单号", type: "string" },
+              { name: "status", displayName: "状态", type: "string" },
+            ],
+          },
+        ],
+      });
+    });
+    serviceMocks.fetchSheetLinks.mockResolvedValue([
+      {
+        leftDatasetId: "navy",
+        leftLabel: "海军",
+        rightDatasetId: "orders",
+        rightLabel: "订单",
+        leftColumn: "当前单位",
+        rightColumn: "订单号",
+        column: "当前单位 → 订单号",
+        matchRate: 0.95,
+      },
+    ]);
+    serviceMocks.listDataImportRelationMappings.mockResolvedValue([]);
+
+    render(<DataImportWizard networkId="orders" onClose={vi.fn()} open />);
+
+    fireEvent.click(
+      await screen.findByRole("button", { name: "智能导入（预检）" }, { timeout: 5000 }),
+    );
+    await screen.findByText("海军");
+    await screen.findByText("订单");
+    const navyRow = screen.getByText("海军").closest('[class*="preflightRow"]') as HTMLElement;
+
+    expect(within(navyRow).getByText(/无可写入对象类/)).toBeInTheDocument();
+    expect(within(navyRow).getByRole("checkbox")).toBeDisabled();
+    expect(screen.getByText("已选 1 / 1 个数据集")).toBeInTheDocument();
+    expect(screen.queryByText(/→ 海军/)).not.toBeInTheDocument();
+  }, 30_000);
+
+  it("opens the selected dataset and worksheet when using the recommended wide table", async () => {
+    serviceMocks.listDataImportSpaces.mockResolvedValue([
+      { id: "default", name: "默认空间", databaseLabel: "MariaDB", isDefault: true },
+    ]);
+    serviceMocks.listDataImportDatasets.mockResolvedValue([
+      datasetFor("wide", "宽表数据集", "wide-table", "宽表工作表", 8),
+      datasetFor("customers", "客户", "customers-table", "客户", 2),
+    ]);
+    serviceMocks.previewDataImport.mockImplementation(({ datasetId }: { datasetId: string }) => {
+      if (datasetId === "wide") {
+        return Promise.resolve({
+          ...previewFor("officers"),
+          dataset: { ...previewFor("officers").dataset, id: "wide", name: "宽表数据集" },
+          mapping: {
+            identityMode: "system",
+            objects: [
+              {
+                objectTypeId: "order",
+                objectTypeName: "订单",
+                fields: [
+                  { sourceColumn: "order_id", propertyName: "order_id", type: "string" },
+                  { sourceColumn: "customer_id", propertyName: "customer_id", type: "string" },
+                ],
+              },
+              {
+                objectTypeId: "customer",
+                objectTypeName: "客户",
+                fields: [
+                  { sourceColumn: "customer_id", propertyName: "customer_id", type: "string" },
+                ],
+              },
+            ],
+          },
+          objectTypes: [
+            {
+              id: "order",
+              name: "订单",
+              primaryKey: "order_id",
+              properties: [
+                { name: "order_id", displayName: "订单号", type: "string" },
+                { name: "customer_id", displayName: "客户ID", type: "string" },
+              ],
+            },
+            {
+              id: "customer",
+              name: "客户",
+              primaryKey: "customer_id",
+              properties: [{ name: "customer_id", displayName: "客户ID", type: "string" }],
+            },
+          ],
+        });
+      }
+      return Promise.resolve({
+        ...previewFor("orgs"),
+        dataset: { ...previewFor("orgs").dataset, id: "customers", name: "客户" },
+        mapping: {
+          identityMode: "system",
+          objects: [
+            {
+              objectTypeId: "customer",
+              objectTypeName: "客户",
+              fields: [
+                { sourceColumn: "customer_id", propertyName: "customer_id", type: "string" },
+              ],
+            },
+          ],
+        },
+        objectTypes: [
+          {
+            id: "customer",
+            name: "客户",
+            primaryKey: "customer_id",
+            properties: [{ name: "customer_id", displayName: "客户ID", type: "string" }],
+          },
+        ],
+      });
+    });
+    serviceMocks.fetchSheetLinks.mockResolvedValue([]);
+    serviceMocks.listDataImportRelationMappings.mockResolvedValue([]);
+
+    render(<DataImportWizard networkId="orders" onClose={vi.fn()} open />);
+
+    fireEvent.click(
+      await screen.findByRole("button", { name: "智能导入（预检）" }, { timeout: 5000 }),
+    );
+    fireEvent.click(
+      await screen.findByRole("button", { name: "用宽表导入（推荐）" }, { timeout: 5000 }),
+    );
+    await waitFor(() => expect(screen.getByRole("button", { name: "下一步" })).not.toBeDisabled());
+    serviceMocks.previewDataImport.mockClear();
+    fireEvent.click(screen.getByRole("button", { name: "下一步" }));
+
+    await waitFor(() =>
+      expect(serviceMocks.previewDataImport).toHaveBeenCalledWith(
+        expect.objectContaining({
+          datasetId: "wide",
+          tableId: "wide-table",
+        }),
+      ),
+    );
+  }, 30_000);
+
+  it("shows the merged import result instead of leaving an empty step", async () => {
+    serviceMocks.listDataImportSpaces.mockResolvedValue([
+      { id: "default", name: "默认空间", databaseLabel: "MariaDB", isDefault: true },
+    ]);
+    serviceMocks.listDataImportDatasets.mockResolvedValue([
+      datasetFor("officers", "军官履历"),
+      datasetFor("orgs", "组织架构"),
+    ]);
+    serviceMocks.previewDataImport.mockImplementation(({ datasetId }: { datasetId: string }) =>
+      Promise.resolve(previewFor(datasetId)),
+    );
+    serviceMocks.fetchSheetLinks.mockResolvedValue([]);
+    serviceMocks.listDataImportRelationMappings.mockResolvedValue([]);
+    serviceMocks.runMergedDataImport.mockResolvedValue({
+      joinKey: "id",
+      sourceCount: 2,
+      recordCount: 2,
+      links: [],
+      report: {
+        ok: true,
+        networkId: "orders",
+        datasetId: "merged",
+        startedAt: "2026-12-22T09:00:00.000Z",
+        finishedAt: "2026-12-22T09:00:01.000Z",
+        elapsedMs: 1000,
+        objects: [
+          {
+            objectTypeId: "officer",
+            objectTypeName: "军官",
+            written: 1,
+            failed: 0,
+            bound: true,
+          },
+          {
+            objectTypeId: "organization",
+            objectTypeName: "组织单位",
+            written: 1,
+            failed: 0,
+            bound: true,
+          },
+        ],
+        issues: [],
+      },
+    });
+
+    render(<DataImportWizard networkId="orders" onClose={vi.fn()} open />);
+
+    fireEvent.click(
+      await screen.findByRole("button", { name: "智能导入（预检）" }, { timeout: 5000 }),
+    );
+    fireEvent.click(
+      await screen.findByRole("button", { name: "合并导入所选（2 个）" }, { timeout: 5000 }),
+    );
+
+    expect(
+      await screen.findByRole("button", { name: /完\s*成/ }, { timeout: 5000 }),
+    ).toBeInTheDocument();
+    expect(screen.getByText("导入完成，用时 1.0 秒")).toBeInTheDocument();
   }, 30_000);
 });

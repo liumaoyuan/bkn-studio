@@ -82,6 +82,9 @@ type OntologyGraphEditorProps = {
 const CANVAS_WIDTH = 1000;
 const CANVAS_HEIGHT = 620;
 const MIN_MOVE = 3;
+const CONTEXT_MENU_WIDTH = 156;
+const CONTEXT_MENU_HEIGHT = 168;
+const CONTEXT_MENU_GAP = 4;
 const CARDINALITY_OPTIONS: Array<{ value: Cardinality; label: string }> = [
   { value: "1:1", label: "1:1" },
   { value: "1:N", label: "1:N" },
@@ -125,8 +128,6 @@ export function OntologyGraphEditor({
   const metrics = useMemo(() => nodeMetrics(width, dense), [dense, width]);
   const [positions, setPositions] = useState<GraphLayout>({});
   const [selectedNodeId, setSelectedNodeId] = useState<string | null>(null);
-  /** 紧凑模式下真正打开详情浮层的节点：拖动不打开，只有单击（未移动）才打开。 */
-  const [detailNodeId, setDetailNodeId] = useState<string | null>(null);
   const [selectedEdgeId, setSelectedEdgeId] = useState<string | null>(null);
   const [renamingId, setRenamingId] = useState<string | null>(null);
   const [renameValue, setRenameValue] = useState("");
@@ -173,13 +174,6 @@ export function OntologyGraphEditor({
     const observer = new ResizeObserver(update);
     observer.observe(element);
     return () => observer.disconnect();
-  }, []);
-
-  const resetView = useCallback(() => {
-    zoomRef.current = 1;
-    panRef.current = { x: 0, y: 0 };
-    setZoom(1);
-    setPan({ x: 0, y: 0 });
   }, []);
 
   /** 以画布中心缩放，供浮层按钮使用；滚轮仍围绕指针缩放。 */
@@ -319,30 +313,72 @@ export function OntologyGraphEditor({
     [defaultLayout, height, positions, width],
   );
 
+  const resetView = useCallback(() => {
+    const bounds = ir.objectTypes.map((object) => {
+      const position = positionOf(object.id);
+      const radius = radiusById.get(object.id) ?? metrics.radius;
+      return {
+        minX: position.x - radius - 6,
+        maxX: position.x + radius + 6,
+        minY: position.y - radius,
+        maxY: position.y + radius + metrics.pillGap + metrics.pillHeight,
+      };
+    });
+    const minX = bounds.length ? Math.min(...bounds.map((item) => item.minX)) : 0;
+    const maxX = bounds.length ? Math.max(...bounds.map((item) => item.maxX)) : width;
+    const minY = bounds.length ? Math.min(...bounds.map((item) => item.minY)) : 0;
+    const maxY = bounds.length ? Math.max(...bounds.map((item) => item.maxY)) : height;
+    const nextZoom = bounds.length
+      ? clamp(
+          Math.min(
+            (width - 16) / Math.max(1, maxX - minX),
+            (height - 16) / Math.max(1, maxY - minY),
+          ),
+          0.45,
+          1,
+        )
+      : 1;
+    const nextPan = {
+      x: width / 2 - ((minX + maxX) / 2) * nextZoom,
+      y: height / 2 - ((minY + maxY) / 2) * nextZoom,
+    };
+    zoomRef.current = nextZoom;
+    panRef.current = nextPan;
+    setZoom(nextZoom);
+    setPan(nextPan);
+  }, [height, ir.objectTypes, metrics, positionOf, radiusById, width]);
+
   /** 同一对对象之间的多条关系错开成弧线，避免边与文字完全重叠。 */
   const edgeShapes = useMemo(
     () => buildEdgeShapes(graphEdges, positionOf, (id) => radiusById.get(id) ?? metrics.radius),
     [graphEdges, metrics.radius, positionOf, radiusById],
   );
 
-  /** 客户端坐标 → SVG 画布坐标；jsdom 里没有 CTM 时退回按元素宽度等比换算。 */
+  /** 客户端坐标 → 图谱坐标（已消除平移和缩放）；jsdom 里没有 CTM 时退回按元素宽高换算。 */
   const toCanvasPoint = useCallback(
     (clientX: number, clientY: number): GraphPosition => {
       const svg = svgRef.current;
       if (!svg) {
         return { x: clientX, y: clientY };
       }
+      let rootPoint: GraphPosition;
       const matrix = svg.getScreenCTM?.();
       if (matrix) {
         const point = svg.createSVGPoint();
         point.x = clientX;
         point.y = clientY;
         const transformed = point.matrixTransform(matrix.inverse());
-        return { x: transformed.x, y: transformed.y };
+        rootPoint = { x: transformed.x, y: transformed.y };
+      } else {
+        const rect = svg.getBoundingClientRect();
+        const ratio = rect.width === 0 ? 1 : width / rect.width;
+        rootPoint = { x: (clientX - rect.left) * ratio, y: (clientY - rect.top) * ratio };
       }
-      const rect = svg.getBoundingClientRect();
-      const ratio = rect.width === 0 ? 1 : width / rect.width;
-      return { x: (clientX - rect.left) * ratio, y: (clientY - rect.top) * ratio };
+      const currentZoom = zoomRef.current || 1;
+      return {
+        x: (rootPoint.x - panRef.current.x) / currentZoom,
+        y: (rootPoint.y - panRef.current.y) / currentZoom,
+      };
     },
     [width],
   );
@@ -455,16 +491,20 @@ export function OntologyGraphEditor({
       const svg = svgRef.current;
       const wrap = wrapRef.current;
       if (svg && wrap) {
+        const rootPoint = {
+          x: panRef.current.x + position.x * zoomRef.current,
+          y: panRef.current.y + position.y * zoomRef.current,
+        };
         const matrix = svg.getScreenCTM?.();
         if (matrix) {
           const point = svg.createSVGPoint();
-          point.x = position.x;
-          point.y = position.y;
+          point.x = rootPoint.x;
+          point.y = rootPoint.y;
           const screen = point.matrixTransform(matrix);
           const rect = wrap.getBoundingClientRect();
           setRenameBox({ left: screen.x - rect.left, top: screen.y - rect.top });
         } else {
-          setRenameBox({ left: position.x, top: position.y });
+          setRenameBox({ left: rootPoint.x, top: rootPoint.y });
         }
       }
     },
@@ -510,13 +550,15 @@ export function OntologyGraphEditor({
   } | null>(null);
 
   const handleBackgroundPointerDown = (event: ReactPointerEvent<SVGSVGElement>) => {
+    if (event.button !== 0) {
+      return;
+    }
     setMenu(null);
     if (selectedNodeId) {
       onSelectNode?.(null);
     }
     setSelectedNodeId(null);
     setSelectedEdgeId(null);
-    setDetailNodeId(null);
     setRenamingId(null);
     setLinkMode(null);
     panDragRef.current = {
@@ -525,11 +567,13 @@ export function OntologyGraphEditor({
       origin: { ...panRef.current },
       moved: false,
     };
-    svgRef.current?.setPointerCapture?.(event.pointerId);
   };
 
   const handleNodePointerDown = (event: ReactPointerEvent<SVGGElement>, objectId: string) => {
     event.stopPropagation();
+    if (event.button !== 0) {
+      return;
+    }
     setMenu(null);
     if (linkMode) {
       if (linkMode !== objectId) {
@@ -547,7 +591,6 @@ export function OntologyGraphEditor({
       origin: positionOf(objectId),
       moved: false,
     };
-    svgRef.current?.setPointerCapture?.(event.pointerId);
   };
 
   const handlePointerMove = (event: ReactPointerEvent<SVGSVGElement>) => {
@@ -558,16 +601,22 @@ export function OntologyGraphEditor({
       const dy = point.y - drag.start.y;
       if (!drag.moved && Math.hypot(dx, dy) > MIN_MOVE) {
         drag.moved = true;
+        svgRef.current?.setPointerCapture?.(event.pointerId);
       }
       if (drag.moved) {
         const radius = radiusById.get(drag.id) ?? metrics.radius;
         const halfWidth = radius + 6;
         const halfHeight = radius + metrics.pillHeight + 8;
+        const currentZoom = zoomRef.current || 1;
+        const minX = halfWidth - panRef.current.x / currentZoom;
+        const maxX = (width - panRef.current.x) / currentZoom - halfWidth;
+        const minY = halfHeight - panRef.current.y / currentZoom;
+        const maxY = (height - panRef.current.y) / currentZoom - halfHeight;
         setPositions((current) => ({
           ...current,
           [drag.id]: {
-            x: clamp(drag.origin.x + dx, halfWidth, width - halfWidth),
-            y: clamp(drag.origin.y + dy, halfHeight, height - halfHeight),
+            x: clamp(drag.origin.x + dx, minX, maxX),
+            y: clamp(drag.origin.y + dy, minY, maxY),
           },
         }));
       }
@@ -579,6 +628,7 @@ export function OntologyGraphEditor({
       const dy = event.clientY - pan.startY;
       if (!pan.moved && Math.hypot(dx, dy) > MIN_MOVE) {
         pan.moved = true;
+        svgRef.current?.setPointerCapture?.(event.pointerId);
       }
       if (pan.moved) {
         const next = { x: pan.origin.x + dx, y: pan.origin.y + dy };
@@ -598,9 +648,6 @@ export function OntologyGraphEditor({
     panDragRef.current = null;
     const drag = dragRef.current;
     dragRef.current = null;
-    if (compact && !pan?.moved) {
-      setDetailNodeId(drag && !drag.moved ? drag.id : null);
-    }
     if (pan?.moved) {
       return;
     }
@@ -615,6 +662,9 @@ export function OntologyGraphEditor({
     objectId: string,
   ) => {
     event.stopPropagation();
+    if (event.button !== 0) {
+      return;
+    }
     const point = toCanvasPoint(event.clientX, event.clientY);
     setConnect({ sourceId: objectId, x: point.x, y: point.y });
     svgRef.current?.setPointerCapture?.(event.pointerId);
@@ -657,8 +707,7 @@ export function OntologyGraphEditor({
     });
   };
 
-  const activeNodeId = compact ? detailNodeId : selectedNodeId;
-  const selectedNode = activeNodeId ? objectById.get(activeNodeId) : undefined;
+  const selectedNode = selectedNodeId ? objectById.get(selectedNodeId) : undefined;
   const selectedRelation = selectedEdgeId ? relationById.get(selectedEdgeId) : undefined;
 
   const handleRenameCommit = () => {
@@ -960,7 +1009,21 @@ export function OntologyGraphEditor({
         ) : null}
 
         {menu ? (
-          <div className={styles.menu} style={{ left: menu.left, top: menu.top }}>
+          <div
+            className={styles.menu}
+            style={{
+              left: clamp(
+                menu.left,
+                CONTEXT_MENU_GAP,
+                Math.max(CONTEXT_MENU_GAP, width - CONTEXT_MENU_WIDTH - CONTEXT_MENU_GAP),
+              ),
+              top: clamp(
+                menu.top,
+                CONTEXT_MENU_GAP,
+                Math.max(CONTEXT_MENU_GAP, height - CONTEXT_MENU_HEIGHT - CONTEXT_MENU_GAP),
+              ),
+            }}
+          >
             <button
               className={styles.menuItem}
               onClick={() => {
@@ -1018,7 +1081,7 @@ export function OntologyGraphEditor({
         ) : null}
       </div>
 
-      {compact && !relationEditor && !selectedNode && !selectedRelation ? null : (
+      {compact && !relationEditor ? null : (
         <aside className={compact ? `${styles.side} ${styles.sideOverlay}` : styles.side}>
           {relationEditor ? (
             <div className={styles.form}>

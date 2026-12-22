@@ -17,6 +17,8 @@ export interface CopilotIngestionDataset {
   description: string;
   dataType: string;
   recordCount: number;
+  lastIngestedAt?: string | null;
+  createdAt?: string;
   defaultTableId?: string;
   tables?: Array<{
     id: string;
@@ -39,6 +41,15 @@ export interface CopilotIngestionSample {
 }
 
 const SAMPLE_LIMIT = 200;
+
+function ingestionTime(dataset: Pick<CopilotIngestionDataset, "lastIngestedAt" | "createdAt">) {
+  const lastIngested = Date.parse(dataset.lastIngestedAt ?? "");
+  if (Number.isFinite(lastIngested)) {
+    return lastIngested;
+  }
+  const created = Date.parse(dataset.createdAt ?? "");
+  return Number.isFinite(created) ? created : Number.NEGATIVE_INFINITY;
+}
 
 const readySpace = async () => {
   const spaces = await dataIngestionService.listDataSpaces();
@@ -64,6 +75,8 @@ export async function listCopilotIngestionDatasets(): Promise<CopilotIngestionDa
         description: item.description ?? "",
         dataType: item.data_type,
         recordCount: item.record_count,
+        lastIngestedAt: item.last_ingested_at,
+        createdAt: item.created_at,
         defaultTableId: item.default_table_id,
         tables: (item.tables ?? []).map((table) => ({
           id: table.id,
@@ -72,7 +85,14 @@ export async function listCopilotIngestionDatasets(): Promise<CopilotIngestionDa
           tableType: table.table_type,
         })),
       }))
-      .sort((left, right) => right.recordCount - left.recordCount),
+      .sort((left, right) => {
+        const leftTime = ingestionTime(left);
+        const rightTime = ingestionTime(right);
+        if (leftTime !== rightTime) {
+          return rightTime - leftTime;
+        }
+        return right.recordCount - left.recordCount;
+      }),
   };
 }
 

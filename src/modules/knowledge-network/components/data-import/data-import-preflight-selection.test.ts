@@ -9,6 +9,7 @@ import { describe, expect, it } from "vitest";
 
 import {
   chosenImportablePreflightRows,
+  duplicatePreflightObjectTypes,
   initialPreflightSelection,
   orderPreflightRowsForReview,
 } from "./data-import-preflight-selection";
@@ -17,6 +18,7 @@ type Row = {
   id: string;
   rows: number;
   objects: string[];
+  lastIngestedAt?: string;
 };
 
 const rows: Row[] = [
@@ -50,6 +52,51 @@ describe("data import preflight selection", () => {
       "orders-a",
       "customers-a",
     ]);
+  });
+
+  it("prefers the most recently ingested datasets when duplicate object mappings exist", () => {
+    const timestampedRows = [
+      {
+        id: "readers-old",
+        rows: 4,
+        objects: ["读者"],
+        lastIngestedAt: "2026-12-21T09:00:00Z",
+      },
+      {
+        id: "books-old",
+        rows: 4,
+        objects: ["图书"],
+        lastIngestedAt: "2026-12-21T09:00:00Z",
+      },
+      {
+        id: "readers-new",
+        rows: 4,
+        objects: ["读者"],
+        lastIngestedAt: "2026-12-22T09:00:00Z",
+      },
+      {
+        id: "books-new",
+        rows: 4,
+        objects: ["图书"],
+        lastIngestedAt: "2026-12-22T09:00:00Z",
+      },
+    ];
+
+    expect(initialPreflightSelection(timestampedRows, "all")).toEqual([
+      "readers-new",
+      "books-new",
+    ]);
+  });
+
+  it("reports object types with multiple importable dataset candidates", () => {
+    const duplicates = [
+      { id: "orders-a", rows: 10, objects: ["订单"] },
+      { id: "customers-a", rows: 4, objects: ["客户"] },
+      { id: "orders-b", rows: 10, objects: ["订单"] },
+      { id: "customers-b", rows: 4, objects: ["客户"] },
+    ];
+
+    expect(duplicatePreflightObjectTypes(duplicates)).toEqual(["订单", "客户"]);
   });
 
   it("puts writable datasets before unrelated and failed rows for review", () => {
