@@ -56,6 +56,17 @@ export function resolveRecordEditMode(templateCode = "", record?: EditableRecord
   return "table";
 }
 
+export function resolveRecordsEditMode(
+  templateCode = "",
+  records: EditableRecord[] = [],
+): RecordEditMode {
+  if (templateCode.trim()) {
+    return resolveRecordEditMode(templateCode);
+  }
+  const modes = new Set(records.map((record) => resolveRecordEditMode("", record)));
+  return modes.size === 1 ? Array.from(modes)[0] : "table";
+}
+
 export function editableRecordPayload(mode: RecordEditMode, payload: Record<string, unknown>) {
   if (mode === "media") {
     return {};

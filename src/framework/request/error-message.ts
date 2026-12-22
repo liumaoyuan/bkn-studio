@@ -56,13 +56,31 @@ function optionalString(value: unknown): string | undefined {
   return typeof value === "string" && value.trim() ? value : undefined;
 }
 
+function formatResponseDetail(value: unknown): string | undefined {
+  if (value && typeof value === "object" && !Array.isArray(value)) {
+    const detail = value as {
+      errors?: Array<{ message?: unknown }>;
+      message?: unknown;
+    };
+    if (Array.isArray(detail.errors)) {
+      const messages = detail.errors
+        .map((item) => optionalString(item?.message))
+        .filter((item): item is string => Boolean(item));
+      if (messages.length) return messages.slice(0, 5).join("；");
+    }
+    const message = optionalString(detail.message);
+    if (message) return message;
+  }
+  return formatErrorDetails(value);
+}
+
 export function extractRequestErrorDetails(error: unknown): RequestErrorDetails {
   let responseDetails: Omit<RequestErrorDetails, "description"> = {};
   if (axios.isAxiosError<BackendErrorResponseBody>(error)) {
     const data = error.response?.data;
     const description = optionalString(data?.description);
     const details = formatErrorDetails(data?.error_details);
-    const fallbackDetails = formatErrorDetails(data?.details ?? data?.detail);
+    const fallbackDetails = formatResponseDetail(data?.details ?? data?.detail);
     const common = {
       code: optionalString(data?.error_code),
       details: details ?? fallbackDetails,

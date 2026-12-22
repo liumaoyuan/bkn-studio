@@ -801,6 +801,52 @@ describe("data-ingestion service", () => {
     );
   });
 
+  it("sends explicit field contracts and previews replacements", async () => {
+    const contractPayload = {
+      updates: [
+        {
+          record_id: "record-1",
+          stable_record_id: "stable-1",
+          payload: { id: "1", title: "updated" },
+        },
+      ],
+      expected_current_run_id: "run-1",
+      reason: "修改字段契约",
+      confirm: true,
+      replace_editable_payload: true,
+      action: "replace" as const,
+      field_schema: [
+        { name: "id", data_type: "string", nullable: false, primary_key: true },
+        { name: "title", data_type: "string", nullable: true, primary_key: false },
+      ],
+      field_mappings: { name: "title" },
+    };
+    await dataIngestionService.updateTableRecordsForSpace(
+      "marine",
+      "dataset-1",
+      "table-1",
+      contractPayload,
+    );
+    expect(http.post).toHaveBeenCalledWith(
+      "/data-ingestion/datasets/dataset-1/tables/table-1/records/update",
+      contractPayload,
+      { headers: { "x-data-ingestion-space": "marine" } },
+    );
+
+    const file = new File(["id,name\n1,alpha"], "orders.csv", { type: "text/csv" });
+    await dataIngestionService.previewDatasetTableFileReplacementForSpace(
+      "marine",
+      "dataset-1",
+      "table-1",
+      { file, sheet_name: "Orders" },
+    );
+    expect(http.post).toHaveBeenCalledWith(
+      "/data-ingestion/datasets/dataset-1/tables/table-1/replace-file/preview",
+      expect.any(FormData),
+      { headers: { "x-data-ingestion-space": "marine" } },
+    );
+  });
+
   it("passes versioned and permanent delete options", async () => {
     await dataIngestionService.deleteDataset("dataset-1", {
       reason: "删除数据集",
@@ -822,18 +868,15 @@ describe("data-ingestion service", () => {
       permanent: true,
       confirm: true,
     });
-    expect(http.delete).toHaveBeenCalledWith(
-      "/data-ingestion/datasets/dataset-1/tables/table-1",
-      {
-        headers: { "x-data-ingestion-space": "default" },
-        params: {
-          reason: "彻底删除表",
-          expected_current_run_id: "run-1",
-          permanent: true,
-          confirm: true,
-        },
+    expect(http.delete).toHaveBeenCalledWith("/data-ingestion/datasets/dataset-1/tables/table-1", {
+      headers: { "x-data-ingestion-space": "default" },
+      params: {
+        reason: "彻底删除表",
+        expected_current_run_id: "run-1",
+        permanent: true,
+        confirm: true,
       },
-    );
+    });
   });
 
   it("reads the Agent status from the platform model integration", async () => {

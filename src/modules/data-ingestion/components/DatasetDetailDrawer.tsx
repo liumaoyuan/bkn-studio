@@ -519,6 +519,34 @@ export function DatasetDetailDrawer({
     }
   }
 
+  function resetNestedState() {
+    tablesRequestIdRef.current += 1;
+    recordsRequestIdRef.current += 1;
+    contractRequestIdRef.current += 1;
+    versionsRequestIdRef.current += 1;
+    setVersionRecordsOpen(false);
+    setVersionRecordsRun(null);
+    setVersionRecords([]);
+    setVersionRecordsLoading(false);
+    setRestoreTarget(null);
+    setRestorePreview(null);
+    setRestoreReason("");
+    setRestoreLoading(false);
+    setDeleteTableOpen(false);
+    setDeleteTableReason("");
+    setDeleteTablePermanent(false);
+    setExportOpen(false);
+    setCompareLeft("");
+    setCompareRight("");
+    setCompareResult(null);
+    setCompareLoading(false);
+  }
+
+  function closeDrawer() {
+    resetNestedState();
+    onClose();
+  }
+
   async function openRestore(version: DataIngestionDatasetVersion) {
     if (!datasetId || !selectedTableId) return;
     setRestoreTarget(version);
@@ -848,7 +876,10 @@ export function DatasetDetailDrawer({
             {selectedTableId && onOpenVersions ? (
               <Button
                 icon={<HistoryOutlined />}
-                onClick={() => onOpenVersions(datasetId, selectedTableId)}
+                onClick={() => {
+                  resetNestedState();
+                  onOpenVersions(datasetId, selectedTableId);
+                }}
               >
                 {t("dataIngestion.versions.openPage")}
               </Button>
@@ -1096,7 +1127,7 @@ export function DatasetDetailDrawer({
     <>
       <Drawer
         destroyOnClose
-        onClose={onClose}
+        onClose={closeDrawer}
         open={open}
         title={`${dataset?.name || t("dataIngestion.catalog.title")} · ${spaceName || spaceId}`}
         width="min(1280px, 97vw)"

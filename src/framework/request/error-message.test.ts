@@ -130,6 +130,26 @@ describe("extractRequestErrorDetails", () => {
 
     expect(message).toBe("description message");
   });
+
+  it("extracts readable validation errors from structured detail", () => {
+    const details = extractRequestErrorDetails(
+      createAxiosLikeError({
+        detail: {
+          code: "record_validation_failed",
+          message: "created_at 必须是日期时间格式",
+          errors: [
+            {
+              field: "created_at",
+              expected_type: "datetime",
+              message: "created_at 必须是日期时间格式，不能输入姓名或普通文本",
+            },
+          ],
+        },
+      }),
+    );
+    expect(details.description).toBe("created_at 必须是日期时间格式，不能输入姓名或普通文本");
+    expect(details.descriptionSource).toBe("response");
+  });
 });
 
 describe("isRequestConflict", () => {
