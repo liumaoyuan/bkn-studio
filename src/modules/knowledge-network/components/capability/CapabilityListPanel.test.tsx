@@ -134,6 +134,24 @@ function dataFor(kind: CapabilitySectionKind): CapabilityBindingListResult {
 }
 
 describe("Function signatures and test run", () => {
+  it("separates input and output descriptions with commas and skips blank descriptions", () => {
+    const data = dataFor("function");
+    Object.assign(data.entries[0], {
+      inputParameterDetails: [
+        { name: "sku", description: "Product code " },
+        { name: "hidden", description: "  " },
+        { name: "location", description: "Warehouse" },
+      ],
+      outputParameterDetails: [
+        { name: "total", description: "Stock" },
+        { name: "reserved", description: "Reserved quantity" },
+      ],
+    });
+    renderPanel("function", false, data);
+    expect(screen.getByText("Product code, Warehouse")).toBeTruthy();
+    expect(screen.getByText("Stock, Reserved quantity")).toBeTruthy();
+  });
+
   it("shows descriptions only and never falls back to parameter names", () => {
     const data = dataFor("function");
     Object.assign(data.entries[0], {

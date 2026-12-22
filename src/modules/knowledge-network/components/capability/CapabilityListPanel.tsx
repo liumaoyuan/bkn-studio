@@ -110,7 +110,7 @@ const STATUS_TONE: Record<string, "muted" | "ok" | "warn"> = {
 type CapabilityColumn = NonNullable<TableProps<CapabilityBindingRecord>["columns"]>[number];
 
 function parameterDescriptions(details?: FunctionParameterDetail[]) {
-  return details?.map((item) => item.description?.trim()).filter(Boolean).join("\n") || "-";
+  return details?.map((item) => item.description?.trim()).filter(Boolean).join(", ") || "-";
 }
 
 /**
