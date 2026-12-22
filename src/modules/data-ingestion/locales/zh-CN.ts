@@ -1739,6 +1739,18 @@ export const dataIngestionZhCN = {
         replaceReason: "替换原因（必填）",
         deleteTitle_one: "删除 {{count}} 条数据",
         deleteTitle_other: "删除 {{count}} 条数据",
+        deleteWholeDocument: "删除整篇文档",
+        deleteWholeOcrDocument: "删除整份识别文档",
+        deleteDocumentTitle_one: "删除整篇文档（共 {{count}} 条记录）",
+        deleteDocumentTitle_other: "删除整篇文档（共 {{count}} 条记录）",
+        deleteOcrDocumentTitle_one: "删除整份识别文档（共 {{count}} 页）",
+        deleteOcrDocumentTitle_other: "删除整份识别文档（共 {{count}} 页）",
+        deleteDocumentHint_one:
+          "该文档关联 {{count}} 条记录，删除将按整篇文档处理；长文档和多页 OCR 不支持只删除部分分块或页面。",
+        deleteDocumentHint_other:
+          "该文档关联 {{count}} 条记录，删除将按整篇文档处理；长文档和多页 OCR 不支持只删除部分分块或页面。",
+        deletePartialDocumentHint:
+          "当前只选中了某篇文档或某份 OCR 的部分记录。请使用行内“删除整篇文档”，或选中该文档的全部分块/页面后再删除。",
         deleteVersionedHint: "删除当前版本数据，历史版本仍可恢复",
         deletePermanentHint: "彻底删除同时清理所有历史快照和修订，不可恢复",
         deletePermanentOption: "彻底删除（同时清理所有历史快照和修订，不可恢复）",

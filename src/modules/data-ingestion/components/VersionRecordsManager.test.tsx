@@ -179,6 +179,155 @@ describe("VersionRecordsManager", () => {
     );
   });
 
+  it("deletes every chunk when deleting a long document", async () => {
+    const documentRecords = [
+      {
+        ...record,
+        id: "doc-chunk-1",
+        stable_record_id: "stable-doc-1",
+        data_type: "document",
+        payload: {
+          content: "First chunk",
+          recognized_text: "First chunk",
+          documentId: "doc-1",
+          chunkIndex: 0,
+        },
+      },
+      {
+        ...record,
+        id: "doc-chunk-2",
+        stable_record_id: "stable-doc-2",
+        data_type: "document",
+        payload: {
+          content: "Second chunk",
+          recognized_text: "Second chunk",
+          documentId: "doc-1",
+          chunkIndex: 1,
+        },
+      },
+    ];
+    render(
+      <VersionRecordsManager
+        currentRunId="run-1"
+        datasetId="dataset-1"
+        error=""
+        loading={false}
+        onChanged={vi.fn()}
+        records={documentRecords}
+        spaceId="default"
+        tableId="table-1"
+        templateCode="document_standard"
+      />,
+    );
+
+    const checkboxes = screen.getAllByRole("checkbox");
+    fireEvent.click(checkboxes[1]);
+    expect(
+      screen.getByRole("button", {
+        name: /recordsManager\.deleteSelected$/,
+      }),
+    ).toBeDisabled();
+    expect(
+      screen.getByText("dataIngestion.versions.recordsManager.deletePartialDocumentHint"),
+    ).toBeInTheDocument();
+
+    fireEvent.click(
+      screen.getAllByRole("button", {
+        name: /recordsManager\.deleteWholeDocument$/,
+      })[0],
+    );
+    fireEvent.change(
+      screen.getByPlaceholderText("dataIngestion.versions.recordsManager.deleteReason"),
+      { target: { value: "删除整篇长文档" } },
+    );
+    fireEvent.click(
+      screen.getByRole("button", {
+        name: "dataIngestion.actions.delete",
+      }),
+    );
+
+    await waitFor(() =>
+      expect(mocks.deleteTableRecordsForSpace).toHaveBeenCalledWith(
+        "default",
+        "dataset-1",
+        "table-1",
+        expect.objectContaining({
+          record_ids: ["doc-chunk-1", "doc-chunk-2"],
+          reason: "删除整篇长文档",
+        }),
+      ),
+    );
+  });
+
+  it("deletes every page when deleting a multi-page OCR document", async () => {
+    const ocrRecords = [
+      {
+        ...record,
+        id: "ocr-page-1",
+        stable_record_id: "stable-ocr-1",
+        data_type: "ocr_page",
+        payload: {
+          recognized_text: "Page one",
+          documentId: "scan-1",
+          page_number: 1,
+          ocr_engine: "rapidocr",
+        },
+      },
+      {
+        ...record,
+        id: "ocr-page-2",
+        stable_record_id: "stable-ocr-2",
+        data_type: "ocr_page",
+        payload: {
+          recognized_text: "Page two",
+          documentId: "scan-1",
+          page_number: 2,
+          ocr_engine: "rapidocr",
+        },
+      },
+    ];
+    render(
+      <VersionRecordsManager
+        currentRunId="run-1"
+        datasetId="dataset-1"
+        error=""
+        loading={false}
+        onChanged={vi.fn()}
+        records={ocrRecords}
+        spaceId="default"
+        tableId="table-1"
+        templateCode="ocr_standard"
+      />,
+    );
+
+    fireEvent.click(
+      screen.getAllByRole("button", {
+        name: /recordsManager\.deleteWholeOcrDocument$/,
+      })[1],
+    );
+    fireEvent.change(
+      screen.getByPlaceholderText("dataIngestion.versions.recordsManager.deleteReason"),
+      { target: { value: "删除整份 OCR" } },
+    );
+    fireEvent.click(
+      screen.getByRole("button", {
+        name: "dataIngestion.actions.delete",
+      }),
+    );
+
+    await waitFor(() =>
+      expect(mocks.deleteTableRecordsForSpace).toHaveBeenCalledWith(
+        "default",
+        "dataset-1",
+        "table-1",
+        expect.objectContaining({
+          record_ids: ["ocr-page-1", "ocr-page-2"],
+          reason: "删除整份 OCR",
+        }),
+      ),
+    );
+  });
+
   it("does not expose field editing for media records and uses re-upload", () => {
     const mediaRecord = {
       ...record,

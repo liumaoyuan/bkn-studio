@@ -1818,6 +1818,18 @@ export const dataIngestionEnUS = {
         replaceReason: "Replacement reason (required)",
         deleteTitle_one: "Delete {{count}} record",
         deleteTitle_other: "Delete {{count}} records",
+        deleteWholeDocument: "Delete document",
+        deleteWholeOcrDocument: "Delete OCR document",
+        deleteDocumentTitle_one: "Delete document ({{count}} record)",
+        deleteDocumentTitle_other: "Delete document ({{count}} records)",
+        deleteOcrDocumentTitle_one: "Delete OCR document ({{count}} page)",
+        deleteOcrDocumentTitle_other: "Delete OCR document ({{count}} pages)",
+        deleteDocumentHint_one:
+          "This document has {{count}} associated record. Deletion is handled as a whole document; long documents and multi-page OCR cannot delete only part of their records.",
+        deleteDocumentHint_other:
+          "This document has {{count}} associated records. Deletion is handled as a whole document; long documents and multi-page OCR cannot delete only part of their records.",
+        deletePartialDocumentHint:
+          "The selection contains only part of a document or OCR record group. Use Delete document on the row, or select every chunk/page for that document.",
         deleteVersionedHint:
           "Deletes data from the current version; historical versions remain recoverable",
         deletePermanentHint:

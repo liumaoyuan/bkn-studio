@@ -10,6 +10,10 @@ import type { DataIngestionDatasetRecord } from "@/modules/data-ingestion/types/
 export type RecordEditMode = "table" | "document" | "ocr" | "media";
 
 type EditableRecord = Pick<DataIngestionDatasetRecord, "data_type" | "payload">;
+type IdentifiableEditableRecord = Pick<
+  DataIngestionDatasetRecord,
+  "data_type" | "payload" | "id" | "stable_record_id"
+>;
 
 function stringValue(value: unknown) {
   return typeof value === "string" ? value : "";
@@ -85,4 +89,61 @@ export function forbiddenRecordFields(mode: RecordEditMode, payload: Record<stri
 
 export function supportsSingleRecordFileReplacement(mode: RecordEditMode) {
   return mode === "document" || mode === "ocr" || mode === "media";
+}
+
+export function isDocumentGroupMode(mode: RecordEditMode) {
+  return mode === "document" || mode === "ocr";
+}
+
+export function recordIdentityKey(record: IdentifiableEditableRecord) {
+  return record.id || record.stable_record_id;
+}
+
+export function logicalDocumentId(mode: RecordEditMode, record: EditableRecord) {
+  if (!isDocumentGroupMode(mode)) {
+    return "";
+  }
+  const payload = record.payload ?? {};
+  return stringValue(payload.documentId).trim() || stringValue(payload.document_id).trim();
+}
+
+export function documentGroupRecordKeys(
+  mode: RecordEditMode,
+  records: IdentifiableEditableRecord[],
+  record: IdentifiableEditableRecord,
+) {
+  if (!isDocumentGroupMode(mode)) {
+    return [recordIdentityKey(record)];
+  }
+  const documentId = logicalDocumentId(mode, record);
+  if (!documentId) {
+    return [recordIdentityKey(record)];
+  }
+  const group = records.filter((candidate) => logicalDocumentId(mode, candidate) === documentId);
+  return (group.length ? group : [record]).map(recordIdentityKey);
+}
+
+export function hasPartialDocumentSelection(
+  mode: RecordEditMode,
+  records: IdentifiableEditableRecord[],
+  selectedRecords: IdentifiableEditableRecord[],
+) {
+  if (!isDocumentGroupMode(mode) || !selectedRecords.length) {
+    return false;
+  }
+  const selectedKeys = new Set(selectedRecords.map(recordIdentityKey));
+  const groups = new Map<string, string[]>();
+  for (const record of records) {
+    const documentId = logicalDocumentId(mode, record);
+    if (!documentId) {
+      continue;
+    }
+    const group = groups.get(documentId) ?? [];
+    group.push(recordIdentityKey(record));
+    groups.set(documentId, group);
+  }
+  return Array.from(groups.values()).some((groupKeys) => {
+    const selectedCount = groupKeys.filter((key) => selectedKeys.has(key)).length;
+    return selectedCount > 0 && selectedCount < groupKeys.length;
+  });
 }

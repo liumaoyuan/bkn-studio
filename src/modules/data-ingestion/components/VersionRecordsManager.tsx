@@ -18,8 +18,12 @@ import {
   fullRecordPreview,
 } from "@/modules/data-ingestion/lib/record-preview";
 import {
+  documentGroupRecordKeys,
   editableRecordPayload,
   forbiddenRecordFields,
+  hasPartialDocumentSelection,
+  isDocumentGroupMode,
+  recordIdentityKey,
   resolveRecordEditMode,
   supportsSingleRecordFileReplacement,
   type RecordEditMode,
@@ -39,10 +43,6 @@ interface VersionRecordsManagerProps {
   onChanged: () => Promise<void> | void;
   spaceId: string;
   templateCode?: string;
-}
-
-function recordKey(record: DataIngestionDatasetRecord) {
-  return record.id || record.stable_record_id;
 }
 
 function editableRecords(records: DataIngestionDatasetRecord[], mode: RecordEditMode) {
@@ -85,12 +85,17 @@ export function VersionRecordsManager({
   const [saving, setSaving] = useState(false);
 
   const selectedRecords = useMemo(
-    () => records.filter((record) => selectedKeys.includes(recordKey(record))),
+    () => records.filter((record) => selectedKeys.includes(recordIdentityKey(record))),
     [records, selectedKeys],
   );
   const activeEditMode = useMemo(
     () => resolveRecordEditMode(templateCode, records[0]),
     [records, templateCode],
+  );
+  const documentDeletionMode = isDocumentGroupMode(activeEditMode);
+  const partialDocumentSelection = useMemo(
+    () => hasPartialDocumentSelection(activeEditMode, records, selectedRecords),
+    [activeEditMode, records, selectedRecords],
   );
   const editAvailable = activeEditMode !== "media";
   const replaceFileAvailable = supportsSingleRecordFileReplacement(activeEditMode);
@@ -112,6 +117,22 @@ export function VersionRecordsManager({
       : activeEditMode === "document"
         ? t("dataIngestion.versions.recordsManager.replaceDocumentFile")
         : t("dataIngestion.versions.recordsManager.replaceFile");
+  const rowDeleteLabel =
+    activeEditMode === "document"
+      ? t("dataIngestion.versions.recordsManager.deleteWholeDocument")
+      : activeEditMode === "ocr"
+        ? t("dataIngestion.versions.recordsManager.deleteWholeOcrDocument")
+        : t("dataIngestion.versions.recordsManager.delete");
+  const deleteModalTitle = documentDeletionMode
+    ? t(
+        activeEditMode === "ocr"
+          ? "dataIngestion.versions.recordsManager.deleteOcrDocumentTitle"
+          : "dataIngestion.versions.recordsManager.deleteDocumentTitle",
+        { count: deleteIds.length },
+      )
+    : t("dataIngestion.versions.recordsManager.deleteTitle", {
+        count: deleteIds.length,
+      });
   const replaceModalTitle =
     activeEditMode === "media"
       ? t("dataIngestion.versions.recordsManager.replaceMediaTitle")
@@ -366,7 +387,7 @@ export function VersionRecordsManager({
     {
       title: t("dataIngestion.versions.recordsManager.actions"),
       key: "actions",
-      width: 190,
+      width: documentDeletionMode ? 230 : 190,
       render: (_, record) => (
         <Space size={2}>
           {editAvailable ? (
@@ -396,7 +417,11 @@ export function VersionRecordsManager({
             danger
             icon={<DeleteOutlined />}
             onClick={() => {
-              setDeleteIds([record.id || record.stable_record_id]);
+              setDeleteIds(
+                documentDeletionMode
+                  ? documentGroupRecordKeys(activeEditMode, records, record)
+                  : [recordIdentityKey(record)],
+              );
               setDeleteReason("");
               setPermanentDelete(false);
               setDeleteOpen(true);
@@ -404,7 +429,7 @@ export function VersionRecordsManager({
             size="small"
             type="link"
           >
-            {t("dataIngestion.versions.recordsManager.delete")}
+            {rowDeleteLabel}
           </Button>
         </Space>
       ),
@@ -444,14 +469,19 @@ export function VersionRecordsManager({
         </Button>
         <Button
           danger
-          disabled={!selectedRecords.length}
+          disabled={!selectedRecords.length || partialDocumentSelection}
           icon={<DeleteOutlined />}
           onClick={() => {
-            setDeleteIds(selectedRecords.map(recordKey));
+            setDeleteIds(selectedRecords.map(recordIdentityKey));
             setDeleteReason("");
             setPermanentDelete(false);
             setDeleteOpen(true);
           }}
+          title={
+            partialDocumentSelection
+              ? t("dataIngestion.versions.recordsManager.deletePartialDocumentHint")
+              : undefined
+          }
         >
           {t("dataIngestion.versions.recordsManager.deleteSelected")}
         </Button>
@@ -471,12 +501,19 @@ export function VersionRecordsManager({
         </Button>
       </Space>
       {error ? <Alert message={error} showIcon type="error" /> : null}
+      {partialDocumentSelection ? (
+        <Alert
+          message={t("dataIngestion.versions.recordsManager.deletePartialDocumentHint")}
+          showIcon
+          type="info"
+        />
+      ) : null}
       <Table
         columns={columns}
         dataSource={records}
         loading={loading}
         pagination={{ pageSize: 20 }}
-        rowKey={recordKey}
+        rowKey={recordIdentityKey}
         rowSelection={{
           selectedRowKeys: selectedKeys,
           onChange: (keys) => setSelectedKeys(keys.map(String)),
@@ -541,11 +578,18 @@ export function VersionRecordsManager({
             : t("dataIngestion.actions.delete")
         }
         open={deleteOpen}
-        title={t("dataIngestion.versions.recordsManager.deleteTitle", {
-          count: deleteIds.length,
-        })}
+        title={deleteModalTitle}
       >
         <Space direction="vertical" style={{ width: "100%" }}>
+          {documentDeletionMode ? (
+            <Alert
+              message={t("dataIngestion.versions.recordsManager.deleteDocumentHint", {
+                count: deleteIds.length,
+              })}
+              showIcon
+              type="warning"
+            />
+          ) : null}
           <Alert
             message={t(
               permanentDelete
