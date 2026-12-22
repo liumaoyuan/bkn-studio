@@ -399,7 +399,7 @@ export const copilotPart = {
   copilotStepBind: "Infer data binding and evidence",
   copilotStepObjects: "Extract object types and properties",
   copilotStepRelations: "Extract relation types",
-  copilotStepActions: "Extract actions and risks",
+  copilotStepActions: "Extract risks",
   copilotStepApplyOp: "Apply change {{index}}/{{total}}",
   copilotIntroStepTarget: "Validate connection settings",
   copilotIntroStepConnect: "Connect to the database",

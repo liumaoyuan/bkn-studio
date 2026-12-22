@@ -379,7 +379,7 @@ export const copilotPart = {
   copilotStepBind: "推断数据绑定与证据",
   copilotStepObjects: "抽取对象类与属性",
   copilotStepRelations: "抽取关系类型",
-  copilotStepActions: "抽取行动与风险",
+  copilotStepActions: "抽取风险类型",
   copilotStepApplyOp: "应用第 {{index}}/{{total}} 项变更",
   copilotIntroStepTarget: "校验连接参数",
   copilotIntroStepConnect: "连接数据库",
