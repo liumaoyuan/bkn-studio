@@ -5,7 +5,7 @@
  * Conditions. See LICENSE for the full text.
  */
 
-import { Form, Input, Select, Spin, Alert } from "antd";
+import { Form, Input, Spin, Alert } from "antd";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useLocation, useNavigate, useParams } from "react-router-dom";
@@ -36,24 +36,18 @@ import {
   DEFAULT_RESOURCE_COLOR,
   ResourceColorSelect,
 } from "@/modules/knowledge-network/components/shared/ResourceColorSelect";
-import {
-  ResourceTagsSelect,
-  validateKnowledgeNetworkTags,
-} from "@/modules/knowledge-network/components/shared/ResourceTagsSelect";
 import { knowledgeNetworkReturnPath } from "@/modules/knowledge-network/lib/knowledge-network-navigation";
 import {
   createKnowledgeNetworkObjectType,
   createObjectResource,
   findObjectResource,
   getKnowledgeNetworkObjectTypeDetail,
-  listKnowledgeNetworkConceptGroups,
   listWritableObjectResourceCatalogs,
   type ObjectResourceCatalog,
   updateKnowledgeNetworkObjectType,
   validateKnowledgeNetworkObjectType,
 } from "@/modules/knowledge-network/services/knowledge-network.service";
 import type {
-  ConceptGroupRecord,
   KnowledgeNetworkObjectTypeMutationPayload,
   ObjectTypeDataProperty,
   ObjectTypeDataSource,
@@ -75,12 +69,10 @@ const LOGIC_PROPERTY_ERROR_PATTERNS = [
 
 type BasicFormValues = {
   color: string;
-  conceptGroupIds: string[];
   description: string;
   icon?: string;
   id?: string;
   name: string;
-  tags: string[];
 };
 
 type ObjectTypeFormSceneProps = {
@@ -102,7 +94,6 @@ export function ObjectTypeFormScene({ mode }: ObjectTypeFormSceneProps) {
   const [loading, setLoading] = useState(mode === "edit");
   const [submitting, setSubmitting] = useState(false);
   const [loadError, setLoadError] = useState<string | null>(null);
-  const [conceptGroups, setConceptGroups] = useState<ConceptGroupRecord[]>([]);
   const [currentStep, setCurrentStep] = useState(0);
   const [doneStep, setDoneStep] = useState(0);
   const [basicValue, setBasicValue] = useState<BasicFormValues | null>(null);
@@ -150,9 +141,6 @@ export function ObjectTypeFormScene({ mode }: ObjectTypeFormSceneProps) {
       }
 
       try {
-        const groups = await listKnowledgeNetworkConceptGroups(networkId);
-        setConceptGroups(groups);
-
         if (mode === "edit" && objectTypeId) {
           setLoading(true);
           const detail = await getKnowledgeNetworkObjectTypeDetail(networkId, objectTypeId, true);
@@ -161,12 +149,10 @@ export function ObjectTypeFormScene({ mode }: ObjectTypeFormSceneProps) {
           }
           const nextBasic: BasicFormValues = {
             color: detail.color || DEFAULT_RESOURCE_COLOR,
-            conceptGroupIds: detail.conceptGroupIds,
             description: detail.description,
             icon: detail.icon || DEFAULT_RESOURCE_ICON,
             id: detail.id,
             name: detail.name,
-            tags: detail.tags,
           };
           setBasicValue(nextBasic);
           setPageTitle(detail.name);
@@ -218,15 +204,6 @@ export function ObjectTypeFormScene({ mode }: ObjectTypeFormSceneProps) {
     }
     return null;
   };
-
-  const conceptGroupOptions = useMemo(
-    () =>
-      conceptGroups.map((item) => ({
-        label: item.name,
-        value: item.id,
-      })),
-    [conceptGroups],
-  );
 
   const dataAttributeBasicValue = useMemo(
     () =>
@@ -444,12 +421,10 @@ export function ObjectTypeFormScene({ mode }: ObjectTypeFormSceneProps) {
       normalizedBasicValue = basicValue
         ? {
             color: storedBasicValue.color ?? basicValue.color,
-            conceptGroupIds: storedBasicValue.conceptGroupIds ?? basicValue.conceptGroupIds,
             description: storedBasicValue.description ?? basicValue.description,
             icon: storedBasicValue.icon ?? basicValue.icon,
             id: storedBasicValue.id ?? basicValue.id,
             name: storedBasicValue.name ?? basicValue.name,
-            tags: storedBasicValue.tags ?? basicValue.tags,
           }
         : null;
       if (normalizedBasicValue) {
@@ -484,9 +459,11 @@ export function ObjectTypeFormScene({ mode }: ObjectTypeFormSceneProps) {
       return;
     }
 
+    const existing = mode === "edit" ? original : undefined;
     const payload: KnowledgeNetworkObjectTypeMutationPayload = {
       color: normalizedBasicValue.color,
-      conceptGroupIds: normalizedBasicValue.conceptGroupIds,
+      conceptGroupIds: existing?.conceptGroupIds ?? [],
+      conceptGroupNames: existing?.conceptGroupNames,
       dataProperties: normalizedDataProperties,
       dataSource: normalizedDataSource,
       description: normalizedBasicValue.description,
@@ -494,7 +471,7 @@ export function ObjectTypeFormScene({ mode }: ObjectTypeFormSceneProps) {
       id: normalizedBasicValue.id,
       logicProperties: normalizedLogicProperties,
       name: normalizedBasicValue.name,
-      tags: normalizedBasicValue.tags,
+      tags: existing?.tags ?? [],
     };
 
     let createdResourceId: string | undefined;
@@ -733,10 +710,8 @@ export function ObjectTypeFormScene({ mode }: ObjectTypeFormSceneProps) {
             form={basicForm}
             initialValues={{
               color: DEFAULT_RESOURCE_COLOR,
-              conceptGroupIds: [],
               description: "",
               icon: DEFAULT_RESOURCE_ICON,
-              tags: [],
             }}
             labelAlign="left"
             labelCol={{ flex: "160px" }}
@@ -770,26 +745,6 @@ export function ObjectTypeFormScene({ mode }: ObjectTypeFormSceneProps) {
             </Form.Item>
             <Form.Item label={t("knowledgeNetwork.color")} name="color">
               <ResourceColorSelect inModal={false} />
-            </Form.Item>
-            <Form.Item
-              label={t("common.tag")}
-              name="tags"
-              rules={[
-                {
-                  validator: (rule, value) => validateKnowledgeNetworkTags(t, rule, value),
-                },
-              ]}
-            >
-              <ResourceTagsSelect />
-            </Form.Item>
-            <Form.Item label={t("knowledgeNetwork.objectTypeConceptGroups")} name="conceptGroupIds">
-              <Select
-                allowClear
-                mode="multiple"
-                optionFilterProp="label"
-                options={conceptGroupOptions}
-                placeholder={t("knowledgeNetwork.objectTypeConceptGroupsPlaceholder")}
-              />
             </Form.Item>
             <Form.Item label={t("knowledgeNetwork.descriptionField")} name="description">
               <Input.TextArea autoSize={{ minRows: 6, maxRows: 10 }} maxLength={1000} showCount />

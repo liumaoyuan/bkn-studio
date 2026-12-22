@@ -88,7 +88,7 @@ export const accountZhCN = {
         concept_group: "概念分组权限申请",
         object_type: "对象类权限申请",
         relation_type: "关系类权限申请",
-        action_type: "行动类权限申请",
+        action_type: "动作权限申请",
         metric: "指标权限申请",
         catalog: "数据目录权限申请",
         resource: "数据资源权限申请",

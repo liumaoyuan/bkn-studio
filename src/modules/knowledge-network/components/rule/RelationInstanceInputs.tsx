@@ -110,7 +110,7 @@ function EndpointSelect({ networkId, typeId, scopes, disabled, value, onChange }
         options={options}
         value={stale ? undefined : selected || undefined}
         status={stale ? "error" : undefined}
-        placeholder={t("knowledgeNetwork.linkChooseInstance")}
+        placeholder={t(scopes.size ? "knowledgeNetwork.linkChooseInstance" : "knowledgeNetwork.fixedChooseInstance")}
         onOpenChange={(next) => { setOpen(next); if (!next) setKeyword(""); }}
         onSearch={setKeyword}
         loading={loading && open}

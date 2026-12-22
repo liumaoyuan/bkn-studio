@@ -70,11 +70,6 @@ vi.mock("@/modules/knowledge-network/components/shared/ResourceColorSelect", () 
   ResourceColorSelect: () => <input aria-label="color" />,
 }));
 
-vi.mock("@/modules/knowledge-network/components/shared/ResourceTagsSelect", () => ({
-  ResourceTagsSelect: () => <input aria-label="tags" />,
-  validateKnowledgeNetworkTags: () => Promise.resolve(),
-}));
-
 import { ConceptGroupFormScene } from "./ConceptGroupFormScene";
 
 beforeAll(() => {
@@ -118,6 +113,7 @@ describe("ConceptGroupFormScene resource authorization regression", () => {
       render(<ConceptGroupFormScene mode="edit" />);
 
       const descriptionInput = await screen.findByDisplayValue("Original description");
+      expect(screen.queryByText("common.tag")).toBeNull();
       fireEvent.change(descriptionInput, { target: { value: "Updated description" } });
       fireEvent.click(screen.getByRole("button", { name: "common.save" }));
 

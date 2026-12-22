@@ -1225,9 +1225,6 @@ export function ObjectTypeResourceGraph({
   }`;
   const selectedActionAffectDescription =
     selectedActionDetail?.affect?.comment || t("knowledgeNetwork.actionTypeEmptyValue");
-  const selectedActionTags = selectedActionRecord?.tags.length
-    ? selectedActionRecord.tags.join("、")
-    : t("knowledgeNetwork.noTags");
   useEffect(() => {
     if (
       !selectedObjectRecord ||
@@ -2402,9 +2399,6 @@ export function ObjectTypeResourceGraph({
                     </Descriptions.Item>
                     <Descriptions.Item label={t("knowledgeNetwork.actionTypeAffectDescription")}>
                       <DrawerEllipsis value={selectedActionAffectDescription} />
-                    </Descriptions.Item>
-                    <Descriptions.Item label={t("common.tag")}>
-                      <DrawerEllipsis value={selectedActionTags} />
                     </Descriptions.Item>
                     <Descriptions.Item label={t("knowledgeNetwork.actionTypeUpdater")}>
                       <DrawerEllipsis

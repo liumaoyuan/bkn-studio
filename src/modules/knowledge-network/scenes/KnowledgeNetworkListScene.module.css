@@ -90,35 +90,6 @@
   font-size: 14px;
 }
 
-.filterGroup {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-}
-
-.filterLabel {
-  display: inline-flex;
-  align-items: center;
-  height: 32px;
-  color: var(--color-text-primary);
-  font-size: 14px;
-  line-height: 32px;
-  white-space: nowrap;
-}
-
-.filterSelect {
-  width: 190px;
-}
-
-.filterSelect :global(.ant-select-selector) {
-  height: 32px !important;
-  border-radius: 0 !important;
-}
-
-.filterSelect :global(.ant-select-selection-wrap) {
-  align-items: center;
-}
-
 .toolbarActions {
   display: inline-flex;
   align-items: center;

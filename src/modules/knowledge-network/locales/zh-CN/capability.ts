@@ -76,20 +76,20 @@ export const capabilityPart = {
   capabilityColumnName: "名称",
   capabilityColumnStatus: "状态",
   capabilityColumnReferences: "被引用",
-  capabilitySourceActionType: "行动类【{{names}}】",
+  capabilitySourceActionType: "动作【{{names}}】",
   capabilitySourceObjectType: "对象类【{{names}}】",
   capabilityDetachBlockedHint:
-    "该能力是被对象类或行动类引用才进来的，没有手动挂载可解绑。要移除请去改引用它的对象类或行动类。",
-  capabilityDetachKeptByReference: "已取消手动挂载；该能力仍被对象类或行动类引用，继续留在列表中。",
+    "该能力是被对象类或动作引用才进来的，没有手动挂载可解绑。要移除请去改引用它的对象类或动作。",
+  capabilityDetachKeptByReference: "已取消手动挂载；该能力仍被对象类或动作引用，继续留在列表中。",
   capabilityDeleteFunction: "删除",
   capabilityDeleteFunctionConfirmTitle: "确认删除该函数？",
   capabilityDeleteFunctionConfirmContent:
     "删除后本知识网络不再能调用该函数，函数资产本身不受影响。",
   capabilityDeleteFunctionSuccess: "已删除",
   capabilityDeleteFunctionBlockedHint:
-    "该函数是被对象类或行动类引用才进来的，没有手动挂载可删除。要移除请去改引用它的对象类或行动类。",
+    "该函数是被对象类或动作引用才进来的，没有手动挂载可删除。要移除请去改引用它的对象类或动作。",
   capabilityDeleteFunctionKeptByReference:
-    "已取消手动挂载；该函数仍被对象类或行动类引用，继续留在列表中。",
+    "已取消手动挂载；该函数仍被对象类或动作引用，继续留在列表中。",
   capabilityColumnComment: "备注",
   capabilityColumnDescription: "描述",
   capabilityColumnInputParameters: "输入参数",

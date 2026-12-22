@@ -6,7 +6,7 @@
  */
 
 import { AppstoreOutlined, PlusOutlined } from "@ant-design/icons";
-import { Alert, Empty, Input, Select, Table, Tabs, Tag } from "antd";
+import { Alert, Empty, Input, Table, Tabs } from "antd";
 import type { TableProps } from "antd";
 import type { ReactNode } from "react";
 import { useCallback, useEffect, useMemo, useState } from "react";
@@ -38,17 +38,6 @@ import { downloadConceptGroupExport } from "@/modules/knowledge-network/utils/co
 import styles from "./ConceptGroupDetailScene.module.css";
 
 type RelatedTabKey = "object" | "relation" | "action";
-
-type TabSearchState = {
-  keyword: string;
-  tag: string;
-};
-
-const DEFAULT_TAB_SEARCH: Record<RelatedTabKey, TabSearchState> = {
-  action: { keyword: "", tag: "all" },
-  object: { keyword: "", tag: "all" },
-  relation: { keyword: "", tag: "all" },
-};
 
 function renderMemberNameCell(
   record: ConceptGroupRelatedItem,
@@ -115,8 +104,11 @@ export function ConceptGroupDetailScene() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [activeTab, setActiveTab] = useState<RelatedTabKey>("object");
-  const [searchStates, setSearchStates] =
-    useState<Record<RelatedTabKey, TabSearchState>>(DEFAULT_TAB_SEARCH);
+  const [keywords, setKeywords] = useState<Record<RelatedTabKey, string>>({
+    action: "",
+    object: "",
+    relation: "",
+  });
   const [selectedObjectTypeIds, setSelectedObjectTypeIds] = useState<string[]>([]);
   const [addObjectTypesOpen, setAddObjectTypesOpen] = useState(false);
   const [authorizeOpen, setAuthorizeOpen] = useState(false);
@@ -208,37 +200,17 @@ export function ConceptGroupDetailScene() {
     return detail.objectTypes;
   }, [activeTab, detail]);
 
-  const { keyword, tag } = searchStates[activeTab];
-
-  const tagOptions = useMemo(() => {
-    const tags = new Set<string>();
-    currentItems.forEach((item) => {
-      item.tags.forEach((entry) => tags.add(entry));
-    });
-
-    return [
-      { label: t("common.all"), value: "all" },
-      ...[...tags]
-        .sort((left, right) => left.localeCompare(right))
-        .map((entry) => ({
-          label: entry,
-          value: entry,
-        })),
-    ];
-  }, [currentItems, t]);
+  const keyword = keywords[activeTab];
 
   const filteredItems = useMemo(() => {
     const normalized = keyword.trim().toLowerCase();
 
-    return currentItems.filter((item) => {
-      const matchesKeyword =
-        !normalized ||
-        item.name.toLowerCase().includes(normalized) ||
-        item.id.toLowerCase().includes(normalized);
-      const matchesTag = tag === "all" || item.tags.includes(tag);
-      return matchesKeyword && matchesTag;
-    });
-  }, [currentItems, keyword, tag]);
+    if (!normalized) return currentItems;
+    return currentItems.filter(
+      (item) =>
+        item.name.toLowerCase().includes(normalized) || item.id.toLowerCase().includes(normalized),
+    );
+  }, [currentItems, keyword]);
 
   const pagedItems = useMemo(() => {
     const start = (page - 1) * pageSize;
@@ -295,21 +267,6 @@ export function ConceptGroupDetailScene() {
       render: (_value: string, record) =>
         renderMemberNameCell(record, () => openResourceDetail(record)),
     },
-    {
-      dataIndex: "tags",
-      key: "tags",
-      title: t("common.tag"),
-      render: (value: string[]) =>
-        value.length > 0 ? (
-          <div className={styles.tagRow}>
-            {value.map((entry) => (
-              <Tag key={entry}>{entry}</Tag>
-            ))}
-          </div>
-        ) : (
-          t("knowledgeNetwork.noTags")
-        ),
-    },
   ];
 
   const relationColumns: TableProps<ConceptGroupRelatedItem>["columns"] = [
@@ -334,21 +291,6 @@ export function ConceptGroupDetailScene() {
       render: (value: ConceptGroupRelatedItem["targetObjectType"]) =>
         renderObjectRefCell(value, () => openObjectTypeDetail(value?.id)),
     },
-    {
-      dataIndex: "tags",
-      key: "tags",
-      title: t("common.tag"),
-      render: (value: string[]) =>
-        value.length > 0 ? (
-          <div className={styles.tagRow}>
-            {value.map((entry) => (
-              <Tag key={entry}>{entry}</Tag>
-            ))}
-          </div>
-        ) : (
-          t("knowledgeNetwork.noTags")
-        ),
-    },
   ];
 
   const actionColumns: TableProps<ConceptGroupRelatedItem>["columns"] = [
@@ -372,21 +314,6 @@ export function ConceptGroupDetailScene() {
       title: t("knowledgeNetwork.actionTypeObject"),
       render: (value: ConceptGroupRelatedItem["boundObjectType"]) =>
         renderObjectRefCell(value, () => openObjectTypeDetail(value?.id)),
-    },
-    {
-      dataIndex: "tags",
-      key: "tags",
-      title: t("common.tag"),
-      render: (value: string[]) =>
-        value.length > 0 ? (
-          <div className={styles.tagRow}>
-            {value.map((entry) => (
-              <Tag key={entry}>{entry}</Tag>
-            ))}
-          </div>
-        ) : (
-          t("knowledgeNetwork.noTags")
-        ),
     },
   ];
 
@@ -480,13 +407,6 @@ export function ConceptGroupDetailScene() {
                 </p>
               </div>
             </div>
-            <div className={styles.tagRow}>
-              {detail.tags && detail.tags.length > 0 ? (
-                detail.tags.map((entry) => <Tag key={entry}>{entry}</Tag>)
-              ) : (
-                <span className={styles.placeholder}>{t("knowledgeNetwork.noTags")}</span>
-              )}
-            </div>
             <div className={styles.summaryMeta}>
               <span>
                 {t("common.id")}: {detail.id}
@@ -542,26 +462,11 @@ export function ConceptGroupDetailScene() {
                   className={styles.searchInput}
                   onChange={(event) => {
                     const value = event.target.value;
-                    setSearchStates((current) => ({
-                      ...current,
-                      [activeTab]: { ...current[activeTab], keyword: value },
-                    }));
+                    setKeywords((current) => ({ ...current, [activeTab]: value }));
                     setPage(1);
                   }}
                   placeholder={t("knowledgeNetwork.conceptGroupSearchName")}
                   value={keyword}
-                />
-                <Select
-                  className={styles.tagSelect}
-                  onChange={(value) => {
-                    setSearchStates((current) => ({
-                      ...current,
-                      [activeTab]: { ...current[activeTab], tag: value },
-                    }));
-                    setPage(1);
-                  }}
-                  options={tagOptions}
-                  value={tag}
                 />
               </div>
             </div>

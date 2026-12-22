@@ -194,6 +194,10 @@ type BackendExecuteInstanceResult = {
 };
 
 type BackendRuleRunLog = {
+  chain_id?: string;
+  parent_run_id?: string;
+  depth?: number;
+  skip_reason?: string;
   id?: string;
   kn_id?: string;
   branch?: string;
@@ -467,12 +471,16 @@ function mapRunLog(record: BackendRuleRunLog): RuleRunLog {
     id: record.id ?? "",
     knId: record.kn_id ?? "",
     branch: record.branch ?? "main",
+    chainId: record.chain_id || undefined,
+    parentRunId: record.parent_run_id,
+    depth: record.depth,
+    skipReason: record.skip_reason,
     triggerId: record.trigger_id ?? "",
     ruleId: record.rule_id ?? "",
     ruleName: record.rule_name ?? "",
     ruleVersion: record.rule_version ?? 0,
     triggerSource: record.trigger_source ?? "",
-    triggerEvent: record.trigger_event === "delete" ? "delete" : record.trigger_event === "update" ? "update" : "create",
+    triggerEvent: record.trigger_event === "manual" ? "manual" : record.trigger_event === "delete" ? "delete" : record.trigger_event === "update" ? "update" : "create",
     objectTypeId: record.object_type_id ?? "",
     instanceId: record.instance_id ?? "",
     instanceDisplay: record.instance_display ?? "",
@@ -812,10 +820,10 @@ export async function listKnowledgeNetworkRuleRunLogs(
     `/bkn-backend/v1/knowledge-networks/${networkId}/rule-run-logs`,
     {
       params: {
-        direction: "desc",
+        direction: query.chainId ? "asc" : "desc",
         limit: pageSize,
         offset: (page - 1) * pageSize,
-        rule_id: ruleId,
+        ...(query.chainId ? { chain_id: query.chainId } : { rule_id: ruleId }),
         sort: "create_time",
         status: query.status || undefined,
         trigger_event: query.triggerEvent || undefined,

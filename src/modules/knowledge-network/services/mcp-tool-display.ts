@@ -99,6 +99,8 @@ const LOCAL_TOOLS: Array<{ id: string; groupKey: string; name: string }> = [
   { id: "run_sql", groupKey: "data", name: "SQL Data Query" },
   { id: "get_logic_properties_values", groupKey: "logic", name: "Logical Property Calculation" },
   { id: "get_action_info", groupKey: "logic", name: "Action Tool Recall" },
+  { id: "list_fixed_actions", groupKey: "logic", name: "List Fixed Actions" },
+  { id: "execute_fixed_action", groupKey: "logic", name: "Execute Fixed Action" },
   { id: "execute_action", groupKey: "logic", name: "Execute Action" },
   { id: "get_action_execution", groupKey: "logic", name: "Action Execution Result" },
   { id: "list_action_execution", groupKey: "logic", name: "Action Execution History" },

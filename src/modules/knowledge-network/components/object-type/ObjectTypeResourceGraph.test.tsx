@@ -280,7 +280,7 @@ afterEach(() => {
 describe("ObjectTypeResourceGraph", () => {
   it.each([
     ["relations", "1 个关系类"],
-    ["actions", "1 个行动类"],
+    ["actions", "1 个动作"],
   ] as const)("shows the total for the %s graph scope", async (resourceScope, summary) => {
     renderGraph(false, { resourceScope });
 
@@ -293,11 +293,11 @@ describe("ObjectTypeResourceGraph", () => {
     expect(await screen.findByRole("button", { name: "关系类 客户关系" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "对象类 客户" })).toBeInTheDocument();
     const metricGroup = screen.getByRole("button", { name: "展开 指标 1" });
-    const actionGroup = screen.getByRole("button", { name: "展开 行动类 1" });
+    const actionGroup = screen.getByRole("button", { name: "展开 动作 1" });
     expect(metricGroup).toHaveAttribute("aria-pressed", "false");
     expect(actionGroup).toHaveAttribute("aria-pressed", "false");
     expect(screen.queryByRole("button", { name: "指标 订单金额" })).not.toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "行动类 更新订单" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "动作 更新订单" })).not.toBeInTheDocument();
 
     fireEvent.click(metricGroup);
     expect(screen.getByRole("button", { name: "收起 指标 1" })).toHaveAttribute(
@@ -305,17 +305,17 @@ describe("ObjectTypeResourceGraph", () => {
       "true",
     );
     expect(screen.getByRole("button", { name: "指标 订单金额" })).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "行动类 更新订单" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "动作 更新订单" })).not.toBeInTheDocument();
 
     fireEvent.click(actionGroup);
-    const actionNode = screen.getByRole("button", { name: "行动类 更新订单" });
+    const actionNode = screen.getByRole("button", { name: "动作 更新订单" });
     expect(actionNode).toBeInTheDocument();
     expect(actionNode.querySelector("circle")).not.toBeNull();
     expect(actionNode.querySelector("path")).toBeNull();
     expect(screen.queryByRole("button", { name: "指标 订单金额" })).not.toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "收起 行动类 1" }));
-    expect(screen.queryByRole("button", { name: "行动类 更新订单" })).not.toBeInTheDocument();
-    expect(screen.queryByText("关系类 1 · 指标 1 · 行动类 1")).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "收起 动作 1" }));
+    expect(screen.queryByRole("button", { name: "动作 更新订单" })).not.toBeInTheDocument();
+    expect(screen.queryByText("关系类 1 · 指标 1 · 动作 1")).not.toBeInTheDocument();
     const graph = screen.getByRole("img", { name: "销售订单的对象类关联图谱" });
     expect(within(graph).queryByText(/^O$/)).not.toBeInTheDocument();
     expect(within(graph).queryByText(/^M$/)).not.toBeInTheDocument();
@@ -370,7 +370,7 @@ describe("ObjectTypeResourceGraph", () => {
 
     await screen.findByRole("button", { name: "关系类 客户关系" });
     const legend = screen.getByLabelText("图例");
-    ["当前对象类", "关联对象类", "关系类", "指标", "行动类"].forEach((label) =>
+    ["当前对象类", "关联对象类", "关系类", "指标", "动作"].forEach((label) =>
       expect(within(legend).getByText(label)).toBeInTheDocument(),
     );
     expect(within(legend).queryByText("原子指标")).not.toBeInTheDocument();
@@ -380,9 +380,9 @@ describe("ObjectTypeResourceGraph", () => {
     fireEvent.click(screen.getByRole("button", { name: "展开 指标 1" }));
     expect(within(legend).getByText("原子指标")).toBeInTheDocument();
 
-    fireEvent.click(screen.getByText("行动类 1"));
+    fireEvent.click(screen.getByText("动作 1"));
     expect(within(legend).getByText("当前对象类")).toBeInTheDocument();
-    expect(within(legend).getByText("行动类")).toBeInTheDocument();
+    expect(within(legend).getByText("动作")).toBeInTheDocument();
     expect(within(legend).queryByText("关联对象类")).not.toBeInTheDocument();
     expect(within(legend).queryByText("原子指标")).not.toBeInTheDocument();
   });
@@ -390,21 +390,21 @@ describe("ObjectTypeResourceGraph", () => {
   it("opens the selected resource and keeps metric requests disabled without the capability", async () => {
     const handlers = renderGraph(false);
 
-    fireEvent.click(await screen.findByRole("button", { name: "展开 行动类 1" }));
-    await screen.findByRole("button", { name: "行动类 更新订单" });
+    fireEvent.click(await screen.findByRole("button", { name: "展开 动作 1" }));
+    await screen.findByRole("button", { name: "动作 更新订单" });
     expect(mocks.listMetrics).not.toHaveBeenCalled();
     expect(screen.queryByRole("radio", { name: /指标/ })).not.toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole("button", { name: "行动类 更新订单" }));
+    fireEvent.click(screen.getByRole("button", { name: "动作 更新订单" }));
     expect(await screen.findByText("更新订单状态")).toBeInTheDocument();
-    const drawer = screen.getByRole("dialog", { name: "行动类详情" });
+    const drawer = screen.getByRole("dialog", { name: "动作详情" });
     const actions = drawer.querySelector<HTMLElement>("[class*=drawerActions]");
     const descriptions = drawer.querySelector<HTMLElement>(".ant-descriptions");
     const description = within(drawer).getByText("描述").parentElement;
     expect(actions).not.toBeNull();
     expect(descriptions).not.toBeNull();
     expect(description).not.toBeNull();
-    expect(within(drawer).getByRole("row", { name: "资源类型 行动类" })).toBeInTheDocument();
+    expect(within(drawer).getByRole("row", { name: "资源类型 动作" })).toBeInTheDocument();
     expect(within(drawer).getByRole("row", { name: "业务动作 编辑" })).toBeInTheDocument();
     expect(
       within(drawer).getByRole("row", { name: "触发条件 订单金额 大于 100" }),
@@ -448,9 +448,9 @@ describe("ObjectTypeResourceGraph", () => {
     });
     renderGraph();
 
-    fireEvent.click(await screen.findByRole("button", { name: "展开 行动类 1" }));
-    fireEvent.click(await screen.findByRole("button", { name: "行动类 更新订单" }));
-    const drawer = screen.getByRole("dialog", { name: "行动类详情" });
+    fireEvent.click(await screen.findByRole("button", { name: "展开 动作 1" }));
+    fireEvent.click(await screen.findByRole("button", { name: "动作 更新订单" }));
+    const drawer = screen.getByRole("dialog", { name: "动作详情" });
 
     expect(await within(drawer).findByText("订单工具箱/订单核对工具")).toHaveAttribute(
       "title",
@@ -479,9 +479,9 @@ describe("ObjectTypeResourceGraph", () => {
     );
     renderGraph();
 
-    fireEvent.click(await screen.findByRole("button", { name: "展开 行动类 1" }));
-    fireEvent.click(await screen.findByRole("button", { name: "行动类 更新订单" }));
-    const drawer = screen.getByRole("dialog", { name: "行动类详情" });
+    fireEvent.click(await screen.findByRole("button", { name: "展开 动作 1" }));
+    fireEvent.click(await screen.findByRole("button", { name: "动作 更新订单" }));
+    const drawer = screen.getByRole("dialog", { name: "动作详情" });
 
     expect(await within(drawer).findByText("发货单")).toBeInTheDocument();
     expect(within(drawer).queryByText("shipment")).not.toBeInTheDocument();
@@ -497,10 +497,10 @@ describe("ObjectTypeResourceGraph", () => {
     mocks.listActions.mockResolvedValue({ entries: [action, notifyAction], totalCount: 2 });
     renderGraph();
 
-    fireEvent.click(await screen.findByText("行动类 2"));
+    fireEvent.click(await screen.findByText("动作 2"));
     const ownerNode = screen.getByRole("button", { name: "当前对象类 销售订单" });
-    const updateNode = screen.getByRole("button", { name: "行动类 更新订单" });
-    const notifyNode = screen.getByRole("button", { name: "行动类 短信推送" });
+    const updateNode = screen.getByRole("button", { name: "动作 更新订单" });
+    const notifyNode = screen.getByRole("button", { name: "动作 短信推送" });
     const coordinate = (node: HTMLElement) => {
       const match = node.getAttribute("transform")?.match(/\(([-\d.]+) ([-\d.]+)/);
       return { x: Number(match?.[1]), y: Number(match?.[2]) };
@@ -541,23 +541,23 @@ describe("ObjectTypeResourceGraph", () => {
     );
     renderGraph(false, { resourceScope: "actions" });
 
-    const notifyNode = await screen.findByRole("button", { name: "行动类 短信推送" });
+    const notifyNode = await screen.findByRole("button", { name: "动作 短信推送" });
     const initialNotifyPosition = notifyNode.getAttribute("transform");
-    const updateNode = screen.getByRole("button", { name: "行动类 更新订单" });
+    const updateNode = screen.getByRole("button", { name: "动作 更新订单" });
     const initialUpdatePosition = updateNode.getAttribute("transform");
     fireEvent.click(updateNode);
     const graph = screen.getByRole("img", { name: "销售订单的对象类关联图谱" });
 
-    expect(screen.queryByRole("dialog", { name: "行动类详情" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("dialog", { name: "动作详情" })).not.toBeInTheDocument();
     expect(await within(graph).findByText("触发 · 编辑")).toBeInTheDocument();
     expect(within(graph).getByText("订单金额 大于 100", { selector: "text" })).toBeInTheDocument();
     expect(within(graph).getByText("执行 · 工具")).toBeInTheDocument();
     expect(within(graph).getByText("订单核对工具", { selector: "text" })).toBeInTheDocument();
     expect(within(graph).getByText("影响 · 销售订单")).toBeInTheDocument();
     expect(within(graph).getByText("同步订单核对结果", { selector: "text" })).toBeInTheDocument();
-    expect(within(graph).getByRole("button", { name: "行动类 短信推送" })).toBeInTheDocument();
+    expect(within(graph).getByRole("button", { name: "动作 短信推送" })).toBeInTheDocument();
     expect(notifyNode).toHaveAttribute("transform", initialNotifyPosition);
-    const expandedUpdateNode = within(graph).getByRole("button", { name: "行动类 更新订单" });
+    const expandedUpdateNode = within(graph).getByRole("button", { name: "动作 更新订单" });
     expect(expandedUpdateNode).toHaveAttribute("transform", initialUpdatePosition);
     const nodeX = (node: Element) =>
       Number(node.getAttribute("transform")?.match(/translate\(([-\d.]+)/)?.[1]);
@@ -607,14 +607,14 @@ describe("ObjectTypeResourceGraph", () => {
     expect(executionNode).not.toHaveAttribute("transform", initialExecutionPosition);
     expect(impactEdge).not.toHaveAttribute("d", initialImpactEdge);
     const draggedExecutionPosition = executionNode!.getAttribute("transform");
-    expect(screen.queryByRole("dialog", { name: "行动类详情" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("dialog", { name: "动作详情" })).not.toBeInTheDocument();
 
     fireEvent.click(screen.getByRole("button", { name: "查看详情" }));
-    const drawer = screen.getByRole("dialog", { name: "行动类详情" });
+    const drawer = screen.getByRole("dialog", { name: "动作详情" });
     fireEvent.click(within(drawer).getByRole("button", { name: "Close" }));
     expect(await within(graph).findByText("触发 · 编辑")).toBeInTheDocument();
 
-    fireEvent.click(within(graph).getByRole("button", { name: "行动类 短信推送" }));
+    fireEvent.click(within(graph).getByRole("button", { name: "动作 短信推送" }));
     await waitFor(() => {
       expect(graph.querySelectorAll("[data-action-semantic-focus]")).toHaveLength(2);
     });
@@ -623,10 +623,10 @@ describe("ObjectTypeResourceGraph", () => {
     expect(graph.querySelectorAll('[data-action-edge-drag-handle="execution"]')).toHaveLength(2);
     expect(executionNode).toHaveAttribute("transform", draggedExecutionPosition);
 
-    fireEvent.click(within(graph).getByRole("button", { name: "行动类 更新订单" }));
+    fireEvent.click(within(graph).getByRole("button", { name: "动作 更新订单" }));
     expect(screen.getByText("更新订单", { selector: "strong" })).toBeInTheDocument();
     expect(graph.querySelectorAll("[data-action-semantic-focus]")).toHaveLength(2);
-    fireEvent.click(within(graph).getByRole("button", { name: "行动类 短信推送" }));
+    fireEvent.click(within(graph).getByRole("button", { name: "动作 短信推送" }));
 
     fireEvent.click(screen.getByRole("button", { name: "收起链路" }));
     await waitFor(() => {
@@ -634,32 +634,32 @@ describe("ObjectTypeResourceGraph", () => {
     });
     expect(graph.querySelector("[data-action-semantic-focus='update-order']")).not.toBeNull();
     expect(screen.getByText("已展开 1 条")).toBeInTheDocument();
-    expect(within(graph).getByRole("button", { name: "行动类 短信推送" })).toBeInTheDocument();
+    expect(within(graph).getByRole("button", { name: "动作 短信推送" })).toBeInTheDocument();
 
-    fireEvent.click(within(graph).getByRole("button", { name: "行动类 短信推送" }));
+    fireEvent.click(within(graph).getByRole("button", { name: "动作 短信推送" }));
     await screen.findByRole("button", { name: "全部收起" });
     fireEvent.click(screen.getByRole("button", { name: "全部收起" }));
     expect(graph.querySelectorAll("[data-action-semantic-focus]")).toHaveLength(0);
-    expect(within(graph).getByRole("button", { name: "行动类 更新订单" })).toBeInTheDocument();
-    expect(within(graph).getByRole("button", { name: "行动类 短信推送" })).toBeInTheDocument();
+    expect(within(graph).getByRole("button", { name: "动作 更新订单" })).toBeInTheDocument();
+    expect(within(graph).getByRole("button", { name: "动作 短信推送" })).toBeInTheDocument();
   });
 
   it.each(["request failure", "empty response"] as const)(
     "does not render fallback semantics when action details have a %s",
     async (failureKind) => {
       if (failureKind === "request failure") {
-        mocks.getActionDetail.mockRejectedValue(new Error("行动详情服务不可用"));
+        mocks.getActionDetail.mockRejectedValue(new Error("动作详情服务不可用"));
       } else {
         mocks.getActionDetail.mockResolvedValue(null);
       }
       renderGraph(false, { resourceScope: "actions" });
 
       const graph = screen.getByRole("img", { name: "销售订单的对象类关联图谱" });
-      fireEvent.click(await within(graph).findByRole("button", { name: "行动类 更新订单" }));
+      fireEvent.click(await within(graph).findByRole("button", { name: "动作 更新订单" }));
 
-      expect(await screen.findByText(/行动类“更新订单”详情加载失败/)).toBeInTheDocument();
+      expect(await screen.findByText(/动作“更新订单”详情加载失败/)).toBeInTheDocument();
       expect(graph.querySelectorAll("[data-action-semantic]")).toHaveLength(0);
-      expect(within(graph).getByRole("button", { name: "行动类 更新订单" })).toBeInTheDocument();
+      expect(within(graph).getByRole("button", { name: "动作 更新订单" })).toBeInTheDocument();
       expect(screen.queryByText("已展开 1 条")).not.toBeInTheDocument();
     },
   );
@@ -674,7 +674,7 @@ describe("ObjectTypeResourceGraph", () => {
     mocks.listActions.mockResolvedValue({ entries: [action, notifyAction], totalCount: 2 });
     mocks.getActionDetail.mockImplementation((_networkId: string, actionId: string) =>
       actionId === notifyAction.id
-        ? Promise.reject(new Error("行动详情服务不可用"))
+        ? Promise.reject(new Error("动作详情服务不可用"))
         : Promise.resolve({
             ...action,
             affect: { comment: "同步订单核对结果", objectTypeId: "order" },
@@ -690,11 +690,11 @@ describe("ObjectTypeResourceGraph", () => {
     renderGraph(false, { resourceScope: "actions" });
 
     const graph = screen.getByRole("img", { name: "销售订单的对象类关联图谱" });
-    fireEvent.click(await within(graph).findByRole("button", { name: "行动类 更新订单" }));
+    fireEvent.click(await within(graph).findByRole("button", { name: "动作 更新订单" }));
     expect(await screen.findByText("已展开 1 条")).toBeInTheDocument();
-    fireEvent.click(within(graph).getByRole("button", { name: "行动类 短信推送" }));
+    fireEvent.click(within(graph).getByRole("button", { name: "动作 短信推送" }));
 
-    expect(await screen.findByText(/行动类“短信推送”详情加载失败/)).toBeInTheDocument();
+    expect(await screen.findByText(/动作“短信推送”详情加载失败/)).toBeInTheDocument();
     expect(screen.getByText("已展开 1 条")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "收起链路" })).toBeInTheDocument();
     expect(graph.querySelector("[data-action-semantic-focus='update-order']")).not.toBeNull();
@@ -817,9 +817,9 @@ describe("ObjectTypeResourceGraph", () => {
       resourceScope: "actions",
     });
 
-    fireEvent.click(await screen.findByRole("button", { name: "行动类 更新订单" }));
+    fireEvent.click(await screen.findByRole("button", { name: "动作 更新订单" }));
     fireEvent.click(await screen.findByRole("button", { name: "查看详情" }));
-    const drawer = screen.getByRole("dialog", { name: "行动类详情" });
+    const drawer = screen.getByRole("dialog", { name: "动作详情" });
 
     expect(within(drawer).getByRole("button", { name: "详情" })).toBeInTheDocument();
     expect(within(drawer).getByRole("button", { name: "申请权限" })).toHaveAttribute(
@@ -847,7 +847,7 @@ describe("ObjectTypeResourceGraph", () => {
       resourceScope: "actions",
     });
 
-    const drawer = await screen.findByRole("dialog", { name: "行动类详情" });
+    const drawer = await screen.findByRole("dialog", { name: "动作详情" });
     expect(within(drawer).getByText("更新订单")).toBeInTheDocument();
   });
 
@@ -946,7 +946,7 @@ describe("ObjectTypeResourceGraph", () => {
     renderGraph();
 
     const metricGroup = await screen.findByRole("button", { name: "展开 指标 1" });
-    const actionGroup = screen.getByRole("button", { name: "展开 行动类 1" });
+    const actionGroup = screen.getByRole("button", { name: "展开 动作 1" });
     const graph = screen.getByRole("img", { name: "销售订单的对象类关联图谱" });
     vi.spyOn(graph, "getBoundingClientRect").mockReturnValue({
       bottom: 620,
@@ -981,9 +981,9 @@ describe("ObjectTypeResourceGraph", () => {
   it("keeps an action node attached to its group after a click without dragging", async () => {
     renderGraph();
 
-    const actionGroup = await screen.findByRole("button", { name: "展开 行动类 1" });
+    const actionGroup = await screen.findByRole("button", { name: "展开 动作 1" });
     fireEvent.click(actionGroup);
-    const actionNode = screen.getByRole("button", { name: "行动类 更新订单" });
+    const actionNode = screen.getByRole("button", { name: "动作 更新订单" });
     const graph = screen.getByRole("img", { name: "销售订单的对象类关联图谱" });
     vi.spyOn(graph, "getBoundingClientRect").mockReturnValue({
       bottom: 620,
@@ -1158,11 +1158,11 @@ describe("ObjectTypeResourceGraph", () => {
     expect(screen.getByText("关系类服务不可用")).toBeInTheDocument();
     await waitFor(() => {
       expect(screen.getByRole("button", { name: "展开 指标 1" })).toBeInTheDocument();
-      expect(screen.getByRole("button", { name: "展开 行动类 1" })).toBeInTheDocument();
+      expect(screen.getByRole("button", { name: "展开 动作 1" })).toBeInTheDocument();
     });
     fireEvent.click(screen.getByRole("button", { name: "展开 指标 1" }));
     expect(screen.getByRole("button", { name: "指标 订单金额" })).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "展开 行动类 1" }));
-    expect(screen.getByRole("button", { name: "行动类 更新订单" })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "展开 动作 1" }));
+    expect(screen.getByRole("button", { name: "动作 更新订单" })).toBeInTheDocument();
   });
 });

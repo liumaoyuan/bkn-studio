@@ -125,7 +125,7 @@ export function WorkspaceResourceSection({
         />
       );
     case "action-types":
-      return <ActionTypeListPanel key={networkId} networkId={networkId} />;
+      return <ActionTypeListPanel key={networkId} networkId={networkId} canModify={canModify} />;
     case "rules":
       return (
         <RuleListPanel

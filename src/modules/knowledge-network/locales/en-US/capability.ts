@@ -80,21 +80,21 @@ export const capabilityPart = {
   capabilityColumnName: "Name",
   capabilityColumnStatus: "Status",
   capabilityColumnReferences: "Referenced by",
-  capabilitySourceActionType: "Action type [{{names}}]",
+  capabilitySourceActionType: "Action [{{names}}]",
   capabilitySourceObjectType: "Object type [{{names}}]",
   capabilityDetachBlockedHint:
-    "This capability is here because an object type or an action type points at it, so there is no mount to release. Change the referencing type instead.",
+    "This capability is here because an object type or an action points at it, so there is no mount to release. Change the referencing type instead.",
   capabilityDetachKeptByReference:
-    "The manual mount is gone; the capability stays listed because an object type or an action type still references it.",
+    "The manual mount is gone; the capability stays listed because an object type or an action still references it.",
   capabilityDeleteFunction: "Delete",
   capabilityDeleteFunctionConfirmTitle: "Delete this function?",
   capabilityDeleteFunctionConfirmContent:
     "The network can no longer call the function. The function asset itself stays untouched.",
   capabilityDeleteFunctionSuccess: "Deleted",
   capabilityDeleteFunctionBlockedHint:
-    "This function is here because an object type or an action type points at it, so there is no mount to delete. Change the referencing type instead.",
+    "This function is here because an object type or an action points at it, so there is no mount to delete. Change the referencing type instead.",
   capabilityDeleteFunctionKeptByReference:
-    "The manual mount is gone; the function stays listed because an object type or an action type still references it.",
+    "The manual mount is gone; the function stays listed because an object type or an action still references it.",
   capabilityColumnComment: "Comment",
   capabilityColumnDescription: "Description",
   capabilityColumnInputParameters: "Input parameters",

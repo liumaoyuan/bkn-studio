@@ -366,8 +366,40 @@ describe("object-type.service · validateKnowledgeNetworkObjectType", () => {
       expect.any(Object),
     );
   });
+
+  it("keeps existing groups and tags without fetching the group list during edits", async () => {
+    postMock.mockResolvedValue({ data: { valid: true } });
+    const { validateKnowledgeNetworkObjectType } =
+      await import("@/modules/knowledge-network/services/object-type.service");
+
+    await validateKnowledgeNetworkObjectType(
+      "kn-1",
+      {
+        color: "#1677ff",
+        conceptGroupIds: ["sales"],
+        conceptGroupNames: ["Sales"],
+        description: "Updated",
+        name: "Orders",
+        tags: ["legacy"],
+      },
+      "orders",
+    );
+
+    expect(getMock).not.toHaveBeenCalled();
+    expect(postMock).toHaveBeenCalledWith(
+      "/bkn-backend/v1/knowledge-networks/kn-1/object-types/validation?import_mode=overwrite",
+      {
+        entries: [
+          expect.objectContaining({
+            concept_groups: [{ id: "sales", name: "Sales" }],
+            tags: ["legacy"],
+          }),
+        ],
+      },
+    );
+  });
+
   it("validates the mapped object type before mutation", async () => {
-    getMock.mockResolvedValue({ data: { entries: [] } });
     postMock.mockResolvedValue({ data: undefined });
     const { validateKnowledgeNetworkObjectType } =
       await import("@/modules/knowledge-network/services/object-type.service");
@@ -396,6 +428,7 @@ describe("object-type.service · validateKnowledgeNetworkObjectType", () => {
       tags: [],
     });
 
+    expect(getMock).not.toHaveBeenCalled();
     expect(postMock).toHaveBeenCalledWith(
       "/bkn-backend/v1/knowledge-networks/kn-1/object-types/validation",
       expect.any(Object),

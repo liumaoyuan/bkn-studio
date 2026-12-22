@@ -104,6 +104,29 @@ export async function listFixedActionTypes(networkId: string) {
   return response.data.entries.filter(({ id }) => isFixedActionId(id));
 }
 
+export type FixedActionResult = {
+  action_type_id: string;
+  status: string;
+  warnings?: string[];
+  rule_feedback?: {
+    status: string;
+    differing_fields?: string[];
+    final_properties?: Record<string, unknown>;
+  };
+};
+
+export async function executeFixedAction(
+  networkId: string,
+  actionId: string,
+  parameters: Record<string, unknown>,
+) {
+  const { data } = await http.post<FixedActionResult>(
+    `/bkn-backend/v1/knowledge-networks/${networkId}/action-types/execute-fixed`,
+    { action_id: actionId, parameters, confirmed: true },
+  );
+  return data;
+}
+
 export async function listKnowledgeNetworkActionTypes(networkId: string) {
   if (useMock) {
     return wait(

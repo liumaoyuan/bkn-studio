@@ -116,8 +116,14 @@ function normalizeSampleRows(rows: Array<Record<string, unknown>> | undefined) {
 
 async function resolveObjectTypeConceptGroups(
   networkId: string,
-  conceptGroupIds: string[],
+  { conceptGroupIds, conceptGroupNames }: KnowledgeNetworkObjectTypeMutationPayload,
 ): Promise<Array<{ id: string; name: string }>> {
+  if (!conceptGroupIds.length) return [];
+  // Preserve the original associations even when the editor cannot list every group.
+  if (conceptGroupNames && conceptGroupNames.length === conceptGroupIds.length) {
+    return conceptGroupIds.map((id, index) => ({ id, name: conceptGroupNames[index] ?? id }));
+  }
+
   const groups = await listKnowledgeNetworkConceptGroups(networkId);
 
   return groups
@@ -530,7 +536,7 @@ export async function createKnowledgeNetworkObjectType(
     return nextItem;
   }
 
-  const conceptGroups = await resolveObjectTypeConceptGroups(networkId, input.conceptGroupIds);
+  const conceptGroups = await resolveObjectTypeConceptGroups(networkId, input);
   const payload = buildBackendObjectTypePayload(input, conceptGroups);
 
   const response = await http.post<SingleEntryResponse<BackendObjectType> | Array<{ id?: string }>>(
@@ -603,7 +609,7 @@ export async function updateKnowledgeNetworkObjectType(
     return (mockObjectTypes[networkId] ?? []).find((item) => item.id === objectTypeId) ?? null;
   }
 
-  const conceptGroups = await resolveObjectTypeConceptGroups(networkId, input.conceptGroupIds);
+  const conceptGroups = await resolveObjectTypeConceptGroups(networkId, input);
   const payload = buildBackendObjectTypePayload(input, conceptGroups, objectTypeId);
 
   const response = await http.put<SingleEntryResponse<BackendObjectType>>(
@@ -627,7 +633,7 @@ export async function validateKnowledgeNetworkObjectType(
     return;
   }
 
-  const conceptGroups = await resolveObjectTypeConceptGroups(networkId, input.conceptGroupIds);
+  const conceptGroups = await resolveObjectTypeConceptGroups(networkId, input);
   const payload = buildBackendObjectTypePayload(input, conceptGroups, objectTypeId);
   const mode = objectTypeId ? "?import_mode=overwrite" : "";
   const response = await http.post<{ valid: boolean; detail?: string }>(

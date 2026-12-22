@@ -21,7 +21,7 @@ import {
   ThunderboltOutlined,
   UserOutlined,
 } from "@ant-design/icons";
-import { Empty, Spin, Table, Tag, Tooltip } from "antd";
+import { Empty, Spin, Table, Tooltip } from "antd";
 import type { ColumnsType } from "antd/es/table";
 import { useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -124,25 +124,6 @@ export function WorkspaceOverviewSection({
             <span>{record.name}</span>
           </div>
         ),
-      },
-      {
-        dataIndex: "tags",
-        key: "tags",
-        title: t("common.tag"),
-        width: 180,
-        render: (value: string[]) => {
-          if (!value?.length) {
-            return "--";
-          }
-
-          return (
-            <div className={styles.tableTags}>
-              {value.map((tag) => (
-                <Tag key={tag}>{tag}</Tag>
-              ))}
-            </div>
-          );
-        },
       },
       {
         dataIndex: "updaterName",

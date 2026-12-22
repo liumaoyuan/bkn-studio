@@ -21,21 +21,27 @@ import type { KnowledgeNetworkObjectTypeRecord } from "../../types/knowledge-net
 import { ObjectTypeGraphSidebar } from "../shared/ObjectTypeGraphSidebar";
 import graphStyles from "../shared/ResourceGraphExplorer.module.css";
 import listStyles from "../shared/ResourceListPanel.module.css";
+import { FixedActionRunModal } from "./FixedActionRunModal";
 import styles from "./ActionTypeListPanel.module.css";
 
 const OBJECT_PAGE_SIZE = 10;
 type ObjectAppearance = Pick<KnowledgeNetworkObjectTypeRecord, "icon" | "color">;
 
 export function FixedActionTable({
+  networkId,
+  canModify,
   actions,
   loading,
   compact,
 }: {
+  networkId: string;
+  canModify: boolean;
   actions: FixedAction[];
   loading: boolean;
   compact?: boolean;
 }) {
   const { t } = useTranslation();
+  const [runningAction, setRunningAction] = useState<FixedAction>();
   const [detailId, setDetailId] = useState<string>();
   const detail = actions.find((action) => action.id === detailId);
   const actionName = (item: FixedAction) => t(`knowledgeNetwork.fixedAction_${item.id.split(":")[1]}`);
@@ -81,15 +87,29 @@ export function FixedActionTable({
             title: t("common.actions"),
             key: "actions",
             fixed: "right",
-            width: 112,
+            width: canModify ? 168 : 112,
             render: (_, item) => (
-              <Button type="link" size="small" onClick={() => setDetailId(item.id)}>
-                {t("common.viewDetails")}
-              </Button>
+              <Space size={0}>
+                <Button type="link" size="small" onClick={() => setDetailId(item.id)}>
+                  {t("common.viewDetails")}
+                </Button>
+                {canModify && (
+                  <Button type="link" size="small" onClick={() => setRunningAction(item)}>
+                    {t("knowledgeNetwork.fixedRun")}
+                  </Button>
+                )}
+              </Space>
             ),
           },
         ]}
       />
+      {runningAction && canModify && (
+        <FixedActionRunModal
+          action={runningAction}
+          networkId={networkId}
+          onClose={() => setRunningAction(undefined)}
+        />
+      )}
       <Drawer
         destroyOnHidden
         title={t("knowledgeNetwork.actionTypeDetailTitle")}
@@ -148,7 +168,10 @@ export function FixedActionTable({
   );
 }
 
-export function ActionTypeListPanel({ networkId }: { networkId: string }) {
+export function ActionTypeListPanel({ networkId, canModify = false }: {
+  networkId: string;
+  canModify?: boolean;
+}) {
   const { t } = useTranslation();
   const [actions, setActions] = useState<FixedAction[]>([]);
   const [appearances, setAppearances] = useState<Map<string, ObjectAppearance>>(new Map());
@@ -227,11 +250,7 @@ export function ActionTypeListPanel({ networkId }: { networkId: string }) {
   const failed = !loading && actions.length === 0;
   return (
     <section className={`${listStyles.page} ${listStyles.objectTypePage} ${graphStyles.panelPage} ${styles.page}`}>
-      <Alert
-        type={failed ? "error" : "info"}
-        showIcon
-        message={t(failed ? "knowledgeNetwork.fixedLoadError" : "knowledgeNetwork.fixedInfo")}
-      />
+      {failed && <Alert type="error" showIcon message={t("knowledgeNetwork.fixedLoadError")} />}
       <div className={`${graphStyles.graphLayout} ${styles.layout}`}>
         <ObjectTypeGraphSidebar
           beforeList={
@@ -294,7 +313,14 @@ export function ActionTypeListPanel({ networkId }: { networkId: string }) {
           </div>
           <div className={styles.actionBody}>
             <div className={`${listStyles.tableCard} ${styles.actionTable}`}>
-              <FixedActionTable key={scope} actions={visible} loading={loading} compact />
+              <FixedActionTable
+                key={scope}
+                networkId={networkId}
+                canModify={canModify}
+                actions={visible}
+                loading={loading}
+                compact
+              />
             </div>
           </div>
         </div>

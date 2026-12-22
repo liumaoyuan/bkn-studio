@@ -22,10 +22,6 @@ import {
 } from "@/modules/knowledge-network/components/relation-type/mapping-utils";
 import { DEFAULT_RESOURCE_COLOR } from "@/modules/knowledge-network/components/shared/ResourceColorSelect";
 import { ResourceFormStepsShell } from "@/modules/knowledge-network/components/shared/ResourceFormStepsShell";
-import {
-  ResourceTagsSelect,
-  validateKnowledgeNetworkTags,
-} from "@/modules/knowledge-network/components/shared/ResourceTagsSelect";
 import { knowledgeNetworkReturnPath } from "@/modules/knowledge-network/lib/knowledge-network-navigation";
 import {
   createKnowledgeNetworkRelationType,
@@ -54,7 +50,6 @@ type BasicFormValues = {
   description: string;
   id?: string;
   name: string;
-  tags: string[];
 };
 
 type RelationTypeFormSceneProps = {
@@ -71,6 +66,7 @@ export function RelationTypeFormScene({ mode }: RelationTypeFormSceneProps) {
     relationTypeId?: string;
   }>();
   const [basicForm] = Form.useForm<BasicFormValues>();
+  const [originalTags, setOriginalTags] = useState<string[]>([]);
   const [loading, setLoading] = useState(mode === "edit");
   const [submitting, setSubmitting] = useState(false);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -125,12 +121,12 @@ export function RelationTypeFormScene({ mode }: RelationTypeFormSceneProps) {
             throw new Error(t("common.notFound"));
           }
 
+          setOriginalTags(detail.tags ?? []);
           const nextBasic: BasicFormValues = {
             color: detail.color,
             description: detail.description,
             id: detail.id,
             name: detail.name,
-            tags: detail.tags,
           };
           const nextMapping: RelationTypeMappingFormValues = {
             mappingMode: detail.mappingMode,
@@ -288,7 +284,7 @@ export function RelationTypeFormScene({ mode }: RelationTypeFormSceneProps) {
       mappingRules: normalizedMapping.mappingRules,
       name: resolvedBasic.name,
       sourceObjectTypeId: normalizedMapping.mappingRules.sourceObjectTypeId,
-      tags: resolvedBasic.tags,
+      tags: mode === "edit" ? originalTags : [],
       targetObjectTypeId: normalizedMapping.mappingRules.targetObjectTypeId,
     };
 
@@ -360,7 +356,6 @@ export function RelationTypeFormScene({ mode }: RelationTypeFormSceneProps) {
             initialValues={{
               description: "",
               name: "",
-              tags: [],
             }}
             labelAlign="left"
             labelCol={{ span: 4 }}
@@ -397,17 +392,6 @@ export function RelationTypeFormScene({ mode }: RelationTypeFormSceneProps) {
               ]}
             >
               <Input disabled={mode === "edit"} />
-            </Form.Item>
-            <Form.Item
-              label={t("common.tag")}
-              name="tags"
-              rules={[
-                {
-                  validator: (rule, value) => validateKnowledgeNetworkTags(t, rule, value),
-                },
-              ]}
-            >
-              <ResourceTagsSelect />
             </Form.Item>
             <Form.Item label={t("knowledgeNetwork.descriptionField")} name="description">
               <Input.TextArea autoSize={{ minRows: 6, maxRows: 10 }} maxLength={1000} showCount />

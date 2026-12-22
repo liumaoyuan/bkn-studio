@@ -29,6 +29,7 @@ const JSON_EXAMPLES: Record<string, string> = {
 };
 
 type Props = {
+  manual?: boolean;
   networkId?: string;
   relations?: RuleRelationScopeSource[];
   actionTypes: FixedActionOption[];
@@ -41,7 +42,7 @@ type Props = {
 };
 
 export function RuleActionEditor({
-  networkId, relations = [],
+  manual = false, networkId, relations = [],
   actionTypes, branchProperties, disabled, objectTypes, subjectId, onChange, value,
 }: Props) {
   const { t } = useTranslation();
@@ -119,7 +120,7 @@ export function RuleActionEditor({
       {value && !selected && actionTypes.length > 0 && (
         <Alert showIcon type="warning" message={t("knowledgeNetwork.fixedLegacy")} />
       )}
-      <Select
+      {!manual && <Select
         disabled={disabled}
         options={actionTypes}
         value={selected?.value}
@@ -136,7 +137,7 @@ export function RuleActionEditor({
             })),
           });
         }}
-      />
+      />}
       {selected?.value === CREATE_RELATION_INSTANCE && action ? (
         <RelationInstanceInputs
           networkId={networkId} relations={relations} subjectId={subjectId} objectTypes={objectTypes}
@@ -144,7 +145,7 @@ export function RuleActionEditor({
         />
       ) : (
         <>
-          {selected?.value.startsWith("builtin:delete_instance:") && (
+          {!manual && selected?.value.startsWith("builtin:delete_instance:") && (
             <Alert showIcon type="warning" message={t("knowledgeNetwork.fixedDeleteInfo")} />
           )}
           {optional.length > 0 && (
@@ -182,7 +183,7 @@ export function RuleActionEditor({
                     onClick={() => assign(p.name)}>{t("common.delete")}</Button>}
                 </Space>
                 <div className={styles.controls}>
-                  <Select<string> disabled={disabled} value={boundKey ? "subject_key" : source?.kind || "const"}
+                  {!manual && <Select<string> disabled={disabled} value={boundKey ? "subject_key" : source?.kind || "const"}
                     options={[
                       { value: "const", label: t("knowledgeNetwork.ruleActionValueConst") },
                       { value: "instance_property", label: t("knowledgeNetwork.ruleActionValueInstanceProperty") },
@@ -192,7 +193,7 @@ export function RuleActionEditor({
                     onChange={(kind) => assign(p.name, kind === "const"
                       ? { kind, value: "" }
                       : { kind: "instance_property", property: kind === "subject_key" ? p.name : "" })}
-                  />
+                  />}
                   {!boundKey && input(p, source)}
                 </div>
               </div>

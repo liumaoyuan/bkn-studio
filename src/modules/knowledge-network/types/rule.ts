@@ -316,7 +316,7 @@ export type RuleListResult = {
 };
 
 /** The instance write that fired an automatic rule run. Deleting an instance does not trigger. */
-export type RuleRunLogTriggerEvent = "create" | "update" | "delete";
+export type RuleRunLogTriggerEvent = "create" | "update" | "delete" | "manual";
 
 /**
  * A run log state. `running`, `unmatched` and `error` are not execution outcomes: the rule is
@@ -325,8 +325,12 @@ export type RuleRunLogTriggerEvent = "create" | "update" | "delete";
 export type RuleRunLogStatus =
   "running" | "unmatched" | "succeeded" | "partial" | "failed" | "skipped" | "accepted" | "error";
 
-/** One automatic rule execution against one instance, produced by an instance create or update. */
+/** A single rule evaluation in a manual or instance-triggered chain. */
 export type RuleRunLog = {
+  chainId?: string;
+  parentRunId?: string;
+  depth?: number;
+  skipReason?: string;
   id: string;
   knId: string;
   branch: string;
@@ -353,6 +357,7 @@ export type RuleRunLog = {
 };
 
 export type RuleRunLogQuery = {
+  chainId?: string;
   page?: number;
   pageSize?: number;
   triggerEvent?: RuleRunLogTriggerEvent;

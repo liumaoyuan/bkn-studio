@@ -19,10 +19,6 @@ import {
   ResourceColorSelect,
 } from "@/modules/knowledge-network/components/shared/ResourceColorSelect";
 import {
-  ResourceTagsSelect,
-  validateKnowledgeNetworkTags,
-} from "@/modules/knowledge-network/components/shared/ResourceTagsSelect";
-import {
   createKnowledgeNetworkConceptGroup,
   getKnowledgeNetworkConceptGroup,
   updateKnowledgeNetworkConceptGroup,
@@ -43,7 +39,8 @@ export function ConceptGroupFormScene({ mode }: ConceptGroupFormSceneProps) {
     conceptGroupId?: string;
     networkId: string;
   }>();
-  const [form] = Form.useForm<ConceptGroupMutationPayload>();
+  const [form] = Form.useForm<Omit<ConceptGroupMutationPayload, "tags">>();
+  const [originalTags, setOriginalTags] = useState<string[]>([]);
   const [loading, setLoading] = useState(mode === "edit");
   const [submitting, setSubmitting] = useState(false);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -66,11 +63,11 @@ export function ConceptGroupFormScene({ mode }: ConceptGroupFormSceneProps) {
           throw new Error(t("common.notFound"));
         }
 
+        setOriginalTags(detail.tags ?? []);
         form.setFieldsValue({
           color: detail.color ?? DEFAULT_RESOURCE_COLOR,
           description: detail.description,
           name: detail.name,
-          tags: detail.tags ?? [],
         });
         setPageTitle(detail.name);
       } catch (error) {
@@ -85,7 +82,10 @@ export function ConceptGroupFormScene({ mode }: ConceptGroupFormSceneProps) {
 
   const handleSubmit = async () => {
     try {
-      const values = await form.validateFields();
+      const values = {
+        ...(await form.validateFields()),
+        tags: mode === "edit" ? originalTags : [],
+      };
 
       setSubmitting(true);
       if (mode === "edit" && conceptGroupId) {
@@ -141,7 +141,6 @@ export function ConceptGroupFormScene({ mode }: ConceptGroupFormSceneProps) {
             color: DEFAULT_RESOURCE_COLOR,
             description: "",
             name: "",
-            tags: [],
           }}
           labelAlign="left"
           labelCol={{ flex: "160px" }}
@@ -165,17 +164,6 @@ export function ConceptGroupFormScene({ mode }: ConceptGroupFormSceneProps) {
           </Form.Item>
           <Form.Item label={t("knowledgeNetwork.color")} name="color">
             <ResourceColorSelect inModal={false} />
-          </Form.Item>
-          <Form.Item
-            label={t("common.tag")}
-            name="tags"
-            rules={[
-              {
-                validator: (rule, value) => validateKnowledgeNetworkTags(t, rule, value),
-              },
-            ]}
-          >
-            <ResourceTagsSelect />
           </Form.Item>
           <Form.Item label={t("knowledgeNetwork.descriptionField")} name="description">
             <Input.TextArea autoSize={{ minRows: 6, maxRows: 10 }} maxLength={1000} showCount />

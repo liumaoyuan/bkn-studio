@@ -33,10 +33,6 @@ import {
   ResourceColorSelect,
 } from "@/modules/knowledge-network/components/shared/ResourceColorSelect";
 import { ResourceFormStepsShell } from "@/modules/knowledge-network/components/shared/ResourceFormStepsShell";
-import {
-  ResourceTagsSelect,
-  validateKnowledgeNetworkTags,
-} from "@/modules/knowledge-network/components/shared/ResourceTagsSelect";
 import { buildActionTypeKindSelectOptions } from "@/modules/knowledge-network/constants/action-type-kinds";
 import { knowledgeNetworkReturnPath } from "@/modules/knowledge-network/lib/knowledge-network-navigation";
 import {
@@ -69,7 +65,6 @@ type BasicFormValues = {
   id?: string;
   name: string;
   objectTypeId: string;
-  tags: string[];
 };
 
 type ActionTypeFormSceneProps = {
@@ -86,6 +81,7 @@ export function ActionTypeFormScene({ mode }: ActionTypeFormSceneProps) {
     networkId: string;
   }>();
   const [basicForm] = Form.useForm<BasicFormValues>();
+  const [originalTags, setOriginalTags] = useState<string[]>([]);
   const [loading, setLoading] = useState(mode === "edit");
   const [submitting, setSubmitting] = useState(false);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -183,6 +179,7 @@ export function ActionTypeFormScene({ mode }: ActionTypeFormSceneProps) {
             throw new Error(t("common.notFound"));
           }
 
+          setOriginalTags(detail.tags ?? []);
           const nextBasic: BasicFormValues = {
             actionKind: detail.actionKind,
             affectComment: detail.affect?.comment ?? "",
@@ -193,7 +190,6 @@ export function ActionTypeFormScene({ mode }: ActionTypeFormSceneProps) {
             id: detail.id,
             name: detail.name,
             objectTypeId: detail.objectTypeId,
-            tags: detail.tags,
           };
           const selectedObjectTypes = await Promise.all(
             Array.from(
@@ -288,7 +284,7 @@ export function ActionTypeFormScene({ mode }: ActionTypeFormSceneProps) {
       id: resolvedBasic.id,
       name: resolvedBasic.name,
       objectTypeId: resolvedBasic.objectTypeId,
-      tags: resolvedBasic.tags,
+      tags: mode === "edit" ? originalTags : [],
     };
 
     setSubmitting(true);
@@ -319,7 +315,6 @@ export function ActionTypeFormScene({ mode }: ActionTypeFormSceneProps) {
             color: DEFAULT_RESOURCE_COLOR,
             description: "",
             name: "",
-            tags: [],
           }}
           layout="vertical"
           requiredMark
@@ -367,26 +362,9 @@ export function ActionTypeFormScene({ mode }: ActionTypeFormSceneProps) {
                 </Form.Item>
               </Col>
             </Row>
-            <Row gutter={24}>
-              <Col span={12}>
-                <Form.Item
-                  label={t("common.tag")}
-                  name="tags"
-                  rules={[
-                    {
-                      validator: (rule, value) => validateKnowledgeNetworkTags(t, rule, value),
-                    },
-                  ]}
-                >
-                  <ResourceTagsSelect />
-                </Form.Item>
-              </Col>
-              <Col span={12}>
-                <Form.Item label={t("knowledgeNetwork.color")} name="color">
-                  <ResourceColorSelect inModal={false} />
-                </Form.Item>
-              </Col>
-            </Row>
+            <Form.Item label={t("knowledgeNetwork.color")} name="color">
+              <ResourceColorSelect inModal={false} />
+            </Form.Item>
             <Form.Item label={t("knowledgeNetwork.descriptionField")} name="description">
               <Input.TextArea
                 autoSize={{ minRows: 4, maxRows: 8 }}

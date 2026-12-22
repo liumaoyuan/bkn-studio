@@ -30,7 +30,6 @@ import {
   ObjectTypeResourceGraph,
   type ObjectTypeGraphSelectedResource,
 } from "@/modules/knowledge-network/components/object-type/ObjectTypeResourceGraph";
-import { ResourceTagList } from "@/modules/knowledge-network/components/shared/ResourceTagList";
 import { ResourcePermissionRequestAction } from "@/modules/knowledge-network/components/shared/ResourcePermissionRequestAction";
 import { canRequestResourcePermission } from "@/modules/knowledge-network/components/shared/resource-permission-request";
 import { KnowledgeNetworkAuthorizationActionLabel } from "@/modules/knowledge-network/components/shared/KnowledgeNetworkAuthorizationActionLabel";
@@ -512,14 +511,6 @@ export function RelationTypeListPanel({
       render: (value: string, record) => renderObjectTypeLink(record.targetObjectTypeId, value),
     },
     {
-      dataIndex: "tags",
-      key: "tags",
-      title: t("common.tag"),
-      width: 160,
-      render: (value: string[]) =>
-        value.length > 0 ? <ResourceTagList tags={value} /> : t("knowledgeNetwork.noTags"),
-    },
-    {
       dataIndex: "mappingMode",
       key: "mappingMode",
       title: t("knowledgeNetwork.relationTypeMappingMode"),
@@ -804,7 +795,7 @@ export function RelationTypeListPanel({
                     }
                   : undefined
               }
-              scroll={{ x: 1280 }}
+              scroll={{ x: 1120 }}
               size="middle"
             />
           </div>

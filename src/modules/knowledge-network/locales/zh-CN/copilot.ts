@@ -48,7 +48,7 @@ export const copilotPart = {
   copilotDraftTitle: "本体草案",
   copilotDraftSummary: "{{objects}} 个对象类型 · {{relations}} 条关系",
   copilotBindingHint: "已推断数据绑定：{{bound}}/{{total}} 个对象匹配到来源表",
-  copilotActionTypes: "行动类型 · {{count}}",
+  copilotActionTypes: "动作 · {{count}}",
   copilotRiskTypes: "风险类型 · {{count}}",
   copilotActionTypeAdd: "新增",
   copilotActionTypeModify: "修改",

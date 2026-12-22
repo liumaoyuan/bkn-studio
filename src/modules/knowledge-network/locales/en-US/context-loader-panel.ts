@@ -22,7 +22,7 @@ export const contextLoaderPanelPart = {
       },
       model: {
         label: "Knowledge Model Search",
-        description: "Semantic search, object types, relation types, action types, and metrics",
+        description: "Semantic search, object types, relation types, actions, and metrics",
       },
       query: {
         label: "Object Instances and Subgraphs",
@@ -59,7 +59,7 @@ export const contextLoaderPanelPart = {
       search_schema: "Semantic Search",
       get_object_types: "Object Type Definitions",
       get_relation_types: "Relation Type Definitions",
-      get_action_types: "Action Type Definitions",
+      get_action_types: "Action Definitions",
       get_metric_types: "Metric Definitions",
       query_object_instance: "Object Instance Query",
       query_instance_subgraph: "Relation Subgraph Query",
@@ -68,6 +68,8 @@ export const contextLoaderPanelPart = {
       run_sql: "SQL Data Query",
       get_logic_properties_values: "Logical Attribute Calculation",
       get_action_info: "Action Tool Recall",
+      list_fixed_actions: "List Fixed Actions",
+      execute_fixed_action: "Execute Fixed Action",
       execute_action: "Execute Action",
       get_action_execution: "Action Execution Result",
       list_action_execution: "Action Execution History",

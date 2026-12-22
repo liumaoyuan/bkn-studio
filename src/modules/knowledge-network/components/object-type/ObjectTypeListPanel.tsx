@@ -13,7 +13,7 @@ import {
   SearchOutlined,
   SortAscendingOutlined,
 } from "@ant-design/icons";
-import { Dropdown, Empty, Input, Segmented, Select, Spin, Table } from "antd";
+import { Dropdown, Empty, Input, Segmented, Spin, Table } from "antd";
 import type { MenuProps, TableProps } from "antd";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -42,7 +42,6 @@ import {
 import { isMediaEvidenceObjectType } from "@/modules/knowledge-network/lib/media-evidence-preview";
 import { renderResourceIcon } from "@/modules/knowledge-network/components/shared/ResourceIconSelect";
 import { KnowledgeNetworkAuthorizationActionLabel } from "@/modules/knowledge-network/components/shared/KnowledgeNetworkAuthorizationActionLabel";
-import { ResourceTagList } from "@/modules/knowledge-network/components/shared/ResourceTagList";
 import { ResourcePermissionRequestAction } from "@/modules/knowledge-network/components/shared/ResourcePermissionRequestAction";
 import {
   canRequestResourcePermission,
@@ -115,7 +114,6 @@ export function ObjectTypeListPanel({
   const { modal } = useAppServices();
   const canAuthorizeChildren = useKnowledgeNetworkCanOperate(networkId, "authorize");
   const [keyword, setKeyword] = useState(() => searchParams.get("q") ?? "");
-  const [selectedTag, setSelectedTag] = useState(() => searchParams.get("tag") ?? "all");
   const [sortBy, setSortBy] = useState<"name" | "updateTime">(() =>
     readSortBy(searchParams.get("sort")),
   );
@@ -163,7 +161,6 @@ export function ObjectTypeListPanel({
       namePattern: debouncedKeyword,
       offset: (page - 1) * pageSize,
       sort: sortBy === "name" ? "name" : "update_time",
-      tag: selectedTag === "all" ? undefined : selectedTag,
     })
       .then((result) => {
         if (cancelled) {
@@ -205,7 +202,6 @@ export function ObjectTypeListPanel({
     page,
     pageSize,
     refreshVersion,
-    selectedTag,
     sortBy,
     sortDirection,
   ]);
@@ -314,7 +310,6 @@ export function ObjectTypeListPanel({
 
   useEffect(() => {
     const nextKeyword = searchParams.get("q") ?? "";
-    const nextTag = searchParams.get("tag") ?? "all";
     const nextSortBy = readSortBy(searchParams.get("sort"));
     const nextSortDirection = readSortDirection(searchParams.get("order"));
     const nextPage = readPositiveInteger(searchParams.get("page"), 1);
@@ -325,7 +320,6 @@ export function ObjectTypeListPanel({
     const nextGraphObjectTypeId = searchParams.get("objectTypeId") ?? "";
 
     setKeyword((current) => (current === nextKeyword ? current : nextKeyword));
-    setSelectedTag((current) => (current === nextTag ? current : nextTag));
     setSortBy((current) => (current === nextSortBy ? current : nextSortBy));
     setSortDirection((current) => (current === nextSortDirection ? current : nextSortDirection));
     setPage((current) => (current === nextPage ? current : nextPage));
@@ -347,11 +341,7 @@ export function ObjectTypeListPanel({
       nextParams.delete("q");
     }
 
-    if (selectedTag !== "all") {
-      nextParams.set("tag", selectedTag);
-    } else {
-      nextParams.delete("tag");
-    }
+    nextParams.delete("tag");
 
     if (sortBy !== "updateTime") {
       nextParams.set("sort", sortBy);
@@ -399,28 +389,13 @@ export function ObjectTypeListPanel({
     pageSize,
     searchParams,
     selectedGraphObjectTypeId,
-    selectedTag,
     setSearchParams,
     sortBy,
     sortDirection,
     viewMode,
   ]);
 
-  const tagOptions = useMemo(() => {
-    const tags = new Set<string>();
-    items.forEach((item) => {
-      item.tags.forEach((tag) => tags.add(tag));
-    });
-    if (selectedTag !== "all") {
-      tags.add(selectedTag);
-    }
-    return [...tags].sort((left, right) => left.localeCompare(right));
-  }, [items, selectedTag]);
-
-  const hasActiveFilter = useMemo(
-    () => Boolean(keyword.trim()) || selectedTag !== "all",
-    [keyword, selectedTag],
-  );
+  const hasActiveFilter = Boolean(keyword.trim());
 
   const selectedRows = useMemo(
     () =>
@@ -649,14 +624,6 @@ export function ObjectTypeListPanel({
       },
     },
     {
-      dataIndex: "tags",
-      key: "tags",
-      title: t("common.tag"),
-      width: 180,
-      render: (value: string[]) =>
-        value.length > 0 ? <ResourceTagList tags={value} /> : t("knowledgeNetwork.noTags"),
-    },
-    {
       dataIndex: "updaterName",
       key: "updaterName",
       title: t("knowledgeNetwork.modifier"),
@@ -828,21 +795,6 @@ export function ObjectTypeListPanel({
                 prefix={<SearchOutlined className={styles.searchIcon} />}
                 value={keyword}
               />
-              <div className={styles.filterGroup}>
-                <span className={styles.filterLabel}>{t("common.tag")}</span>
-                <Select
-                  allowClear
-                  className={styles.filterSelect}
-                  mode="tags"
-                  onChange={(values: string[]) => {
-                    setSelectedTag(values.at(-1)?.trim() || "all");
-                    setPage(1);
-                  }}
-                  options={tagOptions.map((tag) => ({ label: tag, value: tag }))}
-                  placeholder={t("common.all")}
-                  value={selectedTag === "all" ? [] : [selectedTag]}
-                />
-              </div>
               <Dropdown
                 menu={{
                   items: [
@@ -910,7 +862,7 @@ export function ObjectTypeListPanel({
                     }
                   : undefined
               }
-              scroll={{ x: 1180 }}
+              scroll={{ x: 1000 }}
               size="middle"
             />
           </div>

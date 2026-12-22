@@ -260,6 +260,7 @@ export function ObjectTypeDetailScene() {
       ? "relations"
       : requestedRelatedSection;
   const [detail, setDetail] = useState<ObjectTypeDetail | null>(null);
+  const [canModifyNetwork, setCanModifyNetwork] = useState(false);
   const [knowledgeNetworkName, setKnowledgeNetworkName] = useState(networkId);
   const [permissionRequestOpen, setPermissionRequestOpen] = useState(false);
   const [policyScopeRequestable, setPolicyScopeRequestable] = useState(false);
@@ -441,6 +442,7 @@ export function ObjectTypeDetailScene() {
       ]);
       setDetail(result);
       setKnowledgeNetworkName(network?.name || networkId);
+      setCanModifyNetwork(hasKnowledgeNetworkRecordOperation(network, "modify"));
     } catch (nextError) {
       setError(extractRequestErrorMessage(nextError));
     } finally {
@@ -1521,20 +1523,6 @@ export function ObjectTypeDetailScene() {
                   {detail.description || t("knowledgeNetwork.noDescription")}
                 </dd>
               </div>
-              <div className={`${styles.overviewMetaItem} ${styles.overviewMetaItemWide}`}>
-                <dt>{t("knowledgeNetwork.tags")}</dt>
-                <dd>
-                  {detail.tags.length > 0 ? (
-                    <div className={styles.tagRow}>
-                      {detail.tags.map((tag) => (
-                        <Tag key={tag}>{tag}</Tag>
-                      ))}
-                    </div>
-                  ) : (
-                    <span className={styles.placeholder}>{t("knowledgeNetwork.noTags")}</span>
-                  )}
-                </dd>
-              </div>
             </dl>
             <dl className={styles.overviewMetaList}>
               <div className={styles.overviewMetaItem}>
@@ -2346,7 +2334,14 @@ export function ObjectTypeDetailScene() {
               <Alert message={relatedActionsError} showIcon type="error" />
             ) : (
               <>
-                <FixedActionTable actions={relatedActions} loading={relatedActionsLoading} compact />
+                <FixedActionTable
+                  key={networkId}
+                  networkId={networkId}
+                  canModify={canModifyNetwork && hasKnowledgeNetworkRecordOperation(detail, "modify")}
+                  actions={relatedActions}
+                  loading={relatedActionsLoading}
+                  compact
+                />
               </>
             )}
           </>

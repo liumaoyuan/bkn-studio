@@ -511,12 +511,6 @@
   font-size: 14px;
 }
 
-.tableTags {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-}
-
 .overviewContentCard :global(.ant-table-thead > tr > th) {
   background: var(--color-fill-secondary);
   color: var(--color-text-primary);

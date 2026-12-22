@@ -158,12 +158,6 @@ export function KnowledgeNetworkWorkspaceScene({
         count: detail?.statistics.relationTypesTotal ?? 0,
       },
       {
-        key: "action-types",
-        label: t("knowledgeNetwork.workspaceActionTypes"),
-        icon: <ThunderboltOutlined />,
-        count: detail ? 3 + 3 * detail.statistics.objectTypesTotal : 0,
-      },
-      {
         key: "instance-graph",
         label: t("knowledgeNetwork.workspaceInstanceGraph"),
         icon: <DeploymentUnitOutlined />,
@@ -196,6 +190,12 @@ export function KnowledgeNetworkWorkspaceScene({
         icon: <CodeOutlined />,
         count: detail?.statistics.functionsTotal ?? 0,
       },
+      {
+        key: "action-types",
+        label: t("knowledgeNetwork.workspaceActionTypes"),
+        icon: <ThunderboltOutlined />,
+        count: detail ? 3 + 3 * detail.statistics.objectTypesTotal : 0,
+      },
     ];
 
     return items.filter((item) => {
@@ -221,14 +221,17 @@ export function KnowledgeNetworkWorkspaceScene({
       item.key === "concept-groups" ||
       item.key === "object-types" ||
       item.key === "relation-types" ||
-      item.key === "instance-graph" ||
-      item.key === "action-types",
+      item.key === "instance-graph",
   );
-  // Metrics, rules and functions are one group: they are what the network can compute and call,
+  // Metrics, rules, functions and actions are what the network can compute and call,
   // as opposed to the concept model that describes what it knows. APIs, MCP tools and SKILLs stay
   // routable but are no longer listed in the sidebar.
   const dynamicNavItems = navigationItems.filter(
-    (item) => item.key === "metrics" || item.key === "rules" || item.key === "functions",
+    (item) =>
+      item.key === "metrics" ||
+      item.key === "rules" ||
+      item.key === "functions" ||
+      item.key === "action-types",
   );
 
   const renderSideNavItem = (item: WorkspaceNavItem, options?: { showCount?: boolean }) => {
