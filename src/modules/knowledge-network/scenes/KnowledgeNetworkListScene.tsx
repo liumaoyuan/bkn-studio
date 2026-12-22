@@ -11,7 +11,7 @@ import {
   SearchOutlined,
   SortAscendingOutlined,
 } from "@ant-design/icons";
-import { Alert, Dropdown, Empty, Input, Modal, Select, Spin } from "antd";
+import { Alert, Dropdown, Empty, Input, Modal, Spin } from "antd";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useLocation, useNavigate } from "react-router-dom";
@@ -44,10 +44,8 @@ import {
   deleteKnowledgeNetwork,
   exportKnowledgeNetwork,
   listKnowledgeNetworks,
-  listKnowledgeNetworkTags,
   updateKnowledgeNetwork,
 } from "@/modules/knowledge-network/services/knowledge-network.service";
-import { logServiceFallback } from "@/modules/knowledge-network/services/shared/runtime";
 import type {
   KnowledgeNetworkMutationPayload,
   KnowledgeNetworkRecord,
@@ -75,8 +73,6 @@ export function KnowledgeNetworkListScene({ onOpenWorkspace }: KnowledgeNetworkL
   const [total, setTotal] = useState(0);
   const [loading, setLoading] = useState(false);
   const [loadError, setLoadError] = useState<string | null>(null);
-  const [tags, setTags] = useState<string[]>([]);
-  const [selectedTag, setSelectedTag] = useState(initialListLocation.tag);
   const [modalMode, setModalMode] = useState<"create" | "edit">("create");
   const [editingRecord, setEditingRecord] = useState<KnowledgeNetworkRecord | null>(null);
   const [formOpen, setFormOpen] = useState(false);
@@ -90,19 +86,15 @@ export function KnowledgeNetworkListScene({ onOpenWorkspace }: KnowledgeNetworkL
   const [permissionRequestRecord, setPermissionRequestRecord] =
     useState<KnowledgeNetworkRecord | null>(null);
 
-  const hasActiveFilter = useMemo(
-    () => Boolean(pageState.keyword.trim()) || selectedTag !== "all",
-    [pageState.keyword, selectedTag],
-  );
+  const hasActiveFilter = Boolean(pageState.keyword.trim());
 
   const listQuery = useMemo(
     () => ({
       ...query,
       direction: sortDirection,
       sortBy,
-      tag: selectedTag === "all" ? undefined : selectedTag,
     }),
-    [query, selectedTag, sortBy, sortDirection],
+    [query, sortBy, sortDirection],
   );
 
   const listReturnPath = useMemo(
@@ -113,9 +105,8 @@ export function KnowledgeNetworkListScene({ onOpenWorkspace }: KnowledgeNetworkL
         pageSize: pageState.pageSize,
         sortBy,
         sortDirection,
-        tag: selectedTag,
       }),
-    [pageState, selectedTag, sortBy, sortDirection],
+    [pageState, sortBy, sortDirection],
   );
 
   useEffect(() => {
@@ -141,27 +132,9 @@ export function KnowledgeNetworkListScene({ onOpenWorkspace }: KnowledgeNetworkL
     }
   }, [listQuery]);
 
-  const loadTags = useCallback(async () => {
-    try {
-      const tagResult = await listKnowledgeNetworkTags();
-      setTags(tagResult);
-    } catch (error) {
-      logServiceFallback("KnowledgeNetworkListScene.loadTags", error);
-      setTags([]);
-    }
-  }, []);
-
-  const reloadData = useCallback(async () => {
-    await Promise.all([loadListData(), loadTags()]);
-  }, [loadListData, loadTags]);
-
   useEffect(() => {
     void loadListData();
   }, [loadListData]);
-
-  useEffect(() => {
-    void loadTags();
-  }, [loadTags]);
 
   const openCreate = () => {
     setModalMode("create");
@@ -214,7 +187,7 @@ export function KnowledgeNetworkListScene({ onOpenWorkspace }: KnowledgeNetworkL
       await deleteKnowledgeNetwork(deletingRecord.id);
       void message.success(t("common.success"));
       setDeletingRecord(null);
-      await reloadData();
+      await loadListData();
     } catch (error) {
       void message.error(extractRequestErrorMessage(error));
     } finally {
@@ -238,7 +211,7 @@ export function KnowledgeNetworkListScene({ onOpenWorkspace }: KnowledgeNetworkL
       void message.success(t("common.success"));
     }
 
-    await reloadData();
+    await loadListData();
   };
 
   const renderEmptyContent = () => {
@@ -290,14 +263,14 @@ export function KnowledgeNetworkListScene({ onOpenWorkspace }: KnowledgeNetworkL
           <PermissionGate permissions="knowledge-network:create">
             <KnowledgeNetworkImportButton
               className={styles.toolbarButton}
-              onImported={reloadData}
+              onImported={loadListData}
             />
           </PermissionGate>
           <PermissionGate permissions="knowledge-network:create">
             <OntologyCopilotEntryButton
               className={styles.toolbarButton}
               onImported={() => {
-                void reloadData();
+                void loadListData();
               }}
               onOpenNetwork={(networkId) => {
                 void navigate(`/knowledge-network/workspace/${networkId}/overview`);
@@ -314,21 +287,6 @@ export function KnowledgeNetworkListScene({ onOpenWorkspace }: KnowledgeNetworkL
             prefix={<SearchOutlined className={styles.searchIcon} />}
             value={pageState.keyword}
           />
-          <div className={styles.filterGroup}>
-            <span className={styles.filterLabel}>{t("common.tag")}</span>
-            <Select
-              className={styles.filterSelect}
-              onChange={(value) => {
-                setSelectedTag(value);
-                setPagination(1, pageState.pageSize);
-              }}
-              options={[
-                { label: t("common.all"), value: "all" },
-                ...tags.map((tag) => ({ label: tag, value: tag })),
-              ]}
-              value={selectedTag ?? "all"}
-            />
-          </div>
           <div className={styles.toolbarActions}>
             <Dropdown
               menu={{
@@ -365,7 +323,7 @@ export function KnowledgeNetworkListScene({ onOpenWorkspace }: KnowledgeNetworkL
               className={styles.iconButton}
               disabled={loading}
               onClick={() => {
-                void reloadData();
+                void loadListData();
               }}
               type="button"
             >
@@ -380,7 +338,7 @@ export function KnowledgeNetworkListScene({ onOpenWorkspace }: KnowledgeNetworkL
           action={
             <AppButton
               onClick={() => {
-                void reloadData();
+                void loadListData();
               }}
               type="link"
             >

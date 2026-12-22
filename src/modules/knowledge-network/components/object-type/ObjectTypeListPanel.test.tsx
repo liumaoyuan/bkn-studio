@@ -140,6 +140,7 @@ afterAll(() => {
 beforeEach(() => {
   searchParams.delete("objectTypeId");
   searchParams.delete("view");
+  searchParams.delete("tag");
   mocks.listObjectTypes.mockResolvedValue({ entries: [order], totalCount: 1 });
   mocks.getObjectType.mockResolvedValue(customer);
 });
@@ -150,6 +151,30 @@ afterEach(() => {
 });
 
 describe("ObjectTypeListPanel graph view", () => {
+  it("ignores bookmarked tag filters and hides saved tags in list mode", async () => {
+    searchParams.set("view", "list");
+    searchParams.set("tag", "legacy");
+    mocks.listObjectTypes.mockResolvedValue({
+      entries: [{ ...order, tags: ["legacy"] }],
+      totalCount: 1,
+    });
+
+    render(
+      <ObjectTypeListPanel
+        canDelete={false}
+        canModify={false}
+        networkId="network-1"
+        networkName="Sales"
+        onDelete={vi.fn()}
+      />,
+    );
+
+    expect(await screen.findByText("Order")).toBeInTheDocument();
+    expect(screen.queryByText("common.tag")).not.toBeInTheDocument();
+    expect(screen.queryByText("legacy")).not.toBeInTheDocument();
+    expect(mocks.listObjectTypes.mock.calls[0]?.[1]).not.toHaveProperty("tag");
+  });
+
   it("hides the technical media evidence object from the ontology resource list", async () => {
     mocks.listObjectTypes.mockResolvedValue({
       entries: [

@@ -5,6 +5,7 @@
  * Conditions. See LICENSE for the full text.
  */
 
+import { isFixedActionId, type FixedAction } from "../lib/fixed-action";
 import { isRequestNotFound } from "@/framework/request/error-message";
 import { http } from "@/framework/request/http";
 import { unwrapSingleEntryResponse, type SingleEntryResponse } from "@/framework/request/normalize";
@@ -93,6 +94,37 @@ function resolveActionTypeMutationResultId(value: unknown, fallbackId?: string):
 
 function isBackendActionTypeRecord(value: unknown): value is BackendActionType {
   return typeof value === "object" && value !== null && "id" in value && "name" in value;
+}
+
+export async function listFixedActionTypes(networkId: string) {
+  const response = await http.get<{ entries: FixedAction[] }>(
+    `/bkn-backend/v1/knowledge-networks/${networkId}/action-types`,
+    { params: { catalog: "fixed" } },
+  );
+  return response.data.entries.filter(({ id }) => isFixedActionId(id));
+}
+
+export type FixedActionResult = {
+  action_type_id: string;
+  status: string;
+  warnings?: string[];
+  rule_feedback?: {
+    status: string;
+    differing_fields?: string[];
+    final_properties?: Record<string, unknown>;
+  };
+};
+
+export async function executeFixedAction(
+  networkId: string,
+  actionId: string,
+  parameters: Record<string, unknown>,
+) {
+  const { data } = await http.post<FixedActionResult>(
+    `/bkn-backend/v1/knowledge-networks/${networkId}/action-types/execute-fixed`,
+    { action_id: actionId, parameters, confirmed: true },
+  );
+  return data;
 }
 
 export async function listKnowledgeNetworkActionTypes(networkId: string) {

@@ -5,7 +5,11 @@
  * Conditions. See LICENSE for the full text.
  */
 
+import { CREATE_RELATION_INSTANCE, fixedActionLabel, isFixedActionId, validFixedInput, type FixedActionOption } from "./fixed-action";
 import {
+  collectRuleConditionLeaves,
+  ruleConditionScope,
+  type RuleRelationScopeSource,
   collectRuleConditionObjectTypeIds,
   collectRuleSubjectLeafObjectTypeIds,
   deriveRuleSubjectObjectTypeId,
@@ -17,15 +21,12 @@ import type {
   RuleActionValueSource,
   RuleBranch,
   RuleBranchDraft,
+  RuleCondition,
+  RuleInstanceScope,
   RulePropertyOption,
 } from "@/modules/knowledge-network/types/rule";
 
-export const RULE_ACTION_KINDS: RuleActionKind[] = [
-  "text",
-  "create_object",
-  "execute_operation",
-  "update_property",
-];
+export const RULE_ACTION_KINDS: RuleActionKind[] = ["execute_operation"];
 
 /** Locale key of each action kind's label, used wherever a kind is displayed. */
 export const RULE_ACTION_KIND_LABEL_KEYS: Record<RuleActionKind, string> = {
@@ -44,7 +45,7 @@ export const RULE_ACTION_KIND_TAG_COLORS: Record<RuleActionKind, string> = {
 };
 
 /** Builds a blank action of the given kind, used when the user switches kinds or adds a branch. */
-export function emptyRuleAction(kind: RuleActionKind = "text"): RuleAction {
+export function emptyRuleAction(kind: RuleActionKind = "execute_operation"): RuleAction {
   switch (kind) {
     case "create_object":
       return { kind: "create_object", objectTypeId: "", properties: [] };
@@ -70,6 +71,7 @@ export function isRuleActionValueEmpty(source: RuleActionValueSource | undefined
   if (source.kind === "instance_property" || source.kind === "target_property") {
     return source.property.trim() === "";
   }
+  if (source.kind === "branch_instance") return !source.scope.object_type_id;
   return source.value === null || String(source.value).trim() === "";
 }
 
@@ -167,6 +169,8 @@ export function ruleBranchSubjects(branches: RuleBranch[]): string[] {
 export function ruleInvolvedObjectTypeIds(rule: { branches: RuleBranch[] }): string[] {
   const ids = [
     ...ruleBranchSubjects(rule.branches),
+    ...rule.branches.map(({ action }) => action?.kind === "execute_operation"
+      ? action.actionTypeId?.split(":")[2] || "" : ""),
     ...rule.branches.flatMap((branch) => collectRuleConditionObjectTypeIds(branch.condition)),
   ].filter(Boolean);
   return [...new Set(ids)];
@@ -177,32 +181,16 @@ type RuleSummaryTranslate = (key: string, options?: Record<string, unknown>) => 
 type RuleValidationTranslate = RuleSummaryTranslate;
 
 export type RuleBranchValidationContext = {
+  actionTypes?: FixedActionOption[];
+  relations?: RuleRelationScopeSource[];
   /** Data properties of the given object type; an empty list means they have not loaded yet. */
   propertiesOf: (objectTypeId: string) => RulePropertyOption[];
   t: RuleValidationTranslate;
 };
 
-function templateError(
-  template: string,
-  properties: RulePropertyOption[],
-  context: RuleBranchValidationContext,
-): string | null {
-  // Skip the check while properties are still loading; a false "unknown property" would block save.
-  if (properties.length === 0) {
-    return null;
-  }
-  const known = new Set(properties.map((property) => property.name));
-  const unknown = ruleTemplateProperties(template).filter((property) => !known.has(property));
-  return unknown.length > 0
-    ? context.t("knowledgeNetwork.ruleActionTemplatePropertyInvalid", {
-        properties: unknown.join(", "),
-      })
-    : null;
-}
-
 type ValueSourceValidationOptions = {
-  /** Object type of the branch subject; `instance_property` must belong to it. */
-  subjectObjectTypeId?: string;
+  /** Owner of the selected field in this branch. */
+  fieldOwnerId?: string;
   /** Object type of the update target; `target_property` must belong to it. */
   targetObjectTypeId?: string;
   allowTargetProperty?: boolean;
@@ -232,8 +220,8 @@ function valueSourceError(
     if (!property) {
       return context.t("knowledgeNetwork.ruleActionValuePropertyRequired");
     }
-    return options.subjectObjectTypeId
-      ? propertyExistsError(context.propertiesOf(options.subjectObjectTypeId), property, context)
+    return options.fieldOwnerId
+      ? propertyExistsError(context.propertiesOf(options.fieldOwnerId), property, context)
       : null;
   }
   if (source.kind === "target_property") {
@@ -253,127 +241,128 @@ function valueSourceError(
     : null;
 }
 
-function updateActionError(
-  action: Extract<RuleAction, { kind: "update_property" }>,
+export type BranchProperty = Extract<RuleActionValueSource, { kind: "instance_property" }>;
+
+export function branchPropertyKey({ property, scope }: BranchProperty) {
+  return JSON.stringify([scope?.object_type_id, scope?.relation_type_id, scope?.relation_direction, property]);
+}
+
+export function branchPropertySources(condition: RuleCondition) {
+  const fields = new Map<string, BranchProperty>();
+  for (const leaf of collectRuleConditionLeaves(condition)) {
+    const owner = ruleConditionScope(leaf);
+    const property = leaf.field?.trim();
+    if (!owner || !property) continue;
+    const source: BranchProperty = { kind: "instance_property", property };
+    if (owner.relationTypeId && owner.relationDirection) {
+      source.scope = {
+        object_type_id: owner.objectTypeId,
+        relation_type_id: owner.relationTypeId,
+        relation_direction: owner.relationDirection,
+      };
+    }
+    fields.set(branchPropertyKey(source), source);
+  }
+  return fields;
+}
+
+export function canBindSubjectKey(schema: FixedActionOption | undefined, subjectId: string, key?: boolean) {
+  return !!key && schema?.objectTypeId === subjectId &&
+    (schema.value.startsWith("builtin:update_instance:") || schema.value.startsWith("builtin:delete_instance:"));
+}
+
+export function instanceScopeKey(scope: RuleInstanceScope) {
+  return JSON.stringify([scope.object_type_id, scope.relation_type_id, scope.relation_direction]);
+}
+
+function relationActionError(
+  action: Extract<RuleAction, { kind: "execute_operation" }>,
   branch: RuleBranchDraft,
   context: RuleBranchValidationContext,
-): string | null {
-  const { t } = context;
-  const targetTypeId = action.updateTargetTypeId.trim();
-  if (!targetTypeId) {
-    return t("knowledgeNetwork.ruleActionUpdateTargetRequired");
+) {
+  const { t, relations } = context;
+  const params = new Map(action.parameters.map((item) => [item.name, item.value]));
+  const id = params.get("relation_type_id");
+  const relation = relations?.find((item) => id?.kind === "const" && item.id === id.value);
+  if (!relation || relation.type === "filtered_cross_join") return t("knowledgeNetwork.linkChooseRelation");
+  const side = params.get("write_side");
+  if (side && (relation.type === "indirect" || relation.mappingMode === "resource" ||
+      side.kind !== "const" || !["source", "target", "auto"].includes(String(side.value)))) {
+    return t("knowledgeNetwork.linkWriteSide");
   }
-  const relationTypeId = action.updateTargetRelationTypeId?.trim();
-  const direction = action.updateTargetRelationDirection;
-  if (!relationTypeId) {
-    if (direction) {
-      return t("knowledgeNetwork.ruleActionUpdateTargetInvalid");
-    }
-  } else if (direction !== "forward" && direction !== "backward") {
-    return t("knowledgeNetwork.ruleActionUpdateTargetInvalid");
+  const scopes = new Set([instanceScopeKey({ object_type_id: branch.objectTypeId })]);
+  for (const field of branchPropertySources(branch.condition).values()) {
+    if (field.scope) scopes.add(instanceScopeKey(field.scope));
   }
-  // The target may be any object type directly related to the subject; it does not need to appear
-  // in the branch condition. The options themselves come from the network's direct relations.
-  if (action.properties.length === 0) {
-    return t("knowledgeNetwork.ruleActionUpdatePropertyRequired");
+  const identities: string[] = [];
+  for (const [name, type] of [
+    ["source_instance", relation.sourceObjectTypeId], ["target_instance", relation.targetObjectTypeId],
+  ]) {
+    const v = params.get(name);
+    if (v?.kind === "branch_instance" && v.scope.object_type_id === type && scopes.has(instanceScopeKey(v.scope))) {
+      identities.push(instanceScopeKey(v.scope));
+    } else if (v?.kind === "const" && typeof v.value === "string" && validFixedInput("object", v.value)) {
+      const keys = JSON.parse(String(v.value));
+      const names = Object.keys(keys).sort();
+      if (!names.length) return t("knowledgeNetwork.linkChooseInstance");
+      identities.push(JSON.stringify(names.map((key) => [key, keys[key]])));
+    } else {
+      return t("knowledgeNetwork.linkChooseInstance");
+    }
   }
-  const targetProperties = context.propertiesOf(targetTypeId);
-  const seen = new Set<string>();
-  for (const entry of action.properties) {
-    const property = entry.property.trim();
-    if (!property) {
-      return t("knowledgeNetwork.ruleActionUpdatePropertyRequired");
-    }
-    if (seen.has(property)) {
-      return t("knowledgeNetwork.ruleActionUpdatePropertyDuplicated");
-    }
-    seen.add(property);
-    const definition = targetProperties.find((item) => item.name === property);
-    if (definition?.primaryKey) {
-      return t("knowledgeNetwork.ruleActionUpdatePrimaryKeyForbidden");
-    }
-    if (targetProperties.length > 0 && !definition) {
-      return t("knowledgeNetwork.ruleActionUpdatePropertyInvalid", { property });
-    }
-    const error = valueSourceError(entry.value, context, {
-      allowTargetProperty: true,
-      subjectObjectTypeId: branch.objectTypeId,
-      targetObjectTypeId: targetTypeId,
-    });
-    if (error) {
-      return error;
-    }
+  if (relation.sourceObjectTypeId === relation.targetObjectTypeId && identities[0] === identities[1]) {
+    return t("knowledgeNetwork.linkSameInstance");
   }
   return null;
 }
 
 function actionError(branch: RuleBranchDraft, context: RuleBranchValidationContext): string | null {
-  const { t } = context;
+  const { t, actionTypes } = context;
   const action = branch.action;
-  if (!action) {
-    return t("knowledgeNetwork.ruleActionRequired");
+  if (!action) return t("knowledgeNetwork.ruleActionRequired");
+  if (action.kind !== "execute_operation" || action.targetType !== "action_type" ||
+      !isFixedActionId(action.actionTypeId) || action.function) {
+    return t("knowledgeNetwork.fixedLegacy");
   }
-  const branchProperties = context.propertiesOf(branch.objectTypeId);
-  switch (action.kind) {
-    case "text": {
-      if (!action.template.trim()) {
-        return t("knowledgeNetwork.ruleActionTextRequired");
-      }
-      return templateError(action.template, branchProperties, context);
-    }
-    case "create_object": {
-      if (!action.objectTypeId.trim()) {
-        return t("knowledgeNetwork.ruleActionCreateObjectTypeRequired");
-      }
-      const seen = new Set<string>();
-      for (const entry of action.properties) {
-        if (!entry.property.trim()) {
-          return t("knowledgeNetwork.ruleActionCreateObjectPropertyRequired");
-        }
-        if (seen.has(entry.property)) {
-          return t("knowledgeNetwork.ruleActionCreateObjectPropertyDuplicated");
-        }
-        seen.add(entry.property);
-        const error = valueSourceError(entry.value, context, {
-          subjectObjectTypeId: branch.objectTypeId,
-        });
-        if (error) {
-          return error;
-        }
-      }
-      return null;
-    }
-    case "execute_operation": {
-      if (action.targetType === "function") {
-        if (!action.function?.boxId || !action.function.toolId) {
-          return t("knowledgeNetwork.ruleActionExecuteFunctionRequired");
-        }
-      } else if (!action.actionTypeId?.trim()) {
-        return t("knowledgeNetwork.ruleActionExecuteActionTypeRequired");
-      }
-      const seen = new Set<string>();
-      for (const entry of action.parameters) {
-        if (!entry.name.trim()) {
-          return t("knowledgeNetwork.ruleActionParameterNameRequired");
-        }
-        if (seen.has(entry.name)) {
-          return t("knowledgeNetwork.ruleActionParameterDuplicated");
-        }
-        seen.add(entry.name);
-        const error = valueSourceError(entry.value, context, {
-          subjectObjectTypeId: branch.objectTypeId,
-        });
-        if (error) {
-          return error;
-        }
-      }
-      return null;
-    }
-    case "update_property":
-      return updateActionError(action, branch, context);
-    default:
-      return t("knowledgeNetwork.ruleActionRequired");
+  const schema = actionTypes?.find((item) => item.value === action.actionTypeId);
+  if (actionTypes && !schema) return t("knowledgeNetwork.ruleActionExecuteActionTypeRequired");
+  if (action.actionTypeId === CREATE_RELATION_INSTANCE) {
+    const linkError = relationActionError(action, branch, context);
+    if (linkError) return linkError;
   }
+  const fields = branchPropertySources(branch.condition);
+  const seen = new Set<string>();
+  for (const entry of action.parameters) {
+    if (!entry.name.trim()) return t("knowledgeNetwork.ruleActionParameterNameRequired");
+    if (seen.has(entry.name)) return t("knowledgeNetwork.ruleActionParameterDuplicated");
+    seen.add(entry.name);
+    const input = schema?.inputs.find((p) => p.name === entry.name);
+    if (schema && !input) return t("knowledgeNetwork.fixedLegacy");
+    if (input && !schema?.objectTypeId && entry.value.kind === "const" &&
+        !validFixedInput(input.type, entry.value.value)) return t("knowledgeNetwork.fixedInvalidJSON");
+    const source = entry.value;
+    if (source.kind === "branch_instance" && (action.actionTypeId !== CREATE_RELATION_INSTANCE ||
+        !["source_instance", "target_instance"].includes(entry.name))) return t("knowledgeNetwork.linkChooseInstance");
+    if (source.kind === "instance_property" && source.property) {
+      const boundKey = !source.scope && source.property === entry.name &&
+        canBindSubjectKey(schema, branch.objectTypeId, input?.primary_key);
+      if (!boundKey && !fields.has(branchPropertyKey(source))) {
+        return t("knowledgeNetwork.fixedBranchFieldInvalid", { property: source.property });
+      }
+    }
+    const error = valueSourceError(source, context, {
+      fieldOwnerId: source.kind === "instance_property" && source.scope
+        ? source.scope.object_type_id : branch.objectTypeId,
+    });
+    if (error) return error;
+  }
+  const missing = schema?.inputs.find((p) => p.required && !seen.has(p.name));
+  if (missing) return t("knowledgeNetwork.fixedRequired", { name: missing.display_name || missing.name });
+  if (schema?.value.startsWith("builtin:update_instance:") &&
+      !schema.inputs.some((p) => !p.primary_key && seen.has(p.name))) {
+    return t("knowledgeNetwork.fixedUpdateRequired");
+  }
+  return null;
 }
 
 /** Returns the first user-facing problem with the branch list, or null when it can be saved. */
@@ -388,6 +377,9 @@ export function validateRuleBranches(
   for (const branch of branches) {
     if (isEmptyRuleCondition(branch.condition)) {
       return t("knowledgeNetwork.ruleConditionRootRequired");
+    }
+    if (branch.onlyOnEnter && (branch.triggerEvent === "delete" || !supportsRuleTransition(branch.condition))) {
+      return t("knowledgeNetwork.ruleTransitionUnsupported");
     }
     const subjectObjectTypeId = deriveRuleSubjectObjectTypeId(branch.condition);
     if (!subjectObjectTypeId) {
@@ -433,7 +425,7 @@ export function ruleActionSummary(
         });
       }
       return t("knowledgeNetwork.ruleActionSummaryExecuteActionType", {
-        actionType: action.actionTypeId || "—",
+        actionType: fixedActionLabel(action.actionTypeId, t, options.objectTypeName?.(action.actionTypeId?.split(":")[2] || "")),
       });
     case "update_property":
       return t("knowledgeNetwork.ruleActionSummaryUpdateProperty", {
@@ -443,4 +435,19 @@ export function ruleActionSummary(
     default:
       return "";
   }
+}
+
+/** Match the subject snapshot operations supported by the rule worker. */
+export function supportsRuleTransition(condition: RuleCondition): boolean {
+  if (condition.relation_type_id) return false;
+  const op = condition.operation ?? "";
+  if (condition.sub_conditions?.length) {
+    return (op === "and" || op === "or") && condition.sub_conditions.every(supportsRuleTransition);
+  }
+  if (!condition.field) return false;
+  if (["exist", "not_exist", "null", "not_null"].includes(op)) return true;
+  if (op === "==" || op === "!=") {
+    return ["string", "number", "boolean"].includes(typeof condition.value);
+  }
+  return [">", ">=", "<", "<="].includes(op) && typeof condition.value === "number";
 }

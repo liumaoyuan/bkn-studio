@@ -19,8 +19,8 @@ import {
   collectRuleConditionObjectTypeIds,
   type RuleRelationScopeSource,
 } from "@/modules/knowledge-network/lib/rule-condition";
-import { listKnowledgeNetworkActionTypes } from "@/modules/knowledge-network/services/action-type.service";
-import { listKnowledgeNetworkCapabilities } from "@/modules/knowledge-network/services/capability-binding.service";
+import { listFixedActionTypes } from "@/modules/knowledge-network/services/action-type.service";
+import { fixedActionLabel, type FixedActionOption } from "../../lib/fixed-action";
 import {
   getKnowledgeNetworkObjectTypeDetail,
   listKnowledgeNetworkObjectTypes,
@@ -74,7 +74,7 @@ export function RuleFormDrawer({
   onClose,
   onSaved,
 }: RuleFormDrawerProps) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const { message } = useAppServices();
   const [form] = Form.useForm<RuleFormValues>();
   const watchedBranches = Form.useWatch("branches", form);
@@ -83,8 +83,7 @@ export function RuleFormDrawer({
   const [loadingCatalog, setLoadingCatalog] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
   const [objectTypes, setObjectTypes] = useState<RuleAiCatalog["objectTypes"]>([]);
-  const [actionTypes, setActionTypes] = useState<RuleAiCatalog["actionTypes"]>([]);
-  const [functions, setFunctions] = useState<RuleAiCatalog["functions"]>([]);
+  const [actionTypes, setActionTypes] = useState<FixedActionOption[]>([]);
   const [relations, setRelations] = useState<RuleRelationScopeSource[]>([]);
   const [propertiesByObjectType, setPropertiesByObjectType] = useState<
     Record<string, RulePropertyOption[]>
@@ -118,49 +117,27 @@ export function RuleFormDrawer({
     }
     let cancelled = false;
     setLoadingCatalog(true);
-    // A missing function or action grant must not hide object types available for text rules.
+    setActionTypes([]);
     void Promise.allSettled([
       listKnowledgeNetworkObjectTypes(networkId, { skipErrorToast: true }),
-      listKnowledgeNetworkActionTypes(networkId),
-      listKnowledgeNetworkCapabilities(networkId, {
-        limit: 1000,
-        metadataType: "function",
-        type: "function",
-      }),
+      listFixedActionTypes(networkId),
       listKnowledgeNetworkRelationTypes(networkId),
     ])
-      .then(([objects, actions, capabilities, links]) => {
+      .then(([objects, actions, links]) => {
         if (cancelled) return;
         const objectTypeRecords = objects.status === "fulfilled" ? objects.value : [];
-        const actionTypeRecords = actions.status === "fulfilled" ? actions.value : [];
-        const functionRecords =
-          capabilities.status === "fulfilled" ? capabilities.value.entries : [];
         const relationRecords = links.status === "fulfilled" ? links.value : [];
         setObjectTypes(objectTypeRecords.map((entry) => ({ label: entry.name, value: entry.id })));
-        setActionTypes(
-          actionTypeRecords.map((entry) => ({
-            label: entry.name,
+        if (actions.status === "fulfilled" && actions.value.length) {
+          setActionTypes(actions.value.map((entry) => ({
+            label: fixedActionLabel(entry.id, t, entry.object_type_name),
             value: entry.id,
-            description: entry.description?.slice(0, 200),
-            objectTypeId: entry.objectTypeId,
-          })),
-        );
-        setFunctions(
-          functionRecords
-            .filter(
-              (entry) =>
-                entry.metadataType === "function" &&
-                entry.capabilityType === "function" &&
-                entry.status !== "missing",
-            )
-            .map((entry) => ({
-              boxId: entry.boxId,
-              description: entry.description?.slice(0, 200),
-              label: entry.boxName ? `${entry.boxName} / ${entry.name}` : entry.name,
-              toolId: entry.capabilityId,
-              toolName: entry.name,
-            })),
-        );
+            objectTypeId: entry.object_type_id,
+            inputs: entry.parameters,
+          })));
+        } else {
+          setFormError(t("knowledgeNetwork.fixedLoadError"));
+        }
         setRelations(
           relationRecords.map((entry) => ({
             id: entry.id,
@@ -178,7 +155,7 @@ export function RuleFormDrawer({
     return () => {
       cancelled = true;
     };
-  }, [networkId, open]);
+  }, [networkId, open, i18n?.language]);
 
   useEffect(() => {
     if (!open) {
@@ -231,6 +208,7 @@ export function RuleFormDrawer({
     const branchDrafts = values.branches ?? [];
     const translate = (key: string, options?: Record<string, unknown>) => t(key, options);
     const validationError = validateRuleBranches(branchDrafts, {
+      actionTypes, relations,
       propertiesOf: (objectTypeId) => propertiesByObjectType[objectTypeId] ?? [],
       t: translate,
     });
@@ -250,7 +228,9 @@ export function RuleFormDrawer({
     }
 
     const payload: RuleMutationPayload = {
-      branches: branchList,
+      branches: rule?.branches[0]?.triggerEvent === "delete"
+        ? branchList.map((branch) => ({ ...branch, triggerEvent: "delete" }))
+        : branchList,
       comment: values.comment ?? "",
       level: rule?.level ?? "medium",
       name: values.name,
@@ -298,7 +278,7 @@ export function RuleFormDrawer({
       open={open}
       placement="right"
       title={rule ? t("knowledgeNetwork.ruleEditTitle") : t("knowledgeNetwork.ruleCreateTitle")}
-      width={1100}
+      width="min(1100px, 100vw)"
     >
       {formError ? (
         <Alert className={styles.alert} message={formError} showIcon type="error" />
@@ -317,11 +297,14 @@ export function RuleFormDrawer({
         <Form.Item label={t("knowledgeNetwork.ruleDescriptionLabel")} name="comment">
           <Input.TextArea autoSize={{ maxRows: 4, minRows: 2 }} maxLength={1000} showCount />
         </Form.Item>
+        {rule?.branches[0]?.triggerEvent === "delete" && (
+          <Alert type="info" showIcon message={t("knowledgeNetwork.fixedDeleteTrigger")} />
+        )}
         <Form.Item name="branches">
           <RuleBranchActionEditor
-            actionTypes={actionTypes}
-            functions={functions}
+            deleteRule={rule?.branches[0]?.triggerEvent === "delete"}
             networkId={networkId}
+            actionTypes={actionTypes}
             objectTypes={objectTypes}
             propertiesByObjectType={propertiesByObjectType}
             relations={relations}
@@ -330,7 +313,7 @@ export function RuleFormDrawer({
       </Form>
       {open && aiCurrent ? (
         <RuleAiModal
-          catalog={{ actionTypes, functions, objectTypes, relations }}
+          catalog={{ actionTypes, functions: [], objectTypes, relations }}
           current={aiCurrent}
           editing={Boolean(rule)}
           networkId={networkId}

@@ -6,7 +6,7 @@
  */
 
 import { CloseOutlined, SearchOutlined } from "@ant-design/icons";
-import { Input, Modal, Table, Tag } from "antd";
+import { Input, Modal, Table } from "antd";
 import type { TableProps } from "antd";
 import type { Key } from "react";
 import { useEffect, useMemo, useState } from "react";
@@ -172,15 +172,6 @@ export function ConceptGroupAddObjectTypesModal({
           <span className={styles.nameText}>{value}</span>
         </span>
       ),
-    },
-    {
-      dataIndex: "tags",
-      key: "tags",
-      title: t("common.tag"),
-      render: (value: string[]) =>
-        value.length > 0
-          ? value.map((tag) => <Tag key={tag}>{tag}</Tag>)
-          : t("knowledgeNetwork.noTags"),
     },
   ];
 

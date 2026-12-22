@@ -113,6 +113,7 @@ export function RuleOverviewPanel({ networkId, rule }: RuleOverviewPanelProps) {
                   {t("knowledgeNetwork.ruleBranchSubjectLabel")}：
                   {objectTypeName(branch.objectTypeId)}
                 </span>
+                {branch.onlyOnEnter && <span>{t("knowledgeNetwork.ruleOnlyOnEnter")}</span>}
                 <code className={styles.expressionInline}>
                   {ruleConditionToText(branch.condition, { relationName }) || "--"}
                 </code>

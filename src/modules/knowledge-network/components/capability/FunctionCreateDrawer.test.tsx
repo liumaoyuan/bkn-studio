@@ -45,7 +45,7 @@ vi.mock("@/framework/context/use-app-services", () => ({
 
 vi.mock("@/modules/knowledge-network/services/function-creation.service", () => ({
   createKnowledgeNetworkFunction: vi.fn(),
-  mountKnowledgeNetworkFunction: vi.fn(),
+  bindKnowledgeNetworkFunction: vi.fn(),
 }));
 
 vi.mock("@/modules/execution-factory/components/FunctionDefinitionFields", () => ({

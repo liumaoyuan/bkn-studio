@@ -34,7 +34,10 @@ const schema: RuleAiSchema = {
   relations: [
     { id: "buyer", sourceObjectTypeId: "order", targetObjectTypeId: "customer", type: "direct" },
   ],
-  actionTypes: [],
+  actionTypes: [{
+    value: "builtin:delete_instance:order", label: "Delete", objectTypeId: "order",
+    parameters: ["orderId"], inputs: [{ name: "orderId", type: "string", required: true, primary_key: true }],
+  }],
   functions: [],
 };
 
@@ -45,22 +48,20 @@ function response(field: string) {
     branches: [100000, 50000, 10000].map((value) => ({
       objectTypeId: "order",
       condition: { object_type_id: "order", field, operation: ">=", value },
-      action: { kind: "text", template: "{{Order number}} / {{customer_name}} / {{amount}}" },
+      action: {
+        kind: "execute_operation", targetType: "action_type", actionTypeId: "builtin:delete_instance:order",
+        parameters: [{ name: "orderId", value: { kind: "instance_property", property: "orderId" } }],
+      },
     })),
   };
 }
 
 const t = (key: string) => key;
 
-it("keeps tier order and flags related properties that cannot be used in subject messages", () => {
-  const { draft, issues } = parseRuleAiDraft(response("amount"), schema, t);
+it("preserves tier order and maps subject fields to fixed inputs", () => {
+  const { draft } = parseRuleAiDraft(response("amount"), schema, t);
   expect(draft.branches.map((branch) => branch.condition.value)).toEqual([100000, 50000, 10000]);
-  expect(issues.map((item) => item.branch)).toEqual([1, 2, 3]);
-  expect(issues[0].missing).toEqual(["customer_name"]);
-  expect(draft.branches[0].action).toEqual({
-    kind: "text",
-    template: "{{orderId}} / knowledgeNetwork.ruleAiUnavailableValue / {{amount}}",
-  });
+  expect(draft.branches[0].action).toEqual(response("amount").branches[0].action);
 });
 
 it("does not discard an invalid condition to make a rule applicable", () => {
@@ -81,45 +82,12 @@ const current: RuleFormValues = {
   ],
 };
 
-it("matches each branch to the chosen action and rejects a text substitute for a function", () => {
-  const catalog = {
-    ...schema,
-    functions: [{ boxId: "mail", toolId: "send", label: "Send", toolName: "Send" }],
-  };
-  const plan = planRuleActions(
-    [
-      { objectTypeId: "order", kind: "create_object", targetId: "customer" },
-      { objectTypeId: "order", kind: "execute_operation", targetId: "send", boxId: "mail" },
-      { objectTypeId: "order", kind: "update_property", targetId: "order" },
-      { objectTypeId: "order", keepActionFrom: 1 },
-    ],
-    catalog,
-    current,
-    t,
-  );
-  const branches = [
-    { kind: "create_object", objectTypeId: "customer" },
-    {
-      kind: "execute_operation",
-      targetType: "function",
-      function: { boxId: "mail", toolId: "send" },
-    },
-    { kind: "update_property", updateTargetTypeId: "order" },
-    { kind: "text", template: "Unrequested edit" },
-  ].map((action) => ({ objectTypeId: "order", action }));
-  expect(applyRuleActionPlan({ branches }, plan, current)?.branches).toEqual([
-    ...branches.slice(0, 3),
-    { objectTypeId: "order", action: current.branches[0].action },
-  ]);
-  branches[1] = branches[3];
-  expect(applyRuleActionPlan({ branches }, plan, current)).toBeUndefined();
-});
-
-it("only accepts operations available in this network", () => {
-  const operation = { objectTypeId: "order", kind: "execute_operation", targetId: "review" };
-  expect(() => planRuleActions([operation], schema, current, t)).toThrow(
-    "knowledgeNetwork.ruleAiActionMissing",
-  );
-  const catalog = { ...schema, actionTypes: [{ label: "Review", value: "review" }] };
-  expect(planRuleActions([operation], catalog, current, t)[0]).toMatchObject(operation);
+it("rejects a text substitute or an unavailable action", () => {
+  const operation = { objectTypeId: "order", kind: "execute_operation", targetId: schema.actionTypes[0].value };
+  const plan = planRuleActions([operation], schema, current, t);
+  expect(applyRuleActionPlan({ branches: current.branches }, plan, current)).toBeUndefined();
+  for (const targetId of ["custom", "builtin:delete_instance:missing"]) {
+    expect(() => planRuleActions([{ ...operation, targetId }], schema, current, t))
+      .toThrow("knowledgeNetwork.ruleAiActionMissing");
+  }
 });

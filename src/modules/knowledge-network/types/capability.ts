@@ -34,6 +34,13 @@ export type CapabilitySource = {
   refs: CapabilitySourceRef[];
 };
 
+export type FunctionParameterDetail = {
+  name: string;
+  description?: string;
+  type?: string;
+  required?: boolean;
+};
+
 export type CapabilityBindingRecord = {
   boundAsBox: boolean;
   /** Toolset of a function binding, MCP Server of an mcp_tool binding; empty for a skill. */
@@ -63,6 +70,8 @@ export type CapabilityBindingRecord = {
    */
   inputParameters: string[];
   outputParameters: string[];
+  inputParameterDetails?: FunctionParameterDetail[];
+  outputParameterDetails?: FunctionParameterDetail[];
   updateTime: string;
   updaterName: string;
 };

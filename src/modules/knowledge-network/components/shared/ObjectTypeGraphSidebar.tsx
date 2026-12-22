@@ -16,12 +16,16 @@ import type { KnowledgeNetworkObjectTypeRecord } from "@/modules/knowledge-netwo
 import listStyles from "./ResourceListPanel.module.css";
 import styles from "./ResourceGraphExplorer.module.css";
 
-type Props = {
+type SidebarObject = Pick<KnowledgeNetworkObjectTypeRecord, "id" | "name"> &
+  Partial<Pick<KnowledgeNetworkObjectTypeRecord, "color" | "icon">>;
+
+type Props<T extends SidebarObject> = {
+  beforeList?: ReactNode;
   emptyContent: ReactNode;
-  items: KnowledgeNetworkObjectTypeRecord[];
+  items: T[];
   loading: boolean;
   onPageChange: (page: number) => void;
-  onSelect: (record: KnowledgeNetworkObjectTypeRecord) => void;
+  onSelect: (record: T) => void;
   page: number;
   pageSize: number;
   resourceCountLabel: string;
@@ -30,7 +34,8 @@ type Props = {
   totalCount: number;
 };
 
-export function ObjectTypeGraphSidebar({
+export function ObjectTypeGraphSidebar<T extends SidebarObject>({
+  beforeList,
   emptyContent,
   items,
   loading,
@@ -42,7 +47,7 @@ export function ObjectTypeGraphSidebar({
   resourceCounts,
   selectedId,
   totalCount,
-}: Props) {
+}: Props<T>) {
   const { t } = useTranslation();
   return (
     <aside className={styles.objectSidebar}>
@@ -50,11 +55,14 @@ export function ObjectTypeGraphSidebar({
         <strong>{t("knowledgeNetwork.objectTypes")}</strong>
         <span>{totalCount}</span>
       </div>
+      {beforeList}
       <div className={styles.objectListArea}>
         <Spin spinning={loading}>
           <div className={styles.objectList}>
             {items.map((item) => (
               <button
+                aria-pressed={item.id === selectedId}
+                title={item.name}
                 className={`${styles.objectButton} ${
                   item.id === selectedId ? styles.objectButtonSelected : ""
                 }`}

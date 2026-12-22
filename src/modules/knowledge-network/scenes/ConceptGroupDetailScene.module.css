@@ -52,13 +52,6 @@
   color: var(--color-text-secondary);
 }
 
-.tagRow {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  margin-top: 16px;
-}
-
 .summaryStats {
   color: var(--color-text-secondary);
   display: flex;
@@ -101,10 +94,6 @@
   align-items: center;
   display: flex;
   gap: 12px;
-}
-
-.tagSelect {
-  width: 140px;
 }
 
 .memberIcon {

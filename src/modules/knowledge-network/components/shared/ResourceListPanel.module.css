@@ -215,50 +215,6 @@
   color: var(--color-success-text);
 }
 
-.tableTags {
-  display: flex;
-  flex-wrap: nowrap;
-  gap: 6px;
-  max-width: 100%;
-  overflow: hidden;
-  white-space: nowrap;
-}
-
-.tableTags :global(.ant-tag) {
-  flex-shrink: 0;
-  max-width: 64px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.tableTagsMore {
-  cursor: default;
-}
-
-.tableTagsTooltip {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-  max-width: 260px;
-}
-
-.tableTagsTooltipOverlay :global(.ant-tooltip-inner) {
-  background: var(--color-bg-surface);
-  border: 1px solid var(--color-border);
-  border-radius: 0;
-  box-shadow: 0 8px 24px rgba(15, 23, 42, 0.12);
-  padding: 8px;
-}
-
-.tableTagsTooltipOverlay :global(.ant-tooltip-arrow::before) {
-  background: var(--color-bg-surface);
-  border: 1px solid var(--color-border);
-}
-
-.tableTagsTooltip :global(.ant-tag) {
-  margin-inline-end: 0;
-}
-
 .tableLink {
   background: transparent;
   border: 0;
@@ -500,13 +456,6 @@
 .objectTypePage .objectName {
   color: var(--color-text-primary);
   font-weight: 500;
-}
-
-.objectTypePage .tableTags :global(.ant-tag) {
-  margin-inline-end: 0;
-  border-color: var(--color-primary-border);
-  background: var(--color-primary-100);
-  color: var(--color-primary-700);
 }
 
 .objectTypePage .paginationBar {

@@ -14,7 +14,7 @@ import {
   SearchOutlined,
   SortAscendingOutlined,
 } from "@ant-design/icons";
-import { Dropdown, Empty, Input, Select, Table } from "antd";
+import { Dropdown, Empty, Input, Table } from "antd";
 import type { MenuProps, TableProps } from "antd";
 import { useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -30,7 +30,6 @@ import modalStyles from "@/modules/knowledge-network/components/network/Knowledg
 import { JsonResourceImportButton } from "@/modules/knowledge-network/components/shared/JsonResourceImportButton";
 import { KnowledgeNetworkAuthorizationActionLabel } from "@/modules/knowledge-network/components/shared/KnowledgeNetworkAuthorizationActionLabel";
 import { KnowledgeNetworkObjectAuthorizeDrawer } from "@/modules/knowledge-network/components/shared/KnowledgeNetworkObjectAuthorizeDrawer";
-import { ResourceTagList } from "@/modules/knowledge-network/components/shared/ResourceTagList";
 import { ResourcePermissionRequestAction } from "@/modules/knowledge-network/components/shared/ResourcePermissionRequestAction";
 import { canRequestResourcePermission } from "@/modules/knowledge-network/components/shared/resource-permission-request";
 import { usePersistentPageSize } from "@/modules/knowledge-network/components/shared/usePersistentPageSize";
@@ -72,7 +71,6 @@ export function ConceptGroupListPanel({
   const { message, modal } = useAppServices();
   const canAuthorizeChildren = useKnowledgeNetworkCanOperate(networkId, "authorize");
   const [keyword, setKeyword] = useState("");
-  const [selectedTag, setSelectedTag] = useState("all");
   const [sortBy, setSortBy] = useState<"name" | "updateTime">("updateTime");
   const [sortDirection, setSortDirection] = useState<"asc" | "desc">("desc");
   const [page, setPage] = useState(1);
@@ -80,7 +78,6 @@ export function ConceptGroupListPanel({
   const [selectedRowKeys, setSelectedRowKeys] = useState<string[]>([]);
   const [authorizingRecord, setAuthorizingRecord] = useState<ConceptGroupRecord | null>(null);
   const [items, setItems] = useState<ConceptGroupRecord[]>([]);
-  const [tagOptions, setTagOptions] = useState<string[]>([]);
   const [totalCount, setTotalCount] = useState(0);
   const [isLoading, setIsLoading] = useState(true);
   const [refreshVersion, setRefreshVersion] = useState(0);
@@ -100,7 +97,6 @@ export function ConceptGroupListPanel({
       namePattern: debouncedKeyword,
       offset: (page - 1) * pageSize,
       sort: sortBy === "name" ? "name" : "update_time",
-      tag: selectedTag === "all" ? undefined : selectedTag,
     })
       .then((result) => {
         if (cancelled) {
@@ -114,7 +110,6 @@ export function ConceptGroupListPanel({
           return;
         }
         setItems(result.entries);
-        setTagOptions(result.availableTags);
         setTotalCount(result.totalCount);
         setSelectedRowKeys([]);
       })
@@ -138,15 +133,11 @@ export function ConceptGroupListPanel({
     page,
     pageSize,
     refreshVersion,
-    selectedTag,
     sortBy,
     sortDirection,
   ]);
 
-  const hasActiveFilter = useMemo(
-    () => Boolean(keyword.trim()) || selectedTag !== "all",
-    [keyword, selectedTag],
-  );
+  const hasActiveFilter = Boolean(keyword.trim());
 
   const selectedRows = useMemo(
     () =>
@@ -326,14 +317,6 @@ export function ConceptGroupListPanel({
       },
     },
     {
-      dataIndex: "tags",
-      key: "tags",
-      title: t("common.tag"),
-      width: 160,
-      render: (value: string[] | undefined) =>
-        value && value.length > 0 ? <ResourceTagList tags={value} /> : t("knowledgeNetwork.noTags"),
-    },
-    {
       dataIndex: "updaterName",
       key: "updaterName",
       title: t("knowledgeNetwork.modifier"),
@@ -445,21 +428,6 @@ export function ConceptGroupListPanel({
               prefix={<SearchOutlined className={styles.searchIcon} />}
               value={keyword}
             />
-            <div className={styles.filterGroup}>
-              <span className={styles.filterLabel}>{t("common.tag")}</span>
-              <Select
-                className={styles.filterSelect}
-                onChange={(value) => {
-                  setSelectedTag(value);
-                  setPage(1);
-                }}
-                options={[
-                  { label: t("common.all"), value: "all" },
-                  ...tagOptions.map((tag) => ({ label: tag, value: tag })),
-                ]}
-                value={selectedTag}
-              />
-            </div>
             <Dropdown
               menu={{
                 items: [
@@ -519,7 +487,7 @@ export function ConceptGroupListPanel({
                   }
                 : undefined
             }
-            scroll={{ x: 920 }}
+            scroll={{ x: 760 }}
             size="middle"
           />
         </div>

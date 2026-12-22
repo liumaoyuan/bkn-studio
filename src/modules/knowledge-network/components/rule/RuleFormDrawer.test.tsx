@@ -31,8 +31,10 @@ vi.mock("@/modules/execution-factory/services/tool.service", () => ({
 }));
 
 vi.mock("@/modules/knowledge-network/services/action-type.service", () => ({
-  getKnowledgeNetworkActionTypeDetail: vi.fn(),
-  listKnowledgeNetworkActionTypes: vi.fn(() => Promise.resolve([])),
+  listFixedActionTypes: vi.fn(async () => [{
+    id: "builtin:delete_instance:ot1", object_type_id: "ot1", object_type_name: "Order",
+    parameters: [{ name: "id", type: "string", required: true, primary_key: true }],
+  }]),
 }));
 
 vi.mock("@/modules/knowledge-network/services/capability-binding.service", () => ({
@@ -94,7 +96,10 @@ const RULE: KnowledgeNetworkRule = {
   branch: "main",
   branches: [
     {
-      action: { kind: "text", template: "ok" },
+      action: {
+        kind: "execute_operation", targetType: "action_type", actionTypeId: "builtin:delete_instance:ot1",
+        parameters: [{ name: "id", value: { kind: "const", value: "order-1" } }],
+      },
       condition: {
         operation: "and",
         sub_conditions: [{ field: "amount", object_type_id: "ot1", operation: ">", value: 100 }],
@@ -155,6 +160,7 @@ describe("RuleFormDrawer", () => {
 
     expect(screen.queryByText("knowledgeNetwork.ruleTriggerConditionsLabel")).toBeNull();
 
+    await screen.findByText("knowledgeNetwork.fixedDeleteInfo");
     fireEvent.click(screen.getByText("common.save"));
 
     await waitFor(() => expect(updateKnowledgeNetworkRule).toHaveBeenCalled());

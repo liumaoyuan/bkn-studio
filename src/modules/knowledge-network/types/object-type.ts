@@ -207,6 +207,7 @@ export type KnowledgeNetworkObjectTypeMutationPayload = {
   resourceSync?: { object_version: number; resource_version: number; add_fields: string[] };
   color: string;
   conceptGroupIds: string[];
+  conceptGroupNames?: string[];
   dataProperties?: ObjectTypeDataProperty[];
   dataSource?: ObjectTypeDataSource;
   description: string;

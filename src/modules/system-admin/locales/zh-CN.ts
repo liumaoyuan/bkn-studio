@@ -358,7 +358,7 @@ export const systemAdminZhCN = {
         "admin-dept": "系统部门管理",
         "admin-role": "系统角色管理",
         "admin-user": "系统用户管理",
-        action_type: "行动类",
+        action_type: "动作",
         agent: "智能体",
         agent_tpl: "智能体模板",
         catalog: "数据目录",

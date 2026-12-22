@@ -658,7 +658,7 @@ export const bknTraceZhCN = {
             tool: "工具",
           },
           resultLabels: {
-            actionTypes: "行动类",
+            actionTypes: "动作",
             fields: "字段",
             metricTypes: "指标",
             networks: "知识网络",
@@ -692,6 +692,7 @@ export const bknTraceZhCN = {
           describe_resource: "数据资源详情",
           execute_action: "执行行动",
           execute_skill: "执行技能",
+          execute_function: "调用函数",
           execute_tool: "执行工具",
           explore_subgraph: "子图探索",
           get_action_execution: "执行结果",
@@ -984,7 +985,7 @@ export const bknTraceZhCN = {
       },
       targetTypes: {
         action_schedule: "行动计划",
-        action_type: "行动类型",
+        action_type: "动作",
         agentConversation: "Agent 业务会话",
         agent: "Agent",
         catalog: "数据目录",

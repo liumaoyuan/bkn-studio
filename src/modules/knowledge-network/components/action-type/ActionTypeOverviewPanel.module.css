@@ -45,12 +45,6 @@
   font-size: 13px;
 }
 
-.tagRow {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-}
-
 .basicContent {
   display: flex;
   flex-direction: column;

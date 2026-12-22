@@ -5,6 +5,7 @@
  * Conditions. See LICENSE for the full text.
  */
 
+import { CREATE_RELATION_INSTANCE, fixedActionLabel } from "../../lib/fixed-action";
 import { Alert, Tag, Typography } from "antd";
 import { useTranslation } from "react-i18next";
 
@@ -81,12 +82,14 @@ export function RuleActionPreview({ action }: { action: RuleActionPreviewValue }
             <span>
               {action.targetType === "function"
                 ? action.function?.toolName || action.function?.toolId || "--"
-                : action.actionTypeId || "--"}
+                : fixedActionLabel(action.actionTypeId, t)}
             </span>
           </div>
           {(action.parameters ?? []).map((entry) => (
             <div className={styles.row} key={entry.name}>
-              <span className={styles.label}>{entry.name}</span>
+              <span className={styles.label}>
+                {action.actionTypeId === CREATE_RELATION_INSTANCE ? t("knowledgeNetwork.fixedInput_" + entry.name) : entry.name}
+              </span>
               <span>{formatValue(entry.value)}</span>
             </div>
           ))}

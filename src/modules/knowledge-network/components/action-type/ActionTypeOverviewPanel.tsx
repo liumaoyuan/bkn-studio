@@ -5,7 +5,6 @@
  * Conditions. See LICENSE for the full text.
  */
 
-import { Tag } from "antd";
 import { useMemo } from "react";
 import { useTranslation } from "react-i18next";
 
@@ -117,16 +116,6 @@ export function ActionTypeOverviewPanel({
               <div>
                 <span>ID</span>
                 <strong>{detail.id}</strong>
-              </div>
-              <div>
-                <span>{t("common.tag")}</span>
-                <div className={styles.tagRow}>
-                  {detail.tags.length > 0 ? (
-                    detail.tags.map((tag) => <Tag key={tag}>{tag}</Tag>)
-                  ) : (
-                    <span className={styles.emptyValue}>{t("knowledgeNetwork.noTags")}</span>
-                  )}
-                </div>
               </div>
               <div>
                 <span>{t("knowledgeNetwork.color")}</span>

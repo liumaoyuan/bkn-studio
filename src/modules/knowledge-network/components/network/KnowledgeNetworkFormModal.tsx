@@ -19,10 +19,6 @@ import {
   DEFAULT_RESOURCE_COLOR,
   ResourceColorSelect,
 } from "@/modules/knowledge-network/components/shared/ResourceColorSelect";
-import {
-  ResourceTagsSelect,
-  validateKnowledgeNetworkTags,
-} from "@/modules/knowledge-network/components/shared/ResourceTagsSelect";
 
 type KnowledgeNetworkFormModalProps = {
   mode: "create" | "edit";
@@ -32,7 +28,7 @@ type KnowledgeNetworkFormModalProps = {
   record?: KnowledgeNetworkRecord | null;
 };
 
-type FormValues = KnowledgeNetworkMutationPayload;
+type FormValues = Omit<KnowledgeNetworkMutationPayload, "tags">;
 
 const IDENTIFIER_PATTERN = /^[a-z0-9][a-z0-9_-]*$/;
 
@@ -56,7 +52,6 @@ export function KnowledgeNetworkFormModal({
       description: record?.description ?? "",
       identifier: record?.identifier ?? "",
       name: record?.name ?? "",
-      tags: record?.tags ?? [],
     });
   }, [form, open, record]);
 
@@ -73,7 +68,7 @@ export function KnowledgeNetworkFormModal({
       onCancel={handleCancel}
       onOk={() => {
         void form.validateFields().then(async (values) => {
-          await onSubmit(values);
+          await onSubmit({ ...values, tags: mode === "edit" ? record?.tags ?? [] : [] });
           form.resetFields();
         });
       }}
@@ -117,17 +112,6 @@ export function KnowledgeNetworkFormModal({
         </Form.Item>
         <Form.Item label={t("knowledgeNetwork.color")} name="color">
           <ResourceColorSelect inModal />
-        </Form.Item>
-        <Form.Item
-          label={t("knowledgeNetwork.tags")}
-          name="tags"
-          rules={[
-            {
-              validator: (_rule, value) => validateKnowledgeNetworkTags(t, _rule, value),
-            },
-          ]}
-        >
-          <ResourceTagsSelect />
         </Form.Item>
         <Form.Item label={t("knowledgeNetwork.descriptionField")} name="description">
           <Input.TextArea

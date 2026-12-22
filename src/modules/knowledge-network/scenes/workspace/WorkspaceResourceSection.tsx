@@ -20,7 +20,6 @@ import { ObjectTypeListPanel } from "@/modules/knowledge-network/components/obje
 import { RelationTypeListPanel } from "@/modules/knowledge-network/components/relation-type/RelationTypeListPanel";
 import { RuleListPanel } from "@/modules/knowledge-network/components/rule/RuleListPanel";
 import {
-  deleteKnowledgeNetworkActionType,
   deleteKnowledgeNetworkConceptGroup,
   deleteKnowledgeNetworkObjectType,
   deleteKnowledgeNetworkRelationType,
@@ -30,11 +29,12 @@ import {
   attachKnowledgeNetworkCapabilities,
   detachKnowledgeNetworkCapabilities,
 } from "@/modules/knowledge-network/services/capability-binding.service";
+import { deleteKnowledgeNetworkFunction } from "@/modules/knowledge-network/services/function-creation.service";
 import { useWorkspaceData } from "@/modules/knowledge-network/scenes/workspace/useWorkspaceData";
 
 type WorkspaceData = ReturnType<typeof useWorkspaceData>;
 
-/** The three capability sections differ only in what they mount; one panel serves all of them. */
+/** Functions and APIs share a backend capability type but have separate list actions. */
 const CAPABILITY_SECTION_KIND = {
   apis: "api",
   functions: "function",
@@ -51,6 +51,7 @@ const CAPABILITY_SECTION_TYPE = {
 
 type WorkspaceResourceSectionProps = {
   canDelete: boolean;
+  canExecute?: boolean;
   canModify: boolean;
   data: WorkspaceData;
   networkId: string;
@@ -60,6 +61,7 @@ type WorkspaceResourceSectionProps = {
 
 export function WorkspaceResourceSection({
   canDelete,
+  canExecute,
   canModify,
   data,
   networkId,
@@ -124,20 +126,7 @@ export function WorkspaceResourceSection({
         />
       );
     case "action-types":
-      return (
-        <ActionTypeListPanel
-          canModify={canModify}
-          canDelete={canDelete}
-          networkId={networkId}
-          networkName={networkName}
-          onDelete={async (records) => {
-            await Promise.all(
-              records.map((record) => deleteKnowledgeNetworkActionType(networkId, record.id)),
-            );
-            void message.success(t("common.success"));
-          }}
-        />
-      );
+      return <ActionTypeListPanel key={networkId} networkId={networkId} canModify={canModify} />;
     case "rules":
       return (
         <RuleListPanel
@@ -174,6 +163,8 @@ export function WorkspaceResourceSection({
       return (
         <>
           <CapabilityListPanel
+            canExecute={canExecute}
+            networkId={networkId}
             canDelete={canModify}
             canModify={canModify}
             data={sectionData}
@@ -182,6 +173,7 @@ export function WorkspaceResourceSection({
             onCreateFunction={
               section === "functions" ? () => setCreateFunctionOpen(true) : undefined
             }
+            onDeleteFunction={(record) => deleteKnowledgeNetworkFunction(networkId, record)}
             onOpenFunction={(record) =>
               setEditingFunction({ boxId: record.boxId, toolId: record.capabilityId })
             }

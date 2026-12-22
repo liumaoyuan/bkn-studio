@@ -6,7 +6,7 @@
  */
 
 import { ApartmentOutlined } from "@ant-design/icons";
-import { Alert, Tag } from "antd";
+import { Alert } from "antd";
 import { useCallback, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useLocation, useNavigate, useParams } from "react-router-dom";
@@ -174,13 +174,6 @@ export function RelationTypeDetailScene() {
                   {detail.description || t("knowledgeNetwork.noDescription")}
                 </p>
               </div>
-            </div>
-            <div className={styles.tagRow}>
-              {detail.tags.length > 0 ? (
-                detail.tags.map((tag) => <Tag key={tag}>{tag}</Tag>)
-              ) : (
-                <span className={styles.placeholder}>{t("knowledgeNetwork.noTags")}</span>
-              )}
             </div>
             <div className={styles.metaRow}>
               <span>ID: {detail.id}</span>

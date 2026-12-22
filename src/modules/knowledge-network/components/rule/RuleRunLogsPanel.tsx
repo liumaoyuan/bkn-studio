@@ -6,7 +6,7 @@
  */
 
 import { ReloadOutlined } from "@ant-design/icons";
-import { Alert, Descriptions, Empty, Select, Table, Tag, Tooltip, Typography } from "antd";
+import { Alert, Button, Descriptions, Empty, Select, Table, Tag, Tooltip, Typography } from "antd";
 import type { TableProps } from "antd";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -70,6 +70,21 @@ function RunLogDetail({ log }: { log: RuleRunLog }) {
       column={1}
       items={[
         {
+          key: "chain",
+          label: t("knowledgeNetwork.chainId"),
+          children: log.chainId ? <Typography.Text copyable>{log.chainId}</Typography.Text> : "--",
+        },
+        {
+          key: "run",
+          label: t("knowledgeNetwork.chainRun"),
+          children: <Typography.Text copyable>{log.id}</Typography.Text>,
+        },
+        {
+          key: "parent",
+          label: t("knowledgeNetwork.chainParent"),
+          children: log.parentRunId ? <Typography.Text copyable>{log.parentRunId}</Typography.Text> : "--",
+        },
+        {
           key: "triggerId",
           label: t("knowledgeNetwork.ruleRunLogDetailTriggerId"),
           children: log.triggerId || "--",
@@ -121,12 +136,10 @@ type RuleRunLogsPanelProps = {
   ruleId: string;
 };
 
-/**
- * Shows the runs that instance writes triggered automatically. Unlike a trial or manual execution,
- * these runs happen in the background, so this panel is the only place to see their outcome.
- */
+/** A chain view follows one root across rules and object types within this network. */
 export function RuleRunLogsPanel({ networkId, ruleId }: RuleRunLogsPanelProps) {
   const { t } = useTranslation();
+  const [chainId, setChainId] = useState<string>();
   const [status, setStatus] = useState<RuleRunLogStatus | undefined>();
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(10);
@@ -138,6 +151,16 @@ export function RuleRunLogsPanel({ networkId, ruleId }: RuleRunLogsPanelProps) {
 
   const refresh = useCallback(() => setRefreshVersion((current) => current + 1), []);
 
+  const viewChain = useCallback((id?: string) => {
+    setChainId(id);
+    setPage(1);
+    setStatus(undefined);
+    setLogs([]);
+    setTotal(0);
+  }, []);
+
+  useEffect(() => { viewChain(); }, [networkId, ruleId, viewChain]);
+
   useEffect(() => {
     if (!networkId || !ruleId) {
       return;
@@ -147,7 +170,7 @@ export function RuleRunLogsPanel({ networkId, ruleId }: RuleRunLogsPanelProps) {
     void listKnowledgeNetworkRuleRunLogs(
       networkId,
       ruleId,
-      { page, pageSize, status },
+      { page, pageSize, status, chainId },
       { skipErrorToast: true },
     )
       .then((result) => {
@@ -168,10 +191,34 @@ export function RuleRunLogsPanel({ networkId, ruleId }: RuleRunLogsPanelProps) {
     return () => {
       cancelled = true;
     };
-  }, [networkId, page, pageSize, refreshVersion, ruleId, status]);
+  }, [chainId, networkId, page, pageSize, refreshVersion, ruleId, status]);
 
   const columns: TableProps<RuleRunLog>["columns"] = useMemo(
     () => [
+      {
+        key: "chain",
+        title: t("knowledgeNetwork.chainTitle"),
+        width: 220,
+        render: (_, record) => (
+          <div>
+            {chainId && <div>{record.ruleName || record.ruleId} · {record.objectTypeId}</div>}
+            {chainId ? (
+              <Tag>{t("knowledgeNetwork.chainLevel", { depth: record.depth ?? 1 })}</Tag>
+            ) : record.chainId ? (
+              <Button type="link" size="small" onClick={() => viewChain(record.chainId)} title={record.chainId}>
+                {t("knowledgeNetwork.chainLevel", { depth: record.depth ?? 1 })} · {t("knowledgeNetwork.chainView")}
+              </Button>
+            ) : "--"}
+            {chainId && (
+              <div>
+                <Typography.Text type="secondary">
+                  {record.parentRunId && record.parentRunId.slice(-8) + " → "}{record.id.slice(-8)}
+                </Typography.Text>
+              </div>
+            )}
+          </div>
+        ),
+      },
       {
         dataIndex: "createTime",
         key: "createTime",
@@ -185,8 +232,10 @@ export function RuleRunLogsPanel({ networkId, ruleId }: RuleRunLogsPanelProps) {
         title: t("knowledgeNetwork.ruleRunLogsColumnTrigger"),
         width: 110,
         render: (value: RuleRunLog["triggerEvent"]) => (
-          <Tag color={value === "create" ? "blue" : "purple"}>
-            {value === "create"
+          <Tag color={value === "delete" ? "red" : value === "create" ? "blue" : "purple"}>
+            {value === "manual" ? t("knowledgeNetwork.chainManual") : value === "delete"
+              ? t("knowledgeNetwork.ruleRunLogTriggerDelete")
+              : value === "create"
               ? t("knowledgeNetwork.ruleRunLogTriggerCreate")
               : t("knowledgeNetwork.ruleRunLogTriggerUpdate")}
           </Tag>
@@ -207,7 +256,14 @@ export function RuleRunLogsPanel({ networkId, ruleId }: RuleRunLogsPanelProps) {
         key: "status",
         title: t("knowledgeNetwork.ruleRunLogsColumnStatus"),
         width: 120,
-        render: (value: RuleRunLogStatus) => <StatusTag status={value} />,
+        render: (value: RuleRunLogStatus, record) => (
+          <>
+            <StatusTag status={value} />
+            {record.skipReason && (
+              <div>{t("knowledgeNetwork.chainSkip_" + record.skipReason, { defaultValue: record.skipReason })}</div>
+            )}
+          </>
+        ),
       },
       {
         dataIndex: "actionKind",
@@ -232,11 +288,18 @@ export function RuleRunLogsPanel({ networkId, ruleId }: RuleRunLogsPanelProps) {
           ),
       },
     ],
-    [t],
+    [chainId, t, viewChain],
   );
 
   return (
     <div>
+      {chainId && (
+        <Alert
+          type="info"
+          message={<Typography.Text copyable>{chainId}</Typography.Text>}
+          action={<Button size="small" onClick={() => viewChain()}>{t("knowledgeNetwork.chainBack")}</Button>}
+        />
+      )}
       {error ? (
         <Alert className={listStyles.noticeBanner} message={error} showIcon type="error" />
       ) : null}
@@ -278,7 +341,7 @@ export function RuleRunLogsPanel({ networkId, ruleId }: RuleRunLogsPanelProps) {
           locale={{ emptyText: <Empty description={t("knowledgeNetwork.ruleRunLogsEmpty")} /> }}
           pagination={false}
           rowKey="id"
-          scroll={{ x: 960 }}
+          scroll={{ x: 1180 }}
           size="middle"
         />
         {total > 0 ? (

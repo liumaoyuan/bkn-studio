@@ -1,0 +1,81 @@
+/**
+ * Copyright (c) 2026 OpenBKN
+ * SPDX-License-Identifier: LicenseRef-OpenBKN
+ * Licensed under the OpenBKN License, a modified Apache 2.0 with Additional
+ * Conditions. See LICENSE for the full text.
+ */
+
+.page {
+  min-width: 0;
+  height: 100%;
+  overflow: auto;
+}
+
+.page .layout {
+  min-height: 340px;
+}
+
+.scopeControls {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  gap: 8px;
+  padding: 6px 8px 2px;
+}
+
+.scopeControls .globalIcon {
+  background: #5381df;
+}
+
+.page .actionTable {
+  border: 0;
+}
+
+.inputTags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.inputTags :global(.ant-tag) {
+  max-width: 100%;
+  margin-inline-end: 0;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.actionHeader {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--color-border);
+}
+
+.scopeTitle {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.actionBody {
+  flex: 1;
+  min-height: 0;
+  min-width: 0;
+  overflow: auto;
+}
+
+@media (max-width: 960px) {
+  .page .layout {
+    grid-template-rows: 260px minmax(340px, 1fr);
+    min-height: 610px;
+  }
+
+  .layout .actions {
+    min-height: 0;
+  }
+}

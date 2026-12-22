@@ -737,6 +737,7 @@ export const bknTraceEnUS = {
           describe_resource: "Resource Detail",
           execute_action: "Execute Action",
           execute_skill: "Execute Skill",
+          execute_function: "Execute Function",
           execute_tool: "Execute Tool",
           explore_subgraph: "Explore Subgraph",
           get_action_execution: "Action Result",

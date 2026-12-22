@@ -44,7 +44,7 @@ type FunctionEditValues = {
 };
 
 /**
- * Edits a mounted function in place, mirroring the create drawer so users never leave the
+ * Edits a bound function in place, mirroring the create drawer so users never leave the
  * knowledge network to change a function. The toolbox itself stays untouched.
  */
 export function FunctionEditDrawer({

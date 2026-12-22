@@ -23,11 +23,10 @@ describe("knowledge network list navigation", () => {
       pageSize: 24,
       sortBy: "name",
       sortDirection: "asc",
-      tag: "sales",
     });
 
     expect(path).toBe(
-      "/knowledge-network?page=3&pageSize=24&keyword=order&tag=sales&sortBy=name&sortDirection=asc",
+      "/knowledge-network?page=3&pageSize=24&keyword=order&sortBy=name&sortDirection=asc",
     );
     expect(readKnowledgeNetworkListLocation(path.split("?")[1] ?? "")).toEqual({
       keyword: "order",
@@ -35,8 +34,13 @@ describe("knowledge network list navigation", () => {
       pageSize: 24,
       sortBy: "name",
       sortDirection: "asc",
-      tag: "sales",
     });
+  });
+
+  it("ignores the retired tag filter in bookmarked URLs", () => {
+    expect(readKnowledgeNetworkListLocation("?tag=sales")).toEqual(
+      readKnowledgeNetworkListLocation(""),
+    );
   });
 
   it("uses the remembered list path after workspace navigation drops route state", () => {

@@ -53,7 +53,7 @@ export const copilotPart = {
   copilotDraftSummary: "{{objects}} object types · {{relations}} relations",
   copilotBindingHint:
     "Inferred data bindings: {{bound}}/{{total}} object types matched to source tables",
-  copilotActionTypes: "Action types · {{count}}",
+  copilotActionTypes: "Actions · {{count}}",
   copilotRiskTypes: "Risk types · {{count}}",
   copilotActionTypeAdd: "Add",
   copilotActionTypeModify: "Modify",

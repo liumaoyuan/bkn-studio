@@ -12,9 +12,7 @@ import { CAPABILITIES } from "@/framework/entitlement/capabilities";
 import { RequireCapability } from "@/framework/entitlement/RequireCapability";
 import { KNOWLEDGE_NETWORK_FEATURE_VISIBILITY } from "@/modules/knowledge-network/feature-visibility";
 import {
-  ActionTypeCreatePage,
   ActionTypeDetailPage,
-  ActionTypeEditPage,
   ActionTypeExecutionPage,
   ConceptGroupCreatePage,
   ConceptGroupDetailPage,
@@ -40,7 +38,6 @@ import {
 import { KnowledgeNetworkModifyRouteGate } from "@/modules/knowledge-network/routes/KnowledgeNetworkModifyRouteGate";
 import { createKnowledgeNetworkRoute } from "@/modules/knowledge-network/routes/route-factory";
 import {
-  getKnowledgeNetworkActionTypeDetail,
   getKnowledgeNetworkConceptGroup,
   getKnowledgeNetworkObjectTypeDetail,
   getKnowledgeNetworkRelationTypeDetail,
@@ -345,22 +342,6 @@ export const knowledgeNetworkStandaloneRoutes: RouteObject[] = [
       "relationTypeId",
       getKnowledgeNetworkRelationTypeDetail,
     ),
-  ),
-  createKnowledgeNetworkRoute(
-    "/knowledge-network/workspace/:networkId/action-types/create",
-    {
-      descriptionKey: "knowledgeNetwork.actionTypeCreateDescription",
-      titleKey: "knowledgeNetwork.actionTypeCreateTitle",
-    },
-    modifyRoute(<ActionTypeCreatePage />),
-  ),
-  createKnowledgeNetworkRoute(
-    "/knowledge-network/workspace/:networkId/action-types/:actionTypeId/edit",
-    {
-      descriptionKey: "knowledgeNetwork.actionTypeEditDescription",
-      titleKey: "knowledgeNetwork.actionTypeEditTitle",
-    },
-    childModifyRoute(<ActionTypeEditPage />, "actionTypeId", getKnowledgeNetworkActionTypeDetail),
   ),
   createKnowledgeNetworkRoute(
     "/knowledge-network/workspace/:networkId/action-types/:actionTypeId/detail",

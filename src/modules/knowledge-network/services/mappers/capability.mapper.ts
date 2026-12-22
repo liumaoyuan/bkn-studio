@@ -11,6 +11,7 @@ import type {
   CapabilitySourceKind,
   CapabilityBindingListResult,
   CapabilityBindingRecord,
+  FunctionParameterDetail,
   CapabilityBoxSummary,
   CapabilityType,
 } from "@/modules/knowledge-network/types/knowledge-network";
@@ -38,6 +39,8 @@ export type BackendCapabilityBinding = {
   description?: string;
   id?: string;
   input_parameters?: string[];
+  input_parameter_details?: FunctionParameterDetail[];
+  output_parameter_details?: FunctionParameterDetail[];
   kn_id?: string;
   metadata_type?: string;
   output_parameters?: string[];
@@ -127,6 +130,8 @@ export function mapCapabilityBinding(item: BackendCapabilityBinding): Capability
     id: item.id ?? "",
     // Absent means "none declared", which the list shows as "-"; do not invent empty entries.
     inputParameters: item.input_parameters ?? [],
+    inputParameterDetails: item.input_parameter_details,
+    outputParameterDetails: item.output_parameter_details,
     metadataType:
       item.metadata_type === "openapi" || item.metadata_type === "function"
         ? item.metadata_type

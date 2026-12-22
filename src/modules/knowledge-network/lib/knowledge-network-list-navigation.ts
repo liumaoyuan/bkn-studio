@@ -11,7 +11,6 @@ export type KnowledgeNetworkListLocation = {
   pageSize: number;
   sortBy: "name" | "updateTime";
   sortDirection: "asc" | "desc";
-  tag: string;
 };
 
 type StorageLike = Pick<Storage, "getItem" | "setItem">;
@@ -22,7 +21,6 @@ const DEFAULT_LIST_LOCATION: KnowledgeNetworkListLocation = {
   pageSize: 12,
   sortBy: "updateTime",
   sortDirection: "desc",
-  tag: "all",
 };
 const LIST_PATH = "/knowledge-network";
 const LIST_RETURN_STORAGE_KEY = "knowledge-network:list-return-path";
@@ -70,7 +68,6 @@ export function readKnowledgeNetworkListLocation(search: string): KnowledgeNetwo
     pageSize: VALID_PAGE_SIZES.has(pageSize) ? pageSize : DEFAULT_LIST_LOCATION.pageSize,
     sortBy: sortBy === "name" ? "name" : DEFAULT_LIST_LOCATION.sortBy,
     sortDirection: sortDirection === "asc" ? "asc" : DEFAULT_LIST_LOCATION.sortDirection,
-    tag: params.get("tag") || DEFAULT_LIST_LOCATION.tag,
   };
 }
 
@@ -82,7 +79,6 @@ export function buildKnowledgeNetworkListPath(location: KnowledgeNetworkListLoca
     params.set("pageSize", String(location.pageSize));
   }
   if (keyword) params.set("keyword", keyword);
-  if (location.tag !== DEFAULT_LIST_LOCATION.tag) params.set("tag", location.tag);
   if (location.sortBy !== DEFAULT_LIST_LOCATION.sortBy) params.set("sortBy", location.sortBy);
   if (location.sortDirection !== DEFAULT_LIST_LOCATION.sortDirection) {
     params.set("sortDirection", location.sortDirection);

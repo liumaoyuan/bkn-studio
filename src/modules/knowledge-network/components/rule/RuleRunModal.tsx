@@ -5,6 +5,7 @@
  * Conditions. See LICENSE for the full text.
  */
 
+import { fixedActionLabel } from "../../lib/fixed-action";
 import {
   Alert,
   Button,
@@ -93,7 +94,7 @@ function traceActionSummary(
     case "execute_operation":
       return action.targetType === "function"
         ? action.function?.toolName || action.function?.toolId || "—"
-        : action.actionTypeId || "—";
+        : fixedActionLabel(action.actionTypeId, t);
     case "update_property":
       return `${t("knowledgeNetwork.ruleActionKindUpdateProperty")} × ${
         action.updateTotal ?? action.updates?.length ?? 0

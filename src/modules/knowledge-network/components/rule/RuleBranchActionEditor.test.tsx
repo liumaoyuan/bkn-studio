@@ -5,15 +5,15 @@
  * Conditions. See LICENSE for the full text.
  */
 
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import { Form } from "antd";
 import { useState } from "react";
 import { beforeAll, describe, expect, it, vi } from "vitest";
 
+import { RuleActionEditor } from "./RuleActionEditor";
 import { RuleBranchActionEditor } from "@/modules/knowledge-network/components/rule/RuleBranchActionEditor";
 import type { RuleRelationScopeSource } from "@/modules/knowledge-network/lib/rule-condition";
 import { validateRuleBranches } from "@/modules/knowledge-network/lib/rule-action";
-import { getKnowledgeNetworkObjectTypeDetail } from "@/modules/knowledge-network/services/object-type.service";
 import type { RuleBranch, RuleBranchDraft } from "@/modules/knowledge-network/types/rule";
 
 vi.mock("react-i18next", () => ({
@@ -38,16 +38,12 @@ const OBJECT_TYPES = [
   { label: "发票", value: "object-invoice" },
 ];
 const CONDITION = { field: "amount", object_type_id: "object-order", operation: ">", value: 100 };
-const RELATIONS: RuleRelationScopeSource[] = [
-  {
-    id: "rel-1",
-    mappingMode: "direct",
-    name: "hasInvoices",
-    sourceObjectTypeId: "object-order",
-    targetObjectTypeId: "object-invoice",
-    type: "direct",
-  },
-];
+const ACTIONS = [{
+  label: "Delete order",
+  value: "builtin:delete_instance:object-order",
+  objectTypeId: "object-order",
+  inputs: [{ name: "id", type: "string", required: true, primary_key: true }],
+}];
 
 function ControlledEditor({
   initial,
@@ -63,9 +59,7 @@ function ControlledEditor({
   const [value, setValue] = useState(initial);
   return (
     <RuleBranchActionEditor
-      actionTypes={[]}
-      functions={[]}
-      networkId="kn-1"
+      actionTypes={ACTIONS}
       objectTypes={OBJECT_TYPES}
       onChange={(next) => {
         setValue(next);
@@ -118,77 +112,57 @@ describe("RuleBranchActionEditor", () => {
       />,
     );
 
-    expect(screen.getByText("knowledgeNetwork.ruleActionKindPlaceholder")).toBeTruthy();
+    expect(screen.getByText("knowledgeNetwork.ruleActionExecuteActionTypePlaceholder")).toBeTruthy();
     expect(screen.queryByText("knowledgeNetwork.ruleActionKindText")).toBeNull();
   });
 
-  it("edits create-object properties in a dialog and requires primary keys", async () => {
-    vi.mocked(getKnowledgeNetworkObjectTypeDetail).mockResolvedValueOnce({
-      dataProperties: [
-        {
-          displayKey: false,
-          displayName: "单据号",
-          incrementalKey: false,
-          name: "id",
-          primaryKey: true,
-          type: "string",
-        },
-        {
-          displayKey: false,
-          displayName: "金额",
-          incrementalKey: false,
-          name: "amount",
-          primaryKey: false,
-          type: "double",
-        },
-      ],
-    } as unknown as Awaited<ReturnType<typeof getKnowledgeNetworkObjectTypeDetail>>);
+  it("exposes the bound key and the permanent delete warning", () => {
     const onChange = vi.fn();
-    render(
-      <ControlledEditor
-        initial={[
-          {
-            action: { kind: "create_object", objectTypeId: "object-order", properties: [] },
-            condition: CONDITION,
-            objectTypeId: "object-order",
-          },
-        ]}
-        onChange={onChange}
-      />,
-    );
+    render(<ControlledEditor onChange={onChange} initial={[{
+      condition: CONDITION, objectTypeId: "object-order",
+      action: {
+        kind: "execute_operation", targetType: "action_type",
+        actionTypeId: "builtin:delete_instance:object-order",
+        parameters: [{ name: "id", value: { kind: "const", value: "o1" } }],
+      },
+    }]} />);
+    expect(screen.getByText("knowledgeNetwork.fixedDeleteInfo")).toBeTruthy();
+    fireEvent.change(screen.getByDisplayValue("o1"), { target: { value: "o2" } });
+    expect(onChange.mock.calls.at(-1)?.[0][0].action.parameters).toEqual([
+      { name: "id", value: { kind: "const", value: "o2" } },
+    ]);
+  });
 
-    const editButton = screen.getByRole("button", {
-      name: /ruleActionCreateObjectEditProperties/,
-    });
-    await waitFor(() => expect(editButton).toBeEnabled());
-    fireEvent.click(editButton);
-
-    // Only the primary key is required; the dialog names it.
-    expect(screen.getByText("knowledgeNetwork.ruleActionCreateObjectRequired")).toBeTruthy();
-    // Values are constants only; the property-reference toggle is gone.
-    expect(screen.queryByText("knowledgeNetwork.ruleActionValueInstanceProperty")).toBeNull();
-
-    // Confirming with the primary key empty refuses to close or emit.
-    fireEvent.click(screen.getByText("common.confirm"));
-    expect(screen.getByText("knowledgeNetwork.ruleActionCreateObjectRequiredMissing")).toBeTruthy();
-    expect(onChange).not.toHaveBeenCalled();
-
-    // Fill the primary key: the confirmed action maps it and drops the untouched optional property.
-    const [primaryKeyInput] = screen.getAllByPlaceholderText(
-      "knowledgeNetwork.ruleActionValueConstPlaceholder",
-    );
-    if (!primaryKeyInput) {
-      throw new Error("primary key input is missing");
+  it("selects multiple parameters without losing existing values or required keys", async () => {
+    const onChange = vi.fn();
+    const update = {
+      ...ACTIONS[0], value: "builtin:update_instance:object-order", label: "Update",
+      inputs: [
+        ...ACTIONS[0].inputs,
+        { name: "amount", type: "number", required: false },
+        { name: "status", type: "string", required: false },
+      ],
+    };
+    const initial: RuleBranch["action"] = {
+      kind: "execute_operation", targetType: "action_type", actionTypeId: update.value,
+      parameters: [{ name: "id", value: { kind: "const", value: "o1" } }],
+    };
+    function Editor() {
+      const [action, setAction] = useState<RuleBranch["action"]>(initial);
+      return <RuleActionEditor
+        actionTypes={[update]} objectTypes={OBJECT_TYPES} subjectId="object-order"
+        branchProperties={[]} value={action} onChange={(next) => { setAction(next); onChange(next); }}
+      />;
     }
-    fireEvent.change(primaryKeyInput, { target: { value: "SO-1" } });
-    fireEvent.click(screen.getByText("common.confirm"));
-
-    const latest = onChange.mock.calls.at(-1)?.[0] as RuleBranchDraft[];
-    expect(latest[0]?.action).toEqual({
-      kind: "create_object",
-      objectTypeId: "object-order",
-      properties: [{ property: "id", value: { kind: "const", value: "SO-1" } }],
-    });
+    render(<Editor />);
+    fireEvent.mouseDown(screen.getByLabelText("knowledgeNetwork.ruleActionParametersLabel"));
+    fireEvent.click(await screen.findByText("amount (amount)"));
+    fireEvent.click(await screen.findByText("status (status)"));
+    expect(onChange.mock.calls.at(-1)?.[0].parameters).toEqual([
+      { name: "id", value: { kind: "const", value: "o1" } },
+      { name: "amount", value: { kind: "const", value: "" } },
+      { name: "status", value: { kind: "const", value: "" } },
+    ]);
   });
 
   it("adds a condition to an existing branch", () => {
@@ -214,59 +188,6 @@ describe("RuleBranchActionEditor", () => {
     expect(latest[0].condition.sub_conditions?.[0]?.object_type_id).toBe("object-order");
   });
 
-  it("renders update property values as constant inputs only", () => {
-    render(
-      <ControlledEditor
-        initial={[
-          {
-            action: {
-              kind: "update_property",
-              properties: [{ property: "amount", value: { kind: "const", value: "10" } }],
-              updateTargetTypeId: "object-order",
-            },
-            condition: CONDITION,
-            objectTypeId: "object-order",
-          },
-        ]}
-        onChange={vi.fn()}
-      />,
-    );
-
-    expect(screen.queryByText("knowledgeNetwork.ruleActionUpdatePropertiesLabel")).toBeNull();
-    expect(screen.queryByText("knowledgeNetwork.ruleActionValueConst")).toBeNull();
-    expect(screen.queryByText("knowledgeNetwork.ruleActionValueInstanceProperty")).toBeNull();
-    expect(screen.getByDisplayValue("10")).toBeTruthy();
-  });
-
-  it("offers direct relations not used by the condition and labels class before relation", () => {
-    render(
-      <ControlledEditor
-        initial={[
-          {
-            action: {
-              kind: "update_property",
-              properties: [{ property: "amount", value: { kind: "const", value: "10" } }],
-              updateTargetRelationDirection: "forward",
-              updateTargetRelationTypeId: "rel-1",
-              updateTargetTypeId: "object-invoice",
-            },
-            condition: CONDITION,
-            objectTypeId: "object-order",
-          },
-        ]}
-        onChange={vi.fn()}
-        relations={RELATIONS}
-      />,
-    );
-
-    // The selected target proves the relation is offered even though the condition never uses it.
-    const relation = screen.getByText(/hasInvoices/);
-    expect(relation.textContent?.trim()).toBe("hasInvoices");
-    expect(relation.parentElement?.textContent?.replace(/\s+/g, " ").trim()).toBe(
-      "发票 ← hasInvoices",
-    );
-  });
-
   it("keeps working inside a form item", () => {
     const onChange = vi.fn();
     render(
@@ -284,9 +205,7 @@ describe("RuleBranchActionEditor", () => {
       >
         <Form.Item name="branches">
           <RuleBranchActionEditor
-            actionTypes={[]}
-            functions={[]}
-            networkId="kn-1"
+            actionTypes={ACTIONS}
             objectTypes={OBJECT_TYPES}
             propertiesByObjectType={{ "object-order": PROPERTIES }}
           />
@@ -352,20 +271,23 @@ describe("validateRuleBranches", () => {
     );
   });
 
-  it("rejects templates that reference unknown properties", () => {
+  it("requires legacy templates to be remapped", () => {
     const branch: RuleBranch = {
       action: { kind: "text", template: "{{unknown}}" },
       condition: CONDITION,
       objectTypeId: "object-order",
     };
     expect(validateRuleBranches([branch], { propertiesOf, t })).toBe(
-      "knowledgeNetwork.ruleActionTemplatePropertyInvalid",
+      "knowledgeNetwork.fixedLegacy",
     );
   });
 
   it("accepts a fully configured branch", () => {
     const branch: RuleBranch = {
-      action: { kind: "text", template: "{{amount}}" },
+      action: {
+        kind: "execute_operation", targetType: "action_type", actionTypeId: ACTIONS[0].value,
+        parameters: [{ name: "id", value: { kind: "const", value: "o1" } }],
+      },
       condition: CONDITION,
       objectTypeId: "object-order",
     };

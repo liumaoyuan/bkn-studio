@@ -5,6 +5,7 @@
  * Conditions. See LICENSE for the full text.
  */
 
+import { fixedActionLabel } from "../../lib/fixed-action";
 import { Alert, Empty, Table, Tag, Typography } from "antd";
 import { useTranslation } from "react-i18next";
 
@@ -57,13 +58,14 @@ function ActionDetail({ action }: { action: RuleActionExecution }) {
   const { t } = useTranslation();
   return (
     <div className={styles.detail}>
+      {action.actionTypeId && <strong>{fixedActionLabel(action.actionTypeId, t)}</strong>}
       {action.kind === "text" ? (
         <Typography.Text type="secondary">
           {t("knowledgeNetwork.ruleExecuteTextSkipped")}
         </Typography.Text>
       ) : null}
 
-      {action.kind === "update_property" ? (
+      {action.kind === "update_property" || action.updates?.length ? (
         (action.updates ?? []).length === 0 ? (
           <span className={styles.muted}>{t("knowledgeNetwork.ruleActionPreviewUpdateNone")}</span>
         ) : (
@@ -72,7 +74,7 @@ function ActionDetail({ action }: { action: RuleActionExecution }) {
               <div className={styles.updateCard} key={`${update.instanceId}-${index}`}>
                 <div className={styles.updateHeader}>
                   <Tag color={update.targetKind === "subject" ? "blue" : "purple"}>
-                    {update.targetKind === "subject"
+                    {update.targetKind === "instance" ? update.objectTypeId : update.targetKind === "subject"
                       ? t("knowledgeNetwork.ruleActionPreviewUpdateSubject")
                       : t("knowledgeNetwork.ruleActionPreviewUpdateRelated")}
                   </Tag>
@@ -105,11 +107,11 @@ function ActionDetail({ action }: { action: RuleActionExecution }) {
         )
       ) : null}
 
-      {action.kind === "create_object" && action.created ? (
+      {action.created ? (
         <div className={styles.row}>
           <span className={styles.label}>{t("knowledgeNetwork.ruleExecuteCreatedInstance")}</span>
           <span>
-            {action.created.objectTypeId} / {action.created.instanceId}
+            {action.created.objectTypeId} / {action.created.instanceId || formatValue(action.created.primaryKeyValues)}
           </span>
         </div>
       ) : null}

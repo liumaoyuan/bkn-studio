@@ -78,18 +78,18 @@ import {
 import { isMediaEvidenceObjectType } from "@/modules/knowledge-network/lib/media-evidence-preview";
 import { loadMediaEvidencePreview } from "@/modules/knowledge-network/services/media-evidence.service";
 import { formatTimestamp } from "@/modules/knowledge-network/services/shared/runtime";
-import { buildActionTypeKindSelectOptions } from "@/modules/knowledge-network/constants/action-type-kinds";
+import { FixedActionTable } from "../components/action-type/ActionTypeListPanel";
+import { fixedActionLabel, type FixedAction } from "../lib/fixed-action";
+import { listFixedActionTypes } from "../services/action-type.service";
 import {
   deleteKnowledgeNetworkObjectType,
   getKnowledgeNetwork,
   getKnowledgeNetworkObjectTypeDetail,
   getObjectTypeSampleData,
-  listKnowledgeNetworkActionTypePage,
   listKnowledgeNetworkRelationTypePage,
   listObjectMetricsV1,
 } from "@/modules/knowledge-network/services/knowledge-network.service";
 import type {
-  KnowledgeNetworkActionTypeRecord,
   KnowledgeNetworkRelationTypeRecord,
   ObjectTypeDetail,
   ObjectTypeLogicProperty,
@@ -163,14 +163,6 @@ function parseObjectTypeRelatedSection(value: string | null): ObjectTypeRelatedS
   }
 
   return "relations";
-}
-
-function getActionKindLabel(
-  actionKind: KnowledgeNetworkActionTypeRecord["actionKind"],
-  t: (key: string) => string,
-) {
-  const option = buildActionTypeKindSelectOptions(t).find((item) => item.value === actionKind);
-  return option?.label ?? actionKind;
 }
 
 type RelatedRelationRole = "source" | "target";
@@ -268,6 +260,7 @@ export function ObjectTypeDetailScene() {
       ? "relations"
       : requestedRelatedSection;
   const [detail, setDetail] = useState<ObjectTypeDetail | null>(null);
+  const [canModifyNetwork, setCanModifyNetwork] = useState(false);
   const [knowledgeNetworkName, setKnowledgeNetworkName] = useState(networkId);
   const [permissionRequestOpen, setPermissionRequestOpen] = useState(false);
   const [policyScopeRequestable, setPolicyScopeRequestable] = useState(false);
@@ -305,15 +298,13 @@ export function ObjectTypeDetailScene() {
   >(null);
   const [relatedMetricsPage, setRelatedMetricsPage] = useState(1);
   const [relatedMetricsPageSize, setRelatedMetricsPageSize] = useState(10);
-  const [relatedActions, setRelatedActions] = useState<KnowledgeNetworkActionTypeRecord[]>([]);
+  const [relatedActions, setRelatedActions] = useState<FixedAction[]>([]);
   const [relatedActionsTotalCount, setRelatedActionsTotalCount] = useState(0);
   const [relatedActionsLoading, setRelatedActionsLoading] = useState(false);
   const [relatedActionsError, setRelatedActionsError] = useState<string | null>(null);
   const [relatedActionsLoadedObjectTypeId, setRelatedActionsLoadedObjectTypeId] = useState<
     string | null
   >(null);
-  const [relatedActionsPage, setRelatedActionsPage] = useState(1);
-  const [relatedActionsPageSize, setRelatedActionsPageSize] = useState(10);
   const [dataPage, setDataPage] = useState(1);
   const [dataPageSize, setDataPageSize] = useState(10);
   const [logicPage, setLogicPage] = useState(1);
@@ -325,7 +316,6 @@ export function ObjectTypeDetailScene() {
   const relatedRequestKeyword = activeTab === "related" ? debouncedRelatedKeyword : "";
   const relatedRelationsRequestPage = activeTab === "overview" ? 1 : relatedRelationsPage;
   const relatedMetricsRequestPage = activeTab === "overview" ? 1 : relatedMetricsPage;
-  const relatedActionsRequestPage = activeTab === "overview" ? 1 : relatedActionsPage;
   const propertyTableState = useObjectTypePropertyTableState();
   const loadedObjectTypeKeyRef = useRef<string | null>(null);
   const listPath = `/knowledge-network/workspace/${networkId}/object-types`;
@@ -384,7 +374,6 @@ export function ObjectTypeDetailScene() {
         setRelatedKeyword("");
         setRelatedRelationsPage(1);
         setRelatedMetricsPage(1);
-        setRelatedActionsPage(1);
       }
       setSearchParams(
         (current) => {
@@ -453,6 +442,7 @@ export function ObjectTypeDetailScene() {
       ]);
       setDetail(result);
       setKnowledgeNetworkName(network?.name || networkId);
+      setCanModifyNetwork(hasKnowledgeNetworkRecordOperation(network, "modify"));
     } catch (nextError) {
       setError(extractRequestErrorMessage(nextError));
     } finally {
@@ -666,7 +656,6 @@ export function ObjectTypeDetailScene() {
     setRelatedActionsTotalCount(0);
     setRelatedActionsError(null);
     setRelatedActionsLoadedObjectTypeId(null);
-    setRelatedActionsPage(1);
     setSearchParams(
       (current) => {
         const next = new URLSearchParams(current);
@@ -742,18 +731,14 @@ export function ObjectTypeDetailScene() {
     setRelatedActionsLoading(true);
     setRelatedActionsError(null);
 
-    void listKnowledgeNetworkActionTypePage(networkId, {
-      direction: "desc",
-      limit: relatedActionsPageSize,
-      namePattern: relatedRequestKeyword,
-      objectTypeId,
-      offset: (relatedActionsRequestPage - 1) * relatedActionsPageSize,
-      sort: "update_time",
-    })
-      .then((result) => {
+    void listFixedActionTypes(networkId)
+      .then((items) => {
         if (!cancelled) {
-          setRelatedActions(result.entries);
-          setRelatedActionsTotalCount(result.totalCount);
+          const matches = items.filter((item) => item.object_type_id === objectTypeId &&
+            fixedActionLabel(item.id, t, item.object_type_name).toLowerCase()
+              .includes((relatedRequestKeyword || "").toLowerCase()));
+          setRelatedActions(matches);
+          setRelatedActionsTotalCount(matches.length);
           setRelatedActionsLoadedObjectTypeId(objectTypeId);
         }
       })
@@ -777,10 +762,9 @@ export function ObjectTypeDetailScene() {
   }, [
     networkId,
     objectTypeId,
-    relatedActionsRequestPage,
-    relatedActionsPageSize,
     relatedRequestKeyword,
     shouldLoadRelatedActions,
+    t,
   ]);
 
   useEffect(() => {
@@ -935,7 +919,6 @@ export function ObjectTypeDetailScene() {
 
   const pagedRelatedRelations = relatedRelations;
   const pagedRelatedMetrics = relatedMetrics;
-  const pagedRelatedActions = relatedActions;
 
   const deleteInstance = useCallback(
     async (row: Record<string, string | number>) => {
@@ -1540,20 +1523,6 @@ export function ObjectTypeDetailScene() {
                   {detail.description || t("knowledgeNetwork.noDescription")}
                 </dd>
               </div>
-              <div className={`${styles.overviewMetaItem} ${styles.overviewMetaItemWide}`}>
-                <dt>{t("knowledgeNetwork.tags")}</dt>
-                <dd>
-                  {detail.tags.length > 0 ? (
-                    <div className={styles.tagRow}>
-                      {detail.tags.map((tag) => (
-                        <Tag key={tag}>{tag}</Tag>
-                      ))}
-                    </div>
-                  ) : (
-                    <span className={styles.placeholder}>{t("knowledgeNetwork.noTags")}</span>
-                  )}
-                </dd>
-              </div>
             </dl>
             <dl className={styles.overviewMetaList}>
               <div className={styles.overviewMetaItem}>
@@ -1833,72 +1802,6 @@ export function ObjectTypeDetailScene() {
     },
   ];
 
-  const relatedActionColumns: TableProps<KnowledgeNetworkActionTypeRecord>["columns"] = [
-    {
-      dataIndex: "name",
-      key: "name",
-      title: t("common.name"),
-      width: 260,
-      render: (value: string, record) => (
-        <button
-          className={styles.tableLink}
-          onClick={() => {
-            void navigate(
-              `/knowledge-network/workspace/${networkId}/action-types/${record.id}/detail`,
-              {
-                state: {
-                  knowledgeNetworkReturnTo: detailPath,
-                },
-              },
-            );
-          }}
-          title={value}
-          type="button"
-        >
-          {value || "--"}
-        </button>
-      ),
-    },
-    {
-      dataIndex: "actionKind",
-      key: "actionKind",
-      title: t("knowledgeNetwork.actionTypeKind"),
-      width: 140,
-      render: (value: KnowledgeNetworkActionTypeRecord["actionKind"]) =>
-        getActionKindLabel(value, t),
-    },
-    {
-      dataIndex: "updateTime",
-      key: "updateTime",
-      title: t("common.updateTime"),
-      width: 180,
-      render: (value: string) => value || "--",
-    },
-    {
-      key: "actions",
-      title: t("common.actions"),
-      width: 120,
-      render: (_value, record) => (
-        <button
-          className={styles.tableLink}
-          onClick={() => {
-            void navigate(
-              `/knowledge-network/workspace/${networkId}/action-types/${record.id}/detail`,
-              {
-                state: {
-                  knowledgeNetworkReturnTo: detailPath,
-                },
-              },
-            );
-          }}
-          type="button"
-        >
-          {t("knowledgeNetwork.objectTypeDetailViewDetail")}
-        </button>
-      ),
-    },
-  ];
-
   const propertiesPanel = (
     <div className={styles.tabPanel}>
       <div className={styles.subSectionHeader}>
@@ -1951,6 +1854,7 @@ export function ObjectTypeDetailScene() {
             ) : (
               <>
                 <ObjectTypePropertyTable
+                  indexStatus={detail.indexStatus}
                   properties={pagedDataProperties}
                   rowIndexOffset={(dataPage - 1) * dataPageSize}
                   showToolbar={false}
@@ -2287,7 +2191,6 @@ export function ObjectTypeDetailScene() {
               setRelatedKeyword("");
               setRelatedRelationsPage(1);
               setRelatedMetricsPage(1);
-              setRelatedActionsPage(1);
               setSearchParams(
                 (current) => {
                   const next = new URLSearchParams(current);
@@ -2332,7 +2235,6 @@ export function ObjectTypeDetailScene() {
                 setRelatedKeyword(event.target.value);
                 setRelatedRelationsPage(1);
                 setRelatedMetricsPage(1);
-                setRelatedActionsPage(1);
               }}
               placeholder={t("knowledgeNetwork.objectTypeDetailSearchRelated")}
               style={{ width: 280 }}
@@ -2432,37 +2334,14 @@ export function ObjectTypeDetailScene() {
               <Alert message={relatedActionsError} showIcon type="error" />
             ) : (
               <>
-                <Table<KnowledgeNetworkActionTypeRecord>
-                  columns={relatedActionColumns}
-                  dataSource={pagedRelatedActions}
+                <FixedActionTable
+                  key={networkId}
+                  networkId={networkId}
+                  canModify={canModifyNetwork && hasKnowledgeNetworkRecordOperation(detail, "modify")}
+                  actions={relatedActions}
                   loading={relatedActionsLoading}
-                  locale={{
-                    emptyText: (
-                      <Empty
-                        description={t("knowledgeNetwork.objectTypeDetailRelatedActionsEmpty")}
-                      />
-                    ),
-                  }}
-                  pagination={false}
-                  rowKey="id"
-                  scroll={{ x: 760 }}
-                  size="small"
+                  compact
                 />
-                {relatedActionsTotalCount > relatedActionsPageSize ? (
-                  <div className={styles.paginationBar}>
-                    <TablePaginationBar
-                      current={relatedActionsPage}
-                      onChange={(nextPage, nextPageSize) => {
-                        setRelatedActionsPage(nextPage);
-                        setRelatedActionsPageSize(nextPageSize);
-                      }}
-                      pageSize={relatedActionsPageSize}
-                      showSizeChanger
-                      showTotal={(total) => t("common.total", { total })}
-                      total={relatedActionsTotalCount}
-                    />
-                  </div>
-                ) : null}
               </>
             )}
           </>
