@@ -32,9 +32,16 @@ import { useTranslation } from "react-i18next";
 import { useAppServices } from "@/framework/context/use-app-services";
 import { formatDateTimeYmdHms } from "@/framework/i18n/format";
 import { extractRequestErrorMessage } from "@/framework/request/error-message";
+import {
+  EllipsisCodeCell,
+  RecordPayloadCell,
+} from "@/modules/data-ingestion/components/RecordDisplayCells";
 import { dataIngestionService } from "@/modules/data-ingestion/services/data-ingestion.service";
 import { VersionRecordsManager } from "@/modules/data-ingestion/components/VersionRecordsManager";
-import { versionFileNames } from "@/modules/data-ingestion/lib/version-display";
+import {
+  datasetsVersionRevisionKey,
+  versionFileNames,
+} from "@/modules/data-ingestion/lib/version-display";
 import type {
   DataIngestionDataset,
   DataIngestionDatasetRecord,
@@ -130,6 +137,7 @@ export function VersionManagementPanel({
   const [restoreReason, setRestoreReason] = useState("");
   const [restoreLoading, setRestoreLoading] = useState(false);
   const [exportTask, setExportTask] = useState<DataIngestionExportTask | null>(null);
+  const datasetsRevision = useMemo(() => datasetsVersionRevisionKey(datasets), [datasets]);
 
   const loadVersions = useCallback(
     async (targetPage: number) => {
@@ -169,7 +177,7 @@ export function VersionManagementPanel({
     if (!spaceId) return;
     setPage(1);
     void loadVersions(1);
-  }, [loadVersions, spaceId]);
+  }, [datasetsRevision, loadVersions, spaceId]);
 
   useEffect(() => {
     if (!exportTask || !["queued", "running"].includes(exportTask.status)) return;
@@ -408,8 +416,7 @@ export function VersionManagementPanel({
             {row.version_number ? `v${row.version_number}` : "-"}
           </Text>
           <Text type="secondary">
-            {t("dataIngestion.versions.datasetVersionShort")} v
-            {row.dataset_version_number || "-"}
+            {t("dataIngestion.versions.datasetVersionShort")} v{row.dataset_version_number || "-"}
           </Text>
           {row.is_current ? (
             <Tag color="green">{t("dataIngestion.versions.current")}</Tag>
@@ -438,11 +445,7 @@ export function VersionManagementPanel({
       ellipsis: { showTitle: false },
       render: (value: string, row) => {
         const names = versionFileNames(row);
-        return (
-          <span title={names.join("\n") || value || "-"}>
-            {versionFileLabel(row)}
-          </span>
-        );
+        return <span title={names.join("\n") || value || "-"}>{versionFileLabel(row)}</span>;
       },
     },
     {
@@ -533,28 +536,18 @@ export function VersionManagementPanel({
               {t("dataIngestion.versions.viewCurrent")}
             </Button>
           ) : null}
-          {row.can_restore &&
-          !row.is_current &&
-          row.operation_type !== "delete_table" ? (
+          {row.can_restore && !row.is_current && row.operation_type !== "delete_table" ? (
             <Button onClick={() => void openRestore(row)} size="small" type="link">
               {t("dataIngestion.versions.restore")}
             </Button>
           ) : null}
           {row.operation_type === "delete_dataset" ? (
-            <Button
-              onClick={() => void restoreDeletedDataset(row)}
-              size="small"
-              type="link"
-            >
+            <Button onClick={() => void restoreDeletedDataset(row)} size="small" type="link">
               {t("dataIngestion.versions.restoreDataset")}
             </Button>
           ) : null}
           {row.operation_type === "delete_table" ? (
-            <Button
-              onClick={() => void restoreDeletedTable(row)}
-              size="small"
-              type="link"
-            >
+            <Button onClick={() => void restoreDeletedTable(row)} size="small" type="link">
               {t("dataIngestion.versions.restoreTable")}
             </Button>
           ) : null}
@@ -577,21 +570,15 @@ export function VersionManagementPanel({
         title: t("dataIngestion.contract.stableRecordId"),
         dataIndex: "stable_record_id",
         key: "stable",
-        width: 180,
-        render: (value: string) => <Text code>{value || "-"}</Text>,
+        width: 200,
+        render: (value: string) => <EllipsisCodeCell value={value} />,
       },
       {
         title: t("dataIngestion.provenance.payload"),
         dataIndex: "payload",
         key: "payload",
-        render: (value: unknown) => {
-          const text = JSON.stringify(value ?? {}, null, 0);
-          return (
-            <Text ellipsis={{ tooltip: text }} title={text}>
-              {text}
-            </Text>
-          );
-        },
+        width: 680,
+        render: (value: unknown) => <RecordPayloadCell value={value} />,
       },
       {
         title: t("dataIngestion.versions.changeType"),
@@ -701,12 +688,20 @@ export function VersionManagementPanel({
             <Select
               allowClear
               onChange={(value) => setSourceFilter(String(value || ""))}
-              options={["upload", "auto_scan", "database", "api", "ocr", "structured", "report_graph", "agent", "version_management"].map(
-                (value) => ({
-                  label: t(`dataIngestion.versions.sources.${value}`),
-                  value,
-                }),
-              )}
+              options={[
+                "upload",
+                "auto_scan",
+                "database",
+                "api",
+                "ocr",
+                "structured",
+                "report_graph",
+                "agent",
+                "version_management",
+              ].map((value) => ({
+                label: t(`dataIngestion.versions.sources.${value}`),
+                value,
+              }))}
               placeholder={t("dataIngestion.versions.source")}
               style={{ width: 160 }}
               value={sourceFilter || undefined}
@@ -813,8 +808,9 @@ export function VersionManagementPanel({
                 dataSource={detailRecords}
                 pagination={{ pageSize: 20 }}
                 rowKey="id"
-                scroll={{ x: 900 }}
+                scroll={{ x: 1000 }}
                 size="small"
+                tableLayout="fixed"
               />
             )}
           </Space>

@@ -35,11 +35,18 @@ import { formatDateTimeYmdHms } from "@/framework/i18n/format";
 import { extractRequestErrorMessage } from "@/framework/request/error-message";
 import { DatasetExportModal } from "@/modules/data-ingestion/components/DatasetExportModal";
 import {
+  EllipsisCodeCell,
+  RecordPayloadCell,
+} from "@/modules/data-ingestion/components/RecordDisplayCells";
+import {
   resolveCurrentDatasetTable,
   resolveLoadedDatasetTableId,
   resolveSeededDatasetTableId,
 } from "@/modules/data-ingestion/lib/dataset-table-selection";
-import { versionFileNames } from "@/modules/data-ingestion/lib/version-display";
+import {
+  datasetVersionRevisionKey,
+  versionFileNames,
+} from "@/modules/data-ingestion/lib/version-display";
 import { dataIngestionService } from "@/modules/data-ingestion/services/data-ingestion.service";
 import type {
   DataIngestionDataset,
@@ -171,8 +178,13 @@ export function DatasetDetailDrawer({
   const recordsRequestIdRef = useRef(0);
   const contractRequestIdRef = useRef(0);
   const versionsRequestIdRef = useRef(0);
+  const loadedDatasetRevisionRef = useRef("");
 
   const datasetId = dataset?.id ?? "";
+  const datasetRevision = useMemo(
+    () => (dataset ? datasetVersionRevisionKey(dataset) : ""),
+    [dataset],
+  );
   const selectedTable = useMemo(
     () => resolveCurrentDatasetTable(tables, datasetId, selectedTableId),
     [datasetId, selectedTableId, tables],
@@ -355,6 +367,41 @@ export function DatasetDetailDrawer({
   }, [dataset, initialTab, initialTableId, loadTables, open]);
 
   useEffect(() => {
+    if (!open || !dataset) {
+      loadedDatasetRevisionRef.current = "";
+      return;
+    }
+    if (!loadedDatasetRevisionRef.current) {
+      loadedDatasetRevisionRef.current = datasetRevision;
+      return;
+    }
+    if (loadedDatasetRevisionRef.current === datasetRevision) {
+      return;
+    }
+    loadedDatasetRevisionRef.current = datasetRevision;
+    void loadTables();
+    if (!activeTableId) return;
+    if (activeTab === "records") {
+      void loadRecords(activeTableId, recordsPage);
+    } else if (activeTab === "versions") {
+      void loadVersions(activeTableId);
+    } else if (["contract", "quality", "publication"].includes(activeTab)) {
+      void loadContract(activeTableId);
+    }
+  }, [
+    activeTab,
+    activeTableId,
+    dataset,
+    datasetRevision,
+    loadContract,
+    loadRecords,
+    loadTables,
+    loadVersions,
+    open,
+    recordsPage,
+  ]);
+
+  useEffect(() => {
     if (!open || !activeTableId) return;
     if (activeTab === "records") {
       void loadRecords(activeTableId, recordsPage);
@@ -403,16 +450,12 @@ export function DatasetDetailDrawer({
     }
   }
 
-  async function deleteTable(
-    tableId: string,
-    options: { reason: string; permanent: boolean },
-  ) {
+  async function deleteTable(tableId: string, options: { reason: string; permanent: boolean }) {
     if (!datasetId) return;
     try {
       await dataIngestionService.deleteDatasetTable(datasetId, tableId, {
         reason: options.reason,
-        expected_current_run_id:
-          tables.find((table) => table.id === tableId)?.current_run_id || "",
+        expected_current_run_id: tables.find((table) => table.id === tableId)?.current_run_id || "",
         permanent: options.permanent,
         confirm: true,
       });
@@ -548,12 +591,8 @@ export function DatasetDetailDrawer({
         title: t("dataIngestion.contract.stableRecordId"),
         dataIndex: "stable_record_id",
         key: "stable",
-        width: 150,
-        render: (value: string) => (
-          <Text code title={value}>
-            {value ? value.slice(0, 12) : "-"}
-          </Text>
-        ),
+        width: 190,
+        render: (value: string) => <EllipsisCodeCell value={value} />,
       },
       ...Array.from(keys)
         .slice(0, 8)
@@ -637,11 +676,7 @@ export function DatasetDetailDrawer({
       ellipsis: { showTitle: false },
       render: (_: string, version) => {
         const names = versionFileNames(version);
-        return (
-          <span title={names.join("\n") || "-"}>
-            {versionFileLabel(version)}
-          </span>
-        );
+        return <span title={names.join("\n") || "-"}>{versionFileLabel(version)}</span>;
       },
     },
     {
@@ -699,24 +734,21 @@ export function DatasetDetailDrawer({
         title: t("dataIngestion.contract.stableRecordId"),
         dataIndex: "stable_record_id",
         key: "stable",
-        width: 180,
-        render: (value: string) => <Text code>{value || "-"}</Text>,
+        width: 200,
+        render: (value: string) => <EllipsisCodeCell value={value} />,
       },
       {
         title: t("dataIngestion.provenance.payload"),
         dataIndex: "payload",
         key: "payload",
-        render: (value: unknown) => (
-          <Text ellipsis title={formatScalar(value)}>
-            {formatScalar(value)}
-          </Text>
-        ),
+        width: 680,
+        render: (value: unknown) => <RecordPayloadCell value={value} />,
       },
       {
         title: t("dataIngestion.versions.changeType"),
         dataIndex: "change_type",
         key: "change",
-        width: 110,
+        width: 120,
         render: (value: string) => (value ? <Tag>{value}</Tag> : "-"),
       },
     ],
@@ -763,8 +795,9 @@ export function DatasetDetailDrawer({
               },
             }}
             rowKey="id"
-            scroll={{ x: "max-content" }}
+            scroll={{ x: Math.max(960, recordColumns.length * 180) }}
             size="small"
+            tableLayout="fixed"
           />
         </Space>
       ),
@@ -1289,7 +1322,7 @@ export function DatasetDetailDrawer({
         title={t("dataIngestion.versions.versionRecords", {
           version: versionRecordsRun?.version_number ?? "-",
         })}
-        width="min(1000px, 96vw)"
+        width="min(1120px, 96vw)"
       >
         <Table
           columns={versionRecordColumns}
@@ -1297,8 +1330,9 @@ export function DatasetDetailDrawer({
           loading={versionRecordsLoading}
           pagination={{ pageSize: 20 }}
           rowKey="id"
-          scroll={{ x: 800 }}
+          scroll={{ x: 1000 }}
           size="small"
+          tableLayout="fixed"
         />
       </Modal>
 

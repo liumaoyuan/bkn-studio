@@ -14,9 +14,9 @@ import { useTranslation } from "react-i18next";
 import { useAppServices } from "@/framework/context/use-app-services";
 import { extractRequestErrorMessage } from "@/framework/request/error-message";
 import {
-  compactRecordPreview,
-  fullRecordPreview,
-} from "@/modules/data-ingestion/lib/record-preview";
+  EllipsisCodeCell,
+  RecordPayloadCell,
+} from "@/modules/data-ingestion/components/RecordDisplayCells";
 import {
   documentGroupRecordKeys,
   editableRecordPayload,
@@ -31,7 +31,7 @@ import {
 import { dataIngestionService } from "@/modules/data-ingestion/services/data-ingestion.service";
 import type { DataIngestionDatasetRecord } from "@/modules/data-ingestion/types/data-ingestion";
 
-const { Paragraph, Text } = Typography;
+const { Paragraph } = Typography;
 
 interface VersionRecordsManagerProps {
   currentRunId: string;
@@ -333,18 +333,7 @@ export function VersionRecordsManager({
       key: "stable",
       width: 200,
       ellipsis: { showTitle: false },
-      render: (value: string) => {
-        const displayValue = value || "-";
-        return (
-          <Text
-            code
-            ellipsis={{ tooltip: displayValue }}
-            style={{ display: "block", maxWidth: "100%" }}
-          >
-            {displayValue}
-          </Text>
-        );
-      },
+      render: (value: string) => <EllipsisCodeCell value={value} />,
     },
     {
       title: t("dataIngestion.versions.recordsManager.content"),
@@ -352,19 +341,7 @@ export function VersionRecordsManager({
       key: "payload",
       width: 480,
       ellipsis: { showTitle: false },
-      render: (value: unknown) => {
-        const text = compactRecordPreview(value);
-        const fullText = fullRecordPreview(value);
-        return (
-          <Text
-            code
-            ellipsis={{ tooltip: fullText }}
-            style={{ display: "block", maxWidth: "100%" }}
-          >
-            {text}
-          </Text>
-        );
-      },
+      render: (value: unknown) => <RecordPayloadCell value={value} />,
     },
     {
       title: t("dataIngestion.versions.recordsManager.changeType"),

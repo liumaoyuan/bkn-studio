@@ -36,6 +36,7 @@ import { useNavigate } from "react-router-dom";
 import { useAppServices } from "@/framework/context/use-app-services";
 import { formatDateTimeYmdHms } from "@/framework/i18n/format";
 import { extractRequestErrorMessage } from "@/framework/request/error-message";
+import { EllipsisCodeCell } from "@/modules/data-ingestion/components/RecordDisplayCells";
 import { mediaRuntimeStatus, mediaStatusColor } from "@/modules/data-ingestion/lib/media-status";
 import {
   dataUsageService,
@@ -456,12 +457,8 @@ export function DatasetProvenanceDrawer({
         title: t("dataIngestion.provenance.stableRecordId"),
         dataIndex: "stable_record_id",
         key: "stableRecordId",
-        width: 190,
-        render: (value: string) => (
-          <Text code title={value}>
-            {value ? value.slice(0, 16) : "-"}
-          </Text>
-        ),
+        width: 200,
+        render: (value: string) => <EllipsisCodeCell value={value} />,
       },
       {
         title: t("dataIngestion.provenance.sourceObject"),
@@ -474,8 +471,8 @@ export function DatasetProvenanceDrawer({
         title: t("dataIngestion.provenance.ingestionTask"),
         dataIndex: "run_id",
         key: "runId",
-        width: 190,
-        render: (value: string) => <Text code>{value || "-"}</Text>,
+        width: 200,
+        render: (value: string) => <EllipsisCodeCell value={value} />,
       },
       {
         title: t("dataIngestion.provenance.ingestedAt"),
@@ -616,7 +613,7 @@ export function DatasetProvenanceDrawer({
               children: (
                 <Space direction="vertical" size={0}>
                   <Text strong>{t("dataIngestion.provenance.stepRecord")}</Text>
-                  <Text code>{selectedRecord.stable_record_id || selectedRecord.id}</Text>
+                  <EllipsisCodeCell value={selectedRecord.stable_record_id || selectedRecord.id} />
                   <Text type="secondary">
                     {locatorRow
                       ? t("dataIngestion.provenance.rowNumber", {
@@ -930,9 +927,7 @@ export function DatasetProvenanceDrawer({
           title={t("dataIngestion.provenance.evidence")}
         >
           <Descriptions.Item label={t("dataIngestion.provenance.stableRecordId")}>
-            <Text code copyable>
-              {selectedRecord.stable_record_id || "-"}
-            </Text>
+            <EllipsisCodeCell copyable value={selectedRecord.stable_record_id || "-"} />
           </Descriptions.Item>
           <Descriptions.Item label={t("dataIngestion.provenance.recordKey")}>
             <Text code>{selectedRecord.record_key || "-"}</Text>
@@ -1073,8 +1068,9 @@ export function DatasetProvenanceDrawer({
                   onChange: (page) => void loadRecords(page),
                 }}
                 rowKey="id"
-                scroll={{ x: 900 }}
+                scroll={{ x: 1000 }}
                 size="small"
+                tableLayout="fixed"
               />
             </Card>
           </>
