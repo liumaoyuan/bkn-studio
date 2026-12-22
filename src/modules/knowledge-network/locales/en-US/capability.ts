@@ -9,7 +9,7 @@ export const capabilityPart = {
   functionTest: "Test run",
   functionRunTitle: "Sandbox test · {{name}}",
   functionRunDenied: "Execution permission on this knowledge network is required.",
-  functionRunUnavailable: "Mount and enable this function first.",
+  functionRunUnavailable: "Bind and enable this function first.",
   functionRunStart: "Run in sandbox",
   functionRunClose: "Close",
   functionRunWarning: "The sandbox runs the saved code without a BKN access token or session. Use test data. External requests made by the code may still take effect.",
@@ -22,7 +22,7 @@ export const capabilityPart = {
   functionRunFailed: "Run failed",
   capabilityFunctionsTitle: "Functions",
   capabilityFunctionsDescription:
-    "Mount functions from the execution factory, or create one here, so agents and SKILLs of this network can call them under governance. A binding points at a function; the toolset only groups the picker.",
+    "Manage functions for this knowledge network. New functions are bound to this network automatically.",
   capabilitySkillsTitle: "SKILLs",
   capabilityMcpToolsTitle: "MCP",
   capabilityMcpToolsDescription:
@@ -35,7 +35,7 @@ export const capabilityPart = {
   capabilityManageInFactory: "Manage in execution factory",
   capabilityUsageTipLabel: "How this is used",
   capabilityUsageTipFunctions:
-    "Once mounted, agents and SKILLs of this network call these functions by capability name — no URL or token in the calling code. You can also create a function here: it is stored in the network's internal toolset and mounted automatically.",
+    "New functions are bound to this network automatically. Its agents and SKILLs can call enabled functions by name.",
   capabilityUsageTipMcpTools:
     "Once mounted, agents and SKILLs of this network can call these MCP tools, dispatched through the MCP proxy. Registering and publishing the Server stays in the execution factory.",
   capabilityUsageTipApis:
@@ -49,21 +49,20 @@ export const capabilityPart = {
   capabilityFunctionAiKnContext:
     'This request comes from knowledge network "{{name}}" (ID: {{id}}), and the generated function targets that network. When the function needs to access the network, use `from bkn_osdk import kn` and add a `kn_id: str = "{{id}}"` parameter as the default so callers can pass another network ID to override it. Do not call `bkn_osdk.configure()`.',
   capabilityFunctionCreateSubmit: "Create",
-  capabilityFunctionCreateSuccess: "Function created and mounted",
+  capabilityFunctionCreateSuccess: "Function created and bound to this knowledge network",
   capabilityFunctionEditTitle: "Edit function",
   capabilityFunctionEditSuccess: "Function saved",
   capabilityFunctionEditLoadFailed: "Failed to load the function",
   capabilityEditFunctionAction: "Edit",
   capabilityEditFunctionNoPermission:
     "You do not have permission to edit functions. Ask an administrator to grant it.",
-  capabilityFunctionMountRetrySuccess: "Function mounted",
-  capabilityFunctionMountFailedTitle: "Function created, but mounting failed",
-  capabilityFunctionMountFailedContent:
-    'Function "{{name}}" was saved in the internal toolset but is not mounted to this network: {{message}}. You can retry mounting it.',
-  capabilityFunctionMountFailedCloseHint:
-    "If you close this window, the function stays in the execution factory but does not appear in this network's function list; you can mount it manually from the execution factory later.",
-  capabilityFunctionRetryMount: "Retry mounting",
-  capabilityMountFunctions: "Mount function",
+  capabilityFunctionBindRetrySuccess: "Function bound to this knowledge network",
+  capabilityFunctionBindFailedTitle: "Function created, but binding to the network failed",
+  capabilityFunctionBindFailedContent:
+    "Could not bind “{{name}}” to this knowledge network. {{message}}",
+  capabilityFunctionBindFailedCloseHint:
+    "Retry binding without creating another function. If you close this window, the unbound function will stay off this list.",
+  capabilityFunctionRetryBind: "Retry binding",
   capabilityMountApis: "Mount API",
   capabilityMountMcpTools: "Mount MCP tool",
   capabilityMountSkills: "Mount SKILL",
@@ -87,14 +86,21 @@ export const capabilityPart = {
   capabilityDetachKeptByReference:
     "The manual mount is gone; the capability stays listed because an object type or an action still references it.",
   capabilityDeleteFunction: "Delete",
-  capabilityDeleteFunctionConfirmTitle: "Delete this function?",
+  capabilityDeleteFunctionConfirmTitle: "Delete function “{{name}}”?",
   capabilityDeleteFunctionConfirmContent:
-    "The network can no longer call the function. The function asset itself stays untouched.",
+    "This permanently deletes the function and removes its binding to this network. Other networks or rules using this function will no longer be able to call it.",
   capabilityDeleteFunctionSuccess: "Deleted",
   capabilityDeleteFunctionBlockedHint:
-    "This function is here because an object type or an action points at it, so there is no mount to delete. Change the referencing type instead.",
-  capabilityDeleteFunctionKeptByReference:
-    "The manual mount is gone; the function stays listed because an object type or an action still references it.",
+    "Remove object type or action references before deleting this function.",
+  capabilityFunctionMetadataUnavailable:
+    "Function details are unavailable. Refresh and try again.",
+  capabilityDeleteFunctionNoPermission: "You do not have permission to delete this function.",
+  capabilityDeleteMissingFunctionContent:
+    "This function no longer exists. Its binding to this network will be removed.",
+  capabilityDeleteFunctionCleanupFailed:
+    "The function was deleted, but its network binding remains. Refresh and retry deletion.",
+  capabilityDeleteFunctionRefreshFailed:
+    "Failed to reload the function list. Refresh it manually.",
   capabilityColumnComment: "Comment",
   capabilityColumnDescription: "Description",
   capabilityColumnInputParameters: "Input parameters",
@@ -116,7 +122,7 @@ export const capabilityPart = {
   capabilityBoxTopUpAction_other: "Mount {{count}} new tools",
   capabilityBoxMissing: "Toolset deleted from the execution factory",
   capabilityEmptyFunctions:
-    "No function yet. Use Create function to add one here; it is mounted to this knowledge network automatically.",
+    "No functions yet. New functions are bound to this knowledge network automatically.",
   capabilityEmptyMcpTools:
     "No MCP tool mounted yet. Use Mount MCP tool to pick from an MCP Server.",
   capabilityEmptyApis: "No API mounted yet. Use Mount API to pick from an OpenAPI toolset.",
@@ -129,7 +135,7 @@ export const capabilityPart = {
   capabilitySearchPlaceholder: "Search name or ID",
   capabilityRefresh: "Refresh",
   capabilityPickerSkillTitle: "Mount SKILL",
-  capabilityPickerFunctionTitle: "Mount function",
+  capabilityPickerFunctionTitle: "Bind function",
   capabilityPickerApiTitle: "Mount API",
   capabilityPickerMcpTitle: "Mount MCP tool",
   capabilityPickerSearchPlaceholder: "Search by name",
@@ -156,7 +162,7 @@ export const capabilityPart = {
   capabilityPickerDeselected: "These picks cannot be mounted right now and were unticked",
   capabilityPickerDeselectedItem: "{{name}}: {{reason}}",
   capabilityPickerEmptySkills: "No SKILL available to mount.",
-  capabilityPickerEmptyFunctions: "No code tool available to mount.",
+  capabilityPickerEmptyFunctions: "No functions available to bind.",
   capabilityPickerEmptyMcpTools: "No MCP tool available to mount.",
   capabilityPickerEmptyApis: "No API available to mount.",
   capabilityPickerConfirm: "Mount",

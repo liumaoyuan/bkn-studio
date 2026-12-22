@@ -12,6 +12,8 @@ const createToolboxMock = vi.hoisted(() => vi.fn());
 const updateToolboxStatusMock = vi.hoisted(() => vi.fn());
 const createToolMock = vi.hoisted(() => vi.fn());
 const updateToolStatusMock = vi.hoisted(() => vi.fn());
+const deleteToolsMock = vi.hoisted(() => vi.fn());
+const detachMock = vi.hoisted(() => vi.fn());
 const attachMock = vi.hoisted(() => vi.fn());
 
 vi.mock("@/modules/execution-factory/services/toolbox.service", () => ({
@@ -22,18 +24,21 @@ vi.mock("@/modules/execution-factory/services/toolbox.service", () => ({
 
 vi.mock("@/modules/execution-factory/services/tool.service", () => ({
   createTool: createToolMock,
+  deleteTools: deleteToolsMock,
   updateToolStatus: updateToolStatusMock,
 }));
 
 vi.mock("@/modules/knowledge-network/services/capability-binding.service", () => ({
   attachKnowledgeNetworkCapabilities: attachMock,
+  detachKnowledgeNetworkCapabilities: detachMock,
 }));
 
 import {
+  bindKnowledgeNetworkFunction,
   createKnowledgeNetworkFunction,
+  deleteKnowledgeNetworkFunction,
   ensureKnowledgeNetworkFunctionToolbox,
   knowledgeNetworkFunctionToolboxName,
-  mountKnowledgeNetworkFunction,
 } from "@/modules/knowledge-network/services/function-creation.service";
 import type { ToolboxRecord } from "@/modules/execution-factory/types/toolbox";
 
@@ -61,6 +66,8 @@ beforeEach(() => {
   createToolMock.mockReset();
   updateToolStatusMock.mockReset();
   attachMock.mockReset();
+  deleteToolsMock.mockReset();
+  detachMock.mockReset();
 });
 
 describe("knowledgeNetworkFunctionToolboxName", () => {
@@ -149,7 +156,7 @@ describe("ensureKnowledgeNetworkFunctionToolbox", () => {
 });
 
 describe("createKnowledgeNetworkFunction", () => {
-  it("creates the tool with its definition and mounts it into the network", async () => {
+  it("creates the tool with its definition and binds it to the network", async () => {
     listToolboxesMock.mockResolvedValue(toolboxList([toolbox()]));
     createToolMock.mockResolvedValue({ successIds: ["tool-1"] });
     updateToolboxStatusMock.mockResolvedValue(undefined);
@@ -163,7 +170,7 @@ describe("createKnowledgeNetworkFunction", () => {
       name: "Echo",
     });
 
-    expect(result).toEqual({ boxId: "box-1", status: "mounted", toolId: "tool-1" });
+    expect(result).toEqual({ boxId: "box-1", status: "bound", toolId: "tool-1" });
     expect(createToolMock).toHaveBeenCalledWith("box-1", {
       description: "Echo",
       functionInput: {
@@ -185,7 +192,7 @@ describe("createKnowledgeNetworkFunction", () => {
     ]);
   });
 
-  it("keeps the created tool and reports a mount failure without throwing", async () => {
+  it("keeps the created tool and reports a binding failure without throwing", async () => {
     listToolboxesMock.mockResolvedValue(toolboxList([toolbox()]));
     createToolMock.mockResolvedValue({ successIds: ["tool-1"] });
     updateToolboxStatusMock.mockResolvedValue(undefined);
@@ -197,7 +204,7 @@ describe("createKnowledgeNetworkFunction", () => {
     expect(result).toEqual({
       boxId: "box-1",
       message: "binding rejected",
-      status: "mount_failed",
+      status: "bind_failed",
       toolId: "tool-1",
     });
     expect(createToolMock).toHaveBeenCalledTimes(1);
@@ -217,15 +224,15 @@ describe("createKnowledgeNetworkFunction", () => {
   });
 });
 
-describe("mountKnowledgeNetworkFunction", () => {
-  it("retries mounting an existing tool without creating another one", async () => {
+describe("bindKnowledgeNetworkFunction", () => {
+  it("retries binding an existing tool without creating another one", async () => {
     updateToolboxStatusMock.mockResolvedValue(undefined);
     updateToolStatusMock.mockResolvedValue(undefined);
     attachMock.mockResolvedValue([]);
 
-    await expect(mountKnowledgeNetworkFunction(NETWORK_ID, "box-1", "tool-1")).resolves.toEqual({
+    await expect(bindKnowledgeNetworkFunction(NETWORK_ID, "box-1", "tool-1")).resolves.toEqual({
       boxId: "box-1",
-      status: "mounted",
+      status: "bound",
       toolId: "tool-1",
     });
     expect(updateToolboxStatusMock).toHaveBeenCalledWith("box-1", "published");
@@ -240,16 +247,63 @@ describe("mountKnowledgeNetworkFunction", () => {
     expect(createToolMock).not.toHaveBeenCalled();
   });
 
-  it("reports a mount failure and skips binding when the tool cannot be enabled", async () => {
+  it("reports a binding failure and skips binding when the tool cannot be enabled", async () => {
     updateToolboxStatusMock.mockResolvedValue(undefined);
     updateToolStatusMock.mockRejectedValue(new Error("tool is locked"));
 
-    await expect(mountKnowledgeNetworkFunction(NETWORK_ID, "box-1", "tool-1")).resolves.toEqual({
+    await expect(bindKnowledgeNetworkFunction(NETWORK_ID, "box-1", "tool-1")).resolves.toEqual({
       boxId: "box-1",
       message: "tool is locked",
-      status: "mount_failed",
+      status: "bind_failed",
       toolId: "tool-1",
     });
     expect(attachMock).not.toHaveBeenCalled();
+  });
+});
+
+describe("deleteKnowledgeNetworkFunction", () => {
+  const target = {
+    boxId: "box-1",
+    capabilityId: "tool-1",
+    capabilityType: "function" as const,
+    id: "binding-1",
+    metadataType: "function" as const,
+    sources: [],
+    status: "enabled",
+  };
+
+  it("deletes only the selected tool and then clears its binding", async () => {
+    await expect(deleteKnowledgeNetworkFunction(NETWORK_ID, target)).resolves.toBe("deleted");
+    expect(deleteToolsMock).toHaveBeenCalledExactlyOnceWith("box-1", ["tool-1"]);
+    expect(detachMock).toHaveBeenCalledExactlyOnceWith(NETWORK_ID, ["binding-1"]);
+    expect(deleteToolsMock).toHaveBeenCalledBefore(detachMock);
+  });
+
+  it("preserves the binding when the factory rejects deletion", async () => {
+    deleteToolsMock.mockRejectedValueOnce(new Error("denied"));
+    await expect(deleteKnowledgeNetworkFunction(NETWORK_ID, target)).rejects.toThrow("denied");
+    expect(detachMock).not.toHaveBeenCalled();
+  });
+
+  it("only retries binding cleanup once the deleted target is missing", async () => {
+    detachMock.mockRejectedValueOnce(new Error("unavailable"));
+    await expect(deleteKnowledgeNetworkFunction(NETWORK_ID, target)).resolves.toBe("cleanup_failed");
+    await expect(
+      deleteKnowledgeNetworkFunction(NETWORK_ID, { ...target, metadataType: "", status: "missing" }),
+    ).resolves.toBe("deleted");
+    expect(deleteToolsMock).toHaveBeenCalledTimes(1);
+    expect(detachMock).toHaveBeenCalledTimes(2);
+  });
+
+  it("rejects API tools, unknown targets and functions referenced by an action", async () => {
+    for (const record of [
+      { ...target, metadataType: "openapi" as const },
+      { ...target, metadataType: "" as const },
+      { ...target, sources: [{ kind: "action_type" as const, refs: [] }] },
+    ]) {
+      await expect(deleteKnowledgeNetworkFunction(NETWORK_ID, record)).rejects.toThrow();
+    }
+    expect(deleteToolsMock).not.toHaveBeenCalled();
+    expect(detachMock).not.toHaveBeenCalled();
   });
 });

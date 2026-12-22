@@ -5,12 +5,19 @@
  * Conditions. See LICENSE for the full text.
  */
 
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 
-import type { CapabilityBindingListResult } from "@/modules/knowledge-network/types/knowledge-network";
+import type {
+  CapabilityBindingListResult,
+  CapabilityBindingRecord,
+} from "@/modules/knowledge-network/types/knowledge-network";
 
 const mocks = vi.hoisted(() => ({
+  confirm: vi.fn<(options: { onOk: () => Promise<void> }) => void>(),
+  deleteFunction: vi.fn<(record: CapabilityBindingRecord) => Promise<"deleted" | "cleanup_failed">>(),
+  detach: vi.fn(),
+  refresh: vi.fn(),
   navigate: vi.fn(),
   openFunction: vi.fn(),
   permissions: { current: [] as string[] },
@@ -29,8 +36,8 @@ vi.mock("react-router-dom", async (importOriginal) => ({
 
 vi.mock("@/framework/context/use-app-services", () => ({
   useAppServices: () => ({
-    message: { info: vi.fn(), success: vi.fn() },
-    modal: { confirm: vi.fn() },
+    message: { info: vi.fn(), success: vi.fn(), warning: vi.fn() },
+    modal: { confirm: mocks.confirm },
     runtimeConfig: { currentUser: { permissions: mocks.permissions.current } },
   }),
 }));
@@ -73,6 +80,10 @@ afterAll(() => {
 
 afterEach(() => {
   cleanup();
+  mocks.confirm.mockReset();
+  mocks.deleteFunction.mockReset();
+  mocks.detach.mockReset();
+  mocks.refresh.mockReset();
   mocks.navigate.mockReset();
   mocks.openFunction.mockReset();
   mocks.permissions.current = [];
@@ -95,10 +106,11 @@ function renderPanel(
       data={data}
       kind={kind}
       onCreateFunction={onCreateFunction}
-      onDetach={vi.fn()}
+      onDeleteFunction={mocks.deleteFunction}
+      onDetach={mocks.detach}
       onMount={vi.fn()}
       onOpenFunction={mocks.openFunction}
-      onRefresh={vi.fn()}
+      onRefresh={mocks.refresh}
     />,
   );
 }
@@ -204,6 +216,27 @@ describe("CapabilityListPanel restricted empty state", () => {
     expect(screen.queryByText("knowledgeNetwork.capabilityMountFunctions")).toBeNull();
   });
 
+  it.each(["function", "api"] as const)("shows tool counts only for APIs in %s", (kind) => {
+    const data = dataFor(kind);
+    data.boxes.push({
+      boxId: "box-1",
+      boxMissing: false,
+      boxName: "kn_fn_demo",
+      mountedTools: 1,
+      totalTools: 3,
+      unmountedTools: 2,
+    });
+    renderPanel(kind, true, data, vi.fn(), true);
+
+    const banner = screen.queryByText("knowledgeNetwork.capabilityBoxTopUpTitle");
+    const action = screen.queryByText("knowledgeNetwork.capabilityBoxTopUpAction");
+    expect(Boolean(banner)).toBe(kind === "api");
+    expect(Boolean(action)).toBe(kind === "api");
+    if (kind === "function") {
+      expect(screen.queryByRole("checkbox")).toBeNull();
+    }
+  });
+
   it("keeps the mount action for the other capability sections", () => {
     renderPanel("api", true);
 
@@ -227,6 +260,22 @@ describe("CapabilityListPanel restricted empty state", () => {
 
     expect(screen.getByText("knowledgeNetwork.capabilityDeleteFunction")).not.toBeNull();
     expect(screen.queryByText("knowledgeNetwork.capabilityDetach")).toBeNull();
+  });
+
+  it("deletes the selected function only after confirmation and refreshes the list", async () => {
+    mocks.permissions.current = ["execution-factory:function:edit"];
+    mocks.deleteFunction.mockResolvedValue("deleted");
+    const data = dataFor("function");
+    renderPanel("function", true, data, vi.fn(), true);
+    fireEvent.click(screen.getByText("knowledgeNetwork.capabilityDeleteFunction"));
+    expect(mocks.deleteFunction).not.toHaveBeenCalled();
+    expect(mocks.confirm).toHaveBeenCalledOnce();
+    await act(async () => {
+      await mocks.confirm.mock.calls[0][0].onOk();
+    });
+    expect(mocks.deleteFunction).toHaveBeenCalledWith(data.entries[0]);
+    expect(mocks.detach).not.toHaveBeenCalled();
+    expect(mocks.refresh).toHaveBeenCalledOnce();
   });
 
   it("keeps the detach label on other capability rows", () => {

@@ -29,11 +29,12 @@ import {
   attachKnowledgeNetworkCapabilities,
   detachKnowledgeNetworkCapabilities,
 } from "@/modules/knowledge-network/services/capability-binding.service";
+import { deleteKnowledgeNetworkFunction } from "@/modules/knowledge-network/services/function-creation.service";
 import { useWorkspaceData } from "@/modules/knowledge-network/scenes/workspace/useWorkspaceData";
 
 type WorkspaceData = ReturnType<typeof useWorkspaceData>;
 
-/** The three capability sections differ only in what they mount; one panel serves all of them. */
+/** Functions and APIs share a backend capability type but have separate list actions. */
 const CAPABILITY_SECTION_KIND = {
   apis: "api",
   functions: "function",
@@ -172,6 +173,7 @@ export function WorkspaceResourceSection({
             onCreateFunction={
               section === "functions" ? () => setCreateFunctionOpen(true) : undefined
             }
+            onDeleteFunction={(record) => deleteKnowledgeNetworkFunction(networkId, record)}
             onOpenFunction={(record) =>
               setEditingFunction({ boxId: record.boxId, toolId: record.capabilityId })
             }

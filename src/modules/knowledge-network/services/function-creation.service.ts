@@ -6,7 +6,7 @@
  */
 
 import { extractRequestErrorMessage } from "@/framework/request/error-message";
-import { createTool, updateToolStatus } from "@/modules/execution-factory/services/tool.service";
+import { createTool, deleteTools, updateToolStatus } from "@/modules/execution-factory/services/tool.service";
 import {
   createToolbox,
   listToolboxes,
@@ -14,7 +14,14 @@ import {
 } from "@/modules/execution-factory/services/toolbox.service";
 import type { ToolboxRecord } from "@/modules/execution-factory/types/toolbox";
 import type { FunctionParameterDef } from "@/modules/execution-factory/types/function-input";
-import { attachKnowledgeNetworkCapabilities } from "@/modules/knowledge-network/services/capability-binding.service";
+import {
+  attachKnowledgeNetworkCapabilities,
+  detachKnowledgeNetworkCapabilities,
+} from "@/modules/knowledge-network/services/capability-binding.service";
+import {
+  CAPABILITY_STATUS_MISSING,
+  type CapabilityBindingRecord,
+} from "@/modules/knowledge-network/types/knowledge-network";
 
 const TOOLBOX_NAME_MAX_LENGTH = 50;
 // The execution factory accepts only Han characters, letters, digits and
@@ -33,10 +40,10 @@ export type KnowledgeNetworkFunctionInput = {
 };
 
 export type KnowledgeNetworkFunctionResult = {
-  status: "mounted" | "mount_failed";
+  status: "bound" | "bind_failed";
   boxId: string;
   toolId: string;
-  /** Why mounting failed; only set when status is mount_failed. */
+  /** Why binding failed; only set when status is bind_failed. */
   message?: string;
 };
 
@@ -132,12 +139,12 @@ async function resolveFunctionToolbox(networkId: string): Promise<ToolboxRecord>
 }
 
 /**
- * Mounts one function into the network. The backend only binds tools of a published toolset that
+ * Binds one function to the network. The backend only binds tools of a published toolset that
  * are enabled, and the execution factory creates both as unpublished/disabled, so this makes them
- * callable first. A mount failure is reported, not thrown: the tool already exists, and the caller
+ * callable first. A binding failure is reported, not thrown: the tool already exists, and the caller
  * can retry without creating a second one.
  */
-export async function mountKnowledgeNetworkFunction(
+export async function bindKnowledgeNetworkFunction(
   networkId: string,
   boxId: string,
   toolId: string,
@@ -148,19 +155,19 @@ export async function mountKnowledgeNetworkFunction(
     await attachKnowledgeNetworkCapabilities(networkId, [
       { boxId, capabilityId: toolId, capabilityType: "function" },
     ]);
-    return { boxId, status: "mounted", toolId };
+    return { boxId, status: "bound", toolId };
   } catch (error) {
     return {
       boxId,
       message: extractRequestErrorMessage(error),
-      status: "mount_failed",
+      status: "bind_failed",
       toolId,
     };
   }
 }
 
 /**
- * Creates a function in the network's internal toolbox and mounts it. The toolset is prepared on
+ * Creates a function in the network's internal toolbox and binds it. The toolset is prepared on
  * demand, so the first function of a network creates it and later functions reuse it.
  */
 export async function createKnowledgeNetworkFunction(
@@ -188,5 +195,41 @@ export async function createKnowledgeNetworkFunction(
     throw new Error(created.failures[0]?.error ?? "Function creation failed");
   }
 
-  return mountKnowledgeNetworkFunction(networkId, toolbox.boxId, toolId);
+  return bindKnowledgeNetworkFunction(networkId, toolbox.boxId, toolId);
+}
+
+type FunctionDeleteTarget = Pick<
+  CapabilityBindingRecord,
+  "id" | "boxId" | "capabilityId" | "capabilityType" | "metadataType" | "sources" | "status"
+>;
+
+export async function deleteKnowledgeNetworkFunction(
+  networkId: string,
+  record: FunctionDeleteTarget,
+): Promise<"deleted" | "cleanup_failed"> {
+  const missing = record.status === CAPABILITY_STATUS_MISSING;
+  // OpenAPI tools share the same capability type. Never infer a live function from a missing tag.
+  if (
+    !networkId ||
+    !record.id ||
+    !record.boxId ||
+    !record.capabilityId ||
+    record.capabilityType !== "function" ||
+    (record.metadataType !== "function" && !(missing && !record.metadataType)) ||
+    record.sources.some(({ kind }) => kind === "object_type" || kind === "action_type")
+  ) {
+    throw new Error("Invalid function binding");
+  }
+
+  // Keep the binding intact if the factory refuses deletion. After a partial failure the
+  // refreshed list marks the target missing, so retrying only removes its stale binding.
+  if (!missing) {
+    await deleteTools(record.boxId, [record.capabilityId]);
+  }
+  try {
+    await detachKnowledgeNetworkCapabilities(networkId, [record.id]);
+    return "deleted";
+  } catch {
+    return "cleanup_failed";
+  }
 }

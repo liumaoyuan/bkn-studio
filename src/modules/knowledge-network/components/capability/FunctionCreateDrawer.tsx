@@ -20,15 +20,15 @@ import type { FunctionAiApplyResult } from "@/modules/execution-factory/utils/fu
 import { applyFunctionAiMetadata } from "@/modules/execution-factory/utils/function-ai-metadata";
 import { useFunctionCodeAccess } from "@/modules/execution-factory/utils/use-function-code-access";
 import {
+  bindKnowledgeNetworkFunction,
   createKnowledgeNetworkFunction,
-  mountKnowledgeNetworkFunction,
 } from "@/modules/knowledge-network/services/function-creation.service";
 
 type FunctionCreateDrawerProps = {
   networkId: string;
   networkName: string;
   onClose: () => void;
-  /** Called after the function is mounted, so the capability list can reload. */
+  /** Called after the function is bound, so the capability list can reload. */
   onCreated: () => void | Promise<void>;
   open: boolean;
 };
@@ -42,7 +42,7 @@ type FunctionCreateValues = {
   functionOutputs?: FunctionParameterDef[];
 };
 
-type MountFailure = {
+type BindFailure = {
   boxId: string;
   toolId: string;
   toolName: string;
@@ -50,7 +50,7 @@ type MountFailure = {
 };
 
 /**
- * Creates a function in the network's internal execution-factory toolbox and mounts it. A mount
+ * Creates a function in the network's internal execution-factory toolbox and binds it. A binding
  * failure keeps the tool but leaves the drawer open so the user can retry without creating twice.
  */
 export function FunctionCreateDrawer({
@@ -73,7 +73,7 @@ export function FunctionCreateDrawer({
   const code = Form.useWatch("functionCode", form);
   const [aiGenerateOpen, setAiGenerateOpen] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [mountFailure, setMountFailure] = useState<MountFailure | null>(null);
+  const [bindFailure, setBindFailure] = useState<BindFailure | null>(null);
 
   useEffect(() => {
     if (!open) {
@@ -83,7 +83,7 @@ export function FunctionCreateDrawer({
     form.resetFields();
     form.setFieldsValue({ functionInputs: [], functionOutputs: [] });
     setAiGenerateOpen(false);
-    setMountFailure(null);
+    setBindFailure(null);
     setBusy(false);
   }, [form, open]);
 
@@ -125,13 +125,13 @@ export function FunctionCreateDrawer({
         useRule: values.useRule,
       });
 
-      if (result.status === "mounted") {
+      if (result.status === "bound") {
         void message.success(t("knowledgeNetwork.capabilityFunctionCreateSuccess"));
         await finish();
         return;
       }
 
-      setMountFailure({
+      setBindFailure({
         boxId: result.boxId,
         message: result.message,
         toolId: result.toolId,
@@ -144,26 +144,26 @@ export function FunctionCreateDrawer({
     }
   };
 
-  const handleRetryMount = async () => {
-    if (!mountFailure) {
+  const handleRetryBind = async () => {
+    if (!bindFailure) {
       return;
     }
 
     setBusy(true);
     try {
-      const result = await mountKnowledgeNetworkFunction(
+      const result = await bindKnowledgeNetworkFunction(
         networkId,
-        mountFailure.boxId,
-        mountFailure.toolId,
+        bindFailure.boxId,
+        bindFailure.toolId,
       );
 
-      if (result.status === "mounted") {
-        void message.success(t("knowledgeNetwork.capabilityFunctionMountRetrySuccess"));
+      if (result.status === "bound") {
+        void message.success(t("knowledgeNetwork.capabilityFunctionBindRetrySuccess"));
         await finish();
         return;
       }
 
-      setMountFailure((current) => (current ? { ...current, message: result.message } : current));
+      setBindFailure((current) => (current ? { ...current, message: result.message } : current));
     } catch (error) {
       void message.error(extractRequestErrorMessage(error));
     } finally {
@@ -177,7 +177,7 @@ export function FunctionCreateDrawer({
       destroyOnHidden
       footer={
         <Flex gap={8} justify="flex-end">
-          {canGenerate && !mountFailure ? (
+          {canGenerate && !bindFailure ? (
             <AppButton
               disabled={busy}
               icon={<ThunderboltOutlined aria-hidden="true" />}
@@ -187,16 +187,16 @@ export function FunctionCreateDrawer({
             </AppButton>
           ) : null}
           <AppButton disabled={busy} onClick={onClose}>
-            {t(mountFailure ? "common.close" : "common.cancel")}
+            {t(bindFailure ? "common.close" : "common.cancel")}
           </AppButton>
           <AppButton
             loading={busy}
-            onClick={() => void (mountFailure ? handleRetryMount() : handleCreate())}
+            onClick={() => void (bindFailure ? handleRetryBind() : handleCreate())}
             type="primary"
           >
             {t(
-              mountFailure
-                ? "knowledgeNetwork.capabilityFunctionRetryMount"
+              bindFailure
+                ? "knowledgeNetwork.capabilityFunctionRetryBind"
                 : "knowledgeNetwork.capabilityFunctionCreateSubmit",
             )}
           </AppButton>
@@ -208,19 +208,19 @@ export function FunctionCreateDrawer({
       title={t("knowledgeNetwork.capabilityFunctionCreateTitle")}
       width={840}
     >
-      {mountFailure ? (
+      {bindFailure ? (
         <>
           <Alert
-            description={t("knowledgeNetwork.capabilityFunctionMountFailedContent", {
-              message: mountFailure.message ?? t("common.requestFailed"),
-              name: mountFailure.toolName,
+            description={t("knowledgeNetwork.capabilityFunctionBindFailedContent", {
+              message: bindFailure.message ?? t("common.requestFailed"),
+              name: bindFailure.toolName,
             })}
-            message={t("knowledgeNetwork.capabilityFunctionMountFailedTitle")}
+            message={t("knowledgeNetwork.capabilityFunctionBindFailedTitle")}
             showIcon
             type="warning"
           />
           <p style={{ color: "var(--color-text-tertiary)", marginTop: 16 }}>
-            {t("knowledgeNetwork.capabilityFunctionMountFailedCloseHint")}
+            {t("knowledgeNetwork.capabilityFunctionBindFailedCloseHint")}
           </p>
         </>
       ) : (

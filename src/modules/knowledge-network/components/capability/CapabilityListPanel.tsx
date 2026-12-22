@@ -42,7 +42,7 @@ import { FunctionRunModal } from "./FunctionRunModal";
 import panelStyles from "./CapabilityListPanel.module.css";
 
 /**
- * One panel serves three nav entries. SKILLs and tools are different capability types on the wire;
+ * One panel serves four nav entries. SKILLs and tools are different capability types on the wire;
  * "api" and "function" are the same type split by what the owning tool box holds.
  */
 export type CapabilitySectionKind = "api" | "function" | "mcp" | "skill";
@@ -57,6 +57,7 @@ type CapabilityListPanelProps = {
   loading?: boolean;
   /** Only the function section owns function creation; other sections pass nothing. */
   onCreateFunction?: () => void;
+  onDeleteFunction: (record: CapabilityBindingRecord) => Promise<"deleted" | "cleanup_failed">;
   onDetach: (bindingIds: string[]) => Promise<void>;
   onMount: (inputs: AttachCapabilityInput[]) => Promise<number>;
   /** Function rows open an in-place editor instead of navigating away from the network. */
@@ -140,7 +141,7 @@ function ClampedText({ value }: { value: string }) {
  * has no binding row behind it — the backend returns it with an empty id — and nothing to release:
  * the reference has to go first. Anything with an id and a mount of its own can be released.
  */
-function isReleasable(record: CapabilityBindingRecord) {
+function hasExplicitBinding(record: CapabilityBindingRecord) {
   return (
     record.id !== "" &&
     (record.sources.length === 0 ||
@@ -154,15 +155,6 @@ function isReleasable(record: CapabilityBindingRecord) {
  */
 function rowKey(record: CapabilityBindingRecord) {
   return record.id || `${record.capabilityType}:${record.boxId}/${record.capabilityId}`;
-}
-
-/** Mounted means "this network mounted it", not "it appears in the list": a referenced-only tool is still mountable. */
-function isMountedByHand(record: CapabilityBindingRecord) {
-  return (
-    record.id !== "" &&
-    (record.sources.length === 0 ||
-      record.sources.some((source) => source.kind === "box" || source.kind === "manual"))
-  );
 }
 
 function referencingSources(record: CapabilityBindingRecord): CapabilitySource[] {
@@ -195,6 +187,7 @@ export function CapabilityListPanel({
   kind,
   loading,
   onCreateFunction,
+  onDeleteFunction,
   onDetach,
   onMount,
   onOpenFunction,
@@ -215,8 +208,6 @@ export function CapabilityListPanel({
   const isSkill = kind === "skill";
   const isMcp = kind === "mcp";
   const capabilityType: CapabilityType = isSkill ? "skill" : isMcp ? "mcp_tool" : "function";
-  const toolKind: "api" | "function" | undefined =
-    kind === "api" || kind === "function" ? kind : undefined;
   const factoryTab = isSkill ? "skill" : isMcp ? "mcp" : "toolbox";
   const factoryManagementPermission =
     kind === "function"
@@ -238,29 +229,7 @@ export function CapabilityListPanel({
     currentPermissions: runtimeConfig.currentUser.permissions,
     requiredPermissions: "execution-factory:function:edit",
   });
-  // The function section is self-contained: the execution-factory menu is hidden, so it offers
-  // neither the "manage in factory" link nor the "mount function" action.
   const showFactoryEntry = kind !== "function";
-  // The function section speaks in delete terms because "detach" would name a factory concept
-  // users can no longer see. The operation still releases the binding and keeps the asset.
-  const releaseCopy =
-    kind === "function"
-      ? {
-          action: "knowledgeNetwork.capabilityDeleteFunction",
-          blockedHint: "knowledgeNetwork.capabilityDeleteFunctionBlockedHint",
-          confirmContent: "knowledgeNetwork.capabilityDeleteFunctionConfirmContent",
-          confirmTitle: "knowledgeNetwork.capabilityDeleteFunctionConfirmTitle",
-          keptByReference: "knowledgeNetwork.capabilityDeleteFunctionKeptByReference",
-          success: "knowledgeNetwork.capabilityDeleteFunctionSuccess",
-        }
-      : {
-          action: "knowledgeNetwork.capabilityDetach",
-          blockedHint: "knowledgeNetwork.capabilityDetachBlockedHint",
-          confirmContent: "knowledgeNetwork.capabilityDetachConfirmContent",
-          confirmTitle: "knowledgeNetwork.capabilityDetachConfirmTitle",
-          keptByReference: "knowledgeNetwork.capabilityDetachKeptByReference",
-          success: "knowledgeNetwork.capabilityDetachSuccess",
-        };
 
   const filtered = useMemo(() => {
     const trimmed = keyword.trim().toLowerCase();
@@ -286,7 +255,7 @@ export function CapabilityListPanel({
     () =>
       new Set(
         data.entries
-          .filter(isMountedByHand)
+          .filter(hasExplicitBinding)
           .map((item) =>
             item.capabilityType === "skill"
               ? item.capabilityId
@@ -335,7 +304,13 @@ export function CapabilityListPanel({
     try {
       await onDetach(bindingIds);
       setSelectedRowKeys((keys) => keys.filter((key) => !bindingIds.includes(key)));
-      void message.success(t(staysReferenced ? releaseCopy.keptByReference : releaseCopy.success));
+      void message.success(
+        t(
+          staysReferenced
+            ? "knowledgeNetwork.capabilityDetachKeptByReference"
+            : "knowledgeNetwork.capabilityDetachSuccess",
+        ),
+      );
     } finally {
       setBusy(false);
     }
@@ -343,11 +318,65 @@ export function CapabilityListPanel({
 
   const confirmDetach = (bindingIds: string[]) => {
     modal.confirm({
-      content: t(releaseCopy.confirmContent),
+      content: t("knowledgeNetwork.capabilityDetachConfirmContent"),
       okButtonProps: { danger: true },
-      okText: t(releaseCopy.action),
+      okText: t("knowledgeNetwork.capabilityDetach"),
       onOk: () => runDetach(bindingIds),
-      title: t(releaseCopy.confirmTitle),
+      title: t("knowledgeNetwork.capabilityDetachConfirmTitle"),
+    });
+  };
+
+  const functionDeleteBlockedHint = (record: CapabilityBindingRecord) => {
+    if (!hasExplicitBinding(record) || referencingSources(record).length > 0) {
+      return t("knowledgeNetwork.capabilityDeleteFunctionBlockedHint");
+    }
+    const missing = record.status === CAPABILITY_STATUS_MISSING;
+    if (
+      !record.boxId ||
+      !record.capabilityId ||
+      record.capabilityType !== "function" ||
+      (record.metadataType !== "function" && !(missing && !record.metadataType))
+    ) {
+      return t("knowledgeNetwork.capabilityFunctionMetadataUnavailable");
+    }
+    if (!missing && !canEditFunction) {
+      return t("knowledgeNetwork.capabilityDeleteFunctionNoPermission");
+    }
+    return undefined;
+  };
+
+  const confirmDeleteFunction = (record: CapabilityBindingRecord) => {
+    modal.confirm({
+      title: t("knowledgeNetwork.capabilityDeleteFunctionConfirmTitle", {
+        name: record.name || record.capabilityId,
+      }),
+      content: t(
+        record.status === CAPABILITY_STATUS_MISSING
+          ? "knowledgeNetwork.capabilityDeleteMissingFunctionContent"
+          : "knowledgeNetwork.capabilityDeleteFunctionConfirmContent",
+      ),
+      okButtonProps: { danger: true },
+      okText: t("knowledgeNetwork.capabilityDeleteFunction"),
+      onOk: async () => {
+        setBusy(true);
+        try {
+          const result = await onDeleteFunction(record);
+          if (result === "cleanup_failed") {
+            void message.warning(t("knowledgeNetwork.capabilityDeleteFunctionCleanupFailed"));
+          } else {
+            void message.success(t("knowledgeNetwork.capabilityDeleteFunctionSuccess"));
+            const lastPage = Math.max(1, Math.ceil((filtered.length - 1) / pageSize));
+            setPage((current) => Math.min(current, lastPage));
+          }
+          try {
+            await onRefresh();
+          } catch {
+            void message.warning(t("knowledgeNetwork.capabilityDeleteFunctionRefreshFailed"));
+          }
+        } finally {
+          setBusy(false);
+        }
+      },
     });
   };
 
@@ -363,6 +392,14 @@ export function CapabilityListPanel({
       render: (_: string, record) => {
         const label = record.name || record.capabilityId;
 
+        if (kind === "function" && record.status === CAPABILITY_STATUS_MISSING) {
+          return (
+            <Space>
+              <span title={label}>{label}</span>
+              <Tag color="error">{t("knowledgeNetwork.capabilityStatusMissing")}</Tag>
+            </Space>
+          );
+        }
         if (kind === "function" || !canViewCapabilityDetail) {
           return <span title={label}>{label}</span>;
         }
@@ -505,7 +542,7 @@ export function CapabilityListPanel({
         }
 
         let editAction: ReactNode = null;
-        if (isFunctionRow) {
+        if (isFunctionRow && record.status !== CAPABILITY_STATUS_MISSING) {
           editAction = canEditFunction ? (
             <AppButton onClick={() => onOpenFunction?.(record)} type="link">
               {t("knowledgeNetwork.capabilityEditFunctionAction")}
@@ -523,15 +560,30 @@ export function CapabilityListPanel({
 
         let deleteAction: ReactNode = null;
         if (canDelete) {
-          deleteAction = isReleasable(record) ? (
-            <AppButton danger onClick={() => confirmDetach([record.id])} type="link">
-              {t(releaseCopy.action)}
-            </AppButton>
-          ) : (
-            <Tooltip title={t(releaseCopy.blockedHint)}>
-              <AppButton danger disabled type="link">
-                {t(releaseCopy.action)}
-              </AppButton>
+          const isFunction = kind === "function";
+          const blockedHint = isFunction
+            ? functionDeleteBlockedHint(record)
+            : hasExplicitBinding(record)
+              ? undefined
+              : t("knowledgeNetwork.capabilityDetachBlockedHint");
+          deleteAction = (
+            <Tooltip title={blockedHint}>
+              <span>
+                <AppButton
+                  danger
+                  disabled={Boolean(blockedHint)}
+                  onClick={() =>
+                    isFunction ? confirmDeleteFunction(record) : confirmDetach([record.id])
+                  }
+                  type="link"
+                >
+                  {t(
+                    isFunction
+                      ? "knowledgeNetwork.capabilityDeleteFunction"
+                      : "knowledgeNetwork.capabilityDetach",
+                  )}
+                </AppButton>
+              </span>
             </Tooltip>
           );
         }
@@ -563,7 +615,9 @@ export function CapabilityListPanel({
     },
   ];
 
-  const topUpBoxes = data.boxes.filter((item) => item.unmountedTools > 0 || item.boxMissing);
+  const topUpBoxes = showFactoryEntry
+    ? data.boxes.filter((item) => item.unmountedTools > 0 || item.boxMissing)
+    : [];
 
   return (
     <>
@@ -597,7 +651,11 @@ export function CapabilityListPanel({
         {data.metadataAvailable ? null : (
           <Alert
             className={styles.noticeBanner}
-            message={t("knowledgeNetwork.capabilityMetadataUnavailable")}
+            message={t(
+              kind === "function"
+                ? "knowledgeNetwork.capabilityFunctionMetadataUnavailable"
+                : "knowledgeNetwork.capabilityMetadataUnavailable",
+            )}
             showIcon
             type="warning"
           />
@@ -734,10 +792,10 @@ export function CapabilityListPanel({
               pagination={false}
               rowKey={rowKey}
               rowSelection={
-                canDelete
+                canDelete && showFactoryEntry
                   ? {
                       getCheckboxProps: (record) => ({
-                        disabled: !isReleasable(record),
+                        disabled: !hasExplicitBinding(record),
                         name: rowKey(record),
                       }),
                       onChange: (keys) => setSelectedRowKeys(keys as string[]),
@@ -774,22 +832,24 @@ export function CapabilityListPanel({
           onClose={() => setTesting(null)}
         />
       )}
-      <CapabilityMountModal
-        capabilityType={capabilityType}
-        toolKind={toolKind}
-        mountedRefs={mountedRefs}
-        onCancel={() => setMountOpen(false)}
-        onSubmit={async (inputs) => {
-          const created = await onMount(inputs);
-          if (created === 0) {
-            void message.info(t("knowledgeNetwork.capabilityMountNothingNew"));
-          } else {
-            void message.success(t("knowledgeNetwork.capabilityMountSuccess", { count: created }));
-          }
-          setMountOpen(false);
-        }}
-        open={mountOpen}
-      />
+      {showFactoryEntry && (
+        <CapabilityMountModal
+          capabilityType={capabilityType}
+          toolKind={kind === "api" ? "api" : undefined}
+          mountedRefs={mountedRefs}
+          onCancel={() => setMountOpen(false)}
+          onSubmit={async (inputs) => {
+            const created = await onMount(inputs);
+            if (created === 0) {
+              void message.info(t("knowledgeNetwork.capabilityMountNothingNew"));
+            } else {
+              void message.success(t("knowledgeNetwork.capabilityMountSuccess", { count: created }));
+            }
+            setMountOpen(false);
+          }}
+          open={mountOpen}
+        />
+      )}
     </>
   );
 }
