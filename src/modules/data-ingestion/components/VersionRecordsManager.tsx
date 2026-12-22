@@ -23,6 +23,10 @@ import { useTranslation } from "react-i18next";
 
 import { useAppServices } from "@/framework/context/use-app-services";
 import { extractRequestErrorMessage } from "@/framework/request/error-message";
+import {
+  compactRecordPreview,
+  fullRecordPreview,
+} from "@/modules/data-ingestion/lib/record-preview";
 import { dataIngestionService } from "@/modules/data-ingestion/services/data-ingestion.service";
 import type { DataIngestionDatasetRecord } from "@/modules/data-ingestion/types/data-ingestion";
 
@@ -259,17 +263,36 @@ export function VersionRecordsManager({
         title: t("dataIngestion.versions.recordsManager.stableId"),
         dataIndex: "stable_record_id",
         key: "stable",
-        width: 180,
-        render: (value: string) => <Text code>{value || "-"}</Text>,
+        width: 200,
+        ellipsis: { showTitle: false },
+        render: (value: string) => {
+          const displayValue = value || "-";
+          return (
+            <Text
+              code
+              ellipsis={{ tooltip: displayValue }}
+              style={{ display: "block", maxWidth: "100%" }}
+            >
+              {displayValue}
+            </Text>
+          );
+        },
       },
       {
         title: t("dataIngestion.versions.recordsManager.content"),
         dataIndex: "payload",
         key: "payload",
+        width: 480,
+        ellipsis: { showTitle: false },
         render: (value: unknown) => {
-          const text = JSON.stringify(value ?? {}, null, 0);
+          const text = compactRecordPreview(value);
+          const fullText = fullRecordPreview(value);
           return (
-            <Text ellipsis={{ tooltip: text }} title={text}>
+            <Text
+              code
+              ellipsis={{ tooltip: fullText }}
+              style={{ display: "block", maxWidth: "100%" }}
+            >
               {text}
             </Text>
           );
@@ -279,7 +302,7 @@ export function VersionRecordsManager({
         title: t("dataIngestion.versions.recordsManager.changeType"),
         dataIndex: "change_type",
         key: "change",
-        width: 110,
+        width: 96,
         render: (value: string) =>
           value === "deleted" ? (
             <Tag color="red">{t("dataIngestion.versions.recordsManager.deleted")}</Tag>
@@ -399,8 +422,9 @@ export function VersionRecordsManager({
           selectedRowKeys: selectedKeys,
           onChange: (keys) => setSelectedKeys(keys.map(String)),
         }}
-        scroll={{ x: 1100 }}
+        scroll={{ x: 1080 }}
         size="small"
+        tableLayout="fixed"
       />
 
       <Modal
