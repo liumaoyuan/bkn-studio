@@ -5,18 +5,26 @@
  * Conditions. See LICENSE for the full text.
  */
 
-import { Alert, Button, Descriptions, Drawer, Input, Select, Space, Table, Tag, Typography } from "antd";
-import { useEffect, useState } from "react";
+import { GlobalOutlined, SearchOutlined } from "@ant-design/icons";
+import { Alert, Button, Descriptions, Drawer, Empty, Input, Space, Table, Tag, Typography } from "antd";
+import { useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import {
-  fixedActionLabel,
   fixedInputLabel,
   type FixedAction,
   type FixedParameter,
 } from "../../lib/fixed-action";
 import { listFixedActionTypes } from "../../services/action-type.service";
+import { listKnowledgeNetworkObjectTypes } from "../../services/object-type.service";
+import type { KnowledgeNetworkObjectTypeRecord } from "../../types/knowledge-network";
+import { ObjectTypeGraphSidebar } from "../shared/ObjectTypeGraphSidebar";
+import graphStyles from "../shared/ResourceGraphExplorer.module.css";
 import listStyles from "../shared/ResourceListPanel.module.css";
+import styles from "./ActionTypeListPanel.module.css";
+
+const OBJECT_PAGE_SIZE = 10;
+type ObjectAppearance = Pick<KnowledgeNetworkObjectTypeRecord, "icon" | "color">;
 
 export function FixedActionTable({
   actions,
@@ -59,12 +67,14 @@ export function FixedActionTable({
           {
             title: t("knowledgeNetwork.fixedInputs"),
             render: (_, item) => (
-              <Space size={4} wrap>
-                {item.parameters.slice(0, 4).map((p) => (
-                  <Tag key={p.name}>{fixedInputLabel(p, !item.object_type_id, t)}{p.required && " *"}</Tag>
+              <div className={styles.inputTags}>
+                {item.parameters.map((p) => (
+                  <Tag key={p.name}>
+                    {fixedInputLabel(p, !item.object_type_id, t)}
+                    {p.required && " *"}
+                  </Tag>
                 ))}
-                {item.parameters.length > 4 && <Tag>+{item.parameters.length - 4}</Tag>}
-              </Space>
+              </div>
             ),
           },
           {
@@ -141,13 +151,33 @@ export function FixedActionTable({
 export function ActionTypeListPanel({ networkId }: { networkId: string }) {
   const { t } = useTranslation();
   const [actions, setActions] = useState<FixedAction[]>([]);
+  const [appearances, setAppearances] = useState<Map<string, ObjectAppearance>>(new Map());
   const [keyword, setKeyword] = useState("");
-  const [scope, setScope] = useState<string>();
+  const [objectKeyword, setObjectKeyword] = useState("");
+  const [page, setPage] = useState(1);
+  const [scope, setScope] = useState("");
   const [loading, setLoading] = useState(true);
+
   useEffect(() => {
     let cancelled = false;
     setLoading(true);
     setActions([]);
+    setAppearances(new Map());
+    setScope("");
+    setPage(1);
+    setKeyword("");
+    setObjectKeyword("");
+    // Fixed actions determine membership. Load object artwork independently so a
+    // missing object-type permission does not prevent browsing available actions.
+    void listKnowledgeNetworkObjectTypes(networkId, { skipErrorToast: true })
+      .then((items) => {
+        if (!cancelled) {
+          setAppearances(new Map(items.map(({ id, color, icon }) => [id, { color, icon }])));
+        }
+      })
+      .catch(() => {
+        if (!cancelled) setAppearances(new Map());
+      });
     void listFixedActionTypes(networkId)
       .then((items) => { if (!cancelled) setActions(items); })
       .catch(() => { if (!cancelled) setActions([]); })
@@ -155,26 +185,120 @@ export function ActionTypeListPanel({ networkId }: { networkId: string }) {
     return () => { cancelled = true; };
   }, [networkId]);
 
-  const scopes = new Map(actions.map((item) => [
-    item.object_type_id || "*", item.object_type_name || item.object_type_id || t("knowledgeNetwork.fixedGlobal"),
-  ]));
-  const visible = actions.filter((item) =>
-    (!scope || (item.object_type_id || "*") === scope) &&
-    fixedActionLabel(item.id, t, item.object_type_name).toLowerCase().includes(keyword.trim().toLowerCase()),
+  const { objects, counts, groups } = useMemo(() => {
+    const groups = new Map<string, FixedAction[]>();
+    const names = new Map<string, string>();
+    for (const action of actions) {
+      const id = action.object_type_id || "";
+      const group = groups.get(id) ?? [];
+      group.push(action);
+      groups.set(id, group);
+      if (id) names.set(id, action.object_type_name || id);
+    }
+    return {
+      objects: Array.from(names, ([id, name]) => ({ id, name })),
+      counts: Object.fromEntries(Array.from(groups, ([id, group]) => [id, group.length])),
+      groups,
+    };
+  }, [actions]);
+
+  const objectFilter = objectKeyword.trim().toLowerCase();
+  const filtered = objects.filter(({ name, id }) =>
+    name.toLowerCase().includes(objectFilter) || id.toLowerCase().includes(objectFilter),
   );
+  const offset = (page - 1) * OBJECT_PAGE_SIZE;
+  const globalName = t("knowledgeNetwork.fixedGlobal");
+  const selected = groups.get(scope) ?? [];
+  const scopeName = selected[0]?.object_type_name || scope || globalName;
+  const actionFilter = keyword.trim().toLowerCase();
+  const visible = selected.filter((item) => {
+    const operation = item.id.split(":")[1];
+    return (
+      operation.includes(actionFilter) ||
+      t(`knowledgeNetwork.fixedAction_${operation}`).toLowerCase().includes(actionFilter)
+    );
+  });
+
+  const selectScope = (id: string) => {
+    setScope(id);
+    setKeyword("");
+  };
+
   const failed = !loading && actions.length === 0;
   return (
-    <section className={listStyles.page}>
-      <Alert type={failed ? "error" : "info"} showIcon
-        message={t(failed ? "knowledgeNetwork.fixedLoadError" : "knowledgeNetwork.fixedInfo")} />
-      <Space wrap>
-        <Select allowClear showSearch optionFilterProp="label" style={{ width: 220 }}
-          placeholder={t("knowledgeNetwork.fixedScope")} value={scope} onChange={setScope}
-          options={Array.from(scopes, ([value, label]) => ({ value, label }))} />
-        <Input allowClear style={{ width: 260 }} value={keyword} onChange={(event) => setKeyword(event.target.value)}
-          placeholder={t("knowledgeNetwork.fixedSearch")} />
-      </Space>
-      <FixedActionTable actions={visible} loading={loading} />
+    <section className={`${listStyles.page} ${listStyles.objectTypePage} ${graphStyles.panelPage} ${styles.page}`}>
+      <Alert
+        type={failed ? "error" : "info"}
+        showIcon
+        message={t(failed ? "knowledgeNetwork.fixedLoadError" : "knowledgeNetwork.fixedInfo")}
+      />
+      <div className={`${graphStyles.graphLayout} ${styles.layout}`}>
+        <ObjectTypeGraphSidebar
+          beforeList={
+            <div className={styles.scopeControls}>
+              <button
+                aria-label={globalName}
+                aria-pressed={scope === ""}
+                className={`${graphStyles.objectButton} ${scope === "" ? graphStyles.objectButtonSelected : ""}`}
+                onClick={() => selectScope("")}
+                type="button"
+              >
+                <span className={`${listStyles.objectIconSquare} ${styles.globalIcon}`}>
+                  <GlobalOutlined />
+                </span>
+                <span className={graphStyles.objectButtonName}>{globalName}</span>
+                <span className={graphStyles.objectResourceCount}>{counts[""] ?? 0}</span>
+              </button>
+              <Input
+                allowClear
+                aria-label={t("knowledgeNetwork.fixedObjectSearch")}
+                onChange={(event) => {
+                  setObjectKeyword(event.target.value);
+                  setPage(1);
+                }}
+                placeholder={t("knowledgeNetwork.fixedObjectSearch")}
+                prefix={<SearchOutlined className={listStyles.searchIcon} />}
+                value={objectKeyword}
+              />
+            </div>
+          }
+          emptyContent={<Empty image={Empty.PRESENTED_IMAGE_SIMPLE} />}
+          items={filtered.slice(offset, offset + OBJECT_PAGE_SIZE).map((item) => ({
+            ...item,
+            ...appearances.get(item.id),
+          }))}
+          loading={loading}
+          onPageChange={setPage}
+          onSelect={(item) => selectScope(item.id)}
+          page={page}
+          pageSize={OBJECT_PAGE_SIZE}
+          resourceCountLabel={t("knowledgeNetwork.objectTypeGraphActions")}
+          resourceCounts={counts}
+          selectedId={scope}
+          totalCount={filtered.length}
+        />
+        <div className={`${graphStyles.graphContent} ${styles.actions}`}>
+          <div className={styles.actionHeader}>
+            <strong className={styles.scopeTitle} title={scopeName}>
+              {scopeName} · {t("knowledgeNetwork.actionTypes")} ({selected.length})
+            </strong>
+            <Input
+              allowClear
+              aria-label={t("knowledgeNetwork.fixedSearch")}
+              className={listStyles.searchInput}
+              onChange={(event) => setKeyword(event.target.value)}
+              placeholder={t("knowledgeNetwork.fixedSearch")}
+              prefix={<SearchOutlined className={listStyles.searchIcon} />}
+              value={keyword}
+            />
+          </div>
+          <div className={styles.actionBody}>
+            <div className={`${listStyles.tableCard} ${styles.actionTable}`}>
+              <FixedActionTable key={scope} actions={visible} loading={loading} compact />
+            </div>
+          </div>
+        </div>
+      </div>
     </section>
   );
 }

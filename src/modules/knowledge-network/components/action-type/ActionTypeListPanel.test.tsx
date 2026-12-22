@@ -13,9 +13,30 @@ vi.mock("react-i18next", () => ({
   useTranslation: () => ({ t: (key: string) => key }),
 }));
 
+vi.mock("../../services/object-type.service", () => ({
+  listKnowledgeNetworkObjectTypes: vi.fn(async () => [
+    { id: "other", name: "Orders", icon: "team", color: "#cc3300" },
+    { id: "orders", name: "Orders", icon: "shop", color: "#008577" },
+  ]),
+}));
+
+vi.mock("../shared/ResourceIconSelect", () => ({
+  renderResourceIcon: (icon?: string) => <span data-testid={`resource-icon-${icon}`} />,
+}));
+
 vi.mock("../../services/action-type.service", () => ({
   listFixedActionTypes: vi.fn(async () => [
     { id: "builtin:create_object_type", parameters: [] },
+    {
+      id: "builtin:create_instance:orders",
+      object_type_id: "orders",
+      object_type_name: "Orders",
+      parameters: ["amount", "status", "customer", "address", "owner", "notes"].map((name) => ({
+        name,
+        required: name === "owner",
+        type: "string",
+      })),
+    },
     { id: "builtin:delete_instance:orders", object_type_id: "orders", object_type_name: "Orders",
       parameters: [{ name: "order_id", required: true, primary_key: true, type: "string" }] },
   ]),
@@ -29,17 +50,53 @@ beforeAll(() => {
   });
 });
 
-it("lists global and bound actions with no manual creation entry", async () => {
+it("uses the object's icon and background color by ID even with duplicate names", async () => {
   render(<ActionTypeListPanel networkId="network-1" />);
-  expect(await screen.findByText("Orders")).toBeTruthy();
+  const sidebar = within(screen.getByRole("complementary"));
+  const icon = await sidebar.findByTestId("resource-icon-shop");
+  expect(icon.parentElement).toHaveStyle({ backgroundColor: "#008577" });
+  expect(sidebar.queryByTestId("resource-icon-team")).toBeNull();
+});
+
+it("pins global actions and switches the table to one object type at a time", async () => {
+  render(<ActionTypeListPanel networkId="network-1" />);
+  const sidebar = within(screen.getByRole("complementary"));
+  const orders = await sidebar.findByRole("button", { name: /Orders/ });
+  const global = sidebar.getByRole("button", { name: /knowledgeNetwork.fixedGlobal/ });
+  expect(global.getAttribute("aria-pressed")).toBe("true");
   expect(screen.getByText("knowledgeNetwork.fixedAction_create_object_type")).toBeTruthy();
-  expect(screen.getByText("order_id *")).toBeTruthy();
+  expect(screen.queryByText("order_id *")).toBeNull();
   expect(screen.queryByText("knowledgeNetwork.actionTypeCreateTitle")).toBeNull();
+
+  fireEvent.click(orders);
+  expect(orders.getAttribute("aria-pressed")).toBe("true");
+  expect(screen.getByText("order_id *")).toBeTruthy();
+  expect(screen.queryByText("knowledgeNetwork.fixedAction_create_object_type")).toBeNull();
+  fireEvent.change(screen.getByPlaceholderText("knowledgeNetwork.fixedSearch"), {
+    target: { value: "delete" },
+  });
+  expect(screen.queryByText("knowledgeNetwork.fixedAction_create_instance")).toBeNull();
+  expect(screen.getByText("order_id *")).toBeTruthy();
+  fireEvent.change(sidebar.getByRole("textbox"), { target: { value: "missing" } });
+  expect(sidebar.queryByRole("button", { name: /Orders/ })).toBeNull();
+  fireEvent.click(global);
+  expect(screen.getByText("knowledgeNetwork.fixedAction_create_object_type")).toBeTruthy();
+});
+
+it("shows every input and required marker without opening the drawer", async () => {
+  render(<ActionTypeListPanel networkId="network-1" />);
+  fireEvent.click(await screen.findByRole("button", { name: /Orders/ }));
+  const row = within(screen.getByText("knowledgeNetwork.fixedAction_create_instance").closest("tr")!);
+  for (const label of ["amount", "status", "customer", "address", "owner *", "notes"]) {
+    expect(row.getByText(label)).toBeTruthy();
+  }
+  expect(row.queryByText("+2")).toBeNull();
 });
 
 it("opens parameter details only through the row's details button", async () => {
   render(<ActionTypeListPanel networkId="network-1" />);
-  const cell = await screen.findByText("Orders");
+  fireEvent.click(await screen.findByRole("button", { name: /Orders/ }));
+  const cell = screen.getByText("knowledgeNetwork.fixedAction_delete_instance");
   const row = within(cell.closest("tr")!);
   expect(row.getAllByRole("button")).toHaveLength(1);
   fireEvent.click(cell);

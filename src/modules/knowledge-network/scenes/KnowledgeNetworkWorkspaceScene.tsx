@@ -395,7 +395,8 @@ export function KnowledgeNetworkWorkspaceScene({
                 section === "experience-cypher" ||
                 section === "metrics" ||
                 section === "object-types" ||
-                section === "relation-types"
+                section === "relation-types" ||
+                section === "action-types"
                   ? `${styles.workspaceSectionPage} ${styles.workspaceSectionFlush}`
                   : styles.workspaceSectionPage
               }
