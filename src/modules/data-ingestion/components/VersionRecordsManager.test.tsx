@@ -13,6 +13,8 @@ const mocks = vi.hoisted(() => ({
   deleteTableRecordsForSpace: vi.fn(),
   replaceTableRecordFileForSpace: vi.fn(),
   replaceDatasetTableFileForSpace: vi.fn(),
+  previewTableRecordFileReplacementForSpace: vi.fn(),
+  previewDatasetTableFileReplacementForSpace: vi.fn(),
   message: {
     success: vi.fn(),
     warning: vi.fn(),
@@ -35,6 +37,8 @@ vi.mock("@/modules/data-ingestion/services/data-ingestion.service", () => ({
     deleteTableRecordsForSpace: mocks.deleteTableRecordsForSpace,
     replaceTableRecordFileForSpace: mocks.replaceTableRecordFileForSpace,
     replaceDatasetTableFileForSpace: mocks.replaceDatasetTableFileForSpace,
+    previewTableRecordFileReplacementForSpace: mocks.previewTableRecordFileReplacementForSpace,
+    previewDatasetTableFileReplacementForSpace: mocks.previewDatasetTableFileReplacementForSpace,
   },
 }));
 
@@ -64,9 +68,37 @@ describe("VersionRecordsManager", () => {
     vi.clearAllMocks();
     mocks.updateTableRecordsForSpace.mockResolvedValue({});
     mocks.deleteTableRecordsForSpace.mockResolvedValue({});
+    mocks.replaceTableRecordFileForSpace.mockResolvedValue({});
+    mocks.replaceDatasetTableFileForSpace.mockResolvedValue({});
+    mocks.previewTableRecordFileReplacementForSpace.mockResolvedValue({
+      ok: true,
+      file_type: "image",
+      filename: "replacement.png",
+      warnings: [],
+      total_records: 1,
+      passed_records: 1,
+      changed_fields: 0,
+      duplicate_rows: 0,
+      rejected_count: 0,
+      rejected_preview: [],
+      field_diff: { added: [], removed: [], type_changed: [], changed: false },
+    });
+    mocks.previewDatasetTableFileReplacementForSpace.mockResolvedValue({
+      ok: true,
+      file_type: "csv",
+      filename: "replacement.csv",
+      warnings: [],
+      total_records: 2,
+      passed_records: 2,
+      changed_fields: 1,
+      duplicate_rows: 0,
+      rejected_count: 0,
+      rejected_preview: [],
+      field_diff: { added: [], removed: [], type_changed: [], changed: false },
+    });
   });
 
-  it("updates selected records with a reason and expected version", async () => {
+  it("updates selected records without requiring a supplemental note", async () => {
     const onChanged = vi.fn();
     render(
       <VersionRecordsManager
@@ -87,24 +119,10 @@ describe("VersionRecordsManager", () => {
         name: /recordsManager\.edit$/,
       }),
     );
-    const editor = screen.getByDisplayValue(/"name": "alpha"/);
+    const editor = screen.getByDisplayValue("alpha");
     expect(screen.queryByDisplayValue(/__sheet_name/)).toBeNull();
     expect(screen.queryByDisplayValue(/__sheet_index/)).toBeNull();
-    fireEvent.change(editor, {
-      target: {
-        value: JSON.stringify([
-          {
-            record_id: "record-1",
-            stable_record_id: "stable-1",
-            payload: { id: "1", name: "updated" },
-          },
-        ]),
-      },
-    });
-    fireEvent.change(
-      screen.getByPlaceholderText("dataIngestion.versions.recordsManager.editReason"),
-      { target: { value: "修正名称" } },
-    );
+    fireEvent.change(editor, { target: { value: "updated" } });
     fireEvent.click(screen.getByRole("button", { name: "dataIngestion.actions.save" }));
 
     await waitFor(() =>
@@ -114,12 +132,12 @@ describe("VersionRecordsManager", () => {
         "table-1",
         expect.objectContaining({
           expected_current_run_id: "run-1",
-          reason: "修正名称",
+          reason: "",
           replace_editable_payload: true,
           updates: [
             expect.objectContaining({
               record_id: "record-1",
-              payload: { id: "1", name: "updated" },
+              payload: expect.objectContaining({ id: "1", name: "updated" }),
             }),
           ],
         }),
@@ -410,20 +428,10 @@ describe("VersionRecordsManager", () => {
         name: /recordsManager\.edit$/,
       }),
     );
-    const editor = screen.getByDisplayValue(/"content": "Original recognized text"/);
+    const editor = screen.getByDisplayValue("Original recognized text");
     expect(screen.queryByDisplayValue(/documentId/)).toBeNull();
     expect(screen.queryByDisplayValue(/fileSha256/)).toBeNull();
-    fireEvent.change(editor, {
-      target: {
-        value: JSON.stringify([
-          {
-            record_id: "record-1",
-            stable_record_id: "stable-1",
-            payload: { content: "Corrected recognized text" },
-          },
-        ]),
-      },
-    });
+    fireEvent.change(editor, { target: { value: "Corrected recognized text" } });
     fireEvent.change(
       screen.getByPlaceholderText("dataIngestion.versions.recordsManager.editReason"),
       { target: { value: "修正文档识别文字" } },
@@ -482,20 +490,10 @@ describe("VersionRecordsManager", () => {
         name: /recordsManager\.edit$/,
       }),
     );
-    const editor = screen.getByDisplayValue(/"recognized_text": "Original OCR text"/);
+    const editor = screen.getByDisplayValue("Original OCR text");
     expect(screen.queryByDisplayValue(/page_number/)).toBeNull();
     expect(screen.queryByDisplayValue(/ocr_confidence/)).toBeNull();
-    fireEvent.change(editor, {
-      target: {
-        value: JSON.stringify([
-          {
-            record_id: "record-1",
-            stable_record_id: "stable-1",
-            payload: { recognized_text: "Corrected OCR text" },
-          },
-        ]),
-      },
-    });
+    fireEvent.change(editor, { target: { value: "Corrected OCR text" } });
     fireEvent.change(
       screen.getByPlaceholderText("dataIngestion.versions.recordsManager.editReason"),
       { target: { value: "修正 OCR 识别文字" } },
@@ -517,6 +515,126 @@ describe("VersionRecordsManager", () => {
               payload: { recognized_text: "Corrected OCR text" },
             }),
           ],
+        }),
+      ),
+    );
+  });
+
+  it("rejects an invalid datetime value before submitting", async () => {
+    const typedRecord = {
+      ...record,
+      payload: {
+        id: "1",
+        created_at: "2026-12-18T10:30:00",
+      },
+    };
+    render(
+      <VersionRecordsManager
+        currentRunId="run-1"
+        datasetId="dataset-1"
+        error=""
+        fieldSchema={[
+          {
+            name: "id",
+            data_type: "string",
+            nullable: false,
+            primary_key: true,
+          },
+          {
+            name: "created_at",
+            data_type: "datetime",
+            nullable: false,
+            primary_key: false,
+          },
+        ]}
+        loading={false}
+        onChanged={vi.fn()}
+        records={[typedRecord]}
+        spaceId="default"
+        tableId="table-1"
+        templateCode="tabular_standard"
+      />,
+    );
+
+    fireEvent.click(
+      screen.getByRole("button", {
+        name: /recordsManager\.edit$/,
+      }),
+    );
+    fireEvent.change(screen.getByDisplayValue("2026-12-18T10:30:00"), {
+      target: { value: "张三" },
+    });
+    fireEvent.change(
+      screen.getByPlaceholderText("dataIngestion.versions.recordsManager.editReason"),
+      { target: { value: "错误日期" } },
+    );
+    fireEvent.click(screen.getByRole("button", { name: "dataIngestion.actions.save" }));
+
+    await waitFor(() =>
+      expect(mocks.message.error).toHaveBeenCalledWith(expect.stringContaining("日期时间格式")),
+    );
+    expect(mocks.updateTableRecordsForSpace).not.toHaveBeenCalled();
+  });
+
+  it("previews cleaning results before whole-table replacement", async () => {
+    render(
+      <VersionRecordsManager
+        currentRunId="run-1"
+        datasetId="dataset-1"
+        error=""
+        fieldSchema={[
+          {
+            name: "id",
+            data_type: "string",
+            nullable: false,
+            primary_key: true,
+          },
+          { name: "name", data_type: "string", nullable: true },
+        ]}
+        loading={false}
+        onChanged={vi.fn()}
+        records={[record]}
+        spaceId="default"
+        tableId="table-1"
+        templateCode="tabular_standard"
+        upsertKeys={["id"]}
+      />,
+    );
+
+    fireEvent.click(
+      screen.getByRole("button", {
+        name: /recordsManager\.replaceWholeTable$/,
+      }),
+    );
+    const fileInput = document.querySelector('input[type="file"]') as HTMLInputElement;
+    fireEvent.change(fileInput, {
+      target: { files: [new File(["id,name\n1,new"], "replacement.csv", { type: "text/csv" })] },
+    });
+    fireEvent.click(
+      screen.getByRole("button", {
+        name: /recordsManager\.preview\.run$/,
+      }),
+    );
+    await waitFor(() =>
+      expect(mocks.previewDatasetTableFileReplacementForSpace).toHaveBeenCalled(),
+    );
+    expect(
+      await screen.findByText("dataIngestion.versions.recordsManager.preview.total"),
+    ).toBeInTheDocument();
+    fireEvent.click(screen.getByText("dataIngestion.versions.recordsManager.preview.confirmHint"));
+    fireEvent.click(
+      screen.getByRole("button", {
+        name: /recordsManager\.preview\.confirmReplace$/,
+      }),
+    );
+    await waitFor(() =>
+      expect(mocks.replaceDatasetTableFileForSpace).toHaveBeenCalledWith(
+        "default",
+        "dataset-1",
+        "table-1",
+        expect.objectContaining({
+          reason: "",
+          confirm: true,
         }),
       ),
     );

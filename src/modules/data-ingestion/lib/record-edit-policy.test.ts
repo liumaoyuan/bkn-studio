@@ -14,6 +14,7 @@ import {
   hasPartialDocumentSelection,
   isDocumentGroupMode,
   resolveRecordEditMode,
+  resolveRecordsEditMode,
   supportsSingleRecordFileReplacement,
 } from "@/modules/data-ingestion/lib/record-edit-policy";
 
@@ -68,6 +69,27 @@ describe("record edit policy", () => {
     ).toEqual({ content: "Original text" });
     expect(forbiddenRecordFields(mode, { documentId: "doc-1" })).toEqual(["documentId"]);
     expect(supportsSingleRecordFileReplacement(mode)).toBe(true);
+  });
+
+  it("uses the table template instead of the first record for batch edit mode", () => {
+    const mixed = [
+      {
+        data_type: "image",
+        payload: { mediaId: "media-1" },
+      },
+      {
+        data_type: "row",
+        payload: { id: "1" },
+      },
+    ];
+    expect(resolveRecordsEditMode("tabular_standard", mixed)).toBe("table");
+    expect(resolveRecordsEditMode("", mixed)).toBe("table");
+    expect(
+      resolveRecordsEditMode("", [
+        { data_type: "document", payload: { documentId: "doc", chunkIndex: 0 } },
+        { data_type: "document", payload: { documentId: "doc", chunkIndex: 1 } },
+      ]),
+    ).toBe("document");
   });
 
   it("limits OCR records to recognized text", () => {

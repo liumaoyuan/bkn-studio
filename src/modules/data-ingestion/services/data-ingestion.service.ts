@@ -49,6 +49,7 @@ import type {
   DataIngestionPipelineTemplate,
   DataIngestionProvenanceBackfillResult,
   DataIngestionQualityCheck,
+  DataIngestionReplacementPreview,
   DataIngestionRun,
   DataIngestionRunListItem,
   DataIngestionScanRun,
@@ -712,13 +713,10 @@ export const dataIngestionService = {
 
   restoreDataset: (datasetId: string, payload: { reason: string; confirm?: boolean }) =>
     scopedHttp
-      .post<DataIngestionDataset>(
-        `${PREFIX}/datasets/${encodeURIComponent(datasetId)}/restore`,
-        {
-          reason: payload.reason,
-          confirm: payload.confirm ?? true,
-        },
-      )
+      .post<DataIngestionDataset>(`${PREFIX}/datasets/${encodeURIComponent(datasetId)}/restore`, {
+        reason: payload.reason,
+        confirm: payload.confirm ?? true,
+      })
       .then((r) => r.data),
 
   getDataset: (datasetId: string) =>
@@ -1196,6 +1194,8 @@ export const dataIngestionService = {
       replace_payload?: boolean;
       replace_editable_payload?: boolean;
       action?: "edit" | "replace";
+      field_schema?: Array<Record<string, unknown>>;
+      field_mappings?: Record<string, string>;
     },
   ) =>
     http
@@ -1252,6 +1252,28 @@ export const dataIngestionService = {
       .then((r) => r.data);
   },
 
+  previewTableRecordFileReplacementForSpace: (
+    spaceId: string,
+    datasetId: string,
+    tableId: string,
+    recordId: string,
+    payload: {
+      file: File;
+      sheet_name?: string;
+    },
+  ) => {
+    const body = new FormData();
+    body.append("file", payload.file);
+    if (payload.sheet_name) body.append("sheet_name", payload.sheet_name);
+    return http
+      .post<DataIngestionReplacementPreview>(
+        `${PREFIX}/datasets/${encodeURIComponent(datasetId)}/tables/${encodeURIComponent(tableId)}/records/${encodeURIComponent(recordId)}/replace-file/preview`,
+        body,
+        { headers: { "x-data-ingestion-space": spaceId } },
+      )
+      .then((r) => r.data);
+  },
+
   replaceDatasetTableFileForSpace: (
     spaceId: string,
     datasetId: string,
@@ -1273,6 +1295,27 @@ export const dataIngestionService = {
     return http
       .post<Record<string, unknown>>(
         `${PREFIX}/datasets/${encodeURIComponent(datasetId)}/tables/${encodeURIComponent(tableId)}/replace-file`,
+        body,
+        { headers: { "x-data-ingestion-space": spaceId } },
+      )
+      .then((r) => r.data);
+  },
+
+  previewDatasetTableFileReplacementForSpace: (
+    spaceId: string,
+    datasetId: string,
+    tableId: string,
+    payload: {
+      file: File;
+      sheet_name?: string;
+    },
+  ) => {
+    const body = new FormData();
+    body.append("file", payload.file);
+    if (payload.sheet_name) body.append("sheet_name", payload.sheet_name);
+    return http
+      .post<DataIngestionReplacementPreview>(
+        `${PREFIX}/datasets/${encodeURIComponent(datasetId)}/tables/${encodeURIComponent(tableId)}/replace-file/preview`,
         body,
         { headers: { "x-data-ingestion-space": spaceId } },
       )
@@ -1317,6 +1360,7 @@ export const dataIngestionService = {
         page: number;
         page_size: number;
         source: string;
+        table?: DataIngestionDatasetTable;
         items: DataIngestionDatasetRecord[];
       }>(
         `${PREFIX}/datasets/${encodeURIComponent(datasetId)}/tables/${encodeURIComponent(tableId)}/versions/${encodeURIComponent(runId)}/records`,

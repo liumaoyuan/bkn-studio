@@ -106,6 +106,10 @@ import {
   resolveDatasetSelection,
 } from "@/modules/data-ingestion/lib/dataset-selection";
 import {
+  pathWithSearchParams,
+  updateDrawerSearchParams,
+} from "@/modules/data-ingestion/lib/drawer-url-state";
+import {
   importPurposeFromSearchParams,
   importPurposeFromValue,
   type ImportPurpose,
@@ -905,9 +909,7 @@ export function DataIngestionWorkbenchScene({
 
   const [datasetModalOpen, setDatasetModalOpen] = useState(false);
   const [editingDatasetId, setEditingDatasetId] = useState<string | null>(null);
-  const [deleteDatasetTarget, setDeleteDatasetTarget] = useState<DataIngestionDataset | null>(
-    null,
-  );
+  const [deleteDatasetTarget, setDeleteDatasetTarget] = useState<DataIngestionDataset | null>(null);
   const [deleteDatasetReason, setDeleteDatasetReason] = useState("");
   const [deleteDatasetPermanent, setDeleteDatasetPermanent] = useState(false);
   const [deletingDataset, setDeletingDataset] = useState(false);
@@ -1597,6 +1599,24 @@ export function DataIngestionWorkbenchScene({
   }, [activeView, datasets, requestedDatasetId, requestedDrawer, requestedTab, requestedTableId]);
 
   useEffect(() => {
+    if (activeView !== "catalog") return;
+    if (requestedDrawer !== "provenance" && provenanceOpen) {
+      setProvenanceOpen(false);
+      setProvenanceRecord(null);
+      setProvenanceTableId("");
+      setProvenanceTableName("");
+      autoOpenedDrawerRef.current = "";
+    }
+    if (!requestedDrawer && !requestedTab && datasetDetailOpen) {
+      setDatasetDetailOpen(false);
+      setDatasetDetailTableId("");
+      setDatasetDetailTab("records");
+      provenanceReturnDetailRef.current = false;
+      autoOpenedDrawerRef.current = "";
+    }
+  }, [activeView, datasetDetailOpen, provenanceOpen, requestedDrawer, requestedTab]);
+
+  useEffect(() => {
     if (activeView !== "overview" || !overview?.active_runs) {
       return;
     }
@@ -1846,16 +1866,39 @@ export function DataIngestionWorkbenchScene({
     setDatasetDetailOpen(true);
     setSelectedCatalogDatasetId(dataset.id);
     setSelectedDatasetId(dataset.id);
-    const params = new URLSearchParams();
-    params.set("dataset", dataset.id);
-    if (tableId) params.set("table", tableId);
-    params.set("tab", tab);
-    void navigate(`/data-ingestion/catalog?${params.toString()}`, { replace: true });
+    const params = updateDrawerSearchParams(
+      searchParams,
+      {
+        dataset: dataset.id,
+        table: tableId || undefined,
+        tab,
+        drawer: undefined,
+      },
+      ["drawer"],
+    );
+    void navigate(pathWithSearchParams("/data-ingestion/catalog", params), {
+      replace: true,
+    });
   }
 
   function closeDatasetDetail() {
+    provenanceReturnDetailRef.current = false;
+    autoOpenedDrawerRef.current = "";
     setDatasetDetailOpen(false);
-    void navigate("/data-ingestion/catalog", { replace: true });
+    setDatasetDetailTableId("");
+    setDatasetDetailTab("records");
+    const params = updateDrawerSearchParams(
+      searchParams,
+      {
+        table: undefined,
+        tab: undefined,
+        drawer: undefined,
+      },
+      ["table", "tab", "drawer"],
+    );
+    void navigate(pathWithSearchParams("/data-ingestion/catalog", params), {
+      replace: true,
+    });
   }
 
   function openDatasetProvenance(
@@ -1882,6 +1925,79 @@ export function DataIngestionWorkbenchScene({
     }
     setProvenanceRecord(record);
     setProvenanceOpen(true);
+    const activeDataset = selectedCatalogDataset ?? datasetDetailDataset;
+    const activeTableId =
+      table?.id || record?.table_id || datasetDetailTableId || fallbackTable?.id || "";
+    const params = updateDrawerSearchParams(
+      searchParams,
+      {
+        dataset: activeDataset?.id,
+        table: activeTableId || undefined,
+        tab: undefined,
+        drawer: "provenance",
+      },
+      ["tab"],
+    );
+    void navigate(pathWithSearchParams("/data-ingestion/catalog", params), {
+      replace: true,
+    });
+  }
+
+  function closeDatasetProvenance() {
+    setProvenanceOpen(false);
+    setProvenanceRecord(null);
+    autoOpenedDrawerRef.current = "";
+    const activeDataset = selectedCatalogDataset ?? datasetDetailDataset;
+    if (provenanceReturnDetailRef.current && datasetDetailDataset) {
+      provenanceReturnDetailRef.current = false;
+      setDatasetDetailOpen(true);
+      setDatasetDetailTab("records");
+      const params = updateDrawerSearchParams(
+        searchParams,
+        {
+          dataset: datasetDetailDataset.id,
+          table: provenanceTableId || datasetDetailTableId || undefined,
+          tab: "records",
+          drawer: undefined,
+        },
+        ["drawer"],
+      );
+      void navigate(pathWithSearchParams("/data-ingestion/catalog", params), {
+        replace: true,
+      });
+      return;
+    }
+    setProvenanceTableId("");
+    setProvenanceTableName("");
+    const params = updateDrawerSearchParams(
+      searchParams,
+      {
+        dataset: activeDataset?.id,
+        table: provenanceTableId || undefined,
+        drawer: undefined,
+      },
+      ["drawer"],
+    );
+    void navigate(pathWithSearchParams("/data-ingestion/catalog", params), {
+      replace: true,
+    });
+  }
+
+  function openVersionManagementFromDetail(datasetId: string, tableId?: string) {
+    setDatasetDetailOpen(false);
+    provenanceReturnDetailRef.current = false;
+    autoOpenedDrawerRef.current = "";
+    const params = updateDrawerSearchParams(
+      searchParams,
+      {
+        dataset: datasetId,
+        table: tableId || undefined,
+        tab: undefined,
+        drawer: undefined,
+      },
+      ["tab", "drawer"],
+    );
+    void navigate(pathWithSearchParams("/data-ingestion/versions", params));
   }
 
   async function startFullQualityCheck() {
@@ -2976,10 +3092,7 @@ export function DataIngestionWorkbenchScene({
     }
   }
 
-  async function deleteDataset(
-    datasetId: string,
-    options: { reason: string; permanent: boolean },
-  ) {
+  async function deleteDataset(datasetId: string, options: { reason: string; permanent: boolean }) {
     try {
       await dataIngestionService.deleteDataset(datasetId, {
         permanent: options.permanent,
@@ -6114,13 +6227,7 @@ export function DataIngestionWorkbenchScene({
         onChanged={() => void loadCore(true)}
         onClose={closeDatasetDetail}
         onOpenProvenance={(record, table) => openDatasetProvenance(record, table)}
-        onOpenVersions={(datasetId, tableId) => {
-          setDatasetDetailOpen(false);
-          const params = new URLSearchParams();
-          params.set("dataset", datasetId);
-          if (tableId) params.set("table", tableId);
-          void navigate(`/data-ingestion/versions?${params.toString()}`);
-        }}
+        onOpenVersions={openVersionManagementFromDetail}
         open={datasetDetailOpen}
         spaceId={activeSpaceId}
         spaceName={activeSpace?.name ?? ""}
@@ -6129,17 +6236,7 @@ export function DataIngestionWorkbenchScene({
       <DatasetProvenanceDrawer
         dataset={selectedCatalogDataset ?? datasetDetailDataset}
         initialRecord={provenanceRecord}
-        onClose={() => {
-          setProvenanceOpen(false);
-          setProvenanceRecord(null);
-          if (provenanceReturnDetailRef.current && datasetDetailDataset) {
-            provenanceReturnDetailRef.current = false;
-            setDatasetDetailOpen(true);
-          } else {
-            setProvenanceTableId("");
-            setProvenanceTableName("");
-          }
-        }}
+        onClose={closeDatasetProvenance}
         open={provenanceOpen}
         sources={sources}
         spaceId={activeSpaceId}

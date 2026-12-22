@@ -965,8 +965,7 @@ export const dataIngestionEnUS = {
         unsupported_type: "The ZIP contains an unsupported file type: {{detail}}",
         mixed_types:
           "Mixed-type ZIP archives are not supported. All files must belong to one data group.",
-        too_many_files_one:
-          "The ZIP contains more than {{count}} file. Split it before uploading.",
+        too_many_files_one: "The ZIP contains more than {{count}} file. Split it before uploading.",
         too_many_files_other:
           "The ZIP contains more than {{count}} files. Split it before uploading.",
         file_too_large: "A file in the ZIP exceeds 128 MB: {{detail}}",
@@ -1737,8 +1736,7 @@ export const dataIngestionEnUS = {
       restore: "Restore this version",
       restoreTitle: "Restore historical version v{{version}}",
       restoreConfirm: "Restore",
-      restoreReason: "Enter the restore reason (required)",
-      restoreReasonRequired: "A restore reason is required",
+      restoreReason: "Restore note (optional)",
       restoreNoChange: "The target matches the current version; no new version was created",
       restored: "Restored as new version v{{version}}",
       currentVersion: "Current version",
@@ -1796,7 +1794,7 @@ export const dataIngestionEnUS = {
           "Only the recognized content field is shown. File hashes, source metadata, and chunk positions remain read-only.",
         editHintOcr:
           "Only the recognized text field is shown. Page, confidence, and source metadata remain read-only.",
-        editReason: "Edit reason (required)",
+        editReason: "Additional note (optional)",
         replaceRecordTitle: "Replace record file",
         replaceRecordHint:
           "Supports image, video, document, and OCR page records. Other records remain unchanged and the old file stays in history.",
@@ -1817,7 +1815,7 @@ export const dataIngestionEnUS = {
         replaceFileUnsupported:
           "Use Edit selected data or Upload to replace table for tables and structured data.",
         systemFieldsReadonly: "Generated system fields cannot be changed: {{fields}}",
-        replaceReason: "Replacement reason (required)",
+        replaceReason: "Replacement note (optional)",
         deleteTitle_one: "Delete {{count}} record",
         deleteTitle_other: "Delete {{count}} records",
         deleteWholeDocument: "Delete document",
@@ -1838,15 +1836,13 @@ export const dataIngestionEnUS = {
           "Permanent deletion also removes all historical snapshots and revisions and cannot be undone",
         deletePermanentOption:
           "Permanently delete (also remove all historical snapshots and revisions; irreversible)",
-        deleteReason: "Deletion reason (required)",
+        deleteReason: "Deletion note (optional)",
         replaceTableTitle: "Upload file to replace the table",
         replaceTableHint:
           "The filename does not select the target. Replacement affects only this table and creates new table and dataset versions.",
-        sheetName:
-          "Excel sheet name (required when an Excel workbook contains multiple sheets)",
-        replaceTableReason: "Replacement reason (required)",
+        sheetName: "Excel sheet name (required when an Excel workbook contains multiple sheets)",
+        replaceTableReason: "Replacement note (optional)",
         selectFile: "Select a file",
-        reasonRequired: "Enter a reason",
         invalidJson: "The edited content is not valid JSON",
         emptyUpdates: "Keep at least one record to update",
         payloadRequired: "Every record must contain an object payload",
@@ -1855,6 +1851,62 @@ export const dataIngestionEnUS = {
         deleteSuccess: "Data deleted and a new version was created",
         permanentDeleteSuccess: "Data permanently deleted",
         replaceTableSuccess: "Table replaced and a new version was created",
+        mixedEditModes:
+          "The selected records use different edit modes. Edit them in matching groups.",
+        preview: {
+          loading: "Parsing and running cleaning preview…",
+          total: "{{count}} total",
+          passed: "{{count}} passed",
+          changed_one: "{{count}} field corrected",
+          changed_other: "{{count}} fields corrected",
+          duplicates: "{{count}} duplicates skipped",
+          rejected: "{{count}} rejected",
+          ruleVersion: "Cleaning rule version: {{version}}",
+          fieldDiff: "The incoming field contract differs from the current table",
+          addedFields: "Added fields: {{fields}}",
+          removedFields: "Removed fields: {{fields}}",
+          changedTypes: "Type changes: {{fields}}",
+          rejectedDetails: "Rejected rows",
+          rowReason: "Row {{row}}: {{reason}}",
+          confirmHint:
+            "I have reviewed the cleaning result, rejected rows, and field differences and confirm replacing with cleaned data only",
+          confirmReplace: "Confirm replacement",
+          required: "Run a successful cleaning preview first",
+          ackRequired: "Review and confirm the cleaning preview first",
+          run: "Preview cleaning result",
+        },
+        grid: {
+          atLeastOneField: "Keep at least one business field",
+          invalidAdvancedJson:
+            "Advanced JSON must be an array of business-field objects matching the current record count",
+          sourceObject: "Source file",
+          sourceLocator: "Source locator",
+          selectValue: "Select",
+          true: "Yes",
+          false: "No",
+          readonlyHint:
+            "Record IDs, sources, files, and fingerprints are read-only. Only business fields can be edited.",
+          fieldSettings: "Field settings",
+          advancedJson: "Advanced JSON (expert mode)",
+          advancedJsonHint:
+            "Edit business-field objects in record order; system IDs and source fields are not included.",
+          applyFields: "Apply field settings",
+          fieldImpact_one:
+            "Renaming, removing, or changing field types affects {{count}} record in this table and is validated before saving.",
+          fieldImpact_other:
+            "Renaming, removing, or changing field types affects all {{count}} records in this table and is validated before saving.",
+          fieldName: "Field name",
+          nullable: "Allow empty",
+          primaryKey: "Business key",
+          deleteField: "Delete field",
+          deleteFieldConfirm_one:
+            "Deleting field {{field}} affects {{count}} record in this table. Continue?",
+          deleteFieldConfirm_other:
+            "Deleting field {{field}} affects all {{count}} records in this table. Continue?",
+          addField: "Add field",
+          chunkIndex: "Chunk index",
+          pageNumber: "Page number",
+        },
       },
       stats: {
         datasets: "Datasets with versions",

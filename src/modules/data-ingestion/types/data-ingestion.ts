@@ -481,6 +481,33 @@ export interface DataIngestionDatasetRecord {
   created_at: string;
 }
 
+export interface DataIngestionReplacementPreview {
+  ok: boolean;
+  file_type: string;
+  template_code?: string;
+  filename: string;
+  sheet_name?: string;
+  warnings: string[];
+  total_records: number;
+  passed_records: number;
+  changed_fields: number;
+  duplicate_rows: number;
+  rejected_count: number;
+  rejected_preview: Array<Record<string, unknown>>;
+  change_samples?: Array<Record<string, unknown>>;
+  cleaning_rule_version?: string;
+  field_diff?: {
+    added: string[];
+    removed: string[];
+    type_changed: Array<{
+      name: string;
+      previous_type: string;
+      current_type: string;
+    }>;
+    changed: boolean;
+  };
+}
+
 export interface DataIngestionDatasetFieldSchema {
   name: string;
   data_type: string;

@@ -26,7 +26,7 @@ import {
   Typography,
 } from "antd";
 import type { ColumnsType } from "antd/es/table";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { useAppServices } from "@/framework/context/use-app-services";
@@ -45,6 +45,7 @@ import {
 import type {
   DataIngestionDataset,
   DataIngestionDatasetRecord,
+  DataIngestionDatasetTable,
   DataIngestionDatasetVersion,
   DataIngestionExportTask,
   DataIngestionPipelineTemplate,
@@ -126,6 +127,7 @@ export function VersionManagementPanel({
   const [startedBefore, setStartedBefore] = useState("");
   const [selectedRunIds, setSelectedRunIds] = useState<string[]>([]);
   const [detailRow, setDetailRow] = useState<VersionRow | null>(null);
+  const [detailTable, setDetailTable] = useState<DataIngestionDatasetTable | null>(null);
   const [detailRecords, setDetailRecords] = useState<DataIngestionDatasetRecord[]>([]);
   const [detailLoading, setDetailLoading] = useState(false);
   const [detailError, setDetailError] = useState("");
@@ -137,6 +139,7 @@ export function VersionManagementPanel({
   const [restoreReason, setRestoreReason] = useState("");
   const [restoreLoading, setRestoreLoading] = useState(false);
   const [exportTask, setExportTask] = useState<DataIngestionExportTask | null>(null);
+  const detailRequestIdRef = useRef(0);
   const datasetsRevision = useMemo(() => datasetsVersionRevisionKey(datasets), [datasets]);
 
   const loadVersions = useCallback(
@@ -191,7 +194,9 @@ export function VersionManagementPanel({
   }, [exportTask]);
 
   async function openDetail(row: VersionRow) {
+    const requestId = ++detailRequestIdRef.current;
     setDetailRow(row);
+    setDetailTable(null);
     setDetailRecords([]);
     setDetailError("");
     setDetailLoading(true);
@@ -206,18 +211,42 @@ export function VersionManagementPanel({
           row.run_id,
           { page: pageNumber, pageSize: 200 },
         );
+        if (requestId !== detailRequestIdRef.current) return;
+        if (result.table) {
+          setDetailTable(result.table);
+        }
         items.push(...result.items);
         if (!result.items.length || items.length >= result.total) {
           break;
         }
         pageNumber += 1;
       }
+      if (requestId !== detailRequestIdRef.current) return;
       setDetailRecords(items);
     } catch (loadError) {
+      if (requestId !== detailRequestIdRef.current) return;
       setDetailError(extractRequestErrorMessage(loadError));
     } finally {
-      setDetailLoading(false);
+      if (requestId === detailRequestIdRef.current) {
+        setDetailLoading(false);
+      }
     }
+  }
+
+  function closeDetailDrawer() {
+    detailRequestIdRef.current += 1;
+    setDetailRow(null);
+    setDetailTable(null);
+    setDetailRecords([]);
+    setDetailError("");
+    setDetailLoading(false);
+    setCompareOpen(false);
+    setCompareLoading(false);
+    setCompareResult(null);
+    setRestoreTarget(null);
+    setRestorePreview(null);
+    setRestoreReason("");
+    setRestoreLoading(false);
   }
 
   async function compareSelected() {
@@ -277,10 +306,6 @@ export function VersionManagementPanel({
 
   async function confirmRestore() {
     if (!restoreTarget || !restorePreview) return;
-    if (!restoreReason.trim()) {
-      message.warning(t("dataIngestion.versions.restoreReasonRequired"));
-      return;
-    }
     setRestoreLoading(true);
     try {
       const result = await dataIngestionService.restoreTableVersionForSpace(
@@ -333,7 +358,7 @@ export function VersionManagementPanel({
         confirm: true,
       });
       message.success(t("dataIngestion.versions.datasetRestored"));
-      setDetailRow(null);
+      closeDetailDrawer();
       await loadVersions(1);
       onDataChanged?.();
     } catch (restoreError) {
@@ -348,7 +373,7 @@ export function VersionManagementPanel({
         confirm: true,
       });
       message.success(t("dataIngestion.versions.tableRestored"));
-      setDetailRow(null);
+      closeDetailDrawer();
       await loadVersions(1);
       onDataChanged?.();
     } catch (restoreError) {
@@ -393,7 +418,13 @@ export function VersionManagementPanel({
       width: 180,
       ellipsis: true,
       render: (value: string, row) => (
-        <Button onClick={() => onOpenDataset(row.dataset_id, row.table_id)} type="link">
+        <Button
+          onClick={() => {
+            closeDetailDrawer();
+            onOpenDataset(row.dataset_id, row.table_id);
+          }}
+          type="link"
+        >
           {value || row.dataset_id}
         </Button>
       ),
@@ -529,7 +560,10 @@ export function VersionManagementPanel({
           row.operation_type !== "delete_table" &&
           row.operation_type !== "permanent_delete_table" ? (
             <Button
-              onClick={() => onOpenDataset(row.dataset_id, row.table_id)}
+              onClick={() => {
+                closeDetailDrawer();
+                onOpenDataset(row.dataset_id, row.table_id);
+              }}
               size="small"
               type="link"
             >
@@ -743,7 +777,7 @@ export function VersionManagementPanel({
 
       <Drawer
         destroyOnClose
-        onClose={() => setDetailRow(null)}
+        onClose={closeDetailDrawer}
         open={Boolean(detailRow)}
         title={t("dataIngestion.versions.detailTitle", {
           version: detailRow?.version_number ?? "-",
@@ -790,15 +824,17 @@ export function VersionManagementPanel({
                 error={detailError}
                 loading={detailLoading}
                 onChanged={async () => {
-                  setDetailRow(null);
+                  closeDetailDrawer();
                   setSelectedRunIds([]);
                   await loadVersions(1);
                   onDataChanged?.();
                 }}
                 records={detailRecords}
                 spaceId={spaceId}
+                fieldSchema={detailTable?.field_schema}
                 tableId={detailRow.table_id}
                 templateCode={detailRow.template_code}
+                upsertKeys={detailTable?.upsert_keys}
               />
             ) : detailError ? (
               <Alert message={detailError} showIcon type="error" />
