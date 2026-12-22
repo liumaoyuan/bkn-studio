@@ -17,13 +17,18 @@ import {
   ObjectTypePropertyTableColumns,
 } from "@/modules/knowledge-network/components/object-type/ObjectTypePropertyTableColumns";
 import { useObjectTypePropertyTableState } from "@/modules/knowledge-network/components/object-type/useObjectTypePropertyTableState";
-import type { ObjectTypeDataProperty } from "@/modules/knowledge-network/types/object-type";
+import type {
+  ObjectTypeDataProperty,
+  ObjectTypeIndexStatus,
+} from "@/modules/knowledge-network/types/object-type";
+import { isObjectTypeIndexStale } from "@/modules/knowledge-network/utils/resource-index-state";
 
 import styles from "./ObjectTypePropertyTable.module.css";
 
 export type ObjectTypePropertyTableState = ReturnType<typeof useObjectTypePropertyTableState>;
 
 type ObjectTypePropertyTableProps = {
+  indexStatus?: ObjectTypeIndexStatus;
   properties: ObjectTypeDataProperty[];
   rowIndexOffset?: number;
   showToolbar?: boolean;
@@ -71,6 +76,7 @@ export function ObjectTypePropertyTableColumnSettings({
 }
 
 export function ObjectTypePropertyTable({
+  indexStatus,
   properties,
   rowIndexOffset = 0,
   showToolbar = true,
@@ -81,6 +87,7 @@ export function ObjectTypePropertyTable({
   const internalTableState = useObjectTypePropertyTableState();
   const tableState = externalTableState ?? internalTableState;
   const { tableColumns, handleTableChange } = tableState;
+  const stale = isObjectTypeIndexStale(indexStatus);
 
   const columns = useMemo<ColumnsType<ObjectTypeDataProperty>>(() => {
     const dataColumns: ColumnsType<ObjectTypeDataProperty> = tableColumns.map((column) => {
@@ -158,6 +165,9 @@ export function ObjectTypePropertyTable({
               if (!configuredFeatures.length) {
                 return "—";
               }
+              const unavailableLabel = stale
+                ? t("knowledgeNetwork.previewIndexStale")
+                : t("knowledgeNetwork.objectTypeIndexFeatureUnavailable");
 
               return (
                 <span className={styles.indexFeatures}>
@@ -166,7 +176,7 @@ export function ObjectTypePropertyTable({
                       feature.available === true
                         ? t("knowledgeNetwork.objectTypeIndexFeatureAvailable")
                         : feature.available === false
-                          ? t("knowledgeNetwork.objectTypeIndexFeatureUnavailable")
+                          ? unavailableLabel
                           : t("knowledgeNetwork.objectTypeIndexFeatureUnknown");
                     const color = feature.available === true ? "blue" : undefined;
 
@@ -230,7 +240,7 @@ export function ObjectTypePropertyTable({
       },
       ...dataColumns,
     ];
-  }, [rowIndexOffset, t, tableColumns]);
+  }, [rowIndexOffset, stale, t, tableColumns]);
 
   const visibleColumnKeys = useMemo(() => columns.map((column) => String(column.key)), [columns]);
 

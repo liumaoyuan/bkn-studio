@@ -9,6 +9,10 @@ import type { TFunction } from "i18next";
 
 import type { ObjectTypeIndexStatus } from "@/modules/knowledge-network/types/object-type";
 
+export function isObjectTypeIndexStale(status?: ObjectTypeIndexStatus) {
+  return status?.state === "unavailable" && status.sourceStatus === "stale";
+}
+
 /**
  * Knowledge-network pages use BKN's authorized, response-time index projection. They must not
  * query data-catalog resource details from the browser merely to refine this label.
@@ -27,7 +31,9 @@ export function formatKnowledgeNetworkObjectTypeIndexStateLabel(
     case "available":
       return t("knowledgeNetwork.previewIndexed");
     case "unavailable":
-      return t("knowledgeNetwork.previewNotIndexed");
+      return isObjectTypeIndexStale(stateOrHasIndex)
+        ? t("knowledgeNetwork.previewIndexStale")
+        : t("knowledgeNetwork.previewNotIndexed");
     case "unknown":
       return t("knowledgeNetwork.objectTypeIndexStateUnknown");
     case "resource_missing":

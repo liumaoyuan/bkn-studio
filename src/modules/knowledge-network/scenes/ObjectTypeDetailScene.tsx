@@ -1866,6 +1866,7 @@ export function ObjectTypeDetailScene() {
             ) : (
               <>
                 <ObjectTypePropertyTable
+                  indexStatus={detail.indexStatus}
                   properties={pagedDataProperties}
                   rowIndexOffset={(dataPage - 1) * dataPageSize}
                   showToolbar={false}

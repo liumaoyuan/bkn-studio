@@ -118,7 +118,7 @@ export const networkPart = {
     "适用于跨环境迁移。清空数据源、外部工具、外部行动执行源和关系后端资源，导入后需重新配置。",
   importBindingPolicyDetachTitle: "脱离绑定",
   importBindingPolicyPreserveDescription:
-    "适用于同一环境恢复或外部资源 ID 一致的克隆。保留原数据源、外部工具和外部行动执行来源，目标环境需具备这些资源。",
+    "保留原数据源、外部工具和行动执行来源。目标环境缺少任一绑定时，导入会失败。在同一环境中，即使修改网络名称和 ID，新旧网络仍共用绑定资源的数据和索引，重建索引会同时影响两者。",
   importBindingPolicyPreserveTitle: "保留绑定",
   importBindingPolicyTitle: "选择外部依赖处理方式",
   importBindingInvalidTitle: "导入绑定不完整",
@@ -183,6 +183,7 @@ export const networkPart = {
   previewEntityClasses: "实体类",
   previewIndexed: "资源已建索引",
   previewNotIndexed: "资源未建索引",
+  previewIndexStale: "索引已过期，需重建",
   previewProperties: "属性",
   previewNoProps: "暂无属性",
   previewBoundResource: "绑定资源",

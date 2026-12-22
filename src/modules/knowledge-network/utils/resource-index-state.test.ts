@@ -20,6 +20,19 @@ describe("formatKnowledgeNetworkObjectTypeIndexStateLabel", () => {
     );
   });
 
+  it("distinguishes a stale index from a resource without an index", () => {
+    const t = ((key: string) => key) as never;
+    expect(
+      formatKnowledgeNetworkObjectTypeIndexStateLabel(
+        { state: "unavailable", sourceStatus: "stale" },
+        t,
+      ),
+    ).toBe("knowledgeNetwork.previewIndexStale");
+    expect(formatKnowledgeNetworkObjectTypeIndexStateLabel({ state: "unavailable" }, t)).toBe(
+      "knowledgeNetwork.previewNotIndexed",
+    );
+  });
+
   it("keeps an unread resource distinguishable from an unavailable index", () => {
     const t = ((key: string) => key) as never;
     expect(formatKnowledgeNetworkObjectTypeIndexStateLabel({ state: "unknown" }, t)).toBe(

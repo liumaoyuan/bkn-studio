@@ -126,7 +126,7 @@ export const networkPart = {
     "For migration to another environment. Reconfigure data sources, external tools, external action sources and relation backing resources after import.",
   importBindingPolicyDetachTitle: "Detach bindings",
   importBindingPolicyPreserveDescription:
-    "For a restore or clone with matching external resource IDs. The target must have the original data sources, external tools and external action sources.",
+    "Keeps the original data sources, external tools and action sources. Import fails if any binding is missing. In the same environment, even a new network name and ID will share the original resources’ data and indexes. Rebuilding an index affects both networks.",
   importBindingPolicyPreserveTitle: "Preserve bindings",
   importBindingPolicyTitle: "Choose how to handle external dependencies",
   importBindingInvalidTitle: "Import bindings are incomplete",
@@ -182,6 +182,7 @@ export const networkPart = {
   previewEntityClasses: "Entity classes",
   previewIndexed: "Resource indexed",
   previewNotIndexed: "Resource not indexed",
+  previewIndexStale: "Index stale. Rebuild required.",
   previewProperties: "Properties",
   previewNoProps: "No properties",
   previewBoundResource: "Bound resource",
