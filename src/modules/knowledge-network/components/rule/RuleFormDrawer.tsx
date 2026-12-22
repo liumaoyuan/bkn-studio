@@ -302,6 +302,7 @@ export function RuleFormDrawer({
         )}
         <Form.Item name="branches">
           <RuleBranchActionEditor
+            deleteRule={rule?.branches[0]?.triggerEvent === "delete"}
             networkId={networkId}
             actionTypes={actionTypes}
             objectTypes={objectTypes}

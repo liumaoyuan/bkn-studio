@@ -106,6 +106,7 @@ export type RuleAction =
 /** One ordered branch: which object type's instances it applies to, its condition, its action. */
 export type RuleBranch = {
   triggerEvent?: "delete";
+  onlyOnEnter?: boolean;
   objectTypeId: string;
   condition: RuleCondition;
   action: RuleAction;

@@ -14,6 +14,7 @@ import {
   ruleActionSummary,
   ruleBranchActionKinds,
   ruleBranchSubjects,
+  supportsRuleTransition,
   validateRuleBranches,
 } from "@/modules/knowledge-network/lib/rule-action";
 import type {
@@ -232,5 +233,14 @@ describe("ruleBranchActionKinds", () => {
     expect(ruleBranchActionKinds(undefined)).toEqual([]);
     expect(ruleBranchActionKinds(null)).toEqual([]);
     expect(ruleBranchActionKinds([])).toEqual([]);
+  });
+});
+
+describe("supportsRuleTransition", () => {
+  it("accepts subject conditions and rejects related or unsupported leaves", () => {
+    const status = { object_type_id: "ot1", field: "status", operation: "==", value: "pending" };
+    expect(supportsRuleTransition({ operation: "and", sub_conditions: [subjectLeaf(), status] })).toBe(true);
+    expect(supportsRuleTransition({ operation: "or", sub_conditions: [subjectLeaf(), relatedLeaf()] })).toBe(false);
+    expect(supportsRuleTransition({ ...status, operation: "like" })).toBe(false);
   });
 });

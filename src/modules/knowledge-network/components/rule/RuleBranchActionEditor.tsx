@@ -11,11 +11,11 @@ import {
   DeleteOutlined,
   PlusOutlined,
 } from "@ant-design/icons";
-import { Button, Empty, Modal, Space, Tag } from "antd";
+import { Button, Checkbox, Empty, Modal, Space, Tag, Typography } from "antd";
 import { useTranslation } from "react-i18next";
 
 import { RuleActionEditor } from "@/modules/knowledge-network/components/rule/RuleActionEditor";
-import { branchPropertySources } from "../../lib/rule-action";
+import { branchPropertySources, supportsRuleTransition } from "../../lib/rule-action";
 import type { FixedActionOption } from "../../lib/fixed-action";
 import type { RuleActionOption } from "./RuleActionEditor";
 import { RuleConditionBuilder } from "@/modules/knowledge-network/components/rule/RuleConditionBuilder";
@@ -37,6 +37,7 @@ type Props = {
   networkId?: string;
   actionTypes: FixedActionOption[];
   disabled?: boolean;
+  deleteRule?: boolean;
   objectTypes: RuleActionOption[];
   onChange?: (branches: RuleBranchDraft[]) => void;
   propertiesByObjectType: Record<string, RulePropertyOption[]>;
@@ -58,6 +59,7 @@ export function RuleBranchActionEditor({
   networkId,
   actionTypes,
   disabled,
+  deleteRule,
   objectTypes,
   onChange,
   propertiesByObjectType,
@@ -146,6 +148,7 @@ export function RuleBranchActionEditor({
             const scopeOptions = subjectObjectTypeId
               ? buildRuleScopeOptions(subjectObjectTypeId, relations)
               : [];
+            const supportsTransition = supportsRuleTransition(branch.condition);
             const subjectId = subjectObjectTypeId ?? branch.objectTypeId;
             const branchProperties = Array.from(branchPropertySources(branch.condition), ([value, source]) => {
               const { scope, property } = source;
@@ -218,6 +221,22 @@ export function RuleBranchActionEditor({
                 </div>
 
                 <div className={styles.block}>
+                  {!deleteRule && branch.triggerEvent !== "delete" && (
+                    <>
+                      <Checkbox
+                        checked={Boolean(branch.onlyOnEnter)}
+                        disabled={disabled || (!supportsTransition && !branch.onlyOnEnter)}
+                        onChange={(event) => updateBranch(index, { onlyOnEnter: event.target.checked })}
+                      >
+                        {t("knowledgeNetwork.ruleOnlyOnEnter")}
+                      </Checkbox>
+                      <Typography.Text type={branch.onlyOnEnter && !supportsTransition ? "warning" : "secondary"}>
+                        {supportsTransition
+                          ? t("knowledgeNetwork.ruleOnlyOnEnterHint")
+                          : t("knowledgeNetwork.ruleTransitionUnsupported")}
+                      </Typography.Text>
+                    </>
+                  )}
                   <span className={styles.blockLabel}>{t("knowledgeNetwork.ruleActionLabel")}</span>
                   <RuleActionEditor
                     networkId={networkId}

@@ -69,6 +69,7 @@ type BackendAction = {
 
 type BackendBranch = {
   trigger_event?: "delete";
+  only_on_enter?: boolean;
   object_type_id?: string;
   condition?: RuleCondition;
   action?: BackendAction;
@@ -309,6 +310,7 @@ function mapAction(action: BackendAction | undefined): RuleAction {
 
 function mapBranch(branch: BackendBranch): RuleBranch {
   return {
+    ...(branch.only_on_enter ? { onlyOnEnter: true } : {}),
     ...(branch.trigger_event === "delete" ? { triggerEvent: "delete" as const } : {}),
     action: mapAction(branch.action),
     condition: branch.condition ?? {},
@@ -615,6 +617,7 @@ function toBackendAction(action: RuleAction) {
 
 function toBackendBranch(branch: RuleBranch) {
   return {
+    ...(branch.onlyOnEnter ? { only_on_enter: true } : {}),
     ...(branch.triggerEvent ? { trigger_event: branch.triggerEvent } : {}),
     object_type_id: branch.objectTypeId,
     condition: branch.condition,

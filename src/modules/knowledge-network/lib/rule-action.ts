@@ -378,6 +378,9 @@ export function validateRuleBranches(
     if (isEmptyRuleCondition(branch.condition)) {
       return t("knowledgeNetwork.ruleConditionRootRequired");
     }
+    if (branch.onlyOnEnter && (branch.triggerEvent === "delete" || !supportsRuleTransition(branch.condition))) {
+      return t("knowledgeNetwork.ruleTransitionUnsupported");
+    }
     const subjectObjectTypeId = deriveRuleSubjectObjectTypeId(branch.condition);
     if (!subjectObjectTypeId) {
       return t("knowledgeNetwork.ruleBranchFirstConditionMustBeSubject");
@@ -432,4 +435,19 @@ export function ruleActionSummary(
     default:
       return "";
   }
+}
+
+/** Match the subject snapshot operations supported by the rule worker. */
+export function supportsRuleTransition(condition: RuleCondition): boolean {
+  if (condition.relation_type_id) return false;
+  const op = condition.operation ?? "";
+  if (condition.sub_conditions?.length) {
+    return (op === "and" || op === "or") && condition.sub_conditions.every(supportsRuleTransition);
+  }
+  if (!condition.field) return false;
+  if (["exist", "not_exist", "null", "not_null"].includes(op)) return true;
+  if (op === "==" || op === "!=") {
+    return ["string", "number", "boolean"].includes(typeof condition.value);
+  }
+  return [">", ">=", "<", "<="].includes(op) && typeof condition.value === "number";
 }
