@@ -11,7 +11,6 @@ import {
   Card,
   Checkbox,
   Col,
-  Collapse,
   DatePicker,
   Descriptions,
   Divider,
@@ -83,7 +82,6 @@ import type {
   EntityDetail,
   EntityAlignmentView,
   EntityView,
-  EvaluationRunView,
   EventView,
   EventAlignmentView,
   EvidenceView,
@@ -297,10 +295,6 @@ function isoOrUndefined(value: Dayjs | null | undefined) {
   return value?.toISOString();
 }
 
-function metricNumber(value: unknown) {
-  return typeof value === "number" ? value : 0;
-}
-
 function metadataText(value: unknown) {
   if (value === null || value === undefined || value === "") {
     return "—";
@@ -372,10 +366,6 @@ export function ReportGraphWorkbenchScene() {
   const [projectionHistory, setProjectionHistory] =
     useState<PageResult<ProjectionHistoryItem>>(emptyPage());
   const [projectionHistoryPage, setProjectionHistoryPage] = useState(1);
-  const [evaluation, setEvaluation] = useState<{
-    dataset_version: string;
-    runs: EvaluationRunView[];
-  } | null>(null);
   const [terms, setTerms] = useState<PageResult<LexiconTermView>>(emptyPage());
   const [termQuery, setTermQuery] = useState("");
   const [termPage, setTermPage] = useState(1);
@@ -832,13 +822,11 @@ export function ReportGraphWorkbenchScene() {
       if (!includeDetails) {
         return;
       }
-      const [dead, evalResult] = await Promise.all([
+      const [dead] = await Promise.all([
         reportGraphService.listDeadLetters({ page: deadLetterPage, pageSize: 20 }),
-        reportGraphService.getEvaluation(),
         loadProjectionHistory(projectionHistoryPage).catch(() => undefined),
       ]);
       setDeadLetters(dead);
-      setEvaluation(evalResult);
     },
     [deadLetterPage, loadProjectionHistory, projectionHistoryPage],
   );
@@ -5152,85 +5140,6 @@ export function ReportGraphWorkbenchScene() {
               scroll={{ x: 850 }}
             />
           </Card>
-          <Card title={t("reportGraph.evaluation.title")}>
-            <Alert
-              message={t("reportGraph.evaluation.autoHint")}
-              showIcon
-              style={{ marginBottom: 16 }}
-              type="info"
-            />
-            <Collapse
-              items={[
-                {
-                  key: "evaluation-rules",
-                  label: t("reportGraph.evaluation.rulesTitle"),
-                  children: (
-                    <Space direction="vertical" size={8}>
-                      <Typography.Text>
-                        {t("reportGraph.evaluation.rulesDataset", {
-                          dataset: evaluation?.dataset_version || "report-graph-gold-v2",
-                        })}
-                      </Typography.Text>
-                      <Typography.Text>{t("reportGraph.evaluation.rulesEntity")}</Typography.Text>
-                      <Typography.Text>{t("reportGraph.evaluation.rulesRelation")}</Typography.Text>
-                      <Typography.Text>
-                        {t("reportGraph.evaluation.rulesAlignment")}
-                      </Typography.Text>
-                      <Typography.Text>{t("reportGraph.evaluation.rulesEvidence")}</Typography.Text>
-                      <Typography.Text type="secondary">
-                        {t("reportGraph.evaluation.rulesAutomatic")}
-                      </Typography.Text>
-                    </Space>
-                  ),
-                },
-              ]}
-              style={{ marginBottom: 16 }}
-            />
-            {evaluation?.runs[0] ? (
-              <Space direction="vertical" size="middle" className={styles.fullWidth}>
-                <Alert
-                  showIcon
-                  message={
-                    evaluation.runs[0].gate_passed
-                      ? t("reportGraph.evaluation.gatePassed")
-                      : t("reportGraph.evaluation.gateFailed")
-                  }
-                  type={evaluation.runs[0].gate_passed ? "success" : "error"}
-                />
-                <Row gutter={[12, 12]}>
-                  {(
-                    [
-                      ["entityPrecision", evaluation.runs[0].metrics.entity_precision],
-                      ["entityRecall", evaluation.runs[0].metrics.entity_recall],
-                      ["relationPrecision", evaluation.runs[0].metrics.relation_precision],
-                      ["relationRecall", evaluation.runs[0].metrics.relation_recall],
-                      [
-                        "entityAlignmentPrecision",
-                        evaluation.runs[0].metrics.entity_alignment_precision,
-                      ],
-                      [
-                        "eventAlignmentAccuracy",
-                        evaluation.runs[0].metrics.event_alignment_accuracy,
-                      ],
-                      ["publishErrorRate", evaluation.runs[0].metrics.publish_error_rate],
-                      ["timeAccuracy", evaluation.runs[0].metrics.time_normalization_accuracy],
-                      ["evidenceCoverage", evaluation.runs[0].metrics.evidence_coverage],
-                    ] satisfies Array<[string, unknown]>
-                  ).map(([key, value]) => (
-                    <Col key={key} xs={12} md={8} xl={4}>
-                      <Statistic
-                        precision={3}
-                        title={t(`reportGraph.evaluation.${key}`)}
-                        value={metricNumber(value)}
-                      />
-                    </Col>
-                  ))}
-                </Row>
-              </Space>
-            ) : (
-              <EmptyStatePanel title={t("reportGraph.evaluation.noRuns")} />
-            )}
-          </Card>
         </Space>
       ),
     },
@@ -5513,11 +5422,6 @@ export function ReportGraphWorkbenchScene() {
           <Space direction="vertical" size="large" className={styles.fullWidth}>
             <ReportWarningDetails
               onOpenRules={() => setActiveTab("rules")}
-              onOpenEvaluation={() => {
-                setSelectedReport(null);
-                setActiveTab("sync");
-                void loadSync();
-              }}
               onRetry={() => {
                 void retryReport(selectedReport);
               }}

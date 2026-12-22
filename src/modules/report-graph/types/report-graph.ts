@@ -918,13 +918,6 @@ export type DeadLetterView = {
   created_at: string;
 };
 
-export type EvaluationRunView = {
-  id: string;
-  status: string;
-  gate_passed: boolean;
-  metrics: Record<string, number | Record<string, { expected: number; actual: number }>>;
-};
-
 export type HardCaseView = {
   id: string;
   report_id: string | null;

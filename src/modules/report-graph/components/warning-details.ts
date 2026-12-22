@@ -12,7 +12,7 @@
 
 import type { ReportGraphWarning } from "@/modules/report-graph/types/report-graph";
 
-export type WarningAction = "review" | "retry" | "report" | "rules" | "evaluation";
+export type WarningAction = "review" | "retry" | "report" | "rules";
 
 export const WARNING_META: Record<
   string,
@@ -79,11 +79,6 @@ export const WARNING_META: Record<
   model_extraction_fallback: {
     key: "modelExtractionFallback",
     action: "retry",
-  },
-  quality_gate_nonblocking: {
-    key: "qualityGateNonblocking",
-    action: "evaluation",
-    informational: true,
   },
   non_canonical_entities_filtered: {
     key: "nonCanonicalEntitiesFiltered",

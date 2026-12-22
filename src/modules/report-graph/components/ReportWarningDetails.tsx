@@ -25,7 +25,6 @@ export function ReportWarningDetails({
   pendingReviewCount = 0,
   onOpenReport,
   onOpenRules,
-  onOpenEvaluation,
   onRetry,
   onReview,
 }: {
@@ -33,7 +32,6 @@ export function ReportWarningDetails({
   pendingReviewCount?: number;
   onOpenReport?: () => void;
   onOpenRules?: () => void;
-  onOpenEvaluation?: () => void;
   onRetry?: () => void;
   onReview?: () => void;
 }) {
@@ -55,7 +53,6 @@ export function ReportWarningDetails({
       retry: onRetry,
       report: onOpenReport,
       rules: onOpenRules,
-      evaluation: onOpenEvaluation,
     };
     const handler = handlers[action];
     return handler ? (

@@ -122,7 +122,7 @@ export const reportGraphZhCN = {
       rules: "抽取规则",
       lexicon: "术语库",
       hardCases: "困难样本",
-      sync: "图同步与评测",
+      sync: "图同步",
     },
     actions: {
       refresh: "刷新",
@@ -148,9 +148,6 @@ export const reportGraphZhCN = {
       replay: "重放",
       activate: "切换投影",
       rollback: "回滚投影",
-      runEvaluation: "运行评测",
-      runRuleEvaluation: "运行规则基线评测",
-      runModelEvaluation: "评测当前模型",
       close: "关闭",
       createTerm: "新增术语",
       merge: "合并实体",
@@ -313,7 +310,7 @@ export const reportGraphZhCN = {
       deleteConfirm:
         "将永久删除“{{title}}”的原始文件、分段、证据、实体关系、事件和审核记录，且无法恢复。确定继续吗？",
       deletePartial:
-        "数据库记录已删除，但原始文件或图谱投影仍有清理项未完成，可稍后在“图同步与评测”中重试。",
+        "数据库记录已删除，但原始文件或图谱投影仍有清理项未完成，可稍后在“图同步”中重试。",
       fileRequired: "请选择报文文件",
       columns: {
         title: "报文",
@@ -393,7 +390,6 @@ export const reportGraphZhCN = {
         retry: "重试抽取",
         report: "查看报文结果",
         rules: "查看规则",
-        evaluation: "前往质量评测",
       },
       documentEmpty: {
         title: "报文没有可抽取文本",
@@ -594,12 +590,6 @@ export const reportGraphZhCN = {
         reason: "模型在部分分段抽取时失败或超时。",
         impact: "这些分段使用规则结果，复杂关系或事件可能缺失。",
         action: "检查模型服务后重试；重点审核降级分段对应的事实。",
-      },
-      qualityGateNonblocking: {
-        title: "模型抽取质量尚无通过评测",
-        reason: "平台尚未为当前模型、提示词、词典和本体版本组合登记通过的评测结果。",
-        impact: "这只表示缺少质量基线，不代表本次报文抽取失败；已有结果仍可查看、审核和入图。",
-        action: "无需删除结果；可在“图同步与评测”运行评测，或联系管理员确认模型质量基线。",
       },
       nonCanonicalEntitiesFiltered: {
         title: "非实体文本已转为属性或证据",
@@ -1107,33 +1097,6 @@ export const reportGraphZhCN = {
       startedAt: "开始时间",
       finishedAt: "完成时间",
       noHistory: "暂无投影同步历史",
-    },
-    evaluation: {
-      title: "抽取质量评测",
-      autoHint:
-        "评测由系统自动执行并记录最近一次结果，不需要用户手动运行。评测不读取当前业务报文，不会修改抽取结果。",
-      rulesTitle: "评测规则与上线门槛",
-      rulesDataset: "评测集：{{dataset}}（平台内置金标准样本）。",
-      rulesEntity: "实体：精确率、召回率均不低于 0.80。",
-      rulesRelation: "关系：精确率、召回率、方向准确率均不低于 0.80。",
-      rulesAlignment: "实体对齐精确率、事件对齐准确率、时间规范化准确率均不低于 0.80。",
-      rulesEvidence: "证据覆盖率不低于 0.95；错误发布率不高于 0.05。",
-      rulesAutomatic:
-        "版本组合已通过评测时直接复用；未通过或缺失时记录评测结果，auto 模式仍继续抽取并标记警告。",
-      gatePassed: "通过上线门槛",
-      gateFailed: "未通过上线门槛",
-      dataset: "评测集",
-      entityPrecision: "实体精确率",
-      entityRecall: "实体召回率",
-      relationPrecision: "关系精确率",
-      relationRecall: "关系召回率",
-      entityAlignmentPrecision: "实体对齐精确率",
-      eventAlignmentAccuracy: "事件对齐准确率",
-      publishErrorRate: "错误发布率",
-      timeAccuracy: "时间准确率",
-      evidenceCoverage: "证据覆盖率",
-      noRuns: "尚未运行评测",
-      failed: "评测未完成",
     },
     status: {
       queued: "排队中",

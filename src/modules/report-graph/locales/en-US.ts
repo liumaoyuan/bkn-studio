@@ -126,7 +126,7 @@ export const reportGraphEnUS = {
       rules: "Extraction rules",
       lexicon: "Lexicon",
       hardCases: "Hard cases",
-      sync: "Graph sync & evaluation",
+      sync: "Graph sync",
     },
     actions: {
       refresh: "Refresh",
@@ -152,9 +152,6 @@ export const reportGraphEnUS = {
       replay: "Replay",
       activate: "Activate projection",
       rollback: "Rollback projection",
-      runEvaluation: "Run evaluation",
-      runRuleEvaluation: "Evaluate rule baseline",
-      runModelEvaluation: "Evaluate current model",
       close: "Close",
       createTerm: "Add term",
       merge: "Merge entity",
@@ -412,7 +409,6 @@ export const reportGraphEnUS = {
         retry: "Retry extraction",
         report: "Open report result",
         rules: "View rules",
-        evaluation: "Open quality evaluation",
       },
       documentEmpty: {
         title: "The report has no extractable text",
@@ -653,15 +649,6 @@ export const reportGraphEnUS = {
         reason: "The model failed or timed out while extracting some chunks.",
         impact: "Those chunks use rule results and may miss complex relations or events.",
         action: "Check the model service and retry; review facts from the degraded chunks.",
-      },
-      qualityGateNonblocking: {
-        title: "The model has no passing quality baseline",
-        reason:
-          "No passing evaluation is registered for the current model, prompt, lexicon, and ontology versions.",
-        impact:
-          "This only means no quality baseline is registered. It does not mean extraction failed; existing results remain available for review and graph projection.",
-        action:
-          "No result deletion is required. Run evaluation in Graph Sync and Evaluation, or ask an administrator to confirm the model baseline.",
       },
       nonCanonicalEntitiesFiltered: {
         title: "Non-entity text moved to attributes or evidence",
@@ -1192,35 +1179,6 @@ export const reportGraphEnUS = {
       startedAt: "Started",
       finishedAt: "Finished",
       noHistory: "No projection sync history",
-    },
-    evaluation: {
-      title: "Extraction quality evaluation",
-      autoHint:
-        "Evaluation runs automatically and the latest result is recorded. No manual action is required; current business reports are not used as evaluation data.",
-      rulesTitle: "Evaluation rules and release gates",
-      rulesDataset: "Dataset: {{dataset}} (platform built-in gold-standard samples).",
-      rulesEntity: "Entities: precision and recall must both be at least 0.80.",
-      rulesRelation:
-        "Relations: precision, recall, and direction accuracy must all be at least 0.80.",
-      rulesAlignment:
-        "Entity alignment precision, event alignment accuracy, and time normalization accuracy must all be at least 0.80.",
-      rulesEvidence: "Evidence coverage must be at least 0.95 and publish error rate at most 0.05.",
-      rulesAutomatic:
-        "A passing version combination is reused. Missing or failing results are recorded; auto mode continues extraction with a warning.",
-      gatePassed: "Release gate passed",
-      gateFailed: "Release gate failed",
-      dataset: "Evaluation dataset",
-      entityPrecision: "Entity precision",
-      entityRecall: "Entity recall",
-      relationPrecision: "Relation precision",
-      relationRecall: "Relation recall",
-      entityAlignmentPrecision: "Entity alignment precision",
-      eventAlignmentAccuracy: "Event alignment accuracy",
-      publishErrorRate: "Publish error rate",
-      timeAccuracy: "Time accuracy",
-      evidenceCoverage: "Evidence coverage",
-      noRuns: "No evaluation has run",
-      failed: "Evaluation did not complete",
     },
     status: {
       queued: "Queued",

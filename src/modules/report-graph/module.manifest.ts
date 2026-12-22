@@ -18,7 +18,7 @@ export const reportGraphModuleManifest = {
       id: "report-graph.workbench",
       exportName: "ReportGraphWorkbenchScene",
       description:
-        "Report extraction tasks, entities, relation facts, timeline, evidence, review, lexicon, graph sync, and evaluation.",
+        "Report extraction tasks, entities, relation facts, timeline, evidence, review, lexicon, and graph sync.",
       inputs: [],
     },
     {

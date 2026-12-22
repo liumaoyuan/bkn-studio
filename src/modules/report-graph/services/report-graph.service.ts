@@ -19,7 +19,6 @@ import type {
   EntityDetail,
   EntityMentionView,
   EntityView,
-  EvaluationRunView,
   EventView,
   EventAlignmentView,
   FactRevisionPage,
@@ -109,7 +108,7 @@ export type ReportIngestPayload = {
   receivedAt?: string;
   classification?: string;
   securityScope?: string;
-  extractionMode?: "auto" | "rules" | "model";
+  extractionMode?: "auto" | "rules";
   ruleProfileId?: string;
   modelVersion?: string;
   modelId?: string;
@@ -1351,48 +1350,6 @@ export const reportGraphService = {
         status: string;
         activated_at: string | null;
       }>(`${PREFIX}/sync/projection-versions/${encodeURIComponent(projectionId)}/rollback`)
-      .then((response) => response.data),
-
-  getEvaluation: () =>
-    scopedHttp
-      .get<{
-        dataset_version: string;
-        runs: Array<{
-          id: string;
-          status: string;
-          metrics: Record<string, number>;
-          gate_passed: boolean;
-          model_version: string;
-          prompt_version: string;
-          lexicon_version: string;
-          ontology_version: string;
-          created_at: string;
-        }>;
-      }>(`${PREFIX}/evaluation`)
-      .then((response) => response.data),
-
-  runEvaluation: (
-    options: {
-      datasetVersion?: string;
-      extractionMode?: "rules" | "model";
-      modelId?: string;
-      modelName?: string;
-    } = {},
-  ) =>
-    scopedHttp
-      .post<EvaluationRunView>(
-        `${PREFIX}/evaluation/run`,
-        {
-          dataset_version: options.datasetVersion ?? "report-graph-gold-v2",
-          thresholds: {},
-          extraction_mode: options.extractionMode ?? "rules",
-          model_id: options.modelId ?? "",
-          model_name: options.modelName ?? "",
-        },
-        {
-          timeout: 180_000,
-        },
-      )
       .then((response) => response.data),
 
   listHardCases: (params: { status?: string; page?: number; pageSize?: number }) =>
