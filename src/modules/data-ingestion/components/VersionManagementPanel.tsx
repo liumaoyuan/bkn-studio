@@ -306,10 +306,6 @@ export function VersionManagementPanel({
 
   async function confirmRestore() {
     if (!restoreTarget || !restorePreview) return;
-    if (!restoreReason.trim()) {
-      message.warning(t("dataIngestion.versions.restoreReasonRequired"));
-      return;
-    }
     setRestoreLoading(true);
     try {
       const result = await dataIngestionService.restoreTableVersionForSpace(

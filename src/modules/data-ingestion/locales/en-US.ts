@@ -1736,8 +1736,7 @@ export const dataIngestionEnUS = {
       restore: "Restore this version",
       restoreTitle: "Restore historical version v{{version}}",
       restoreConfirm: "Restore",
-      restoreReason: "Enter the restore reason (required)",
-      restoreReasonRequired: "A restore reason is required",
+      restoreReason: "Restore note (optional)",
       restoreNoChange: "The target matches the current version; no new version was created",
       restored: "Restored as new version v{{version}}",
       currentVersion: "Current version",
@@ -1795,7 +1794,7 @@ export const dataIngestionEnUS = {
           "Only the recognized content field is shown. File hashes, source metadata, and chunk positions remain read-only.",
         editHintOcr:
           "Only the recognized text field is shown. Page, confidence, and source metadata remain read-only.",
-        editReason: "Edit reason (required)",
+        editReason: "Additional note (optional)",
         replaceRecordTitle: "Replace record file",
         replaceRecordHint:
           "Supports image, video, document, and OCR page records. Other records remain unchanged and the old file stays in history.",
@@ -1816,7 +1815,7 @@ export const dataIngestionEnUS = {
         replaceFileUnsupported:
           "Use Edit selected data or Upload to replace table for tables and structured data.",
         systemFieldsReadonly: "Generated system fields cannot be changed: {{fields}}",
-        replaceReason: "Replacement reason (required)",
+        replaceReason: "Replacement note (optional)",
         deleteTitle_one: "Delete {{count}} record",
         deleteTitle_other: "Delete {{count}} records",
         deleteWholeDocument: "Delete document",
@@ -1837,14 +1836,13 @@ export const dataIngestionEnUS = {
           "Permanent deletion also removes all historical snapshots and revisions and cannot be undone",
         deletePermanentOption:
           "Permanently delete (also remove all historical snapshots and revisions; irreversible)",
-        deleteReason: "Deletion reason (required)",
+        deleteReason: "Deletion note (optional)",
         replaceTableTitle: "Upload file to replace the table",
         replaceTableHint:
           "The filename does not select the target. Replacement affects only this table and creates new table and dataset versions.",
         sheetName: "Excel sheet name (required when an Excel workbook contains multiple sheets)",
-        replaceTableReason: "Replacement reason (required)",
+        replaceTableReason: "Replacement note (optional)",
         selectFile: "Select a file",
-        reasonRequired: "Enter a reason",
         invalidJson: "The edited content is not valid JSON",
         emptyUpdates: "Keep at least one record to update",
         payloadRequired: "Every record must contain an object payload",

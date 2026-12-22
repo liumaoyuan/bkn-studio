@@ -334,10 +334,6 @@ export function VersionRecordsManager({
   }
 
   async function saveEdit() {
-    if (!editReason.trim()) {
-      message.warning(t("dataIngestion.versions.recordsManager.reasonRequired"));
-      return;
-    }
     if (!editTargets.length) {
       message.error(t("dataIngestion.versions.recordsManager.emptyUpdates"));
       return;
@@ -440,10 +436,6 @@ export function VersionRecordsManager({
       message.warning(t("dataIngestion.versions.recordsManager.selectFile"));
       return;
     }
-    if (!replaceReason.trim()) {
-      message.warning(t("dataIngestion.versions.recordsManager.reasonRequired"));
-      return;
-    }
     if (!replacePreview || !replacePreview.ok || replacePreview.passed_records <= 0) {
       message.warning(t("dataIngestion.versions.recordsManager.preview.required"));
       return;
@@ -512,10 +504,6 @@ export function VersionRecordsManager({
   }
 
   async function confirmDeleteRecords() {
-    if (!deleteReason.trim()) {
-      message.warning(t("dataIngestion.versions.recordsManager.reasonRequired"));
-      return;
-    }
     setSaving(true);
     try {
       await dataIngestionService.deleteTableRecordsForSpace(spaceId, datasetId, tableId, {
@@ -545,10 +533,6 @@ export function VersionRecordsManager({
   async function replaceWholeTable() {
     if (!tableReplaceFile) {
       message.warning(t("dataIngestion.versions.recordsManager.selectFile"));
-      return;
-    }
-    if (!tableReplaceReason.trim()) {
-      message.warning(t("dataIngestion.versions.recordsManager.reasonRequired"));
       return;
     }
     if (

@@ -98,7 +98,7 @@ describe("VersionRecordsManager", () => {
     });
   });
 
-  it("updates selected records with a reason and expected version", async () => {
+  it("updates selected records without requiring a supplemental note", async () => {
     const onChanged = vi.fn();
     render(
       <VersionRecordsManager
@@ -123,10 +123,6 @@ describe("VersionRecordsManager", () => {
     expect(screen.queryByDisplayValue(/__sheet_name/)).toBeNull();
     expect(screen.queryByDisplayValue(/__sheet_index/)).toBeNull();
     fireEvent.change(editor, { target: { value: "updated" } });
-    fireEvent.change(
-      screen.getByPlaceholderText("dataIngestion.versions.recordsManager.editReason"),
-      { target: { value: "修正名称" } },
-    );
     fireEvent.click(screen.getByRole("button", { name: "dataIngestion.actions.save" }));
 
     await waitFor(() =>
@@ -136,7 +132,7 @@ describe("VersionRecordsManager", () => {
         "table-1",
         expect.objectContaining({
           expected_current_run_id: "run-1",
-          reason: "修正名称",
+          reason: "",
           replace_editable_payload: true,
           updates: [
             expect.objectContaining({
@@ -626,10 +622,6 @@ describe("VersionRecordsManager", () => {
       await screen.findByText("dataIngestion.versions.recordsManager.preview.total"),
     ).toBeInTheDocument();
     fireEvent.click(screen.getByText("dataIngestion.versions.recordsManager.preview.confirmHint"));
-    fireEvent.change(
-      screen.getByPlaceholderText("dataIngestion.versions.recordsManager.replaceTableReason"),
-      { target: { value: "清洗后覆盖" } },
-    );
     fireEvent.click(
       screen.getByRole("button", {
         name: /recordsManager\.preview\.confirmReplace$/,
@@ -641,7 +633,7 @@ describe("VersionRecordsManager", () => {
         "dataset-1",
         "table-1",
         expect.objectContaining({
-          reason: "清洗后覆盖",
+          reason: "",
           confirm: true,
         }),
       ),
