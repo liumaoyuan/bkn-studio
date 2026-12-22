@@ -1714,9 +1714,28 @@ export const dataIngestionZhCN = {
         refresh: "刷新",
         editTitle: "修改选中数据",
         editHint: "直接修改 JSON 中每一条记录的 payload。只提交实际变化的记录，保存后生成新的表版本和数据集版本。",
+        editHintTable:
+          "仅显示入库的业务字段，可修改单元格、字段名并增删业务字段；系统生成字段不可修改。保存后生成新版本。",
+        editHintDocument:
+          "仅显示识别出的正文 content；文件哈希、来源、分块位置等系统字段不可修改。保存后生成新版本。",
+        editHintOcr:
+          "仅显示识别出的文字 recognized_text；页面、置信度、来源等系统字段不可修改。保存后生成新版本。",
         editReason: "修改原因（必填）",
         replaceRecordTitle: "替换记录文件",
         replaceRecordHint: "支持图片、视频、文档和 OCR 页面记录替换；其他记录保持不变，旧版本文件保留。",
+        replaceMediaTitle: "重新上传图片或视频",
+        replaceMediaHint: "上传新文件后会重新解析并更新当前记录，旧版本文件保留。",
+        replaceDocumentTitle: "上传文件覆盖该文档",
+        replaceDocumentHint:
+          "上传新文件后会覆盖该文档关联的全部记录，其他文档保持不变，旧版本保留。",
+        replaceOcrHint: "上传新的图片或 PDF 后会覆盖该文档关联的全部 OCR 页面记录，旧版本保留。",
+        reuploadMediaSelected: "重新上传选中媒体",
+        reuploadMedia: "重新上传",
+        replaceDocumentSelected: "上传覆盖选中文档",
+        replaceDocumentFile: "覆盖文档",
+        mediaEditUnavailable: "图片和视频记录不支持直接修改字段，请使用“重新上传”。",
+        replaceFileUnsupported: "表格和结构化数据请使用“修改选中数据”或“上传覆盖整表”。",
+        systemFieldsReadonly: "不能修改系统生成字段：{{fields}}",
         replaceReason: "替换原因（必填）",
         deleteTitle_one: "删除 {{count}} 条数据",
         deleteTitle_other: "删除 {{count}} 条数据",

@@ -803,6 +803,7 @@ export function VersionManagementPanel({
                 records={detailRecords}
                 spaceId={spaceId}
                 tableId={detailRow.table_id}
+                templateCode={detailRow.template_code}
               />
             ) : detailError ? (
               <Alert message={detailError} showIcon type="error" />

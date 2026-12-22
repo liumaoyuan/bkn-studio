@@ -1194,6 +1194,7 @@ export const dataIngestionService = {
       reason: string;
       confirm?: boolean;
       replace_payload?: boolean;
+      replace_editable_payload?: boolean;
       action?: "edit" | "replace";
     },
   ) =>

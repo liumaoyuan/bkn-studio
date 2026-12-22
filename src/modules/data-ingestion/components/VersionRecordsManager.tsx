@@ -6,17 +6,7 @@
  */
 
 import { DeleteOutlined, EditOutlined, ReloadOutlined, UploadOutlined } from "@ant-design/icons";
-import {
-  Alert,
-  Button,
-  Checkbox,
-  Input,
-  Modal,
-  Space,
-  Table,
-  Tag,
-  Typography,
-} from "antd";
+import { Alert, Button, Checkbox, Input, Modal, Space, Table, Tag, Typography } from "antd";
 import type { ColumnsType } from "antd/es/table";
 import { useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -27,6 +17,13 @@ import {
   compactRecordPreview,
   fullRecordPreview,
 } from "@/modules/data-ingestion/lib/record-preview";
+import {
+  editableRecordPayload,
+  forbiddenRecordFields,
+  resolveRecordEditMode,
+  supportsSingleRecordFileReplacement,
+  type RecordEditMode,
+} from "@/modules/data-ingestion/lib/record-edit-policy";
 import { dataIngestionService } from "@/modules/data-ingestion/services/data-ingestion.service";
 import type { DataIngestionDatasetRecord } from "@/modules/data-ingestion/types/data-ingestion";
 
@@ -41,17 +38,18 @@ interface VersionRecordsManagerProps {
   error: string;
   onChanged: () => Promise<void> | void;
   spaceId: string;
+  templateCode?: string;
 }
 
 function recordKey(record: DataIngestionDatasetRecord) {
   return record.id || record.stable_record_id;
 }
 
-function editableRecords(records: DataIngestionDatasetRecord[]) {
+function editableRecords(records: DataIngestionDatasetRecord[], mode: RecordEditMode) {
   return records.map((record) => ({
     record_id: record.id,
     stable_record_id: record.stable_record_id,
-    payload: record.payload || {},
+    payload: editableRecordPayload(mode, record.payload || {}),
   }));
 }
 
@@ -64,6 +62,7 @@ export function VersionRecordsManager({
   error,
   onChanged,
   spaceId,
+  templateCode = "",
 }: VersionRecordsManagerProps) {
   const { t } = useTranslation();
   const { message } = useAppServices();
@@ -71,6 +70,7 @@ export function VersionRecordsManager({
   const [editOpen, setEditOpen] = useState(false);
   const [editJson, setEditJson] = useState("[]");
   const [editReason, setEditReason] = useState("");
+  const [editMode, setEditMode] = useState<RecordEditMode>("table");
   const [replaceRecord, setReplaceRecord] = useState<DataIngestionDatasetRecord | null>(null);
   const [replaceFile, setReplaceFile] = useState<File | null>(null);
   const [replaceReason, setReplaceReason] = useState("");
@@ -88,14 +88,60 @@ export function VersionRecordsManager({
     () => records.filter((record) => selectedKeys.includes(recordKey(record))),
     [records, selectedKeys],
   );
+  const activeEditMode = useMemo(
+    () => resolveRecordEditMode(templateCode, records[0]),
+    [records, templateCode],
+  );
+  const editAvailable = activeEditMode !== "media";
+  const replaceFileAvailable = supportsSingleRecordFileReplacement(activeEditMode);
+  const editHintKey = {
+    table: "dataIngestion.versions.recordsManager.editHintTable",
+    document: "dataIngestion.versions.recordsManager.editHintDocument",
+    ocr: "dataIngestion.versions.recordsManager.editHintOcr",
+    media: "dataIngestion.versions.recordsManager.editHint",
+  }[editMode];
+  const selectedReplaceLabel =
+    activeEditMode === "media"
+      ? t("dataIngestion.versions.recordsManager.reuploadMediaSelected")
+      : activeEditMode === "document"
+        ? t("dataIngestion.versions.recordsManager.replaceDocumentSelected")
+        : t("dataIngestion.versions.recordsManager.replaceSelectedFile");
+  const rowReplaceLabel =
+    activeEditMode === "media"
+      ? t("dataIngestion.versions.recordsManager.reuploadMedia")
+      : activeEditMode === "document"
+        ? t("dataIngestion.versions.recordsManager.replaceDocumentFile")
+        : t("dataIngestion.versions.recordsManager.replaceFile");
+  const replaceModalTitle =
+    activeEditMode === "media"
+      ? t("dataIngestion.versions.recordsManager.replaceMediaTitle")
+      : activeEditMode === "document"
+        ? t("dataIngestion.versions.recordsManager.replaceDocumentTitle")
+        : t("dataIngestion.versions.recordsManager.replaceRecordTitle");
+  const replaceModalHint =
+    activeEditMode === "media"
+      ? t("dataIngestion.versions.recordsManager.replaceMediaHint")
+      : activeEditMode === "document"
+        ? t("dataIngestion.versions.recordsManager.replaceDocumentHint")
+        : t("dataIngestion.versions.recordsManager.replaceOcrHint");
 
   function openEdit(targets: DataIngestionDatasetRecord[]) {
-    setEditJson(JSON.stringify(editableRecords(targets), null, 2));
+    const mode = resolveRecordEditMode(templateCode, targets[0]);
+    if (mode === "media") {
+      message.warning(t("dataIngestion.versions.recordsManager.mediaEditUnavailable"));
+      return;
+    }
+    setEditMode(mode);
+    setEditJson(JSON.stringify(editableRecords(targets, mode), null, 2));
     setEditReason("");
     setEditOpen(true);
   }
 
   async function saveEdit() {
+    if (editMode === "media") {
+      message.warning(t("dataIngestion.versions.recordsManager.mediaEditUnavailable"));
+      return;
+    }
     if (!editReason.trim()) {
       message.warning(t("dataIngestion.versions.recordsManager.reasonRequired"));
       return;
@@ -121,17 +167,20 @@ export function VersionRecordsManager({
         const value = item as Record<string, unknown>;
         const payload = value.payload;
         if (!payload || typeof payload !== "object" || Array.isArray(payload)) {
+          throw new Error(t("dataIngestion.versions.recordsManager.payloadRequired"));
+        }
+        const forbidden = forbiddenRecordFields(editMode, payload as Record<string, unknown>);
+        if (forbidden.length) {
           throw new Error(
-            t("dataIngestion.versions.recordsManager.payloadRequired"),
+            t("dataIngestion.versions.recordsManager.systemFieldsReadonly", {
+              fields: forbidden.join(", "),
+            }),
           );
         }
         return {
-          record_id:
-            typeof value.record_id === "string" ? value.record_id : "",
+          record_id: typeof value.record_id === "string" ? value.record_id : "",
           stable_record_id:
-            typeof value.stable_record_id === "string"
-              ? value.stable_record_id
-              : "",
+            typeof value.stable_record_id === "string" ? value.stable_record_id : "",
           payload: payload as Record<string, unknown>,
         };
       });
@@ -147,6 +196,7 @@ export function VersionRecordsManager({
         reason: editReason.trim(),
         confirm: true,
         replace_payload: false,
+        replace_editable_payload: editMode === "table",
         action: updates.length > 1 ? "replace" : "edit",
       });
       message.success(t("dataIngestion.versions.recordsManager.editSuccess"));
@@ -244,9 +294,7 @@ export function VersionRecordsManager({
         confirm: true,
         sheet_name: tableReplaceSheet.trim() || undefined,
       });
-      message.success(
-        t("dataIngestion.versions.recordsManager.replaceTableSuccess"),
-      );
+      message.success(t("dataIngestion.versions.recordsManager.replaceTableSuccess"));
       setTableReplaceOpen(false);
       setTableReplaceFile(null);
       await onChanged();
@@ -257,71 +305,71 @@ export function VersionRecordsManager({
     }
   }
 
-  const columns = useMemo<ColumnsType<DataIngestionDatasetRecord>>(
-    () => [
-      {
-        title: t("dataIngestion.versions.recordsManager.stableId"),
-        dataIndex: "stable_record_id",
-        key: "stable",
-        width: 200,
-        ellipsis: { showTitle: false },
-        render: (value: string) => {
-          const displayValue = value || "-";
-          return (
-            <Text
-              code
-              ellipsis={{ tooltip: displayValue }}
-              style={{ display: "block", maxWidth: "100%" }}
-            >
-              {displayValue}
-            </Text>
-          );
-        },
+  const columns: ColumnsType<DataIngestionDatasetRecord> = [
+    {
+      title: t("dataIngestion.versions.recordsManager.stableId"),
+      dataIndex: "stable_record_id",
+      key: "stable",
+      width: 200,
+      ellipsis: { showTitle: false },
+      render: (value: string) => {
+        const displayValue = value || "-";
+        return (
+          <Text
+            code
+            ellipsis={{ tooltip: displayValue }}
+            style={{ display: "block", maxWidth: "100%" }}
+          >
+            {displayValue}
+          </Text>
+        );
       },
-      {
-        title: t("dataIngestion.versions.recordsManager.content"),
-        dataIndex: "payload",
-        key: "payload",
-        width: 480,
-        ellipsis: { showTitle: false },
-        render: (value: unknown) => {
-          const text = compactRecordPreview(value);
-          const fullText = fullRecordPreview(value);
-          return (
-            <Text
-              code
-              ellipsis={{ tooltip: fullText }}
-              style={{ display: "block", maxWidth: "100%" }}
-            >
-              {text}
-            </Text>
-          );
-        },
+    },
+    {
+      title: t("dataIngestion.versions.recordsManager.content"),
+      dataIndex: "payload",
+      key: "payload",
+      width: 480,
+      ellipsis: { showTitle: false },
+      render: (value: unknown) => {
+        const text = compactRecordPreview(value);
+        const fullText = fullRecordPreview(value);
+        return (
+          <Text
+            code
+            ellipsis={{ tooltip: fullText }}
+            style={{ display: "block", maxWidth: "100%" }}
+          >
+            {text}
+          </Text>
+        );
       },
-      {
-        title: t("dataIngestion.versions.recordsManager.changeType"),
-        dataIndex: "change_type",
-        key: "change",
-        width: 96,
-        render: (value: string) =>
-          value === "deleted" ? (
-            <Tag color="red">{t("dataIngestion.versions.recordsManager.deleted")}</Tag>
-          ) : value === "added" ? (
-            <Tag color="green">{t("dataIngestion.versions.recordsManager.added")}</Tag>
-          ) : value === "modified" ? (
-            <Tag color="blue">{t("dataIngestion.versions.recordsManager.modified")}</Tag>
-          ) : value ? (
-            <Tag>{value}</Tag>
-          ) : (
-            "-"
-          ),
-      },
-      {
-        title: t("dataIngestion.versions.recordsManager.actions"),
-        key: "actions",
-        width: 190,
-        render: (_, record) => (
-          <Space size={2}>
+    },
+    {
+      title: t("dataIngestion.versions.recordsManager.changeType"),
+      dataIndex: "change_type",
+      key: "change",
+      width: 96,
+      render: (value: string) =>
+        value === "deleted" ? (
+          <Tag color="red">{t("dataIngestion.versions.recordsManager.deleted")}</Tag>
+        ) : value === "added" ? (
+          <Tag color="green">{t("dataIngestion.versions.recordsManager.added")}</Tag>
+        ) : value === "modified" ? (
+          <Tag color="blue">{t("dataIngestion.versions.recordsManager.modified")}</Tag>
+        ) : value ? (
+          <Tag>{value}</Tag>
+        ) : (
+          "-"
+        ),
+    },
+    {
+      title: t("dataIngestion.versions.recordsManager.actions"),
+      key: "actions",
+      width: 190,
+      render: (_, record) => (
+        <Space size={2}>
+          {editAvailable ? (
             <Button
               icon={<EditOutlined />}
               onClick={() => openEdit([record])}
@@ -330,6 +378,8 @@ export function VersionRecordsManager({
             >
               {t("dataIngestion.versions.recordsManager.edit")}
             </Button>
+          ) : null}
+          {replaceFileAvailable ? (
             <Button
               onClick={() => {
                 setReplaceRecord(record);
@@ -339,49 +389,58 @@ export function VersionRecordsManager({
               size="small"
               type="link"
             >
-              {t("dataIngestion.versions.recordsManager.replaceFile")}
+              {rowReplaceLabel}
             </Button>
-            <Button
-              danger
-              icon={<DeleteOutlined />}
-              onClick={() => {
-                setDeleteIds([record.id || record.stable_record_id]);
-                setDeleteReason("");
-                setPermanentDelete(false);
-                setDeleteOpen(true);
-              }}
-              size="small"
-              type="link"
-            >
-              {t("dataIngestion.versions.recordsManager.delete")}
-            </Button>
-          </Space>
-        ),
-      },
-    ],
-    [t],
-  );
+          ) : null}
+          <Button
+            danger
+            icon={<DeleteOutlined />}
+            onClick={() => {
+              setDeleteIds([record.id || record.stable_record_id]);
+              setDeleteReason("");
+              setPermanentDelete(false);
+              setDeleteOpen(true);
+            }}
+            size="small"
+            type="link"
+          >
+            {t("dataIngestion.versions.recordsManager.delete")}
+          </Button>
+        </Space>
+      ),
+    },
+  ];
 
   return (
     <Space direction="vertical" size={12} style={{ width: "100%" }}>
       <Space wrap>
         <Button
-          disabled={!selectedRecords.length}
+          disabled={!selectedRecords.length || !editAvailable}
           icon={<EditOutlined />}
           onClick={() => openEdit(selectedRecords)}
+          title={
+            !editAvailable
+              ? t("dataIngestion.versions.recordsManager.mediaEditUnavailable")
+              : undefined
+          }
         >
           {t("dataIngestion.versions.recordsManager.editSelected")}
         </Button>
         <Button
-          disabled={selectedRecords.length !== 1}
+          disabled={selectedRecords.length !== 1 || !replaceFileAvailable}
           icon={<UploadOutlined />}
           onClick={() => {
             setReplaceRecord(selectedRecords[0] || null);
             setReplaceFile(null);
             setReplaceReason("");
           }}
+          title={
+            !replaceFileAvailable
+              ? t("dataIngestion.versions.recordsManager.replaceFileUnsupported")
+              : undefined
+          }
         >
-          {t("dataIngestion.versions.recordsManager.replaceSelectedFile")}
+          {selectedReplaceLabel}
         </Button>
         <Button
           danger
@@ -437,9 +496,7 @@ export function VersionRecordsManager({
         title={t("dataIngestion.versions.recordsManager.editTitle")}
         width={840}
       >
-        <Paragraph type="secondary">
-          {t("dataIngestion.versions.recordsManager.editHint")}
-        </Paragraph>
+        <Paragraph type="secondary">{t(editHintKey)}</Paragraph>
         <Input.TextArea
           autoSize={{ minRows: 12, maxRows: 24 }}
           onChange={(event) => setEditJson(event.target.value)}
@@ -460,15 +517,10 @@ export function VersionRecordsManager({
         onOk={() => void saveRecordReplacement()}
         okText={t("dataIngestion.actions.save")}
         open={Boolean(replaceRecord)}
-        title={t("dataIngestion.versions.recordsManager.replaceRecordTitle")}
+        title={replaceModalTitle}
       >
-        <Paragraph type="secondary">
-          {t("dataIngestion.versions.recordsManager.replaceRecordHint")}
-        </Paragraph>
-        <input
-          onChange={(event) => setReplaceFile(event.target.files?.[0] || null)}
-          type="file"
-        />
+        <Paragraph type="secondary">{replaceModalHint}</Paragraph>
+        <input onChange={(event) => setReplaceFile(event.target.files?.[0] || null)} type="file" />
         <Input
           onChange={(event) => setReplaceReason(event.target.value)}
           placeholder={t("dataIngestion.versions.recordsManager.replaceReason")}

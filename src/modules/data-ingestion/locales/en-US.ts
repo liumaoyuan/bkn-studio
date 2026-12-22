@@ -1788,10 +1788,33 @@ export const dataIngestionEnUS = {
         editTitle: "Edit selected data",
         editHint:
           "Edit each record payload in the JSON array. Only changed records are submitted and a new table and dataset version are created.",
+        editHintTable:
+          "Only ingested business fields are shown. You can edit cells, rename fields, and add or remove business fields; generated system fields remain read-only.",
+        editHintDocument:
+          "Only the recognized content field is shown. File hashes, source metadata, and chunk positions remain read-only.",
+        editHintOcr:
+          "Only the recognized text field is shown. Page, confidence, and source metadata remain read-only.",
         editReason: "Edit reason (required)",
         replaceRecordTitle: "Replace record file",
         replaceRecordHint:
           "Supports image, video, document, and OCR page records. Other records remain unchanged and the old file stays in history.",
+        replaceMediaTitle: "Re-upload image or video",
+        replaceMediaHint:
+          "The new file is parsed again and replaces the selected record. Historical versions remain available.",
+        replaceDocumentTitle: "Upload a file to replace this document",
+        replaceDocumentHint:
+          "The new file replaces every record associated with this document. Other documents remain unchanged and history is preserved.",
+        replaceOcrHint:
+          "The new image or PDF replaces every OCR page associated with this document. Historical versions remain available.",
+        reuploadMediaSelected: "Re-upload selected media",
+        reuploadMedia: "Re-upload",
+        replaceDocumentSelected: "Upload to replace document",
+        replaceDocumentFile: "Replace document",
+        mediaEditUnavailable:
+          "Image and video records cannot be edited field by field. Use Re-upload instead.",
+        replaceFileUnsupported:
+          "Use Edit selected data or Upload to replace table for tables and structured data.",
+        systemFieldsReadonly: "Generated system fields cannot be changed: {{fields}}",
         replaceReason: "Replacement reason (required)",
         deleteTitle_one: "Delete {{count}} record",
         deleteTitle_other: "Delete {{count}} records",
