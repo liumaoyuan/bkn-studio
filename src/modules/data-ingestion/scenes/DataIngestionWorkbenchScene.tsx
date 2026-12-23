@@ -1086,6 +1086,7 @@ export function DataIngestionWorkbenchScene({
     (dataset) => dataset.id === selectedCatalogDatasetId,
   );
   const activeSpace = spaces.find((space) => space.id === activeSpaceId);
+  const activeSpaceReady = activeSpace?.status === "ready";
   const hasActiveScanJobs = scanJobs.some((job) => ["queued", "running"].includes(job.status));
   const visibleDatasets = useMemo(() => {
     const keyword = datasetSearch.trim().toLowerCase();
@@ -1515,7 +1516,7 @@ export function DataIngestionWorkbenchScene({
   ]);
 
   useEffect(() => {
-    if (!spacesReady || !activeSpaceId) {
+    if (!spacesReady || !activeSpaceId || !activeSpaceReady) {
       return;
     }
     void loadScanJobs(true);
@@ -1523,12 +1524,12 @@ export function DataIngestionWorkbenchScene({
       void loadScanJobs(true);
     }, 2_000);
     return () => window.clearInterval(timer);
-  }, [activeSpaceId, loadScanJobs, spacesReady]);
+  }, [activeSpaceId, activeSpaceReady, loadScanJobs, spacesReady]);
 
   useEffect(() => {
     const wasActive = previousActiveScanJobsRef.current;
     previousActiveScanJobsRef.current = hasActiveScanJobs;
-    if (!hasActiveScanJobs && !wasActive) {
+    if (!activeSpaceReady || (!hasActiveScanJobs && !wasActive)) {
       return;
     }
     void loadLiveIngestionData();
@@ -1539,7 +1540,7 @@ export function DataIngestionWorkbenchScene({
       void loadLiveIngestionData(true, false, true);
     }, 1_500);
     return () => window.clearInterval(timer);
-  }, [hasActiveScanJobs, loadLiveIngestionData]);
+  }, [activeSpaceReady, hasActiveScanJobs, loadLiveIngestionData]);
 
   useEffect(() => {
     if (
@@ -1617,7 +1618,7 @@ export function DataIngestionWorkbenchScene({
   }, [activeView, datasetDetailOpen, provenanceOpen, requestedDrawer, requestedTab]);
 
   useEffect(() => {
-    if (activeView !== "overview" || !overview?.active_runs) {
+    if (!activeSpaceReady || activeView !== "overview" || !overview?.active_runs) {
       return;
     }
     const timer = window.setInterval(() => {
@@ -1636,10 +1637,15 @@ export function DataIngestionWorkbenchScene({
         });
     }, 2_000);
     return () => window.clearInterval(timer);
-  }, [activeView, overview?.active_runs]);
+  }, [activeSpaceReady, activeView, overview?.active_runs]);
 
   useEffect(() => {
-    if (!runDetailOpen || !drawerRun || !["queued", "running"].includes(drawerRun.status)) {
+    if (
+      !activeSpaceReady ||
+      !runDetailOpen ||
+      !drawerRun ||
+      !["queued", "running"].includes(drawerRun.status)
+    ) {
       return;
     }
     let cancelled = false;
@@ -1666,10 +1672,11 @@ export function DataIngestionWorkbenchScene({
       cancelled = true;
       window.clearInterval(timer);
     };
-  }, [drawerRun, runDetailOpen]);
+  }, [activeSpaceReady, drawerRun, runDetailOpen]);
 
   useEffect(() => {
     if (
+      !activeSpaceReady ||
       !contractDataset ||
       !fullQualityCheck ||
       !["queued", "running"].includes(fullQualityCheck.status)
@@ -1692,7 +1699,7 @@ export function DataIngestionWorkbenchScene({
         });
     }, 2_000);
     return () => window.clearInterval(timer);
-  }, [contractDataset, fullQualityCheck]);
+  }, [activeSpaceReady, contractDataset, fullQualityCheck]);
 
   async function saveSource() {
     if (!sourceForm.name.trim()) {
@@ -2223,6 +2230,16 @@ export function DataIngestionWorkbenchScene({
           name: activeSpace.name,
         }),
       );
+      const refreshTasks: Array<Promise<unknown>> = [
+        loadCore(true),
+        loadScanJobs(true),
+      ];
+      if (activeView === "catalog") {
+        refreshTasks.push(
+          loadDataAssets(dataAssetsPage, dataAssetsPageSize, true),
+        );
+      }
+      void Promise.allSettled(refreshTasks);
     } catch (error) {
       try {
         setSpaces(await dataIngestionService.listDataSpaces());
