@@ -160,7 +160,15 @@ export async function buildCopilotIngestionSample(
   }
 
   const selectedTable = dataset.tables?.find((table) => table.id === selectedTableId);
-  const fileName = `${selectedTable?.name || dataset.name || "dataset"}.csv`;
+  const datasetName = dataset.name.trim();
+  const tableName = selectedTable?.name.trim();
+  const preserveTableContext =
+    (dataset.tables?.length ?? 0) > 1 && Boolean(tableName) && tableName !== datasetName;
+  const sampleName =
+    datasetName && preserveTableContext
+      ? `${datasetName}_${tableName}`
+      : datasetName || tableName || "dataset";
+  const fileName = `${sampleName}.csv`;
   return {
     fileName,
     file: new File([`\uFEFF${lines.join("\n")}`], fileName, { type: "text/csv" }),

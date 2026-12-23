@@ -10,6 +10,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const mocks = vi.hoisted(() => ({
   listDataSpaces: vi.fn(),
   listDatasets: vi.fn(),
+  listTableRecordsForSpace: vi.fn(),
   setDataIngestionSpace: vi.fn(),
 }));
 
@@ -17,11 +18,15 @@ vi.mock("@/modules/data-ingestion/services/data-ingestion.service", () => ({
   dataIngestionService: {
     listDataSpaces: mocks.listDataSpaces,
     listDatasets: mocks.listDatasets,
+    listTableRecordsForSpace: mocks.listTableRecordsForSpace,
   },
   setDataIngestionSpace: mocks.setDataIngestionSpace,
 }));
 
-import { listCopilotIngestionDatasets } from "./copilot-ingestion.service";
+import {
+  buildCopilotIngestionSample,
+  listCopilotIngestionDatasets,
+} from "./copilot-ingestion.service";
 
 function dataset(
   id: string,
@@ -45,6 +50,7 @@ describe("listCopilotIngestionDatasets", () => {
   beforeEach(() => {
     mocks.listDataSpaces.mockReset();
     mocks.listDatasets.mockReset();
+    mocks.listTableRecordsForSpace.mockReset();
     mocks.setDataIngestionSpace.mockReset();
     mocks.listDataSpaces.mockResolvedValue([
       { id: "default", name: "默认数据空间", is_default: true, status: "ready" },
@@ -67,5 +73,40 @@ describe("listCopilotIngestionDatasets", () => {
       "old-ingest",
       "old-created",
     ]);
+  });
+
+  it("keeps the Chinese ingestion dataset name in generated sample file names", async () => {
+    mocks.listTableRecordsForSpace.mockResolvedValue({
+      items: [
+        {
+          payload: {
+            order_id: "ORD001",
+            order_no: "SO20261216001",
+          },
+        },
+      ],
+    });
+
+    const sample = await buildCopilotIngestionSample(
+      {
+        id: "order-dataset",
+        name: "电商订单最新_订单",
+        description: "",
+        dataType: "tabular",
+        recordCount: 30,
+        defaultTableId: "orders",
+        tables: [
+          {
+            id: "orders",
+            name: "order",
+            recordCount: 30,
+            tableType: "table",
+          },
+        ],
+      },
+      "orders",
+    );
+
+    expect(sample.fileName).toBe("电商订单最新_订单.csv");
   });
 });

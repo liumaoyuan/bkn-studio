@@ -63,10 +63,11 @@ function unitNoise(value: string): number {
 }
 
 /**
- * Large graphs start from a sunflower distribution, then let real edges pull
- * related instances together while short-range repulsion prevents heavy
- * overlap. This keeps the layout free-form like small graphs instead of
- * arranging instances into a rigid grid.
+ * Large graphs start from a sunflower distribution on a slightly expanded
+ * virtual canvas, then let real edges pull related instances together while
+ * repulsion keeps enough breathing room. The caller fits the result back into
+ * the real viewport, so nodes stay spread out instead of collapsing into a
+ * dense ellipse.
  */
 export function organicLargeGraphLayout<N extends OrganicLayoutNode, E extends OrganicLayoutEdge>(
   nodes: readonly N[],
@@ -77,28 +78,40 @@ export function organicLargeGraphLayout<N extends OrganicLayoutNode, E extends O
   if (nodes.length === 0) {
     return {};
   }
+  const virtualWidth = width * 1.32;
+  const virtualHeight = height * 1.28;
   const ordered = [...nodes].sort((left, right) => stableHash(left.id) - stableHash(right.id));
-  const centerX = width / 2;
-  const centerY = height / 2;
-  const radiusX = Math.max(80, width / 2 - Math.min(78, width * 0.065));
-  const radiusY = Math.max(60, height / 2 - Math.min(56, height * 0.1));
+  const centerX = virtualWidth / 2;
+  const centerY = virtualHeight / 2;
+  const radiusX = Math.max(80, virtualWidth / 2 - 64);
+  const radiusY = Math.max(60, virtualHeight / 2 - 54);
   const goldenAngle = Math.PI * (3 - Math.sqrt(5));
   const positions: Record<string, Position> = {};
   ordered.forEach((node, index) => {
     const distance = Math.sqrt((index + 0.5) / ordered.length);
     const angle = index * goldenAngle;
-    const jitterX = unitNoise(`${node.id}:x`) * 12;
-    const jitterY = unitNoise(`${node.id}:y`) * 10;
+    const jitterX = unitNoise(`${node.id}:x`) * 22;
+    const jitterY = unitNoise(`${node.id}:y`) * 18;
     positions[node.id] = {
-      x: clamp(centerX + Math.cos(angle) * radiusX * distance + jitterX, 54, width - 54),
-      y: clamp(centerY + Math.sin(angle) * radiusY * distance + jitterY, 46, height - 46),
+      x: clamp(centerX + Math.cos(angle) * radiusX * distance + jitterX, 44, virtualWidth - 44),
+      y: clamp(centerY + Math.sin(angle) * radiusY * distance + jitterY, 40, virtualHeight - 40),
     };
   });
 
   const nodeIds = new Set(nodes.map((node) => node.id));
-  const graphEdges = edges.filter((edge) => nodeIds.has(edge.source) && nodeIds.has(edge.target));
-  const minimumSpacing = nodes.length > 150 ? 38 : nodes.length > 90 ? 42 : 48;
-  const iterations = nodes.length > 150 ? 36 : nodes.length > 90 ? 44 : 54;
+  const seenPairs = new Set<string>();
+  const graphEdges = edges.filter((edge) => {
+    if (!nodeIds.has(edge.source) || !nodeIds.has(edge.target)) return false;
+    const pair =
+      edge.source < edge.target
+        ? `${edge.source}\u0000${edge.target}`
+        : `${edge.target}\u0000${edge.source}`;
+    if (seenPairs.has(pair)) return false;
+    seenPairs.add(pair);
+    return true;
+  });
+  const minimumSpacing = nodes.length > 150 ? 74 : nodes.length > 90 ? 66 : 56;
+  const iterations = nodes.length > 150 ? 90 : nodes.length > 90 ? 84 : 84;
   for (let iteration = 0; iteration < iterations; iteration += 1) {
     const forces = Object.fromEntries(nodes.map((node) => [node.id, { x: 0, y: 0 }])) as Record<
       string,
@@ -129,8 +142,8 @@ export function organicLargeGraphLayout<N extends OrganicLayoutNode, E extends O
       const deltaX = target.x - source.x;
       const deltaY = target.y - source.y;
       const distance = Math.max(1, Math.hypot(deltaX, deltaY));
-      const targetDistance = nodes.length > 100 ? 190 : 165;
-      const pull = clamp((distance - targetDistance) * 0.012, -3.2, 3.2);
+      const targetDistance = nodes.length > 120 ? 230 : 185;
+      const pull = clamp((distance - targetDistance) * 0.007, -1.8, 1.8);
       const unitX = deltaX / distance;
       const unitY = deltaY / distance;
       forces[edge.source].x += unitX * pull;
@@ -141,11 +154,11 @@ export function organicLargeGraphLayout<N extends OrganicLayoutNode, E extends O
     for (const node of nodes) {
       const position = positions[node.id];
       const force = forces[node.id];
-      const centerPullX = (centerX - position.x) * 0.0025;
-      const centerPullY = (centerY - position.y) * 0.0035;
+      const centerPullX = (centerX - position.x) * 0.001;
+      const centerPullY = (centerY - position.y) * 0.0014;
       positions[node.id] = {
-        x: clamp(position.x + (force.x + centerPullX) * 0.52, 54, width - 54),
-        y: clamp(position.y + (force.y + centerPullY) * 0.52, 46, height - 46),
+        x: clamp(position.x + (force.x + centerPullX) * 0.5, 40, virtualWidth - 40),
+        y: clamp(position.y + (force.y + centerPullY) * 0.5, 38, virtualHeight - 38),
       };
     }
   }

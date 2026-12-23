@@ -168,6 +168,30 @@ describe("InstanceGraphCanvas", () => {
     expect(screen.getByText("孤立舰")).toBeInTheDocument();
   });
 
+  it("describes hidden nodes as unlinked in the current frame during temporal filtering", () => {
+    render(
+      <InstanceGraphCanvas
+        edges={edges}
+        emptyText="暂无实例"
+        isolatedContext="frame"
+        nodes={[
+          ...nodes,
+          {
+            id: "ship-S99",
+            label: "当前帧未关联舰",
+            objectTypeId: "ship",
+            objectTypeName: "舰艇",
+            row: {},
+          },
+        ]}
+      />,
+    );
+
+    expect(
+      screen.getByRole("button", { name: "显示当前帧未关联节点（1）" }),
+    ).toBeInTheDocument();
+  });
+
   it("keeps an externally selected isolated instance visible", () => {
     render(
       <InstanceGraphCanvas

@@ -2406,4 +2406,52 @@ describe("OntologyCopilotDrawer", () => {
     ).toBeInTheDocument();
     expect(analyzeCopilot).not.toHaveBeenCalled();
   });
+
+  it("updates the build summary after a relation is deleted", async () => {
+    const relationIr: CopilotIr = {
+      networkId: "kn_demo",
+      networkName: "订单履约",
+      objectTypes: [
+        { id: "order", name: "订单", properties: [{ name: "order_id", type: "string" }] },
+        { id: "customer", name: "客户", properties: [{ name: "customer_id", type: "string" }] },
+        {
+          id: "order_line",
+          name: "订单行",
+          properties: [{ name: "order_line_id", type: "string" }],
+        },
+      ],
+      relations: [
+        { id: "r1", name: "关联", source: "order", target: "customer" },
+        { id: "r2", name: "包含", source: "order", target: "order_line" },
+      ],
+    };
+    analyzeCopilot.mockImplementation(async (input: { onStep?: (step: unknown) => void }) => {
+      input.onStep?.({
+        id: "generate",
+        status: "done",
+        label: "构建完成",
+        ms: 100,
+      });
+      return { ok: true, mode: "heuristic", ir: relationIr, warnings: [] };
+    });
+
+    render(
+      <App>
+        <OntologyCopilotDrawer onClose={() => undefined} open />
+      </App>,
+    );
+
+    const input = await screen.findByPlaceholderText(
+      i18n.t("knowledgeNetwork.copilotInputPlaceholder"),
+    );
+    fireEvent.change(input, { target: { value: "订单与客户、订单行" } });
+    fireEvent.click(screen.getByText(i18n.t("knowledgeNetwork.copilotGenerate")));
+
+    await waitFor(() => expect(screen.getByText("2 条关系")).toBeInTheDocument());
+    fireEvent.click(
+      screen.getByLabelText(`${i18n.t("knowledgeNetwork.copilotDelete")} 关联`),
+    );
+
+    await waitFor(() => expect(screen.getByText("1 条关系")).toBeInTheDocument());
+  });
 });

@@ -51,16 +51,18 @@ vi.mock("react-i18next", () => ({
         "knowledgeNetwork.dataImportNext": "下一步",
         "knowledgeNetwork.dataImportPreflight": "智能导入（预检）",
         "knowledgeNetwork.dataImportPreflightDuplicate":
-          "发现多个可写入「{{names}}」的数据集，已优先选择最近入库的一份，请核对。",
+          "发现多份可写入「{{names}}」的数据集，已按同一入库批次优先勾选一组，请核对。",
         "knowledgeNetwork.dataImportPreflightDuplicateHint":
           "请确认当前选中的是希望导入的数据版本。",
         "knowledgeNetwork.dataImportPreflightHint": "预检说明",
         "knowledgeNetwork.dataImportPreflightImportSelected": "导入所选（{{count}} 个）",
         "knowledgeNetwork.dataImportPreflightMergeSelected": "合并导入所选（{{count}} 个）",
-        "knowledgeNetwork.dataImportPreflightUseWide": "用宽表导入（推荐）",
+        "knowledgeNetwork.dataImportPreflightUseWide": "单独导入宽表",
         "knowledgeNetwork.dataImportPreflightRunning": "正在预检",
         "knowledgeNetwork.dataImportPreflightSelectAll": "全选可导入数据集",
         "knowledgeNetwork.dataImportPreflightSelected": "已选 {{selected}} / {{total}} 个数据集",
+        "knowledgeNetwork.dataImportPreflightShowIncompatible": "显示不兼容数据集（{{count}} 个）",
+        "knowledgeNetwork.dataImportPreflightHideIncompatible": "隐藏不兼容数据集",
         "knowledgeNetwork.dataImportPreflightTitle": "智能导入预检",
         "knowledgeNetwork.dataImportSheetLink": "Sheet 连接：{{column}} → {{other}}（{{rate}}%）",
         "knowledgeNetwork.dataImportSheetRelationApply": "一键写入关系映射（{{count}} 条）",
@@ -323,7 +325,15 @@ describe("DataImportWizard multi-dataset selection", () => {
         startedAt: "2026-12-14T00:00:00.000Z",
         finishedAt: "2026-12-14T00:00:01.000Z",
         elapsedMs: 1000,
-        objects: [],
+        objects: [
+          {
+            objectTypeId: datasetId,
+            objectTypeName: datasetId,
+            written: 1,
+            failed: 0,
+            bound: true,
+          },
+        ],
         issues: [],
       }),
     );
@@ -350,7 +360,10 @@ describe("DataImportWizard multi-dataset selection", () => {
         }),
     );
 
-    render(<DataImportWizard networkId="navy_org_ship" onClose={vi.fn()} open />);
+    const onImported = vi.fn();
+    render(
+      <DataImportWizard networkId="navy_org_ship" onClose={vi.fn()} onImported={onImported} open />,
+    );
 
     const multiButton = await screen.findByRole(
       "button",
@@ -403,6 +416,11 @@ describe("DataImportWizard multi-dataset selection", () => {
     expect(
       await screen.findByRole("button", { name: /完\s*成/ }, { timeout: 5000 }),
     ).toBeInTheDocument();
+    expect(onImported).toHaveBeenCalled();
+    const importedReport = onImported.mock.calls[0]?.[0] as {
+      objects: Array<{ bound: boolean }>;
+    };
+    expect(importedReport.objects.every((item) => item.bound)).toBe(true);
   }, 30_000);
 
   it("prefers the newest dataset and warns when duplicate object mappings exist", async () => {
@@ -480,7 +498,7 @@ describe("DataImportWizard multi-dataset selection", () => {
     expect(within(oldRow).getByRole("checkbox")).not.toBeChecked();
     expect(within(newRow).getByRole("checkbox")).toBeChecked();
     expect(
-      screen.getByText("发现多个可写入「订单」的数据集，已优先选择最近入库的一份，请核对。"),
+      screen.getByText("发现多份可写入「订单」的数据集，已按同一入库批次优先勾选一组，请核对。"),
     ).toBeInTheDocument();
   }, 30_000);
 
@@ -602,8 +620,10 @@ describe("DataImportWizard multi-dataset selection", () => {
     fireEvent.click(
       await screen.findByRole("button", { name: "智能导入（预检）" }, { timeout: 5000 }),
     );
-    await screen.findByText("海军");
     await screen.findByText("订单");
+    expect(screen.queryByText("海军")).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "显示不兼容数据集（1 个）" }));
+    await screen.findByText("海军");
     const navyRow = screen.getByText("海军").closest('[class*="preflightRow"]') as HTMLElement;
 
     expect(within(navyRow).getByText(/无可写入对象类/)).toBeInTheDocument();
@@ -697,9 +717,7 @@ describe("DataImportWizard multi-dataset selection", () => {
     fireEvent.click(
       await screen.findByRole("button", { name: "智能导入（预检）" }, { timeout: 5000 }),
     );
-    fireEvent.click(
-      await screen.findByRole("button", { name: "用宽表导入（推荐）" }, { timeout: 5000 }),
-    );
+    fireEvent.click(await screen.findByRole("button", { name: "单独导入宽表" }, { timeout: 5000 }));
     await waitFor(() => expect(screen.getByRole("button", { name: "下一步" })).not.toBeDisabled());
     serviceMocks.previewDataImport.mockClear();
     fireEvent.click(screen.getByRole("button", { name: "下一步" }));
@@ -725,7 +743,18 @@ describe("DataImportWizard multi-dataset selection", () => {
     serviceMocks.previewDataImport.mockImplementation(({ datasetId }: { datasetId: string }) =>
       Promise.resolve(previewFor(datasetId)),
     );
-    serviceMocks.fetchSheetLinks.mockResolvedValue([]);
+    serviceMocks.fetchSheetLinks.mockResolvedValue([
+      {
+        leftDatasetId: "officers",
+        leftLabel: "军官履历",
+        rightDatasetId: "orgs",
+        rightLabel: "组织架构",
+        leftColumn: "id",
+        rightColumn: "id",
+        column: "id",
+        matchRate: 1,
+      },
+    ]);
     serviceMocks.listDataImportRelationMappings.mockResolvedValue([]);
     serviceMocks.runMergedDataImport.mockResolvedValue({
       joinKey: "id",
@@ -772,5 +801,29 @@ describe("DataImportWizard multi-dataset selection", () => {
       await screen.findByRole("button", { name: /完\s*成/ }, { timeout: 5000 }),
     ).toBeInTheDocument();
     expect(screen.getByText("导入完成，用时 1.0 秒")).toBeInTheDocument();
+  }, 30_000);
+
+  it("hides merged import when selected datasets share no join column", async () => {
+    serviceMocks.listDataImportSpaces.mockResolvedValue([
+      { id: "default", name: "默认空间", databaseLabel: "MariaDB", isDefault: true },
+    ]);
+    serviceMocks.listDataImportDatasets.mockResolvedValue([
+      datasetFor("officers", "军官履历"),
+      datasetFor("orgs", "组织架构"),
+    ]);
+    serviceMocks.previewDataImport.mockImplementation(({ datasetId }: { datasetId: string }) =>
+      Promise.resolve(previewFor(datasetId)),
+    );
+    serviceMocks.fetchSheetLinks.mockResolvedValue([]);
+    serviceMocks.listDataImportRelationMappings.mockResolvedValue([]);
+
+    render(<DataImportWizard networkId="orders" onClose={vi.fn()} open />);
+
+    fireEvent.click(
+      await screen.findByRole("button", { name: "智能导入（预检）" }, { timeout: 5000 }),
+    );
+    await waitFor(() => expect(screen.getByText("已选 2 / 2 个数据集")).toBeInTheDocument());
+    expect(screen.queryByRole("button", { name: /合并导入所选/ })).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "导入所选（2 个）" })).toBeInTheDocument();
   }, 30_000);
 });
