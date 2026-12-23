@@ -653,6 +653,44 @@ export const dataIngestionEnUS = {
       open: "Open",
       openRecords: "Records",
       manageDataset: "Manage dataset",
+      deleteGraph: "Delete graph library",
+      deleteGraphPermanently: "Permanently delete",
+      deleteGraphTitle: 'Delete graph library "{{name}}"?',
+      deleteGraphPermanentTitle: 'Permanently delete graph library "{{name}}"?',
+      deleteGraphDescription:
+        "This permanently deletes the graph library, its {{reports}} reports, derived entities, relations, events, time points, publication records, and source files. This action cannot be undone.",
+      deleteGraphSoftHint:
+        "By default the graph library moves to Deleted. Version history is retained and it can be restored after enabling Show deleted graph libraries.",
+      deleteGraphPermanentHint:
+        "Permanent deletion removes all {{reports}} reports, derived entities, relations, events, time points, source files, and version history. It cannot be undone.",
+      deleteGraphPermanentOption:
+        "Also permanently delete all reports, graph data, source files, and version history (irreversible)",
+      deleteGraphReason: "Deletion reason (required)",
+      deleteGraphConfirmLabel:
+        'Enter the graph library name "{{name}}" again to confirm permanent deletion',
+      deleteGraphDefault: "The default graph library cannot be deleted",
+      deleteGraphSuccess: "Graph library deleted",
+      deleteGraphPermanentlyDeleted: "Graph library permanently deleted",
+      restoreGraph: "Restore",
+      restoreGraphTitle: 'Restore graph library "{{name}}"?',
+      restoreGraphHint:
+        "The graph library will reappear in Data Assets and its version number will increment.",
+      restoreGraphReason: "Restore reason (optional)",
+      restoreGraphSuccess: "Graph library restored",
+      showDeletedGraphs: "Show deleted graph libraries",
+      graphVersions: "Version history",
+      graphVersionTitle: "Graph library version history · {{name}}",
+      graphVersionNumber: "Version",
+      graphVersionOperation: "Operation",
+      graphVersionLifecycle: "Status",
+      graphVersionActor: "Actor",
+      graphVersionReason: "Reason",
+      graphVersionTime: "Time",
+      graphVersionOperations: {
+        create_collection: "Create",
+        delete_collection: "Move to deleted",
+        restore_collection: "Restore",
+      },
       openTasks: "Open task management",
       tasksMovedHint:
         "Ingestion and report extraction tasks are viewed, cancelled, and restarted in Task Management. This page manages data assets only.",
@@ -1341,6 +1379,8 @@ export const dataIngestionEnUS = {
         "Permanently delete (also remove all tables, records, version history, and physical data; irreversible)",
       permanentDeleteHint:
         "Permanent deletion cannot be undone. Confirm that the dataset and all of its history are no longer needed.",
+      permanentDeleteConfirmLabel: 'Enter the dataset name "{{name}}" again to confirm',
+      permanentDeleteConfirmRequired: "Enter the complete dataset name",
       deleteReason: "Deletion reason (required)",
       deleteCascadeConfirm:
         "Deleting this dataset also deletes all tables, records, and table-level version history under it. Continue?",
@@ -1768,6 +1808,18 @@ export const dataIngestionEnUS = {
         source_deleted: "Remove deleted source",
         source_pruned: "Prune missing sources",
         sheet_removed: "Remove worksheet",
+        create_collection: "Create graph library",
+        delete_collection: "Move to deleted",
+        restore_collection: "Restore graph library",
+        ingest_report: "Graph library ingestion",
+        ingest_retry: "Graph library ingestion retry",
+        ingest_reingest: "Graph library re-ingestion",
+        manual_entity_create: "Manual entity creation",
+        manual_entity_update: "Manual entity edit",
+        manual_entity_delete: "Manual entity deletion",
+        manual_assertion_create: "Manual relation creation",
+        manual_assertion_update: "Manual relation edit",
+        manual_assertion_delete: "Manual relation deletion",
       },
       recordsManager: {
         stableId: "Stable record ID",
@@ -1909,7 +1961,7 @@ export const dataIngestionEnUS = {
         },
       },
       stats: {
-        datasets: "Datasets with versions",
+        datasets: "Versioned assets",
         current: "Current versions",
         history: "Historical versions",
         duplicates: "Duplicate skips",

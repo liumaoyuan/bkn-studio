@@ -62,6 +62,7 @@ type VersionRow = DataIngestionDatasetVersion & {
 interface VersionManagementPanelProps {
   datasets: DataIngestionDataset[];
   initialDatasetId?: string;
+  initialSourceType?: string;
   onDataChanged?: () => void;
   onOpenDataset: (datasetId: string, tableId?: string) => void;
   spaceId: string;
@@ -100,6 +101,7 @@ function statusColor(status: string) {
 export function VersionManagementPanel({
   datasets,
   initialDatasetId = "",
+  initialSourceType = "",
   onDataChanged,
   onOpenDataset,
   spaceId,
@@ -122,7 +124,7 @@ export function VersionManagementPanel({
   });
   const [datasetFilter, setDatasetFilter] = useState(initialDatasetId);
   const [scopeFilter, setScopeFilter] = useState("");
-  const [sourceFilter, setSourceFilter] = useState("");
+  const [sourceFilter, setSourceFilter] = useState(initialSourceType);
   const [startedAfter, setStartedAfter] = useState("");
   const [startedBefore, setStartedBefore] = useState("");
   const [selectedRunIds, setSelectedRunIds] = useState<string[]>([]);
@@ -175,6 +177,10 @@ export function VersionManagementPanel({
       setDatasetFilter(initialDatasetId);
     }
   }, [initialDatasetId]);
+
+  useEffect(() => {
+    setSourceFilter(initialSourceType);
+  }, [initialSourceType]);
 
   useEffect(() => {
     if (!spaceId) return;
@@ -381,6 +387,21 @@ export function VersionManagementPanel({
     }
   }
 
+  async function restoreDeletedGraph(row: VersionRow) {
+    if (!row.graph_id) return;
+    try {
+      await dataIngestionService.restoreReportGraphCollection(
+        row.graph_id,
+        t("dataIngestion.versions.restoreDatasetReason"),
+      );
+      message.success(t("dataIngestion.assets.restoreGraphSuccess"));
+      await loadVersions(1);
+      onDataChanged?.();
+    } catch (restoreError) {
+      message.error(extractRequestErrorMessage(restoreError));
+    }
+  }
+
   const templateLabel = useCallback(
     (code?: string) => templates.find((template) => template.code === code)?.name || code || "-",
     [templates],
@@ -417,17 +438,25 @@ export function VersionManagementPanel({
       key: "dataset",
       width: 180,
       ellipsis: true,
-      render: (value: string, row) => (
-        <Button
-          onClick={() => {
-            closeDetailDrawer();
-            onOpenDataset(row.dataset_id, row.table_id);
-          }}
-          type="link"
-        >
-          {value || row.dataset_id}
-        </Button>
-      ),
+      render: (value: string, row) =>
+        row.asset_type === "report_graph_collection" ? (
+          <Space size={4} wrap>
+            <Text strong>{value || row.graph_id}</Text>
+            <Tag color="purple">
+              {t("dataIngestion.assets.types.report_graph_collection")}
+            </Tag>
+          </Space>
+        ) : (
+          <Button
+            onClick={() => {
+              closeDetailDrawer();
+              onOpenDataset(row.dataset_id, row.table_id);
+            }}
+            type="link"
+          >
+            {value || row.dataset_id}
+          </Button>
+        ),
     },
     {
       title: t("dataIngestion.detail.tableName"),
@@ -435,6 +464,8 @@ export function VersionManagementPanel({
       key: "table",
       width: 160,
       ellipsis: true,
+      render: (value: string, row) =>
+        row.asset_type === "report_graph_collection" ? "-" : value || "-",
     },
     {
       title: t("dataIngestion.runs.version"),
@@ -442,13 +473,20 @@ export function VersionManagementPanel({
       width: 140,
       render: (_, row) => (
         <Space wrap>
-          <Text strong>
-            {t("dataIngestion.versions.tableVersionShort")}{" "}
-            {row.version_number ? `v${row.version_number}` : "-"}
-          </Text>
-          <Text type="secondary">
-            {t("dataIngestion.versions.datasetVersionShort")} v{row.dataset_version_number || "-"}
-          </Text>
+          {row.asset_type === "report_graph_collection" ? (
+            <Text strong>v{row.version_number || "-"}</Text>
+          ) : (
+            <>
+              <Text strong>
+                {t("dataIngestion.versions.tableVersionShort")}{" "}
+                {row.version_number ? `v${row.version_number}` : "-"}
+              </Text>
+              <Text type="secondary">
+                {t("dataIngestion.versions.datasetVersionShort")} v
+                {row.dataset_version_number || "-"}
+              </Text>
+            </>
+          )}
           {row.is_current ? (
             <Tag color="green">{t("dataIngestion.versions.current")}</Tag>
           ) : (
@@ -551,12 +589,17 @@ export function VersionManagementPanel({
             <Button onClick={() => void openDetail(row)} size="small" type="link">
               {t("dataIngestion.versions.detail")}
             </Button>
+          ) : row.asset_type === "report_graph_collection" ? (
+            <Tag color="purple">
+              {t("dataIngestion.assets.types.report_graph_collection")}
+            </Tag>
           ) : row.template_code === "report_graph_standard" ? (
             <Tag color="blue">{t("dataIngestion.versions.reportGraphIndependent")}</Tag>
           ) : (
             <Text type="secondary">-</Text>
           )}
-          {row.operation_type !== "delete_dataset" &&
+          {row.asset_type !== "report_graph_collection" &&
+          row.operation_type !== "delete_dataset" &&
           row.operation_type !== "delete_table" &&
           row.operation_type !== "permanent_delete_table" ? (
             <Button
@@ -570,8 +613,18 @@ export function VersionManagementPanel({
               {t("dataIngestion.versions.viewCurrent")}
             </Button>
           ) : null}
-          {row.can_restore && !row.is_current && row.operation_type !== "delete_table" ? (
-            <Button onClick={() => void openRestore(row)} size="small" type="link">
+          {row.can_restore &&
+          (row.asset_type === "report_graph_collection" || !row.is_current) &&
+          row.operation_type !== "delete_table" ? (
+            <Button
+              onClick={() =>
+                row.asset_type === "report_graph_collection"
+                  ? void restoreDeletedGraph(row)
+                  : void openRestore(row)
+              }
+              size="small"
+              type="link"
+            >
               {t("dataIngestion.versions.restore")}
             </Button>
           ) : null}
@@ -585,14 +638,16 @@ export function VersionManagementPanel({
               {t("dataIngestion.versions.restoreTable")}
             </Button>
           ) : null}
-          <Button
-            icon={<ExportOutlined />}
-            onClick={() => void exportVersion(row)}
-            size="small"
-            type="link"
-          >
-            {t("dataIngestion.export.titleShort")}
-          </Button>
+          {row.asset_type !== "report_graph_collection" ? (
+            <Button
+              icon={<ExportOutlined />}
+              onClick={() => void exportVersion(row)}
+              size="small"
+              type="link"
+            >
+              {t("dataIngestion.export.titleShort")}
+            </Button>
+          ) : null}
         </Space>
       ),
     },
@@ -767,6 +822,9 @@ export function VersionManagementPanel({
             }}
             rowKey="run_id"
             rowSelection={{
+              getCheckboxProps: (row) => ({
+                disabled: row.asset_type === "report_graph_collection",
+              }),
               selectedRowKeys: selectedRunIds,
               onChange: (keys) => setSelectedRunIds(keys.map(String).slice(-2)),
             }}

@@ -31,9 +31,14 @@ export type ReportGraphCollection = {
   name: string;
   description: string;
   status: string;
+  lifecycle_status?: string;
+  current_version_number?: number;
   is_default: boolean;
   report_count: number;
   created_by: string;
+  deleted_at?: string | null;
+  deleted_by?: string;
+  delete_reason?: string;
   created_at: string;
   updated_at: string;
 };

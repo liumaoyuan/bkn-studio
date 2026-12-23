@@ -291,7 +291,10 @@ function statusColor(status: string) {
   if (status === "duplicate") {
     return "orange";
   }
-  if (["success", "ready"].includes(status)) {
+  if (status === "deleted") {
+    return "red";
+  }
+  if (["success", "ready", "active"].includes(status)) {
     return "green";
   }
   if (["failed", "error"].includes(status)) {
@@ -912,6 +915,7 @@ export function DataIngestionWorkbenchScene({
   const [deleteDatasetTarget, setDeleteDatasetTarget] = useState<DataIngestionDataset | null>(null);
   const [deleteDatasetReason, setDeleteDatasetReason] = useState("");
   const [deleteDatasetPermanent, setDeleteDatasetPermanent] = useState(false);
+  const [deleteDatasetConfirmName, setDeleteDatasetConfirmName] = useState("");
   const [deletingDataset, setDeletingDataset] = useState(false);
   const [datasetForm, setDatasetForm] = useState({
     name: "",
@@ -931,6 +935,17 @@ export function DataIngestionWorkbenchScene({
   const [dataAssetsPage, setDataAssetsPage] = useState(1);
   const [dataAssetsPageSize, setDataAssetsPageSize] = useState(20);
   const [dataAssetsTotal, setDataAssetsTotal] = useState(0);
+  const [dataAssetsIncludeDeleted, setDataAssetsIncludeDeleted] = useState(false);
+  const [deleteGraphTarget, setDeleteGraphTarget] =
+    useState<DataIngestionDataAsset | null>(null);
+  const [deleteGraphReason, setDeleteGraphReason] = useState("");
+  const [deleteGraphPermanent, setDeleteGraphPermanent] = useState(false);
+  const [deleteGraphConfirmName, setDeleteGraphConfirmName] = useState("");
+  const [deletingGraph, setDeletingGraph] = useState(false);
+  const [restoreGraphTarget, setRestoreGraphTarget] =
+    useState<DataIngestionDataAsset | null>(null);
+  const [restoreGraphReason, setRestoreGraphReason] = useState("");
+  const [restoringGraph, setRestoringGraph] = useState(false);
   const [uploadItems, setUploadItems] = useState<UploadQueueItem[]>([]);
   const [activeUploadId, setActiveUploadId] = useState("");
   const [uploadPreviewOpen, setUploadPreviewOpen] = useState(false);
@@ -1184,6 +1199,7 @@ export function DataIngestionWorkbenchScene({
       try {
         const assets = await dataIngestionService.listDataAssets({
           q: datasetSearch.trim() || undefined,
+          includeDeleted: dataAssetsIncludeDeleted || undefined,
           page: assetPage,
           pageSize: assetPageSize,
         });
@@ -1208,7 +1224,7 @@ export function DataIngestionWorkbenchScene({
         }
       }
     },
-    [activeSpaceId, datasetSearch, message, t],
+    [activeSpaceId, dataAssetsIncludeDeleted, datasetSearch, message, t],
   );
 
   useEffect(() => {
@@ -1224,6 +1240,10 @@ export function DataIngestionWorkbenchScene({
   useEffect(() => {
     setDataAssetsPage(1);
   }, [datasetSearch]);
+
+  useEffect(() => {
+    setDataAssetsPage(1);
+  }, [dataAssetsIncludeDeleted]);
 
   useEffect(() => {
     setCatalogDatasetPage(1);
@@ -3134,10 +3154,68 @@ export function DataIngestionWorkbenchScene({
     }
   }
 
+  function prepareDeleteGraph(asset: DataIngestionDataAsset, permanent = false) {
+    setDeleteGraphTarget(asset);
+    setDeleteGraphReason("");
+    setDeleteGraphPermanent(permanent || asset.status === "deleted");
+    setDeleteGraphConfirmName("");
+  }
+
+  async function deleteReportGraphCollection(asset: DataIngestionDataAsset) {
+    setDeletingGraph(true);
+    try {
+      await dataIngestionService.deleteReportGraphCollection(asset.id, {
+        permanent: deleteGraphPermanent,
+        reason: deleteGraphReason.trim(),
+      });
+      reportGraphService.setActiveGraph("");
+      setDataIngestionGraph("");
+      setDeleteGraphTarget(null);
+      message.success(
+        deleteGraphPermanent
+          ? t("dataIngestion.assets.deleteGraphPermanentlyDeleted")
+          : t("dataIngestion.assets.deleteGraphSuccess"),
+      );
+      if (activeView === "catalog") {
+        await loadDataAssets(dataAssetsPage, dataAssetsPageSize, true);
+      } else {
+        await loadCore(true);
+      }
+    } catch (error) {
+      message.error(extractRequestErrorMessage(error));
+    } finally {
+      setDeletingGraph(false);
+    }
+  }
+
+  async function restoreReportGraphCollection() {
+    if (!restoreGraphTarget) return;
+    setRestoringGraph(true);
+    try {
+      await dataIngestionService.restoreReportGraphCollection(
+        restoreGraphTarget.id,
+        restoreGraphReason.trim(),
+      );
+      setRestoreGraphTarget(null);
+      setRestoreGraphReason("");
+      message.success(t("dataIngestion.assets.restoreGraphSuccess"));
+      if (activeView === "catalog") {
+        await loadDataAssets(dataAssetsPage, dataAssetsPageSize, true);
+      } else {
+        await loadCore(true);
+      }
+    } catch (error) {
+      message.error(extractRequestErrorMessage(error));
+    } finally {
+      setRestoringGraph(false);
+    }
+  }
+
   function confirmDeleteDataset(dataset: DataIngestionDataset) {
     setDeleteDatasetTarget(dataset);
     setDeleteDatasetReason("");
     setDeleteDatasetPermanent(false);
+    setDeleteDatasetConfirmName("");
   }
 
   function openDatasetEditor(dataset: DataIngestionDataset) {
@@ -3633,8 +3711,16 @@ export function DataIngestionWorkbenchScene({
       title: t("dataIngestion.assets.status"),
       dataIndex: "status",
       key: "status",
-      width: 120,
-      render: (value: string) => <Tag color={statusColor(value)}>{value}</Tag>,
+      width: 150,
+      render: (value: string, item) => (
+        <Space size={4} wrap>
+          <Tag color={statusColor(value)}>{value}</Tag>
+          {item.asset_type === "report_graph_collection" &&
+          item.current_version_number ? (
+            <Tag>v{item.current_version_number}</Tag>
+          ) : null}
+        </Space>
+      ),
     },
     {
       title: t("dataIngestion.assets.metrics"),
@@ -3676,20 +3762,55 @@ export function DataIngestionWorkbenchScene({
     },
     {
       key: "actions",
-      width: 210,
+      width: 300,
       render: (_, item) =>
         item.asset_type === "report_graph_collection" ? (
-          <Button
-            onClick={() => {
-              reportGraphService.setActiveSpace(activeSpaceId);
-              reportGraphService.setActiveGraph(item.id);
-              setDataIngestionGraph(item.id);
-              void navigate("/report-graph");
-            }}
-            type="link"
-          >
-            {t("dataIngestion.assets.open")}
-          </Button>
+          <Space size={2} wrap>
+            {item.status !== "deleted" ? (
+              <Button
+                onClick={() => {
+                  reportGraphService.setActiveSpace(activeSpaceId);
+                  reportGraphService.setActiveGraph(item.id);
+                  setDataIngestionGraph(item.id);
+                  void navigate("/report-graph");
+                }}
+                type="link"
+              >
+                {t("dataIngestion.assets.open")}
+              </Button>
+            ) : item.can_restore ? (
+              <Button
+                onClick={() => {
+                  setRestoreGraphTarget(item);
+                  setRestoreGraphReason("");
+                }}
+                type="link"
+              >
+                {t("dataIngestion.assets.restoreGraph")}
+              </Button>
+            ) : null}
+            <Button
+              onClick={() =>
+                void navigate(
+                  "/data-ingestion/versions?source=report_graph",
+                )
+              }
+              type="link"
+            >
+              {t("dataIngestion.assets.graphVersions")}
+            </Button>
+            {item.can_delete ? (
+              <Button
+                danger
+                onClick={() => prepareDeleteGraph(item, item.status === "deleted")}
+                type="link"
+              >
+                {item.status === "deleted"
+                  ? t("dataIngestion.assets.deleteGraphPermanently")
+                  : t("dataIngestion.assets.deleteGraph")}
+              </Button>
+            ) : null}
+          </Space>
         ) : (
           <Space size={2} wrap>
             <Button
@@ -5324,14 +5445,24 @@ export function DataIngestionWorkbenchScene({
             title={t("dataIngestion.assets.title")}
           >
             <Paragraph type="secondary">{t("dataIngestion.assets.description")}</Paragraph>
-            <Input
-              allowClear
-              onChange={(event) => setDatasetSearch(event.target.value)}
-              placeholder={t("dataIngestion.catalog.search")}
-              prefix={<SearchOutlined />}
-              style={{ marginBottom: 16, maxWidth: 420 }}
-              value={datasetSearch}
-            />
+            <Space wrap style={{ marginBottom: 16 }}>
+              <Input
+                allowClear
+                onChange={(event) => setDatasetSearch(event.target.value)}
+                placeholder={t("dataIngestion.catalog.search")}
+                prefix={<SearchOutlined />}
+                style={{ width: 420 }}
+                value={datasetSearch}
+              />
+              <Checkbox
+                checked={dataAssetsIncludeDeleted}
+                onChange={(event) =>
+                  setDataAssetsIncludeDeleted(event.target.checked)
+                }
+              >
+                {t("dataIngestion.assets.showDeletedGraphs")}
+              </Checkbox>
+            </Space>
             <Table
               columns={dataAssetColumns}
               dataSource={dataAssets}
@@ -5529,6 +5660,7 @@ export function DataIngestionWorkbenchScene({
       <VersionManagementPanel
         datasets={datasets}
         initialDatasetId={searchParams.get("dataset")?.trim() || ""}
+        initialSourceType={searchParams.get("source")?.trim() || ""}
         onDataChanged={() => void loadCore(true)}
         onOpenDataset={(datasetId, tableId) => {
           const dataset = datasets.find((item) => item.id === datasetId);
@@ -6477,7 +6609,10 @@ export function DataIngestionWorkbenchScene({
         confirmLoading={deletingDataset}
         okButtonProps={{
           danger: true,
-          disabled: !deleteDatasetReason.trim(),
+          disabled:
+            !deleteDatasetReason.trim() ||
+            (deleteDatasetPermanent &&
+              deleteDatasetConfirmName.trim() !== deleteDatasetTarget?.name),
         }}
         okText={
           deleteDatasetPermanent
@@ -6488,9 +6623,16 @@ export function DataIngestionWorkbenchScene({
           setDeleteDatasetTarget(null);
           setDeleteDatasetReason("");
           setDeleteDatasetPermanent(false);
+          setDeleteDatasetConfirmName("");
         }}
         onOk={() => {
           if (!deleteDatasetTarget || !deleteDatasetReason.trim()) return;
+          if (
+            deleteDatasetPermanent &&
+            deleteDatasetConfirmName.trim() !== deleteDatasetTarget.name
+          ) {
+            return;
+          }
           setDeletingDataset(true);
           void deleteDataset(deleteDatasetTarget.id, {
             reason: deleteDatasetReason.trim(),
@@ -6523,6 +6665,147 @@ export function DataIngestionWorkbenchScene({
             onChange={(event) => setDeleteDatasetReason(event.target.value)}
             placeholder={t("dataIngestion.catalog.deleteReason")}
             value={deleteDatasetReason}
+          />
+          {deleteDatasetPermanent ? (
+            <Input
+              aria-label={t("dataIngestion.catalog.permanentDeleteConfirmLabel", {
+                name: deleteDatasetTarget?.name || "",
+              })}
+              onChange={(event) => setDeleteDatasetConfirmName(event.target.value)}
+              placeholder={t("dataIngestion.catalog.permanentDeleteConfirmLabel", {
+                name: deleteDatasetTarget?.name || "",
+              })}
+              status={
+                deleteDatasetConfirmName.trim() &&
+                deleteDatasetConfirmName.trim() !== deleteDatasetTarget?.name
+                  ? "error"
+                  : undefined
+              }
+              value={deleteDatasetConfirmName}
+            />
+          ) : null}
+        </Space>
+      </Modal>
+
+      <Modal
+        confirmLoading={deletingGraph}
+        okButtonProps={{
+          danger: true,
+          disabled:
+            !deleteGraphReason.trim() ||
+            (deleteGraphPermanent &&
+              deleteGraphConfirmName.trim() !== deleteGraphTarget?.name),
+        }}
+        okText={
+          deleteGraphPermanent
+            ? t("dataIngestion.assets.deleteGraphPermanently")
+            : t("dataIngestion.assets.deleteGraph")
+        }
+        onCancel={() => {
+          if (!deletingGraph) {
+            setDeleteGraphTarget(null);
+            setDeleteGraphReason("");
+            setDeleteGraphPermanent(false);
+            setDeleteGraphConfirmName("");
+          }
+        }}
+        onOk={() => {
+          if (!deleteGraphTarget) return;
+          if (!deleteGraphReason.trim()) return;
+          if (
+            deleteGraphPermanent &&
+            deleteGraphConfirmName.trim() !== deleteGraphTarget.name
+          ) {
+            return;
+          }
+          void deleteReportGraphCollection(deleteGraphTarget);
+        }}
+        open={Boolean(deleteGraphTarget)}
+        title={t(
+          deleteGraphPermanent
+            ? "dataIngestion.assets.deleteGraphPermanentTitle"
+            : "dataIngestion.assets.deleteGraphTitle",
+          {
+          name: deleteGraphTarget?.name || "",
+          },
+        )}
+      >
+        <Space direction="vertical" size={12} style={{ width: "100%" }}>
+          <Alert
+            message={
+              deleteGraphPermanent
+                ? t("dataIngestion.assets.deleteGraphPermanentHint", {
+                    reports: deleteGraphTarget?.metrics.reports ?? 0,
+                  })
+                : t("dataIngestion.assets.deleteGraphSoftHint")
+            }
+            showIcon
+            type={deleteGraphPermanent ? "error" : "warning"}
+          />
+          {deleteGraphTarget?.status !== "deleted" ? (
+            <Checkbox
+              checked={deleteGraphPermanent}
+              onChange={(event) => {
+                setDeleteGraphPermanent(event.target.checked);
+                setDeleteGraphConfirmName("");
+              }}
+            >
+              {t("dataIngestion.assets.deleteGraphPermanentOption")}
+            </Checkbox>
+          ) : null}
+          <Input
+            onChange={(event) => setDeleteGraphReason(event.target.value)}
+            placeholder={t("dataIngestion.assets.deleteGraphReason")}
+            value={deleteGraphReason}
+          />
+          {deleteGraphPermanent ? (
+            <Input
+              aria-label={t("dataIngestion.assets.deleteGraphConfirmLabel", {
+                name: deleteGraphTarget?.name || "",
+              })}
+              onChange={(event) =>
+                setDeleteGraphConfirmName(event.target.value)
+              }
+              placeholder={t("dataIngestion.assets.deleteGraphConfirmLabel", {
+                name: deleteGraphTarget?.name || "",
+              })}
+              status={
+                deleteGraphConfirmName.trim() &&
+                deleteGraphConfirmName.trim() !== deleteGraphTarget?.name
+                  ? "error"
+                  : undefined
+              }
+              value={deleteGraphConfirmName}
+            />
+          ) : null}
+        </Space>
+      </Modal>
+
+      <Modal
+        confirmLoading={restoringGraph}
+        okText={t("dataIngestion.assets.restoreGraph")}
+        onCancel={() => {
+          if (!restoringGraph) {
+            setRestoreGraphTarget(null);
+            setRestoreGraphReason("");
+          }
+        }}
+        onOk={() => void restoreReportGraphCollection()}
+        open={Boolean(restoreGraphTarget)}
+        title={t("dataIngestion.assets.restoreGraphTitle", {
+          name: restoreGraphTarget?.name || "",
+        })}
+      >
+        <Space direction="vertical" size={12} style={{ width: "100%" }}>
+          <Alert
+            message={t("dataIngestion.assets.restoreGraphHint")}
+            showIcon
+            type="info"
+          />
+          <Input
+            onChange={(event) => setRestoreGraphReason(event.target.value)}
+            placeholder={t("dataIngestion.assets.restoreGraphReason")}
+            value={restoreGraphReason}
           />
         </Space>
       </Modal>

@@ -189,6 +189,8 @@ export interface DataIngestionDatasetTable {
 export interface DataIngestionDatasetVersion {
   id: string;
   run_id: string;
+  asset_type?: "dataset" | "report_graph_collection";
+  graph_id?: string;
   dataset_id: string;
   table_id: string;
   table_name: string;
@@ -223,6 +225,8 @@ export interface DataIngestionDatasetVersion {
   error_message: string;
   raw_snapshot_path?: string;
   raw_snapshot_status?: string;
+  actor?: string;
+  lifecycle_status?: string;
 }
 
 export interface DataIngestionAssetMetrics {
@@ -244,6 +248,9 @@ export interface DataIngestionDataAsset {
   space_name: string;
   storage_location: string;
   detail_path: string;
+  can_delete?: boolean;
+  can_restore?: boolean;
+  current_version_number?: number;
   metrics: DataIngestionAssetMetrics;
   created_at: string | null;
   updated_at: string | null;

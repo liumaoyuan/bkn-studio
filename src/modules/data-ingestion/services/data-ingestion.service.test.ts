@@ -74,6 +74,90 @@ describe("data-ingestion service", () => {
     });
   });
 
+  it("deletes a report graph collection with explicit confirmation", async () => {
+    http.delete.mockResolvedValueOnce({
+      data: {
+        deleted_graph_id: "graph-1",
+        name: "待清理图谱库",
+        mode: "soft",
+        lifecycle_status: "deleted",
+        current_version_number: 2,
+        deleted_reports: 2,
+        deleted_entities: 10,
+        deleted_assertions: 8,
+        deleted_events: 1,
+      },
+    });
+
+    await expect(
+      dataIngestionService.deleteReportGraphCollection("graph/1", {
+        permanent: false,
+        reason: "移入已删除",
+      }),
+    ).resolves.toMatchObject({
+      deleted_graph_id: "graph-1",
+      mode: "soft",
+      current_version_number: 2,
+    });
+
+    expect(http.delete).toHaveBeenCalledWith(
+      "/data-ingestion/report-graph/graph-collections/graph%2F1",
+      {
+        headers: { "x-data-ingestion-space": "default" },
+        params: { confirm: true, permanent: false, reason: "移入已删除" },
+      },
+    );
+  });
+
+  it("restores a deleted report graph collection and reads version history", async () => {
+    http.post.mockResolvedValueOnce({
+      data: {
+        restored_graph_id: "graph-1",
+        name: "待恢复图谱库",
+        lifecycle_status: "active",
+        current_version_number: 3,
+      },
+    });
+    http.get.mockResolvedValueOnce({
+      data: [
+        {
+          id: "version-3",
+          graph_id: "graph-1",
+          version_number: 3,
+          operation_type: "restore_collection",
+          lifecycle_status: "active",
+          reason: "恢复",
+          actor: "analyst",
+          snapshot: {},
+          created_at: "2026-12-23T00:00:00",
+        },
+      ],
+    });
+
+    await expect(
+      dataIngestionService.restoreReportGraphCollection("graph/1", "恢复"),
+    ).resolves.toMatchObject({
+      restored_graph_id: "graph-1",
+      current_version_number: 3,
+    });
+    await expect(
+      dataIngestionService.listReportGraphCollectionVersions("graph/1"),
+    ).resolves.toHaveLength(1);
+
+    expect(http.post).toHaveBeenCalledWith(
+      "/data-ingestion/report-graph/graph-collections/graph%2F1/restore",
+      undefined,
+      {
+        headers: { "x-data-ingestion-space": "default" },
+        params: { confirm: true, reason: "恢复" },
+      },
+    );
+    expect(http.get).toHaveBeenCalledWith(
+      "/data-ingestion/report-graph/graph-collections/graph%2F1/versions",
+      { headers: { "x-data-ingestion-space": "default" } },
+    );
+  });
+
   it("respects backend authority for report extraction cancellation and requeue", async () => {
     http.get.mockResolvedValueOnce({
       data: {

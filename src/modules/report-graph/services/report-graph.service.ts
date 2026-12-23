@@ -1092,6 +1092,118 @@ export const reportGraphService = {
       })
       .then((response) => response.data),
 
+  createEntity: (payload: {
+    entityType: string;
+    canonicalName: string;
+    attributes: Record<string, unknown>;
+    reason?: string;
+  }) =>
+    scopedHttp
+      .post<EntityDetail>(`${PREFIX}/entities`, {
+        entity_type: payload.entityType,
+        canonical_name: payload.canonicalName,
+        attributes: payload.attributes,
+        reason: payload.reason ?? "",
+      })
+      .then((response) => response.data),
+
+  updateEntity: (
+    entityId: string,
+    payload: {
+      entityType?: string;
+      canonicalName?: string;
+      attributes?: Record<string, unknown>;
+      reason?: string;
+    },
+  ) =>
+    scopedHttp
+      .put<EntityDetail>(`${PREFIX}/entities/${encodeURIComponent(entityId)}`, {
+        entity_type: payload.entityType,
+        canonical_name: payload.canonicalName,
+        attributes: payload.attributes,
+        reason: payload.reason ?? "",
+      })
+      .then((response) => response.data),
+
+  deleteEntity: (entityId: string, reason: string) =>
+    scopedHttp
+      .delete<{
+        deleted_entity_id: string;
+        removed_relations: number;
+        updated_events: number;
+        current_version_number: number;
+      }>(`${PREFIX}/entities/${encodeURIComponent(entityId)}`, {
+        params: { reason },
+      })
+      .then((response) => response.data),
+
+  createAssertion: (payload: {
+    subjectEntityId: string;
+    predicate: string;
+    objectEntityId?: string | null;
+    occurredAt?: string | null;
+    validFrom?: string | null;
+    validTo?: string | null;
+    modality?: string;
+    sourceStance?: string;
+    confidence?: number;
+    reason?: string;
+  }) =>
+    scopedHttp
+      .post<AssertionView>(`${PREFIX}/assertions`, {
+        subject_entity_id: payload.subjectEntityId,
+        predicate: payload.predicate,
+        object_entity_id: payload.objectEntityId || null,
+        occurred_at: payload.occurredAt ?? null,
+        valid_from: payload.validFrom ?? null,
+        valid_to: payload.validTo ?? null,
+        modality: payload.modality ?? "actual",
+        source_stance: payload.sourceStance ?? "unconfirmed",
+        confidence: payload.confidence ?? 1,
+        reason: payload.reason ?? "",
+      })
+      .then((response) => response.data),
+
+  updateAssertion: (
+    assertionId: string,
+    payload: {
+      subjectEntityId?: string;
+      predicate?: string;
+      objectEntityId?: string | null;
+      occurredAt?: string | null;
+      validFrom?: string | null;
+      validTo?: string | null;
+      modality?: string;
+      sourceStance?: string;
+      confidence?: number;
+      reason?: string;
+    },
+  ) =>
+    scopedHttp
+      .put<AssertionView>(`${PREFIX}/assertions/${encodeURIComponent(assertionId)}`, {
+        subject_entity_id: payload.subjectEntityId,
+        predicate: payload.predicate,
+        object_entity_id: payload.objectEntityId,
+        occurred_at: payload.occurredAt,
+        valid_from: payload.validFrom,
+        valid_to: payload.validTo,
+        modality: payload.modality,
+        source_stance: payload.sourceStance,
+        confidence: payload.confidence,
+        reason: payload.reason ?? "",
+      })
+      .then((response) => response.data),
+
+  deleteAssertion: (assertionId: string, reason: string) =>
+    scopedHttp
+      .delete<{
+        deleted_assertion_id: string;
+        current_version_number: number;
+      }>(`${PREFIX}/assertions/${encodeURIComponent(assertionId)}`, {
+        params: { reason },
+      })
+      .then((response) => response.data),
+
   listTerms: (params: { q?: string; page?: number; pageSize?: number }) =>
     scopedHttp
       .get<PageResult<LexiconTermView>>(`${PREFIX}/terms`, {

@@ -705,4 +705,90 @@ describe("report graph service", () => {
       config,
     );
   });
+
+  it("creates, edits and deletes manual entities and assertions", async () => {
+    reportGraphService.setActiveSpace("space-a");
+    reportGraphService.setActiveGraph("graph-a");
+
+    await reportGraphService.createEntity({
+      entityType: "Organization",
+      canonicalName: "人工节点",
+      attributes: { code: "M-1" },
+      reason: "新增",
+    });
+    await reportGraphService.updateEntity("entity/1", {
+      canonicalName: "修订节点",
+      attributes: { code: "M-2" },
+      reason: "修改",
+    });
+    await reportGraphService.deleteEntity("entity/1", "删除");
+    await reportGraphService.createAssertion({
+      subjectEntityId: "entity-1",
+      predicate: "位于",
+      objectEntityId: "entity-2",
+      confidence: 0.9,
+      reason: "新增关系",
+    });
+    await reportGraphService.updateAssertion("assertion/1", {
+      predicate: "驻泊于",
+      reason: "修改关系",
+    });
+    await reportGraphService.deleteAssertion("assertion/1", "删除关系");
+
+    const config = {
+      headers: {
+        "x-data-ingestion-space": "space-a",
+        "x-data-ingestion-graph": "graph-a",
+      },
+    };
+    expect(mocks.post).toHaveBeenCalledWith(
+      "/data-ingestion/report-graph/entities",
+      {
+        entity_type: "Organization",
+        canonical_name: "人工节点",
+        attributes: { code: "M-1" },
+        reason: "新增",
+      },
+      config,
+    );
+    expect(mocks.put).toHaveBeenCalledWith(
+      "/data-ingestion/report-graph/entities/entity%2F1",
+      {
+        entity_type: undefined,
+        canonical_name: "修订节点",
+        attributes: { code: "M-2" },
+        reason: "修改",
+      },
+      config,
+    );
+    expect(mocks.delete).toHaveBeenCalledWith(
+      "/data-ingestion/report-graph/entities/entity%2F1",
+      { ...config, params: { reason: "删除" } },
+    );
+    expect(mocks.post).toHaveBeenCalledWith(
+      "/data-ingestion/report-graph/assertions",
+      {
+        subject_entity_id: "entity-1",
+        predicate: "位于",
+        object_entity_id: "entity-2",
+        occurred_at: null,
+        valid_from: null,
+        valid_to: null,
+        modality: "actual",
+        source_stance: "unconfirmed",
+        confidence: 0.9,
+        reason: "新增关系",
+      },
+      config,
+    );
+    expect(mocks.put).toHaveBeenCalledWith(
+      "/data-ingestion/report-graph/assertions/assertion%2F1",
+      expect.objectContaining({ predicate: "驻泊于", reason: "修改关系" }),
+      config,
+    );
+    expect(mocks.delete).toHaveBeenCalledWith(
+      "/data-ingestion/report-graph/assertions/assertion%2F1",
+      { ...config, params: { reason: "删除关系" } },
+    );
+  });
 });

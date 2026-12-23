@@ -7,6 +7,7 @@
 
 import {
   Alert,
+  AutoComplete,
   Button,
   Card,
   Checkbox,
@@ -253,8 +254,17 @@ type SplitFormValues = {
 };
 
 type EntityCorrectionValues = {
+  attributesJson?: string;
   canonicalName?: string;
   entityType?: string;
+  reason?: string;
+};
+
+type EntityCreateValues = {
+  attributesJson?: string;
+  canonicalName?: string;
+  entityType?: string;
+  reason?: string;
 };
 
 type HardCaseFormValues = {
@@ -267,10 +277,14 @@ type HardCaseFormValues = {
 };
 
 type AssertionCorrectionValues = {
+  confidence?: number;
+  objectEntityId?: string | null;
   modality?: string;
   occurredAt?: Dayjs | null;
   predicate?: string;
+  reason?: string;
   sourceStance?: string;
+  subjectEntityId?: string;
   swapDirection?: boolean;
   validFrom?: Dayjs | null;
   validTo?: Dayjs | null;
@@ -486,6 +500,17 @@ export function ReportGraphWorkbenchScene() {
   const [termOpen, setTermOpen] = useState(false);
   const [hardCaseOpen, setHardCaseOpen] = useState(false);
   const [correctionOpen, setCorrectionOpen] = useState(false);
+  const [correctionMode, setCorrectionMode] = useState<"create" | "edit">("edit");
+  const [entityCreateOpen, setEntityCreateOpen] = useState(false);
+  const [entityDeleteOpen, setEntityDeleteOpen] = useState(false);
+  const [entityDeleteTarget, setEntityDeleteTarget] = useState<EntityView | null>(null);
+  const [entityEditTargetId, setEntityEditTargetId] = useState("");
+  const [entityDeleteReason, setEntityDeleteReason] = useState("");
+  const [deletingEntity, setDeletingEntity] = useState(false);
+  const [assertionDeleteTarget, setAssertionDeleteTarget] =
+    useState<AssertionView | null>(null);
+  const [assertionDeleteReason, setAssertionDeleteReason] = useState("");
+  const [deletingAssertion, setDeletingAssertion] = useState(false);
   const [mergeOpen, setMergeOpen] = useState(false);
   const [splitOpen, setSplitOpen] = useState(false);
   const [entityCorrectionOpen, setEntityCorrectionOpen] = useState(false);
@@ -497,6 +522,7 @@ export function ReportGraphWorkbenchScene() {
   const [mergeForm] = Form.useForm<MergeFormValues>();
   const [splitForm] = Form.useForm<SplitFormValues>();
   const [entityCorrectionForm] = Form.useForm<EntityCorrectionValues>();
+  const [entityCreateForm] = Form.useForm<EntityCreateValues>();
   const [hardCaseForm] = Form.useForm<HardCaseFormValues>();
   const [correctionForm] = Form.useForm<AssertionCorrectionValues>();
 
@@ -2362,13 +2388,40 @@ export function ReportGraphWorkbenchScene() {
     ["review", "candidate"].includes(selectedEntity.status),
   );
 
+  const openAssertionCreator = () => {
+    const subjectId = selectedEntity?.id || entities.entries[0]?.id || "";
+    const objectId =
+      entities.entries.find((item) => item.id !== subjectId)?.id || null;
+    setCorrectionMode("create");
+    setCorrectionAssertion(null);
+    correctionForm.setFieldsValue({
+      confidence: 1,
+      modality: "actual",
+      objectEntityId: objectId,
+      occurredAt: null,
+      predicate: "",
+      reason: "",
+      sourceStance: "unconfirmed",
+      subjectEntityId: subjectId || undefined,
+      swapDirection: false,
+      validFrom: null,
+      validTo: null,
+    });
+    setCorrectionOpen(true);
+  };
+
   const openCorrection = (assertion: AssertionView) => {
+    setCorrectionMode("edit");
     setCorrectionAssertion(assertion);
     correctionForm.setFieldsValue({
+      confidence: assertion.confidence,
       modality: assertion.modality,
+      objectEntityId: assertion.object_entity_id || null,
       occurredAt: assertion.occurred_at ? dayjs(assertion.occurred_at) : null,
       predicate: assertion.predicate,
+      reason: "",
       sourceStance: assertion.source_stance,
+      subjectEntityId: assertion.subject_entity_id,
       swapDirection: false,
       validFrom: assertion.valid_from ? dayjs(assertion.valid_from) : null,
       validTo: assertion.valid_to ? dayjs(assertion.valid_to) : null,
@@ -2378,28 +2431,46 @@ export function ReportGraphWorkbenchScene() {
 
   const submitCorrection = async () => {
     const values = await correctionForm.validateFields();
-    if (!correctionAssertion) {
-      return;
-    }
     try {
-      await reportGraphService.review({
-        targetType: "assertion",
-        targetId: correctionAssertion.id,
-        decision: values.swapDirection ? "correct_direction" : "correct_time",
-        correction: {
-          occurred_at: isoOrUndefined(values.occurredAt),
-          valid_from: isoOrUndefined(values.validFrom),
-          valid_to: isoOrUndefined(values.validTo),
-          predicate: values.predicate,
-          predicate_raw: correctionAssertion.time_raw_text,
-          modality: values.modality,
-          source_stance: values.sourceStance,
-        },
-      });
+      let subjectEntityId = values.subjectEntityId || "";
+      let objectEntityId = values.objectEntityId || null;
+      if (values.swapDirection) {
+        if (!subjectEntityId || !objectEntityId) {
+          throw new Error("双向关系交换需要同时选择起点和终点");
+        }
+        [subjectEntityId, objectEntityId] = [objectEntityId, subjectEntityId];
+      }
+      const payload = {
+        confidence: values.confidence,
+        modality: values.modality,
+        objectEntityId,
+        occurredAt: isoOrUndefined(values.occurredAt) ?? null,
+        predicate: values.predicate || "",
+        reason: values.reason || "",
+        sourceStance: values.sourceStance,
+        subjectEntityId,
+        validFrom: isoOrUndefined(values.validFrom) ?? null,
+        validTo: isoOrUndefined(values.validTo) ?? null,
+      };
+      const saved =
+        correctionMode === "create"
+          ? await reportGraphService.createAssertion(payload)
+          : await reportGraphService.updateAssertion(
+              correctionAssertion?.id || "",
+              payload,
+            );
       message.success(t("reportGraph.assertions.correctionSaved"));
       setCorrectionOpen(false);
       setCorrectionAssertion(null);
-      await refreshReviewViews();
+      setSelectedGraphAssertion(saved);
+      await Promise.all([
+        loadEntities(),
+        loadAssertions(),
+        loadTimeline(),
+        loadSync(true),
+        loadGraphCollections(),
+      ]);
+      setGraphRefreshToken((current) => current + 1);
     } catch (error) {
       showError("reportGraph.errors.action", error);
     }
@@ -2636,9 +2707,26 @@ export function ReportGraphWorkbenchScene() {
     {
       title: "",
       key: "actions",
-      width: 130,
+      width: 220,
       render: (_, record) => (
-        <Button onClick={() => void openGraph(record.id)}>{t("reportGraph.actions.graph")}</Button>
+        <Space size={2}>
+          <Button onClick={() => void openGraph(record.id)} type="link">
+            {t("reportGraph.actions.graph")}
+          </Button>
+          <Button
+            onClick={() => void openEntityForEdit(record.id)}
+            type="link"
+          >
+            {t("reportGraph.entities.editTitle")}
+          </Button>
+          <Button
+            danger
+            onClick={() => void openEntityForDelete(record.id)}
+            type="link"
+          >
+            {t("reportGraph.actions.delete")}
+          </Button>
+        </Space>
       ),
     },
   ];
@@ -2732,11 +2820,23 @@ export function ReportGraphWorkbenchScene() {
     {
       title: "",
       key: "actions",
-      width: 120,
+      width: 190,
       render: (_, record) => (
-        <Button onClick={() => openCorrection(record)}>
-          {t("reportGraph.actions.correctTime")}
-        </Button>
+        <Space size={2}>
+          <Button onClick={() => openCorrection(record)} type="link">
+            {t("reportGraph.assertions.editTitle")}
+          </Button>
+          <Button
+            danger
+            onClick={() => {
+              setAssertionDeleteTarget(record);
+              setAssertionDeleteReason("");
+            }}
+            type="link"
+          >
+            {t("reportGraph.actions.delete")}
+          </Button>
+        </Space>
       ),
     },
   ];
@@ -3090,31 +3190,160 @@ export function ReportGraphWorkbenchScene() {
 
   const submitEntityCorrection = async () => {
     const values = await entityCorrectionForm.validateFields();
-    if (!selectedEntity) {
+    const entityId = entityEditTargetId || selectedEntity?.id;
+    if (!entityId) {
       return;
     }
     try {
-      await reportGraphService.review({
-        targetType: "entity",
-        targetId: selectedEntity.id,
-        decision: "correct_type",
-        correction: {
-          entity_type: values.entityType,
-          canonical_name: values.canonicalName || selectedEntity.canonical_name,
-        },
+      const saved = await reportGraphService.updateEntity(entityId, {
+        attributes: parseJsonObject(values.attributesJson),
+        canonicalName: values.canonicalName || selectedEntity?.canonical_name || "",
+        entityType: values.entityType,
+        reason: values.reason || "",
       });
       message.success(t("reportGraph.entities.typeCorrected"));
       setEntityCorrectionOpen(false);
+      setEntityEditTargetId("");
+      setSelectedEntity(saved);
       await Promise.all([
         loadReports(reports.page),
-        openEntity(selectedEntity.id),
         loadReview(),
         loadEntities(),
+        loadAssertions(),
+        loadTimeline(),
         loadSync(true),
+        loadGraphCollections(),
       ]);
       setGraphRefreshToken((current) => current + 1);
     } catch (error) {
       showError("reportGraph.errors.action", error);
+    }
+  };
+
+  const openEntityCreator = () => {
+    entityCreateForm.setFieldsValue({
+      attributesJson: "{}",
+      canonicalName: "",
+      entityType: capabilities?.entity_types?.[0] || "Other",
+      reason: "",
+    });
+    setEntityCreateOpen(true);
+  };
+
+  const openEntityForEdit = async (entityId: string) => {
+    try {
+      const detail = await reportGraphService.getEntity(entityId);
+      setEntityEditTargetId(detail.id);
+      entityCorrectionForm.setFieldsValue({
+        attributesJson: JSON.stringify(detail.attributes ?? {}, null, 2),
+        canonicalName: detail.canonical_name,
+        entityType: detail.entity_type,
+        reason: "",
+      });
+      setEntityCorrectionOpen(true);
+    } catch (error) {
+      showError("reportGraph.errors.load", error);
+    }
+  };
+
+  const openEntityForDelete = async (entityId: string) => {
+    try {
+      setEntityDeleteTarget(await reportGraphService.getEntity(entityId));
+      setEntityDeleteReason("");
+      setEntityDeleteOpen(true);
+    } catch (error) {
+      showError("reportGraph.errors.load", error);
+    }
+  };
+
+  const submitEntityCreate = async () => {
+    const values = await entityCreateForm.validateFields();
+    try {
+      const created = await reportGraphService.createEntity({
+        attributes: parseJsonObject(values.attributesJson),
+        canonicalName: values.canonicalName || "",
+        entityType: values.entityType || "Other",
+        reason: values.reason || "",
+      });
+      message.success(t("reportGraph.entities.created"));
+      setEntityCreateOpen(false);
+      setSelectedEntity(created);
+      await Promise.all([
+        loadEntities(),
+        loadAssertions(),
+        loadTimeline(),
+        loadReview(),
+        loadSync(true),
+        loadGraphCollections(),
+      ]);
+      setGraphRefreshToken((current) => current + 1);
+    } catch (error) {
+      showError("reportGraph.errors.action", error);
+    }
+  };
+
+  const submitEntityDelete = async () => {
+    if (!entityDeleteTarget || !entityDeleteReason.trim()) {
+      return;
+    }
+    setDeletingEntity(true);
+    try {
+      const result = await reportGraphService.deleteEntity(
+        entityDeleteTarget.id,
+        entityDeleteReason.trim(),
+      );
+      message.success(
+        t("reportGraph.entities.deleted", {
+          relations: result.removed_relations,
+        }),
+      );
+      setEntityDeleteOpen(false);
+      setEntityDeleteTarget(null);
+      setEntityDeleteReason("");
+      setSelectedEntity(null);
+      await Promise.all([
+        loadEntities(),
+        loadReview(),
+        loadSync(true),
+        loadGraphCollections(),
+      ]);
+      setGraphRefreshToken((current) => current + 1);
+    } catch (error) {
+      showError("reportGraph.errors.action", error);
+    } finally {
+      setDeletingEntity(false);
+    }
+  };
+
+  const submitAssertionDelete = async () => {
+    if (!assertionDeleteTarget || !assertionDeleteReason.trim()) {
+      return;
+    }
+    setDeletingAssertion(true);
+    try {
+      await reportGraphService.deleteAssertion(
+        assertionDeleteTarget.id,
+        assertionDeleteReason.trim(),
+      );
+      message.success(t("reportGraph.assertions.deleted"));
+      setAssertionDeleteTarget(null);
+      setAssertionDeleteReason("");
+      setSelectedGraphAssertion(null);
+      if (selectedEntity) {
+        await openEntity(selectedEntity.id);
+      }
+      await Promise.all([
+        loadEntities(),
+        loadAssertions(),
+        loadTimeline(),
+        loadSync(true),
+        loadGraphCollections(),
+      ]);
+      setGraphRefreshToken((current) => current + 1);
+    } catch (error) {
+      showError("reportGraph.errors.action", error);
+    } finally {
+      setDeletingAssertion(false);
     }
   };
 
@@ -3241,6 +3470,9 @@ export function ReportGraphWorkbenchScene() {
               }))}
             />
             <Button onClick={() => void loadEntities()}>{t("reportGraph.actions.refresh")}</Button>
+            <Button onClick={openEntityCreator}>
+              {t("reportGraph.entities.createTitle")}
+            </Button>
           </Space>
           {!entityStatus ? (
             <Alert message={t("reportGraph.entities.defaultFilterHint")} showIcon type="info" />
@@ -3314,6 +3546,9 @@ export function ReportGraphWorkbenchScene() {
               }
             >
               {t("reportGraph.actions.refresh")}
+            </Button>
+            <Button disabled={!entities.entries.length} onClick={openAssertionCreator}>
+              {t("reportGraph.assertions.createTitle")}
             </Button>
           </Space>
           {!assertionStatus ? (
@@ -3544,6 +3779,12 @@ export function ReportGraphWorkbenchScene() {
                 }
               }}
             />
+            <Button onClick={openEntityCreator}>
+              {t("reportGraph.entities.createTitle")}
+            </Button>
+            <Button disabled={!entities.entries.length} onClick={openAssertionCreator}>
+              {t("reportGraph.assertions.createTitle")}
+            </Button>
             <Button loading={graphLoading} type="primary" onClick={refreshGraph}>
               {t("reportGraph.actions.refresh")}
             </Button>
@@ -4062,6 +4303,18 @@ export function ReportGraphWorkbenchScene() {
                     }}
                   >
                     {t("reportGraph.graph.openInTimeline")}
+                  </Button>
+                  <Button onClick={() => openCorrection(selectedGraphAssertion)}>
+                    {t("reportGraph.assertions.editTitle")}
+                  </Button>
+                  <Button
+                    danger
+                    onClick={() => {
+                      setAssertionDeleteTarget(selectedGraphAssertion);
+                      setAssertionDeleteReason("");
+                    }}
+                  >
+                    {t("reportGraph.actions.delete")}
                   </Button>
                   <Button onClick={() => setSelectedGraphAssertion(null)}>
                     {t("reportGraph.actions.close")}
@@ -5183,7 +5436,7 @@ export function ReportGraphWorkbenchScene() {
             onChange={changeGraph}
             options={graphCollections.map((item) => ({
               value: item.id,
-              label: `${item.name} · ${item.report_count}`,
+              label: `${item.name} · v${item.current_version_number ?? 1} · ${item.report_count}`,
             }))}
           />
           <Button onClick={() => setGraphCollectionOpen(true)}>
@@ -5837,9 +6090,12 @@ export function ReportGraphWorkbenchScene() {
             <Space>
               <Button
                 onClick={() => {
+                  setEntityEditTargetId(selectedEntity.id);
                   entityCorrectionForm.setFieldsValue({
+                    attributesJson: JSON.stringify(selectedEntity.attributes ?? {}, null, 2),
                     canonicalName: selectedEntity.canonical_name,
                     entityType: selectedEntity.entity_type,
+                    reason: "",
                   });
                   setEntityCorrectionOpen(true);
                 }}
@@ -5848,6 +6104,16 @@ export function ReportGraphWorkbenchScene() {
               </Button>
               <Button onClick={() => setMergeOpen(true)}>{t("reportGraph.actions.merge")}</Button>
               <Button onClick={() => setSplitOpen(true)}>{t("reportGraph.actions.split")}</Button>
+              <Button
+                danger
+                onClick={() => {
+                  setEntityDeleteTarget(selectedEntity);
+                  setEntityDeleteReason("");
+                  setEntityDeleteOpen(true);
+                }}
+              >
+                {t("reportGraph.actions.delete")}
+              </Button>
             </Space>
           ) : null
         }
@@ -6197,8 +6463,15 @@ export function ReportGraphWorkbenchScene() {
       <Modal
         destroyOnHidden
         open={entityCorrectionOpen}
-        title={t("reportGraph.entities.correctTypeTitle")}
-        onCancel={() => setEntityCorrectionOpen(false)}
+        title={t(
+          entityEditTargetId
+            ? "reportGraph.entities.editTitle"
+            : "reportGraph.entities.correctTypeTitle",
+        )}
+        onCancel={() => {
+          setEntityCorrectionOpen(false);
+          setEntityEditTargetId("");
+        }}
         onOk={() => void submitEntityCorrection()}
       >
         <Form form={entityCorrectionForm} layout="vertical">
@@ -6217,7 +6490,90 @@ export function ReportGraphWorkbenchScene() {
               }))}
             />
           </Form.Item>
+          <Form.Item
+            label={t("reportGraph.entities.attributesJson")}
+            name="attributesJson"
+          >
+            <Input.TextArea autoSize={{ minRows: 4, maxRows: 12 }} />
+          </Form.Item>
+          <Form.Item label={t("reportGraph.entities.editReason")} name="reason">
+            <Input.TextArea rows={2} />
+          </Form.Item>
         </Form>
+      </Modal>
+
+      <Modal
+        destroyOnHidden
+        open={entityCreateOpen}
+        title={t("reportGraph.entities.createTitle")}
+        onCancel={() => setEntityCreateOpen(false)}
+        onOk={() => void submitEntityCreate()}
+      >
+        <Form form={entityCreateForm} layout="vertical">
+          <Form.Item
+            label={t("reportGraph.entities.splitName")}
+            name="canonicalName"
+            rules={[{ required: true }]}
+          >
+            <Input />
+          </Form.Item>
+          <Form.Item
+            label={t("reportGraph.entities.type")}
+            name="entityType"
+            rules={[{ required: true }]}
+          >
+            <Select
+              options={(capabilities?.entity_types ?? ["Other"]).map((value) => ({
+                value,
+                label: value,
+              }))}
+            />
+          </Form.Item>
+          <Form.Item
+            label={t("reportGraph.entities.attributesJson")}
+            name="attributesJson"
+          >
+            <Input.TextArea autoSize={{ minRows: 4, maxRows: 12 }} />
+          </Form.Item>
+          <Form.Item label={t("reportGraph.entities.editReason")} name="reason">
+            <Input.TextArea rows={2} />
+          </Form.Item>
+        </Form>
+      </Modal>
+
+      <Modal
+        confirmLoading={deletingEntity}
+        okButtonProps={{
+          danger: true,
+          disabled: !entityDeleteReason.trim(),
+        }}
+        okText={t("reportGraph.actions.delete")}
+        open={entityDeleteOpen}
+        title={t("reportGraph.entities.deleteTitle", {
+          name: entityDeleteTarget?.canonical_name || "",
+        })}
+        onCancel={() => {
+          if (!deletingEntity) {
+            setEntityDeleteOpen(false);
+            setEntityDeleteTarget(null);
+            setEntityDeleteReason("");
+          }
+        }}
+        onOk={() => void submitEntityDelete()}
+      >
+        <Space direction="vertical" size={12} style={{ width: "100%" }}>
+          <Alert
+            message={t("reportGraph.entities.deleteHint")}
+            showIcon
+            type="warning"
+          />
+          <Input.TextArea
+            onChange={(event) => setEntityDeleteReason(event.target.value)}
+            placeholder={t("reportGraph.entities.deleteReason")}
+            rows={3}
+            value={entityDeleteReason}
+          />
+        </Space>
       </Modal>
 
       <Modal
@@ -6329,18 +6685,60 @@ export function ReportGraphWorkbenchScene() {
       <Modal
         destroyOnHidden
         open={correctionOpen}
-        title={t("reportGraph.assertions.correctModal")}
+        title={t(
+          correctionMode === "create"
+            ? "reportGraph.assertions.createTitle"
+            : "reportGraph.assertions.editTitle",
+        )}
         onCancel={() => setCorrectionOpen(false)}
         onOk={() => void submitCorrection()}
       >
         <Form form={correctionForm} layout="vertical">
-          <Form.Item label={t("reportGraph.assertions.predicate")} name="predicate">
-            <Select
-              showSearch
+          <Row gutter={12}>
+            <Col span={12}>
+              <Form.Item
+                label={t("reportGraph.assertions.subjectEntity")}
+                name="subjectEntityId"
+                rules={[{ required: true }]}
+              >
+                <Select
+                  showSearch
+                  optionFilterProp="label"
+                  options={entities.entries.map((item) => ({
+                    value: item.id,
+                    label: `${item.canonical_name} · ${item.entity_type}`,
+                  }))}
+                />
+              </Form.Item>
+            </Col>
+            <Col span={12}>
+              <Form.Item
+                label={t("reportGraph.assertions.objectEntity")}
+                name="objectEntityId"
+              >
+                <Select
+                  allowClear
+                  showSearch
+                  optionFilterProp="label"
+                  options={entities.entries.map((item) => ({
+                    value: item.id,
+                    label: `${item.canonical_name} · ${item.entity_type}`,
+                  }))}
+                />
+              </Form.Item>
+            </Col>
+          </Row>
+          <Form.Item
+            label={t("reportGraph.assertions.predicate")}
+            name="predicate"
+            rules={[{ required: true }]}
+          >
+            <AutoComplete
               options={capabilities?.predicates.map((item) => ({
                 value: item.name,
                 label: item.name,
               }))}
+              placeholder={t("reportGraph.assertions.predicate")}
             />
           </Form.Item>
           <Form.Item label={t("reportGraph.assertions.timeFields.occurred")} name="occurredAt">
@@ -6383,10 +6781,53 @@ export function ReportGraphWorkbenchScene() {
               </Form.Item>
             </Col>
           </Row>
-          <Form.Item name="swapDirection" valuePropName="checked">
-            <Switch /> {t("reportGraph.assertions.swapDirection")}
+          <Form.Item
+            label={t("reportGraph.assertions.confidence")}
+            name="confidence"
+          >
+            <InputNumber max={1} min={0} step={0.05} style={{ width: "100%" }} />
           </Form.Item>
+          <Form.Item label={t("reportGraph.assertions.editReason")} name="reason">
+            <Input.TextArea rows={2} />
+          </Form.Item>
+          {correctionMode === "edit" ? (
+            <Form.Item name="swapDirection" valuePropName="checked">
+              <Switch /> {t("reportGraph.assertions.swapDirection")}
+            </Form.Item>
+          ) : null}
         </Form>
+      </Modal>
+
+      <Modal
+        confirmLoading={deletingAssertion}
+        okButtonProps={{
+          danger: true,
+          disabled: !assertionDeleteReason.trim(),
+        }}
+        okText={t("reportGraph.actions.delete")}
+        open={Boolean(assertionDeleteTarget)}
+        title={t("reportGraph.assertions.deleteTitle")}
+        onCancel={() => {
+          if (!deletingAssertion) {
+            setAssertionDeleteTarget(null);
+            setAssertionDeleteReason("");
+          }
+        }}
+        onOk={() => void submitAssertionDelete()}
+      >
+        <Space direction="vertical" size={12} style={{ width: "100%" }}>
+          <Alert
+            message={t("reportGraph.assertions.deleteHint")}
+            showIcon
+            type="warning"
+          />
+          <Input.TextArea
+            onChange={(event) => setAssertionDeleteReason(event.target.value)}
+            placeholder={t("reportGraph.assertions.deleteReason")}
+            rows={3}
+            value={assertionDeleteReason}
+          />
+        </Space>
       </Modal>
       <ReportExportModal
         graphId={graphId || "default"}
@@ -6397,6 +6838,18 @@ export function ReportGraphWorkbenchScene() {
       />
     </section>
   );
+}
+
+function parseJsonObject(value?: string): Record<string, unknown> {
+  const text = (value ?? "").trim();
+  if (!text) {
+    return {};
+  }
+  const parsed = JSON.parse(text) as unknown;
+  if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+    throw new Error("attributes must be a JSON object");
+  }
+  return parsed as Record<string, unknown>;
 }
 
 function splitCsv(value: unknown): string[] {

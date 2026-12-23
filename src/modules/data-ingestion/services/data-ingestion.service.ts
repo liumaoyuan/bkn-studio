@@ -367,7 +367,13 @@ export const dataIngestionService = {
   overview: () => scopedHttp.get<DataIngestionOverview>(`${PREFIX}/overview`).then((r) => r.data),
 
   listDataAssets: (
-    params: { q?: string; assetType?: string; page?: number; pageSize?: number } = {},
+    params: {
+      q?: string;
+      assetType?: string;
+      includeDeleted?: boolean;
+      page?: number;
+      pageSize?: number;
+    } = {},
   ) =>
     scopedHttp
       .get<{
@@ -379,10 +385,68 @@ export const dataIngestionService = {
         params: {
           q: params.q || undefined,
           asset_type: params.assetType || undefined,
+          include_deleted: params.includeDeleted || undefined,
           page: params.page ?? 1,
           page_size: params.pageSize ?? 100,
         },
       })
+      .then((r) => r.data),
+
+  deleteReportGraphCollection: (
+    graphId: string,
+    options: { permanent?: boolean; reason: string },
+  ) =>
+    scopedHttp
+      .delete<{
+        deleted_graph_id: string;
+        name: string;
+        mode: "soft" | "hard";
+        lifecycle_status?: string;
+        current_version_number?: number;
+        deleted_reports: number;
+        deleted_entities: number;
+        deleted_assertions: number;
+        deleted_events: number;
+      }>(`${PREFIX}/report-graph/graph-collections/${encodeURIComponent(graphId)}`, {
+        params: {
+          confirm: true,
+          permanent: Boolean(options.permanent),
+          reason: options.reason,
+        },
+      })
+      .then((r) => r.data),
+
+  restoreReportGraphCollection: (graphId: string, reason: string) =>
+    scopedHttp
+      .post<{
+        restored_graph_id: string;
+        name: string;
+        lifecycle_status: string;
+        current_version_number: number;
+      }>(
+        `${PREFIX}/report-graph/graph-collections/${encodeURIComponent(graphId)}/restore`,
+        undefined,
+        { params: { confirm: true, reason } },
+      )
+      .then((r) => r.data),
+
+  listReportGraphCollectionVersions: (graphId: string) =>
+    scopedHttp
+      .get<
+        Array<{
+          id: string;
+          graph_id: string;
+          version_number: number;
+          operation_type: string;
+          lifecycle_status: string;
+          reason: string;
+          actor: string;
+          snapshot: Record<string, unknown>;
+          created_at: string | null;
+        }>
+      >(
+        `${PREFIX}/report-graph/graph-collections/${encodeURIComponent(graphId)}/versions`,
+      )
       .then((r) => r.data),
 
   listDataAssetTasks: (
