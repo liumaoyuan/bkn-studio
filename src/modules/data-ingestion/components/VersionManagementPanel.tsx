@@ -60,6 +60,15 @@ type VersionRow = DataIngestionDatasetVersion & {
   batch_id?: string;
   source_type?: string;
 };
+type DatasetVersionGroup = {
+  key: string;
+  dataset_id: string;
+  dataset_name: string;
+  versions: VersionRow[];
+  table_count: number;
+  current_dataset_version: number | null;
+  latest_at: string;
+};
 
 interface VersionManagementPanelProps {
   assetType?: "dataset" | "report_graph" | "all";
@@ -102,7 +111,7 @@ function statusColor(status: string) {
 }
 
 export function VersionManagementPanel({
-  assetType = "all",
+  assetType = "dataset",
   datasets,
   initialDatasetId = "",
   initialSourceType = "",
@@ -118,7 +127,7 @@ export function VersionManagementPanel({
   const [error, setError] = useState("");
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(20);
-  const [total, setTotal] = useState(0);
+  const [expandedDatasetKeys, setExpandedDatasetKeys] = useState<string[]>([]);
   const [stats, setStats] = useState({
     datasets_with_versions: 0,
     current_versions: 0,
@@ -157,36 +166,41 @@ export function VersionManagementPanel({
       setLoading(true);
       setError("");
       try {
-        const result = await dataIngestionService.listAllVersions({
-          datasetId: datasetFilter || undefined,
-          assetType: assetType === "all" ? undefined : assetType,
-          scope: scopeFilter || undefined,
-          sourceType: sourceFilter || undefined,
-          startedAfter: startedAfter || undefined,
-          startedBefore: startedBefore || undefined,
-          page: targetPage,
-          pageSize,
-        });
-        setRows(result.items);
-        setTotal(result.total);
-        setPage(result.page);
-        setStats(result.stats);
+        const collected: VersionRow[] = [];
+        let serverPage = 1;
+        let serverTotal = 0;
+        let nextStats: typeof stats | null = null;
+        for (;;) {
+          const result = await dataIngestionService.listAllVersions({
+            datasetId: datasetFilter || undefined,
+            assetType: assetType === "all" ? undefined : assetType,
+            scope: scopeFilter || undefined,
+            sourceType: sourceFilter || undefined,
+            startedAfter: startedAfter || undefined,
+            startedBefore: startedBefore || undefined,
+            page: serverPage,
+            pageSize: 200,
+          });
+          collected.push(...result.items);
+          serverTotal = Number(result.total || 0);
+          nextStats = result.stats;
+          if (!result.items.length || collected.length >= serverTotal) {
+            break;
+          }
+          serverPage += 1;
+        }
+        setRows(Array.from(new Map(collected.map((item) => [item.run_id, item])).values()));
+        setPage(targetPage);
+        if (nextStats) {
+          setStats(nextStats);
+        }
       } catch (loadError) {
         setError(extractRequestErrorMessage(loadError));
       } finally {
         setLoading(false);
       }
     },
-    [
-      assetType,
-      datasetFilter,
-      pageSize,
-      scopeFilter,
-      sourceFilter,
-      spaceId,
-      startedAfter,
-      startedBefore,
-    ],
+    [assetType, datasetFilter, scopeFilter, sourceFilter, spaceId, startedAfter, startedBefore],
   );
 
   useEffect(() => {
@@ -198,6 +212,17 @@ export function VersionManagementPanel({
   useEffect(() => {
     setSourceFilter(initialSourceType);
   }, [initialSourceType]);
+
+  useEffect(() => {
+    setSelectedRunIds([]);
+    setPage(1);
+  }, [datasetFilter, scopeFilter, sourceFilter, startedAfter, startedBefore]);
+
+  useEffect(() => {
+    setExpandedDatasetKeys(
+      datasetFilter ? [`dataset:${datasetFilter}`] : [],
+    );
+  }, [datasetFilter]);
 
   useEffect(() => {
     if (!spaceId) return;
@@ -458,31 +483,106 @@ export function VersionManagementPanel({
     [t],
   );
 
-  const columns: ColumnsType<VersionRow> = [
+  const datasetGroups = useMemo<DatasetVersionGroup[]>(() => {
+    const grouped = new Map<string, VersionRow[]>();
+    for (const row of rows) {
+      const key =
+        row.asset_type === "report_graph_collection"
+          ? `graph:${row.graph_id || row.run_id}`
+          : `dataset:${row.dataset_id}`;
+      grouped.set(key, [...(grouped.get(key) ?? []), row]);
+    }
+    return [...grouped.entries()]
+      .map(([key, versions]) => {
+        const currentVersions = versions
+          .filter((item) => item.is_current)
+          .map((item) => Number(item.dataset_version_number || item.version_number || 0))
+          .filter((item) => item > 0);
+        return {
+          key,
+          dataset_id: versions[0]?.dataset_id || "",
+          dataset_name:
+            versions[0]?.dataset_name || versions[0]?.dataset_id || versions[0]?.graph_id || "-",
+          versions: [...versions].sort(
+            (left, right) =>
+              String(left.table_name || "").localeCompare(String(right.table_name || "")) ||
+              Number(right.version_number || 0) - Number(left.version_number || 0) ||
+              String(right.created_at || "").localeCompare(String(left.created_at || "")),
+          ),
+          table_count: new Set(versions.map((item) => item.table_id).filter(Boolean)).size,
+          current_dataset_version: currentVersions.length ? Math.max(...currentVersions) : null,
+          latest_at:
+            versions
+              .map((item) => item.created_at || "")
+              .sort()
+              .at(-1) || "",
+        };
+      })
+      .sort(
+        (left, right) =>
+          right.latest_at.localeCompare(left.latest_at) ||
+          left.dataset_name.localeCompare(right.dataset_name),
+      );
+  }, [rows]);
+
+  const visibleDatasetGroups = useMemo(
+    () => datasetGroups.slice((page - 1) * pageSize, (page - 1) * pageSize + pageSize),
+    [datasetGroups, page, pageSize],
+  );
+
+  const datasetColumns: ColumnsType<DatasetVersionGroup> = [
     {
       title: t("dataIngestion.catalog.dataset"),
       dataIndex: "dataset_name",
       key: "dataset",
-      width: 180,
       ellipsis: true,
-      render: (value: string, row) =>
-        row.asset_type === "report_graph_collection" ? (
-          <Space size={4} wrap>
-            <Text strong>{value || row.graph_id}</Text>
-            <Tag color="purple">{t("dataIngestion.assets.types.report_graph_collection")}</Tag>
-          </Space>
-        ) : (
-          <Button
-            onClick={() => {
+      render: (value: string, group) => (
+        <Button
+          onClick={() => {
+            if (group.dataset_id) {
               closeDetailDrawer();
-              onOpenDataset(row.dataset_id, row.table_id);
-            }}
-            type="link"
-          >
-            {value || row.dataset_id}
-          </Button>
-        ),
+              onOpenDataset(group.dataset_id);
+            }
+          }}
+          type="link"
+        >
+          {value || group.dataset_id}
+        </Button>
+      ),
     },
+    {
+      title: t("dataIngestion.versionManagement.dataset.currentVersion"),
+      key: "datasetVersion",
+      width: 170,
+      render: (_, group) => (
+        <Space wrap>
+          <Text strong>v{group.current_dataset_version ?? "-"}</Text>
+          <Tag color="green">{t("dataIngestion.versions.current")}</Tag>
+        </Space>
+      ),
+    },
+    {
+      title: t("dataIngestion.versionManagement.dataset.tableCount"),
+      key: "tableCount",
+      width: 130,
+      render: (_, group) => <Tag>{group.table_count}</Tag>,
+    },
+    {
+      title: t("dataIngestion.versionManagement.dataset.versionCount"),
+      key: "versionCount",
+      width: 150,
+      render: (_, group) => <Tag color="blue">{group.versions.length}</Tag>,
+    },
+    {
+      title: t("dataIngestion.versionManagement.dataset.latestAt"),
+      dataIndex: "latest_at",
+      key: "latestAt",
+      width: 190,
+      render: formatTime,
+    },
+  ];
+
+  const columns: ColumnsType<VersionRow> = [
     {
       title: t("dataIngestion.detail.tableName"),
       dataIndex: "table_name",
@@ -837,41 +937,64 @@ export function VersionManagementPanel({
               value={startedBefore}
             />
           </Space>
-          <Table
-            columns={columns}
-            dataSource={rows}
+          <Table<DatasetVersionGroup>
+            columns={datasetColumns}
+            dataSource={visibleDatasetGroups}
+            expandable={{
+              expandedRowKeys: expandedDatasetKeys,
+              expandedRowRender: (group) => (
+                <div style={{ padding: "4px 0 4px 12px" }}>
+                  <Table<VersionRow>
+                    columns={columns}
+                    dataSource={group.versions}
+                    pagination={{
+                      pageSize: 10,
+                      showSizeChanger: false,
+                      hideOnSinglePage: group.versions.length <= 10,
+                    }}
+                    rowKey="run_id"
+                    rowSelection={{
+                      columnTitle: (
+                        <Tooltip title={t("dataIngestion.versions.compareSelectionHint")}>
+                          {t("dataIngestion.versions.select")}
+                        </Tooltip>
+                      ),
+                      getCheckboxProps: (row) => ({
+                        disabled:
+                          row.asset_type === "report_graph_collection" ||
+                          Boolean(
+                            firstSelectedVersion &&
+                            (row.dataset_id !== firstSelectedVersion.dataset_id ||
+                              row.table_id !== firstSelectedVersion.table_id),
+                          ),
+                      }),
+                      hideSelectAll: true,
+                      selectedRowKeys: selectedRunIds.filter((runId) =>
+                        group.versions.some((item) => item.run_id === runId),
+                      ),
+                      onChange: (keys) => setSelectedRunIds(keys.map(String).slice(-2)),
+                    }}
+                    scroll={{ x: 1540 }}
+                    size="small"
+                  />
+                </div>
+              ),
+              onExpandedRowsChange: (keys) => setExpandedDatasetKeys(keys.map(String)),
+              rowExpandable: (group) => group.versions.length > 0,
+            }}
             loading={loading}
             pagination={{
               current: page,
               pageSize,
-              total,
+              total: datasetGroups.length,
               showSizeChanger: true,
               onChange: (nextPage, nextSize) => {
                 setPage(nextPage);
                 setPageSize(nextSize);
               },
             }}
-            rowKey="run_id"
-            rowSelection={{
-              columnTitle: (
-                <Tooltip title={t("dataIngestion.versions.compareSelectionHint")}>
-                  {t("dataIngestion.versions.select")}
-                </Tooltip>
-              ),
-              getCheckboxProps: (row) => ({
-                disabled:
-                  row.asset_type === "report_graph_collection" ||
-                  Boolean(
-                    firstSelectedVersion &&
-                    (row.dataset_id !== firstSelectedVersion.dataset_id ||
-                      row.table_id !== firstSelectedVersion.table_id),
-                  ),
-              }),
-              hideSelectAll: true,
-              selectedRowKeys: selectedRunIds,
-              onChange: (keys) => setSelectedRunIds(keys.map(String).slice(-2)),
-            }}
-            scroll={{ x: 1760 }}
+            rowKey="key"
+            scroll={{ x: 900 }}
           />
         </Space>
       </Card>

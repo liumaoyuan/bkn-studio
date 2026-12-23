@@ -1747,6 +1747,12 @@ export const dataIngestionEnUS = {
         dataset: "Ingestion Versions",
         reportGraph: "Report Graph Versions",
       },
+      dataset: {
+        currentVersion: "Dataset Version",
+        tableCount: "Tables",
+        versionCount: "Version Records",
+        latestAt: "Last Updated",
+      },
       columns: {
         graphLibrary: "Graph Library",
         operation: "Operation",
@@ -1775,7 +1781,7 @@ export const dataIngestionEnUS = {
       openPage: "Open version management",
       select: "Select",
       compareSelectionHint:
-        "Select two versions from the same dataset and table, then choose Compare versions. Table exports support XLSX, CSV, JSON, JSONL, and ZIP.",
+        "Expand a dataset row, then select two versions of the same table to compare them. Table exports support XLSX, CSV, JSON, JSONL, and ZIP.",
       detail: "Version detail",
       detailTitle: "Version detail · v{{version}}",
       current: "Current",

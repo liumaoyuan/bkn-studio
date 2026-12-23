@@ -1673,6 +1673,12 @@ export const dataIngestionZhCN = {
         dataset: "数据入库版本",
         reportGraph: "报文图谱版本",
       },
+      dataset: {
+        currentVersion: "当前数据集版本",
+        tableCount: "数据表数",
+        versionCount: "版本记录",
+        latestAt: "最近更新",
+      },
       columns: {
         graphLibrary: "图谱库",
         operation: "操作类型",
@@ -1701,7 +1707,7 @@ export const dataIngestionZhCN = {
       openPage: "进入版本管理",
       select: "选择",
       compareSelectionHint:
-        "勾选同一数据集、同一数据表的两个版本后点击“版本对比”；表数据导出可选择 XLSX、CSV、JSON、JSONL 或 ZIP。",
+        "展开数据集行后，勾选同一张表的两个版本即可进行版本对比；表数据导出可选择 XLSX、CSV、JSON、JSONL 或 ZIP。",
       detail: "版本详情",
       detailTitle: "版本详情 · v{{version}}",
       current: "当前版本",
