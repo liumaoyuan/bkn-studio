@@ -74,6 +74,7 @@ type BackendBranch = {
   object_type_id?: string;
   condition?: RuleCondition;
   action?: BackendAction;
+  actions?: BackendAction[];
 };
 
 type BackendRule = {
@@ -141,6 +142,7 @@ type BackendRunTraceEntry = {
   object_type_id?: string;
   branch_index?: number;
   action?: BackendActionPreview | null;
+  actions?: BackendActionPreview[];
 };
 
 type BackendRunInstance = BackendRunTraceEntry & {
@@ -192,6 +194,7 @@ type BackendExecuteInstanceResult = {
   object_type_id?: string;
   branch_index?: number;
   action?: BackendActionExecution | null;
+  actions?: BackendActionExecution[];
 };
 
 type BackendRuleRunLog = {
@@ -317,7 +320,10 @@ function mapBranch(branch: BackendBranch): RuleBranch {
   return {
     ...(branch.only_on_enter ? { onlyOnEnter: true } : {}),
     ...(branch.trigger_event === "delete" ? { triggerEvent: "delete" as const } : {}),
-    action: mapAction(branch.action),
+    action: mapAction(branch.actions?.[0] ?? branch.action),
+    ...(branch.actions && branch.actions.length > 1
+      ? { additionalActions: branch.actions.slice(1).map(mapAction) }
+      : {}),
     condition: branch.condition ?? {},
     objectTypeId: branch.object_type_id ?? "",
   };
@@ -396,6 +402,7 @@ function mapRunTraceEntry(entry: BackendRunTraceEntry) {
     objectTypeId: entry.object_type_id ?? "",
     branchIndex: entry.branch_index ?? -1,
     action: mapActionPreview(entry.action),
+    actions: entry.actions?.map(mapActionPreview).filter((action) => action !== undefined),
   };
 }
 
@@ -468,6 +475,9 @@ function mapActionKind(kind: string | undefined): RuleActionKind | undefined {
 }
 
 function mapRunLog(record: BackendRuleRunLog): RuleRunLog {
+  const result = record.result as BackendExecuteResult | undefined;
+  const instance = Array.isArray(result?.results) ? result.results[0] : undefined;
+  const steps = Array.isArray(instance?.actions) ? instance.actions : [instance?.action];
   return {
     id: record.id ?? "",
     knId: record.kn_id ?? "",
@@ -491,6 +501,7 @@ function mapRunLog(record: BackendRuleRunLog): RuleRunLog {
     actionKind: mapActionKind(record.action_kind),
     error: record.error,
     result: record.result,
+    actionResults: steps.map(mapActionExecution).filter((item) => item !== undefined),
     accountId: record.account_id,
     accountType: record.account_type,
     createTime: record.create_time ?? 0,
@@ -567,6 +578,7 @@ function mapExecuteResult(
       objectTypeId: entry.object_type_id ?? "",
       branchIndex: entry.branch_index ?? -1,
       action: mapActionExecution(entry.action),
+      actions: entry.actions?.map(mapActionExecution).filter((action) => action !== undefined),
     })),
   };
 }
@@ -630,7 +642,9 @@ function toBackendBranch(branch: RuleBranch) {
     ...(branch.triggerEvent ? { trigger_event: branch.triggerEvent } : {}),
     object_type_id: branch.objectTypeId,
     condition: branch.condition,
-    action: toBackendAction(branch.action),
+    ...(branch.additionalActions?.length
+      ? { actions: [branch.action, ...branch.additionalActions].map(toBackendAction) }
+      : { action: toBackendAction(branch.action) }),
   };
 }
 

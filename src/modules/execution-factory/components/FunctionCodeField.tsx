@@ -29,6 +29,7 @@ type FunctionCodeFieldProps = {
   onMetadataApply?: (result: Extract<FunctionAiApplyResult, { type: "metadata" }>) => void;
   /** Hosts that render their own AI entry point hide this button. */
   showAiGenerate?: boolean;
+  sandboxTemplate?: () => string;
   value?: string;
 };
 
@@ -38,6 +39,7 @@ export function FunctionCodeField({
   onChange,
   onMetadataApply,
   showAiGenerate = true,
+  sandboxTemplate,
   value = "",
 }: FunctionCodeFieldProps) {
   const { t } = useTranslation();
@@ -45,6 +47,7 @@ export function FunctionCodeField({
   // Hosts such as the legacy operator form gate the page by their own resource, but generation
   // and ad-hoc runs are authorized on Function; hide what the backend would reject with 403.
   const { canExecuteAdhoc, canGenerate } = useFunctionCodeAccess();
+  const [sandboxInput, setSandboxInput] = useState<string>();
   const [executeOpen, setExecuteOpen] = useState(false);
   const [aiGenerateOpen, setAiGenerateOpen] = useState(false);
 
@@ -86,14 +89,18 @@ export function FunctionCodeField({
           </AppButton>
         ) : null}
         {canExecuteAdhoc ? (
-          <AppButton onClick={() => setExecuteOpen(true)}>
-            {t("executionFactory.runFunction")}
+          <AppButton onClick={() => {
+            setSandboxInput(sandboxTemplate?.());
+            setExecuteOpen(true);
+          }}>
+            {t(sandboxTemplate ? "knowledgeNetwork.functionRunStart" : "executionFactory.runFunction")}
           </AppButton>
         ) : null}
       </div>
       <CodeEditor height={320} language="python" onChange={onChange} value={value} />
       <FunctionExecuteModal
-        canGenerate={canGenerate}
+        canGenerate={canGenerate && !sandboxTemplate}
+        sandboxInput={sandboxInput}
         initialCode={value}
         onClose={() => setExecuteOpen(false)}
         open={canExecuteAdhoc && executeOpen}

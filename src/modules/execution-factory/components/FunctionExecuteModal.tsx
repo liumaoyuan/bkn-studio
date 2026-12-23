@@ -12,13 +12,14 @@ import { useTranslation } from "react-i18next";
 import { AppButton } from "@/framework/ui/common/AppButton";
 import { extractRequestErrorMessage } from "@/framework/request/error-message";
 import { FunctionAiGenerateModal } from "@/modules/execution-factory/components/FunctionAiGenerateModal";
-import { executeFunction } from "@/modules/execution-factory/services/function.service";
+import { executeFunction, executeFunctionInSandbox } from "@/modules/execution-factory/services/function.service";
 import type { FunctionExecuteResult } from "@/modules/execution-factory/types/function";
 
 type FunctionExecuteModalProps = {
   /** AI generation is authorized separately from running code. */
   canGenerate: boolean;
   initialCode?: string;
+  sandboxInput?: string;
   onClose: () => void;
   open: boolean;
 };
@@ -31,10 +32,12 @@ type ExecuteFormValues = {
 export function FunctionExecuteModal({
   canGenerate,
   initialCode,
+  sandboxInput,
   onClose,
   open,
 }: FunctionExecuteModalProps) {
   const { t } = useTranslation();
+  const sandbox = sandboxInput !== undefined;
   const [form] = Form.useForm<ExecuteFormValues>();
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -52,9 +55,9 @@ export function FunctionExecuteModal({
 
     form.setFieldsValue({
       code: initialCode ?? "def handler(event):\n    return event",
-      eventPayload: "{}",
+      eventPayload: sandboxInput ?? "{}",
     });
-  }, [form, initialCode, open]);
+  }, [form, initialCode, open, sandboxInput]);
 
   const handleExecute = async () => {
     setSubmitting(true);
@@ -69,8 +72,13 @@ export function FunctionExecuteModal({
         event = JSON.parse(values.eventPayload) as Record<string, unknown>;
       }
 
+      if (sandbox && (!event || typeof event !== "object" || Array.isArray(event))) {
+        setError(t("knowledgeNetwork.functionRunInvalid"));
+        return;
+      }
+      const run = sandbox ? executeFunctionInSandbox : executeFunction;
       setResult(
-        await executeFunction({
+        await run({
           code: values.code,
           event,
         }),
@@ -86,16 +94,17 @@ export function FunctionExecuteModal({
     <Modal
       confirmLoading={submitting}
       destroyOnHidden
-      okText={t("executionFactory.runFunction")}
+      okText={t(sandbox ? "knowledgeNetwork.functionRunStart" : "executionFactory.runFunction")}
       onCancel={onClose}
       onOk={() => {
         void handleExecute();
       }}
       open={open}
-      title={t("executionFactory.functionExecuteTitle")}
+      title={t(sandbox ? "knowledgeNetwork.functionDraftSandbox" : "executionFactory.functionExecuteTitle")}
       width={760}
     >
-      <Form form={form} layout="vertical">
+      {sandbox && <Alert type="info" showIcon message={t("knowledgeNetwork.functionDraftWarning")} />}
+      <Form form={form} layout="vertical" onValuesChange={() => { setResult(null); setError(null); }}>
         <Form.Item label={t("executionFactory.functionCode")} name="code">
           <Input.TextArea rows={8} />
         </Form.Item>
@@ -118,7 +127,7 @@ export function FunctionExecuteModal({
           }
           message={t("executionFactory.debugResultTitle")}
           showIcon
-          type={result.error ? "warning" : "success"}
+          type={result.error || result.exitCode ? "error" : "success"}
         />
       ) : null}
       <FunctionAiGenerateModal

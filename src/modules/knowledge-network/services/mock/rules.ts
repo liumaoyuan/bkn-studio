@@ -8,6 +8,7 @@
 import {
   renderRuleTemplate,
   ruleBranchSubjects,
+  ruleBranchActions,
 } from "@/modules/knowledge-network/lib/rule-action";
 import type {
   KnowledgeNetworkRule,
@@ -330,6 +331,7 @@ export function runMockRule(
       };
     }
     matched += 1;
+    const actions = ruleBranchActions(hit.branch).map((step) => previewMockAction(step, identity));
     branchCounts[String(hit.index)] = (branchCounts[String(hit.index)] ?? 0) + 1;
     return {
       instanceId: display,
@@ -337,7 +339,7 @@ export function runMockRule(
       matched: true,
       objectTypeId,
       branchIndex: hit.index,
-      action: previewMockAction(hit.branch.action, identity),
+      ...(actions.length === 1 ? { action: actions[0] } : { actions }),
     };
   });
 
@@ -481,15 +483,16 @@ export function executeMockRule(
       };
     }
     matched += 1;
-    const action = executeMockAction(hit.branch.action, identity);
-    counts[action.status] += 1;
+    const actions = ruleBranchActions(hit.branch).map((step) => executeMockAction(step, identity));
+    const status = actions.find((action) => action.status !== "succeeded")?.status ?? "succeeded";
+    counts[status] += 1;
     return {
       instanceId: display,
       instanceDisplay: display,
       matched: true,
       objectTypeId,
       branchIndex: hit.index,
-      action,
+      ...(actions.length === 1 ? { action: actions[0] } : { actions }),
     };
   });
 

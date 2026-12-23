@@ -74,6 +74,17 @@ describe("FunctionAiGenerateModal metadata auto-fill", () => {
     vi.clearAllMocks();
   });
 
+  it("does not apply code when the inferred contract fails review", async () => {
+    mocks.generateFunctionStream.mockResolvedValue({ content: CODE });
+    mocks.generateFunction.mockResolvedValue({ content: METADATA });
+    const onApply = vi.fn();
+    render(<FunctionAiGenerateModal autoFillMetadata onApply={onApply} onClose={vi.fn()} open
+      reviewMetadata={() => ({ error: "Input is outside the selected fields" })} />);
+    await generateAndApply();
+    expect(await screen.findByText("Input is outside the selected fields")).toBeInTheDocument();
+    expect(onApply).not.toHaveBeenCalled();
+  });
+
   it("applies the code first, then fills metadata from it", async () => {
     mocks.generateFunctionStream.mockResolvedValue({ content: CODE });
     mocks.generateFunction.mockResolvedValue({ content: METADATA });

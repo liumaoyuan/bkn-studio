@@ -129,19 +129,22 @@ export function ruleBranchObjectTypeIds(branches: RuleBranch[]): string[] {
   return ids;
 }
 
+export function ruleBranchActions(branch: Pick<RuleBranchDraft, "action" | "additionalActions">): RuleAction[] {
+  return branch.action ? [branch.action, ...(branch.additionalActions ?? [])] : [];
+}
+
 /**
  * Distinct action kinds the rule's branches produce, in branch order. A draft branch has no
  * action yet, and the list API omits `branches` entirely for a rule without any, so both cases
  * are tolerated and simply contribute nothing.
  */
 export function ruleBranchActionKinds(
-  branches: ReadonlyArray<{ action?: RuleAction }> | null | undefined,
+  branches: ReadonlyArray<Pick<RuleBranchDraft, "action" | "additionalActions">> | null | undefined,
 ): RuleActionKind[] {
   const kinds: RuleActionKind[] = [];
   for (const branch of branches ?? []) {
-    const kind = branch.action?.kind;
-    if (kind && !kinds.includes(kind)) {
-      kinds.push(kind);
+    for (const { kind } of ruleBranchActions(branch)) {
+      if (!kinds.includes(kind)) kinds.push(kind);
     }
   }
   return kinds;
@@ -169,7 +172,7 @@ export function ruleBranchSubjects(branches: RuleBranch[]): string[] {
 export function ruleInvolvedObjectTypeIds(rule: { branches: RuleBranch[] }): string[] {
   const ids = [
     ...ruleBranchSubjects(rule.branches),
-    ...rule.branches.map(({ action }) => action?.kind === "execute_operation"
+    ...rule.branches.flatMap(ruleBranchActions).map((action) => action.kind === "execute_operation"
       ? action.actionTypeId?.split(":")[2] || "" : ""),
     ...rule.branches.flatMap((branch) => collectRuleConditionObjectTypeIds(branch.condition)),
   ].filter(Boolean);
@@ -319,7 +322,9 @@ function relationActionError(
 function actionError(branch: RuleBranchDraft, context: RuleBranchValidationContext): string | null {
   const { t, actionTypes } = context;
   const action = branch.action;
-  if (!action) return t("knowledgeNetwork.ruleActionRequired");
+  if (!action || (action.kind === "execute_operation" && action.targetType === "action_type" && !action.actionTypeId)) {
+    return t("knowledgeNetwork.ruleActionRequired");
+  }
   if (action.kind !== "execute_operation" || action.targetType !== "action_type" ||
       !isFixedActionId(action.actionTypeId) || action.function) {
     return t("knowledgeNetwork.fixedLegacy");
@@ -378,6 +383,10 @@ export function validateRuleBranches(
     if (isEmptyRuleCondition(branch.condition)) {
       return t("knowledgeNetwork.ruleConditionRootRequired");
     }
+    if (branch.triggerEvent !== branches[0]?.triggerEvent ||
+        (branch.triggerEvent === "delete" && !supportsRuleSnapshot(branch.condition))) {
+      return t("knowledgeNetwork.ruleDeleteConditionInvalid");
+    }
     if (branch.onlyOnEnter && (branch.triggerEvent === "delete" || !supportsRuleTransition(branch.condition))) {
       return t("knowledgeNetwork.ruleTransitionUnsupported");
     }
@@ -395,9 +404,10 @@ export function validateRuleBranches(
     ) {
       return t("knowledgeNetwork.ruleBranchSubjectMismatch");
     }
-    const error = actionError(branch, context);
-    if (error) {
-      return error;
+    const actions = [branch.action, ...(branch.additionalActions ?? [])];
+    for (const [index, action] of actions.entries()) {
+      const error = actionError({ ...branch, action }, context);
+      if (error) return actions.length === 1 ? error : `#${index + 1} · ${error}`;
     }
   }
   return null;
@@ -439,14 +449,18 @@ export function ruleActionSummary(
 
 /** Match the subject snapshot operations supported by the rule worker. */
 export function supportsRuleTransition(condition: RuleCondition): boolean {
+  return supportsRuleSnapshot(condition, true);
+}
+
+function supportsRuleSnapshot(condition: RuleCondition, transition = false): boolean {
   if (condition.relation_type_id) return false;
   const op = condition.operation ?? "";
   if (condition.sub_conditions?.length) {
-    return (op === "and" || op === "or") && condition.sub_conditions.every(supportsRuleTransition);
+    return (op === "and" || op === "or") && condition.sub_conditions.every((item) => supportsRuleSnapshot(item, transition));
   }
   if (!condition.field) return false;
   if (["exist", "not_exist", "null", "not_null"].includes(op)) return true;
-  if (op === "==" || op === "!=") {
+  if (op === "==" || op === "!=" || (!transition && [">", ">=", "<", "<="].includes(op))) {
     return ["string", "number", "boolean"].includes(typeof condition.value);
   }
   return [">", ">=", "<", "<="].includes(op) && typeof condition.value === "number";

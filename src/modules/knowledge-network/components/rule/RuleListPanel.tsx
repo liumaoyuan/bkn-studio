@@ -9,7 +9,7 @@ import { fixedActionLabel } from "../../lib/fixed-action";
 import { PlusOutlined, ReloadOutlined, SearchOutlined } from "@ant-design/icons";
 import { Button, Empty, Input, Space, Table, Tag, Tooltip } from "antd";
 import type { TableProps } from "antd";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { useAppServices } from "@/framework/context/use-app-services";
@@ -21,9 +21,10 @@ import listStyles from "@/modules/knowledge-network/components/shared/ResourceLi
 import {
   RULE_ACTION_KIND_LABEL_KEYS,
   RULE_ACTION_KIND_TAG_COLORS,
+  ruleBranchActions,
   ruleInvolvedObjectTypeIds,
 } from "@/modules/knowledge-network/lib/rule-action";
-import { getKnowledgeNetworkObjectType } from "@/modules/knowledge-network/services/object-type.service";
+import { loadRuleObjectTypeNames } from "@/modules/knowledge-network/services/rule-object-type-names";
 import {
   deleteKnowledgeNetworkRules,
   listKnowledgeNetworkRules,
@@ -113,7 +114,6 @@ export function RuleListPanel({ networkId, networkName, onRulesChanged }: RuleLi
   const [detailRule, setDetailRule] = useState<KnowledgeNetworkRule | null>(null);
   const [formOpen, setFormOpen] = useState(false);
   const [editingRule, setEditingRule] = useState<KnowledgeNetworkRule | null>(null);
-  const objectTypeNameRequests = useRef(new Set<string>());
 
   const refresh = useCallback(() => setRefreshVersion((current) => current + 1), []);
 
@@ -129,8 +129,11 @@ export function RuleListPanel({ networkId, networkName, onRulesChanged }: RuleLi
       },
       { skipErrorToast: true },
     )
-      .then((result) => {
+      .then(async (result) => {
         if (cancelled) return;
+        const names = await loadRuleObjectTypeNames(networkId, result.entries);
+        if (cancelled) return;
+        setObjectTypeNames(names);
         setRules(result.entries);
         setRulesTotal(result.totalCount);
       })
@@ -147,30 +150,6 @@ export function RuleListPanel({ networkId, networkName, onRulesChanged }: RuleLi
       cancelled = true;
     };
   }, [debouncedKeyword, message, networkId, page, pageSize, refreshVersion]);
-
-  useEffect(() => {
-    const missing = [...new Set(rules.flatMap((rule) => ruleInvolvedObjectTypeIds(rule)))].filter(
-      (id) => id && !objectTypeNames[id] && !objectTypeNameRequests.current.has(id),
-    );
-    if (missing.length === 0) {
-      return;
-    }
-    let cancelled = false;
-    for (const id of missing) {
-      objectTypeNameRequests.current.add(id);
-      void getKnowledgeNetworkObjectType(networkId, id)
-        .then((item) => {
-          if (!cancelled && item) {
-            setObjectTypeNames((current) => ({ ...current, [id]: item.name }));
-          }
-        })
-        .catch(() => undefined)
-        .finally(() => objectTypeNameRequests.current.delete(id));
-    }
-    return () => {
-      cancelled = true;
-    };
-  }, [networkId, objectTypeNames, rules]);
 
   const confirmDelete = useCallback(
     (rule: KnowledgeNetworkRule) => {
@@ -207,7 +186,7 @@ export function RuleListPanel({ networkId, networkName, onRulesChanged }: RuleLi
         title: t("knowledgeNetwork.ruleActionKindColumnLabel"),
         width: 200,
         render: (_value, record) => {
-          const actions = new Map((record.branches ?? []).flatMap(({ action }) => {
+          const actions = new Map((record.branches ?? []).flatMap(ruleBranchActions).flatMap((action) => {
             if (!action) return [];
             const id = action.kind === "execute_operation" ? action.actionTypeId : undefined;
             const label = id?.startsWith("builtin:")
