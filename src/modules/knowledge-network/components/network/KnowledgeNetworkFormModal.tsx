@@ -60,6 +60,11 @@ export function KnowledgeNetworkFormModal({
     onCancel();
   };
 
+  const buildPayload = (values: FormValues): KnowledgeNetworkMutationPayload => ({
+    ...values,
+    tags: mode === "edit" ? (record?.tags ?? []) : [],
+  });
+
   return (
     <Modal
       cancelText={t("common.cancel")}
@@ -68,7 +73,7 @@ export function KnowledgeNetworkFormModal({
       onCancel={handleCancel}
       onOk={() => {
         void form.validateFields().then(async (values) => {
-          await onSubmit({ ...values, tags: mode === "edit" ? record?.tags ?? [] : [] });
+          await onSubmit(buildPayload(values));
           form.resetFields();
         });
       }}
@@ -84,7 +89,10 @@ export function KnowledgeNetworkFormModal({
         form={form}
         layout="vertical"
         onFinish={(values) => {
-          void onSubmit(values);
+          void (async () => {
+            await onSubmit(buildPayload(values));
+            form.resetFields();
+          })();
         }}
       >
         <Form.Item

@@ -84,7 +84,11 @@ import {
 import {
   chosenImportablePreflightRows,
   duplicatePreflightObjectTypes,
+  fullPreflightRowCount,
   initialPreflightSelection,
+  isNormalBatchImportable,
+  isWideMappingUnderrouted,
+  mergeableJoinColumn,
   orderPreflightRowsForReview,
   type PreflightSelectionMode,
 } from "@/modules/knowledge-network/components/data-import/data-import-preflight-selection";
@@ -133,7 +137,7 @@ function createBatchImportReport(
       objectTypeName: item.sheet || `#${index + 1}`,
       written: item.written,
       failed: item.failed,
-      bound: false,
+      bound: item.written > 0 && !item.error,
       error: item.error,
     })),
     issues: results.flatMap((item, index) =>
@@ -166,6 +170,7 @@ export function DataImportWizard({
   const [datasetTables, setDatasetTables] = useState<DataImportDatasetTable[]>([]);
   const [datasetTableId, setDatasetTableId] = useState("");
   const [batchImporting, setBatchImporting] = useState(false);
+  const [batchProgress, setBatchProgress] = useState("");
   const [batchResults, setBatchResults] = useState<BatchImportResult[]>([]);
   const [sheetName, setSheetName] = useState("");
   const [sourceMode, setSourceMode] = useState<"dataset" | "file" | "connection">("dataset");
@@ -222,6 +227,8 @@ export function DataImportWizard({
   const [sheetLinkApplyNotice, setSheetLinkApplyNotice] = useState("");
   const [sheetLinkApplyFailed, setSheetLinkApplyFailed] = useState(false);
   const [preflightSelectedIds, setPreflightSelectedIds] = useState<string[]>([]);
+  const [preflightLoading, setPreflightLoading] = useState(false);
+  const [showIncompatiblePreflight, setShowIncompatiblePreflight] = useState(false);
   const preferredDatasetTableIdRef = useRef("");
   const [preflightRows, setPreflightRows] = useState<
     {
@@ -265,6 +272,9 @@ export function DataImportWizard({
     setSheetLinkApplyFailed(false);
     setPreflightRows([]);
     setPreflightSelectedIds([]);
+    setPreflightLoading(false);
+    setShowIncompatiblePreflight(false);
+    setBatchProgress("");
     setRoutedTypeCount(0);
     setPropertyNames({});
     setWriteMode("replace");
@@ -691,6 +701,10 @@ export function DataImportWizard({
     if (!preview) {
       return;
     }
+    if (isWideMappingUnderrouted(preview.mapping.objects.length, routedTypeCount)) {
+      setError(t("knowledgeNetwork.dataImportWideUnderrouted"));
+      return;
+    }
     if (sourceMode === "dataset" && (!spaceId || !datasetId)) {
       return;
     }
@@ -925,9 +939,13 @@ export function DataImportWizard({
 
   /** 批量导入全部数据集：逐数据集/表预览 → 自动映射 → 导入，结果按表汇总。 */
   const handleBatchImportDatasets = async (datasetIds?: Iterable<string>) => {
-    const effectiveIds =
+    const allowedIds = new Set(
+      preflightRows.filter((row) => isNormalBatchImportable(row)).map((row) => row.id),
+    );
+    const requestedIds =
       datasetIds ??
-      preflightRows.filter((row) => row.rows > 0 && row.objects.length > 0).map((row) => row.id);
+      preflightRows.filter((row) => isNormalBatchImportable(row)).map((row) => row.id);
+    const effectiveIds = Array.from(requestedIds).filter((id) => allowedIds.has(id));
     const selected = new Set(Array.from(effectiveIds));
     const selectedDatasets = new Set(
       Array.from(selected, (value) => value.split("::")[0] || value),
@@ -937,10 +955,12 @@ export function DataImportWizard({
       return;
     }
     setBatchImporting(true);
+    setBatchProgress("");
     setBatchResults([]);
     setError("");
     const startedAtMs = Date.now();
     const results: BatchImportResult[] = [];
+    let currentStep = 0;
     try {
       for (const dataset of importDatasets) {
         const datasetTableList = dataset.tables?.length
@@ -950,6 +970,14 @@ export function DataImportWizard({
           ? datasetTableList.filter((table) => selected.has(`${dataset.id}::${table.id}`))
           : datasetTableList;
         for (const table of selectedTables.length > 0 ? selectedTables : [null]) {
+          currentStep += 1;
+          setBatchProgress(
+            t("knowledgeNetwork.dataImportBatchProgress", {
+              current: currentStep,
+              total: Math.max(selected.size, currentStep),
+              name: table?.displayName ? `${dataset.name} / ${table.displayName}` : dataset.name,
+            }),
+          );
           try {
             const datasetPreview = await previewDataImport({
               allowFallback: false,
@@ -1004,6 +1032,7 @@ export function DataImportWizard({
       setStep(2);
     } finally {
       setBatchImporting(false);
+      setBatchProgress("");
     }
   };
 
@@ -1017,7 +1046,9 @@ export function DataImportWizard({
     setSheetLinks([]);
     setSheetLinkApplyNotice("");
     setSheetLinkApplyFailed(false);
+    setShowIncompatiblePreflight(false);
     setPreflightOpen(true);
+    setPreflightLoading(true);
     const liveRelations = await listDataImportRelationMappings(networkId).catch(
       () => relationMappings,
     );
@@ -1061,12 +1092,15 @@ export function DataImportWizard({
           rows.push({
             id: rowId,
             name: rowName,
-            rows:
-              datasetPreview.stats?.rows ??
+            rows: fullPreflightRowCount(
+              table?.recordCount,
+              dataset.recordCount,
+              datasetPreview.stats?.rows,
               Object.values(datasetPreview.documents ?? {}).reduce(
                 (sum, docs) => sum + docs.length,
                 0,
               ),
+            ),
             objects: mapping.objects
               .filter((item) => item.fields.length > 0)
               .map((item) => item.objectTypeName),
@@ -1098,23 +1132,23 @@ export function DataImportWizard({
           });
         }
         setPreflightRows([...rows]);
-        setPreflightSelectedIds(initialPreflightSelection(rows, selectionMode));
       }
     }
     const importable = rows.filter((row) => row.objects.length > 0 && row.rows > 0);
+    setPreflightSelectedIds(initialPreflightSelection(rows, selectionMode));
     if (importable.length >= 2) {
-      void fetchSheetLinks({
+      const links = await fetchSheetLinks({
         spaceId,
         datasets: importable.map((row) => {
           const [datasetId, tableId] = row.id.split("::");
           return { datasetId, tableId, label: row.name };
         }),
-      })
-        .then((links) => setSheetLinks(links))
-        .catch(() => setSheetLinks([]));
+      }).catch(() => []);
+      setSheetLinks(links);
     } else {
       setSheetLinks([]);
     }
+    setPreflightLoading(false);
   };
 
   /** 批量导入：逐个工作表预览 → 自动映射 → 导入，结果按表汇总。 */
@@ -1123,7 +1157,7 @@ export function DataImportWizard({
     if (!networkId) return;
     const sources = datasetIds
       ? chosenImportablePreflightRows(preflightRows, datasetIds)
-      : preflightRows.filter((row) => row.objects.length > 0 && row.rows > 0);
+      : preflightRows.filter((row) => isNormalBatchImportable(row));
     if (sources.length < 2) return;
     setBatchImporting(true);
     setBatchResults([]);
@@ -1171,12 +1205,20 @@ export function DataImportWizard({
       return;
     }
     setBatchImporting(true);
+    setBatchProgress("");
     setBatchResults([]);
     setError("");
     const startedAtMs = Date.now();
     const results: BatchImportResult[] = [];
     try {
-      for (const table of datasetTables) {
+      for (const [tableIndex, table] of datasetTables.entries()) {
+        setBatchProgress(
+          t("knowledgeNetwork.dataImportBatchProgress", {
+            current: tableIndex + 1,
+            total: datasetTables.length,
+            name: table.displayName,
+          }),
+        );
         try {
           const sheetPreview = await previewDataImport({
             allowFallback: false,
@@ -1230,6 +1272,7 @@ export function DataImportWizard({
       setStep(2);
     } finally {
       setBatchImporting(false);
+      setBatchProgress("");
     }
   };
 
@@ -1743,11 +1786,15 @@ export function DataImportWizard({
   const preflightWideId = preflightWide?.id ?? "";
   const preflightWideName = preflightWide?.name ?? "";
   const duplicatePreflightObjects = duplicatePreflightObjectTypes(preflightRows);
-  const importablePreflightRows = preflightRows.filter(
-    (row) => row.objects.length > 0 && row.rows > 0,
-  );
+  const importablePreflightRows = preflightRows.filter((row) => isNormalBatchImportable(row));
   const selectedPreflightRows = chosenImportablePreflightRows(preflightRows, preflightSelectedIds);
   const orderedPreflightRows = orderPreflightRowsForReview(preflightRows);
+  const incompatiblePreflightRows = preflightRows.filter(
+    (row) => row.objects.length === 0 || row.rows === 0,
+  );
+  const visiblePreflightRows = showIncompatiblePreflight
+    ? orderedPreflightRows
+    : orderedPreflightRows.filter((row) => row.objects.length > 0 && row.rows > 0);
   const selectedPreflightDatasetIds = new Set(
     selectedPreflightRows.map((row) => row.id.split("::")[0] || row.id),
   );
@@ -1778,6 +1825,9 @@ export function DataImportWizard({
   const allImportableSelected =
     importablePreflightRows.length > 0 &&
     selectedPreflightRows.length === importablePreflightRows.length;
+  const mergeJoinColumn = preflightLoading
+    ? ""
+    : mergeableJoinColumn(selectedPreflightRows, sheetLinks);
 
   return (
     <Modal
@@ -1797,179 +1847,193 @@ export function DataImportWizard({
       width={860}
     >
       <p className={styles.intro}>{t("knowledgeNetwork.dataImportSubtitle")}</p>
-      <Steps current={step} items={steps} size="small" />
+      <Steps current={batchImporting ? 2 : step} items={steps} size="small" />
 
       {error ? <Alert className={styles.alert} message={error} showIcon type="error" /> : null}
 
       {step === 0 ? (
         <div className={styles.body}>
-          <label className={styles.field}>
-            <span className={styles.label}>{t("knowledgeNetwork.dataImportSourceType")}</span>
-            <Select
-              onChange={(value: "dataset" | "file" | "connection") => {
-                setSourceMode(value);
-              }}
-              options={[
-                { label: t("knowledgeNetwork.dataImportSourceDataset"), value: "dataset" },
-                { label: t("knowledgeNetwork.dataImportSourceFile"), value: "file" },
-                { label: t("knowledgeNetwork.dataImportSourceConnection"), value: "connection" },
-              ]}
-              value={sourceMode}
-            />
-          </label>
-          {sourceMode === "dataset" ? (
+          {batchImporting ? null : (
             <>
               <label className={styles.field}>
-                <span className={styles.label}>{t("knowledgeNetwork.dataImportSpace")}</span>
+                <span className={styles.label}>{t("knowledgeNetwork.dataImportSourceType")}</span>
                 <Select
-                  loading={loadingSpaces}
-                  onChange={(value: string) => setSpaceId(value)}
-                  options={spaces.map((item) => ({
-                    label: `${item.name}（${item.databaseLabel}）`,
-                    value: item.id,
-                  }))}
-                  placeholder={t("knowledgeNetwork.dataImportSpacePlaceholder")}
-                  value={spaceId || undefined}
-                />
-              </label>
-              <label className={styles.field}>
-                <span className={styles.label}>{t("knowledgeNetwork.dataImportDataset")}</span>
-                <Select
-                  disabled={!spaceId}
-                  loading={loadingDatasets}
-                  notFoundContent={
-                    loadingDatasets ? (
-                      <Spin size="small" />
-                    ) : (
-                      <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} />
-                    )
-                  }
-                  onChange={(value: string) => {
-                    preferredDatasetTableIdRef.current = "";
-                    setDatasetId(value);
+                  onChange={(value: "dataset" | "file" | "connection") => {
+                    setSourceMode(value);
                   }}
-                  options={datasets.map((item) => ({
-                    label: `${item.name}（${item.recordCount} 条）`,
-                    value: item.id,
-                  }))}
-                  placeholder={t("knowledgeNetwork.dataImportDatasetPlaceholder")}
-                  showSearch
-                  optionFilterProp="label"
-                  value={datasetId || undefined}
+                  options={[
+                    { label: t("knowledgeNetwork.dataImportSourceDataset"), value: "dataset" },
+                    { label: t("knowledgeNetwork.dataImportSourceFile"), value: "file" },
+                    {
+                      label: t("knowledgeNetwork.dataImportSourceConnection"),
+                      value: "connection",
+                    },
+                  ]}
+                  value={sourceMode}
                 />
               </label>
-              {datasetTables.length > 1 ? (
-                <label className={styles.field}>
-                  <span className={styles.label}>{t("knowledgeNetwork.dataImportSheet")}</span>
-                  <Select
-                    onChange={(value: string) => setDatasetTableId(value)}
-                    options={datasetTables.map((item) => ({
-                      label: `${item.displayName || "--"}（${item.recordCount} 条）`,
-                      value: item.id,
-                    }))}
-                    value={datasetTableId || undefined}
-                  />
-                  <span className={styles.metaText}>
-                    {t("knowledgeNetwork.dataImportSheetHint", { count: datasetTables.length })}
-                  </span>
-                </label>
-              ) : null}
-              {selectedDataset ? (
-                <div className={styles.datasetMeta}>
-                  <Tag>{selectedDataset.dataType}</Tag>
-                  <span className={styles.metaText}>
-                    {t("knowledgeNetwork.dataImportDatasetMeta", {
-                      count:
-                        datasetTables.find((item) => item.id === datasetTableId)?.recordCount ??
-                        selectedDataset.recordCount,
-                      table:
-                        datasetTables.find((item) => item.id === datasetTableId)?.displayName ||
-                        selectedDataset.targetTable ||
-                        "--",
-                    })}
-                  </span>
-                </div>
-              ) : null}
-            </>
-          ) : sourceMode === "connection" ? (
-            <>
-              <label className={styles.field}>
-                <span className={styles.label}>{t("knowledgeNetwork.dataImportConnection")}</span>
-                <Select
-                  loading={loadingConnections}
-                  onChange={(value: string) => setConnectionId(value)}
-                  options={connections.map((item) => ({
-                    label: item.database ? `${item.name}（${item.database}）` : item.name,
-                    value: item.id,
-                  }))}
-                  placeholder={t("knowledgeNetwork.dataImportConnectionPlaceholder")}
-                  value={connectionId || undefined}
-                />
-              </label>
-              <label className={styles.field}>
-                <span className={styles.label}>{t("knowledgeNetwork.dataImportTable")}</span>
-                <Select
-                  disabled={!connectionId}
-                  loading={loadingTables}
-                  notFoundContent={
-                    loadingTables ? (
-                      <Spin size="small" />
-                    ) : (
-                      <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} />
-                    )
-                  }
-                  onChange={(value: string) => setTableId(value)}
-                  options={tables.map((item) => ({
-                    label: item.sourceIdentifier
-                      ? `${item.name}（${item.sourceIdentifier}）`
-                      : item.name,
-                    value: item.id,
-                  }))}
-                  placeholder={t("knowledgeNetwork.dataImportTablePlaceholder")}
-                  showSearch
-                  optionFilterProp="label"
-                  value={tableId || undefined}
-                />
-              </label>
-            </>
-          ) : (
-            <>
-              <Upload.Dragger
-                accept=".xlsx,.xls,.csv,.tsv"
-                beforeUpload={(nextFile) => {
-                  setFile(nextFile);
-                  setFilePreview(null);
-                  return false;
-                }}
-                fileList={
-                  file ? [{ uid: file.name, name: file.name, status: "done" as const }] : []
-                }
-                maxCount={1}
-                onRemove={() => {
-                  setFile(null);
-                  setFilePreview(null);
-                }}
-              >
-                <p className="ant-upload-drag-icon">
-                  <UploadOutlined />
-                </p>
-                <p className="ant-upload-text">{t("knowledgeNetwork.dataImportFileHint")}</p>
-                <p className="ant-upload-hint">{t("knowledgeNetwork.dataImportFileAccept")}</p>
-              </Upload.Dragger>
-              {filePreview ? (
-                <div className={styles.datasetMeta}>
-                  <Tag color="blue">{filePreview.sheetName}</Tag>
-                  <span className={styles.metaText}>
-                    {t("knowledgeNetwork.dataImportFileMeta", { rows: filePreview.rows })}
-                  </span>
-                </div>
-              ) : null}
+              {sourceMode === "dataset" ? (
+                <>
+                  <label className={styles.field}>
+                    <span className={styles.label}>{t("knowledgeNetwork.dataImportSpace")}</span>
+                    <Select
+                      loading={loadingSpaces}
+                      onChange={(value: string) => setSpaceId(value)}
+                      options={spaces.map((item) => ({
+                        label: `${item.name}（${item.databaseLabel}）`,
+                        value: item.id,
+                      }))}
+                      placeholder={t("knowledgeNetwork.dataImportSpacePlaceholder")}
+                      value={spaceId || undefined}
+                    />
+                  </label>
+                  <label className={styles.field}>
+                    <span className={styles.label}>{t("knowledgeNetwork.dataImportDataset")}</span>
+                    <Select
+                      disabled={!spaceId}
+                      loading={loadingDatasets}
+                      notFoundContent={
+                        loadingDatasets ? (
+                          <Spin size="small" />
+                        ) : (
+                          <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} />
+                        )
+                      }
+                      onChange={(value: string) => {
+                        preferredDatasetTableIdRef.current = "";
+                        setDatasetId(value);
+                      }}
+                      options={datasets.map((item) => ({
+                        label: `${item.name}（${item.recordCount} 条）`,
+                        value: item.id,
+                      }))}
+                      placeholder={t("knowledgeNetwork.dataImportDatasetPlaceholder")}
+                      showSearch
+                      optionFilterProp="label"
+                      value={datasetId || undefined}
+                    />
+                  </label>
+                  {datasetTables.length > 1 ? (
+                    <label className={styles.field}>
+                      <span className={styles.label}>{t("knowledgeNetwork.dataImportSheet")}</span>
+                      <Select
+                        onChange={(value: string) => setDatasetTableId(value)}
+                        options={datasetTables.map((item) => ({
+                          label: `${item.displayName || "--"}（${item.recordCount} 条）`,
+                          value: item.id,
+                        }))}
+                        value={datasetTableId || undefined}
+                      />
+                      <span className={styles.metaText}>
+                        {t("knowledgeNetwork.dataImportSheetHint", { count: datasetTables.length })}
+                      </span>
+                    </label>
+                  ) : null}
+                  {selectedDataset ? (
+                    <div className={styles.datasetMeta}>
+                      <Tag>{selectedDataset.dataType}</Tag>
+                      <span className={styles.metaText}>
+                        {t("knowledgeNetwork.dataImportDatasetMeta", {
+                          count:
+                            datasetTables.find((item) => item.id === datasetTableId)?.recordCount ??
+                            selectedDataset.recordCount,
+                          table:
+                            datasetTables.find((item) => item.id === datasetTableId)?.displayName ||
+                            selectedDataset.targetTable ||
+                            "--",
+                        })}
+                      </span>
+                    </div>
+                  ) : null}
+                </>
+              ) : sourceMode === "connection" ? (
+                <>
+                  <label className={styles.field}>
+                    <span className={styles.label}>
+                      {t("knowledgeNetwork.dataImportConnection")}
+                    </span>
+                    <Select
+                      loading={loadingConnections}
+                      onChange={(value: string) => setConnectionId(value)}
+                      options={connections.map((item) => ({
+                        label: item.database ? `${item.name}（${item.database}）` : item.name,
+                        value: item.id,
+                      }))}
+                      placeholder={t("knowledgeNetwork.dataImportConnectionPlaceholder")}
+                      value={connectionId || undefined}
+                    />
+                  </label>
+                  <label className={styles.field}>
+                    <span className={styles.label}>{t("knowledgeNetwork.dataImportTable")}</span>
+                    <Select
+                      disabled={!connectionId}
+                      loading={loadingTables}
+                      notFoundContent={
+                        loadingTables ? (
+                          <Spin size="small" />
+                        ) : (
+                          <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} />
+                        )
+                      }
+                      onChange={(value: string) => setTableId(value)}
+                      options={tables.map((item) => ({
+                        label: item.sourceIdentifier
+                          ? `${item.name}（${item.sourceIdentifier}）`
+                          : item.name,
+                        value: item.id,
+                      }))}
+                      placeholder={t("knowledgeNetwork.dataImportTablePlaceholder")}
+                      showSearch
+                      optionFilterProp="label"
+                      value={tableId || undefined}
+                    />
+                  </label>
+                </>
+              ) : (
+                <>
+                  <Upload.Dragger
+                    accept=".xlsx,.xls,.csv,.tsv"
+                    beforeUpload={(nextFile) => {
+                      setFile(nextFile);
+                      setFilePreview(null);
+                      return false;
+                    }}
+                    fileList={
+                      file ? [{ uid: file.name, name: file.name, status: "done" as const }] : []
+                    }
+                    maxCount={1}
+                    onRemove={() => {
+                      setFile(null);
+                      setFilePreview(null);
+                    }}
+                  >
+                    <p className="ant-upload-drag-icon">
+                      <UploadOutlined />
+                    </p>
+                    <p className="ant-upload-text">{t("knowledgeNetwork.dataImportFileHint")}</p>
+                    <p className="ant-upload-hint">{t("knowledgeNetwork.dataImportFileAccept")}</p>
+                  </Upload.Dragger>
+                  {filePreview ? (
+                    <div className={styles.datasetMeta}>
+                      <Tag color="blue">{filePreview.sheetName}</Tag>
+                      <span className={styles.metaText}>
+                        {t("knowledgeNetwork.dataImportFileMeta", { rows: filePreview.rows })}
+                      </span>
+                    </div>
+                  ) : null}
+                </>
+              )}
             </>
           )}
+          {batchImporting && batchProgress ? (
+            <Alert className={styles.alert} message={batchProgress} showIcon type="info" />
+          ) : null}
           {batchResults.length > 0 ? (
             <div className={styles.batchSummary}>
               <div className={styles.batchTitle}>
-                {t("knowledgeNetwork.dataImportBatchDone", { count: batchResults.length })}
+                {batchImporting
+                  ? t("knowledgeNetwork.dataImportBatchProcessed", { count: batchResults.length })
+                  : t("knowledgeNetwork.dataImportBatchDone", { count: batchResults.length })}
               </div>
               {batchResults.map((item) => (
                 <div className={styles.batchRow} key={item.sheet}>
@@ -2034,10 +2098,10 @@ export function DataImportWizard({
             <AppButton
               disabled={
                 sourceMode === "dataset"
-                  ? !datasetId || (datasetTables.length > 1 && !datasetTableId)
+                  ? !datasetId || batchImporting || (datasetTables.length > 1 && !datasetTableId)
                   : sourceMode === "connection"
-                    ? !tableId
-                    : !file
+                    ? !tableId || batchImporting
+                    : !file || batchImporting
               }
               loading={previewing}
               onClick={() => void handlePreview()}
@@ -2520,7 +2584,7 @@ export function DataImportWizard({
         >
           <Checkbox
             checked={allImportableSelected}
-            disabled={importablePreflightRows.length === 0}
+            disabled={preflightLoading || importablePreflightRows.length === 0}
             indeterminate={selectedPreflightRows.length > 0 && !allImportableSelected}
             onChange={(event) =>
               setPreflightSelectedIds(
@@ -2542,53 +2606,75 @@ export function DataImportWizard({
             {t("knowledgeNetwork.dataImportPreflightRunning")}
           </div>
         ) : (
-          <div className={styles.preflightList}>
-            {orderedPreflightRows.map((row) => (
-              <div className={styles.preflightRow} key={row.id}>
-                <div className={styles.preflightName}>
-                  <Checkbox
-                    checked={preflightSelectedIds.includes(row.id)}
-                    disabled={row.objects.length === 0 || row.rows === 0}
-                    onChange={(event) =>
-                      setPreflightSelectedIds((current) =>
-                        event.target.checked
-                          ? Array.from(new Set([...current, row.id]))
-                          : current.filter((id) => id !== row.id),
-                      )
-                    }
-                  />
-                  <span>{row.name}</span>
-                </div>
-                <div className={styles.preflightMeta}>
-                  {t("knowledgeNetwork.dataImportPreflightRows", { rows: row.rows })}
-                  {" · "}
-                  {row.objects.length > 0
-                    ? t("knowledgeNetwork.dataImportPreflightObjects", {
-                        names: row.objects.join("、"),
-                      })
-                    : t("knowledgeNetwork.dataImportPreflightNoObjects")}
-                </div>
-                {row.zeroObjects.length > 0 ? (
-                  <div className={styles.preflightWarning}>
-                    {t("knowledgeNetwork.dataImportPreflightZero", {
-                      names: row.zeroObjects.join("、"),
-                    })}
-                  </div>
-                ) : null}
-                {visiblePreflightLinksForRow(row.id).map(({ link, other }) => (
-                  <p className={styles.preflightLink} key={`${row.id}:${link.column}:${other}`}>
-                    {t("knowledgeNetwork.dataImportSheetLink", {
-                      other,
-                      column: link.column,
-                      rate: Math.round(link.matchRate * 100),
-                    })}
-                  </p>
-                ))}
-                {row.error ? <div className={styles.preflightError}>{row.error}</div> : null}
+          <>
+            {preflightLoading ? (
+              <div className={styles.preflightLoading}>
+                {t("knowledgeNetwork.dataImportPreflightRunning")}
               </div>
-            ))}
-          </div>
+            ) : null}
+            <div className={styles.preflightList}>
+              {visiblePreflightRows.map((row) => (
+                <div className={styles.preflightRow} key={row.id}>
+                  <div className={styles.preflightName}>
+                    <Checkbox
+                      checked={preflightSelectedIds.includes(row.id)}
+                      disabled={preflightLoading || !isNormalBatchImportable(row)}
+                      onChange={(event) =>
+                        setPreflightSelectedIds((current) =>
+                          event.target.checked
+                            ? Array.from(new Set([...current, row.id]))
+                            : current.filter((id) => id !== row.id),
+                        )
+                      }
+                    />
+                    <span>{row.name}</span>
+                  </div>
+                  <div className={styles.preflightMeta}>
+                    {t("knowledgeNetwork.dataImportPreflightRows", { rows: row.rows })}
+                    {" · "}
+                    {row.objects.length > 0
+                      ? t("knowledgeNetwork.dataImportPreflightObjects", {
+                          names: row.objects.join("、"),
+                        })
+                      : t("knowledgeNetwork.dataImportPreflightNoObjects")}
+                  </div>
+                  {row.zeroObjects.length > 0 ? (
+                    <div className={styles.preflightWarning}>
+                      {t("knowledgeNetwork.dataImportPreflightZero", {
+                        names: row.zeroObjects.join("、"),
+                      })}
+                    </div>
+                  ) : null}
+                  {visiblePreflightLinksForRow(row.id).map(({ link, other }) => (
+                    <p className={styles.preflightLink} key={`${row.id}:${link.column}:${other}`}>
+                      {t("knowledgeNetwork.dataImportSheetLink", {
+                        other,
+                        column: link.column,
+                        rate: Math.round(link.matchRate * 100),
+                      })}
+                    </p>
+                  ))}
+                  {row.error ? <div className={styles.preflightError}>{row.error}</div> : null}
+                </div>
+              ))}
+            </div>
+          </>
         )}
+        {incompatiblePreflightRows.length > 0 ? (
+          <div style={{ marginTop: 8 }}>
+            <AppButton
+              onClick={() => setShowIncompatiblePreflight((current) => !current)}
+              size="small"
+              type="text"
+            >
+              {showIncompatiblePreflight
+                ? t("knowledgeNetwork.dataImportPreflightHideIncompatible")
+                : t("knowledgeNetwork.dataImportPreflightShowIncompatible", {
+                    count: incompatiblePreflightRows.length,
+                  })}
+            </AppButton>
+          </div>
+        ) : null}
         {preflightWideId ? (
           <p className={styles.preflightRecommend}>
             {t("knowledgeNetwork.dataImportPreflightWide", { name: preflightWideName })}
@@ -2644,20 +2730,21 @@ export function DataImportWizard({
             {t("knowledgeNetwork.dataImportCancel")}
           </AppButton>
           <AppButton
-            disabled={batchImporting || selectedPreflightRows.length === 0}
+            disabled={preflightLoading || batchImporting || selectedPreflightRows.length === 0}
             loading={batchImporting}
             onClick={() => {
               setPreflightOpen(false);
               void handleBatchImportDatasets(preflightSelectedIds);
             }}
             size="small"
+            type="primary"
           >
             {t("knowledgeNetwork.dataImportPreflightImportSelected", {
               count: selectedPreflightRows.length,
             })}
           </AppButton>
           <AppButton
-            disabled={batchImporting || importablePreflightRows.length === 0}
+            disabled={preflightLoading || batchImporting || importablePreflightRows.length === 0}
             loading={batchImporting}
             onClick={() => {
               setPreflightOpen(false);
@@ -2669,7 +2756,7 @@ export function DataImportWizard({
           </AppButton>
           {sheetLinkRelationResolution.candidates.length > 0 ? (
             <AppButton
-              disabled={batchImporting}
+              disabled={preflightLoading || batchImporting}
               loading={sheetLinkApplying}
               onClick={() => void handleApplySheetLinkRelations()}
               size="small"
@@ -2679,13 +2766,12 @@ export function DataImportWizard({
               })}
             </AppButton>
           ) : null}
-          {selectedPreflightRows.length >= 2 ? (
+          {mergeJoinColumn && selectedPreflightRows.length >= 2 ? (
             <AppButton
-              disabled={batchImporting}
+              disabled={preflightLoading || batchImporting}
               loading={batchImporting}
               onClick={() => void handleMergedImport(preflightSelectedIds)}
               size="small"
-              type="primary"
             >
               {t("knowledgeNetwork.dataImportPreflightMergeSelected", {
                 count: selectedPreflightRows.length,
@@ -2694,6 +2780,7 @@ export function DataImportWizard({
           ) : null}
           {preflightWideId ? (
             <AppButton
+              disabled={preflightLoading}
               onClick={() => {
                 const [wideDatasetId, wideTableId] = preflightWideId.split("::");
                 preferredDatasetTableIdRef.current = wideTableId ?? "";
@@ -2701,7 +2788,6 @@ export function DataImportWizard({
                 setDatasetId(wideDatasetId);
               }}
               size="small"
-              type="primary"
             >
               {t("knowledgeNetwork.dataImportPreflightUseWide")}
             </AppButton>

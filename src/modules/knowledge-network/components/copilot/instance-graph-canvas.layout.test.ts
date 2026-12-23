@@ -9,6 +9,7 @@ import { describe, expect, it } from "vitest";
 
 import {
   fitPositionsToCanvas,
+  organicLargeGraphLayout,
   placeNodeLabels,
   selectVisibleEdgeLabelIds,
 } from "./instance-graph-canvas.layout";
@@ -33,6 +34,70 @@ describe("fitPositionsToCanvas", () => {
     expect(width).toBeGreaterThanOrEqual(900);
     expect(centerX).toBeCloseTo(650, 0);
     expect(centerY).toBeCloseTo(280, 0);
+  });
+});
+
+describe("organicLargeGraphLayout", () => {
+  it("spreads a large connected graph across the canvas without dense overlap", () => {
+    const counts = [30, 74, 12, 24, 3, 34, 15, 5];
+    const nodes = counts.flatMap((count, typeIndex) =>
+      Array.from({ length: count }, (_, index) => ({
+        id: `node-${typeIndex}-${index}`,
+      })),
+    );
+    const edges = [
+      ...Array.from({ length: 74 }, (_, index) => ({
+        source: `node-1-${index}`,
+        target: `node-0-${index % 30}`,
+      })),
+      ...Array.from({ length: 74 }, (_, index) => ({
+        source: `node-1-${index}`,
+        target: `node-2-${index % 12}`,
+      })),
+      ...Array.from({ length: 34 }, (_, index) => ({
+        source: `node-5-${index}`,
+        target: `node-0-${index % 30}`,
+      })),
+      ...Array.from({ length: 15 }, (_, index) => ({
+        source: `node-6-${index}`,
+        target: `node-0-${index % 30}`,
+      })),
+      ...Array.from({ length: 24 }, (_, index) => ({
+        source: `node-3-${index}`,
+        target: `node-2-${index % 12}`,
+      })),
+      ...Array.from({ length: 24 }, (_, index) => ({
+        source: `node-3-${index}`,
+        target: `node-4-${index % 3}`,
+      })),
+      ...Array.from({ length: 30 }, (_, index) => ({
+        source: `node-0-${index}`,
+        target: `node-7-${index % 5}`,
+      })),
+    ];
+
+    const fitted = fitPositionsToCanvas(
+      organicLargeGraphLayout(nodes, edges, 1_386, 560),
+      1_386,
+      560,
+      { paddingY: 44 },
+    );
+    const points = Object.values(fitted);
+    let minimumDistance = Number.POSITIVE_INFINITY;
+    for (let left = 0; left < points.length; left += 1) {
+      for (let right = left + 1; right < points.length; right += 1) {
+        minimumDistance = Math.min(
+          minimumDistance,
+          Math.hypot(points[left].x - points[right].x, points[left].y - points[right].y),
+        );
+      }
+    }
+    const xs = points.map((point) => point.x);
+    const ys = points.map((point) => point.y);
+
+    expect(minimumDistance).toBeGreaterThan(36);
+    expect((Math.max(...xs) - Math.min(...xs)) / 1_386).toBeGreaterThan(0.7);
+    expect((Math.max(...ys) - Math.min(...ys)) / 560).toBeGreaterThan(0.65);
   });
 });
 

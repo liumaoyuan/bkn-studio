@@ -62,6 +62,7 @@ type InstanceGraphCanvasProps = {
   height?: number;
   initialOffsets?: Record<string, Position>;
   initialView?: { zoom: number; pan: Position };
+  isolatedContext?: "graph" | "frame";
   layoutEdges?: readonly InstanceGraphEdge[];
   layoutNodes?: readonly InstanceGraphNode[];
   nodes: readonly InstanceGraphNode[];
@@ -272,6 +273,7 @@ export function InstanceGraphCanvas({
   height = 540,
   initialOffsets = {},
   initialView,
+  isolatedContext = "graph",
   layoutEdges,
   layoutNodes,
   nodes,
@@ -296,6 +298,22 @@ export function InstanceGraphCanvas({
     [resolvedLayoutEdges, resolvedLayoutNodes],
   );
   const layoutPaddingY = layoutGraphData.nodes.length > 28 ? 44 : 96;
+  const layoutSignature = useMemo(
+    () =>
+      [
+        rootEntityId,
+        layoutPaddingY,
+        layoutGraphData.nodes.map((node) => node.id).join("\u0001"),
+        layoutGraphData.edges.map((edge) => `${edge.source}\u0002${edge.target}`).join("\u0001"),
+      ].join("\u0003"),
+    [layoutGraphData, layoutPaddingY, rootEntityId],
+  );
+  const rawLayoutRef = useRef<{
+    signature: string;
+    width: number;
+    height: number;
+    positions: Record<string, Position>;
+  } | null>(null);
   const svgRef = useRef<SVGSVGElement | null>(null);
   const dragRef = useRef<DragState | null>(null);
   const pointerSelectedNodeRef = useRef("");
@@ -322,30 +340,61 @@ export function InstanceGraphCanvas({
   }, [initialView]);
 
   useEffect(() => {
+    const stored = rawLayoutRef.current;
+    const sameTopology = stored?.signature === layoutSignature;
+    let rawPositions: Record<string, Position>;
+    if (sameTopology && stored) {
+      // 侧栏开合/窗口缩放只做等比映射，不重新跑力导向，避免整张图突然重排。
+      const scaleX = width / Math.max(1, stored.width);
+      const scaleY = height / Math.max(1, stored.height);
+      rawPositions =
+        scaleX === 1 && scaleY === 1
+          ? stored.positions
+          : Object.fromEntries(
+              Object.entries(stored.positions).map(([id, position]) => [
+                id,
+                { x: position.x * scaleX, y: position.y * scaleY },
+              ]),
+            );
+    } else {
+      rawPositions = organicLayout(
+        layoutGraphData.nodes,
+        layoutGraphData.edges,
+        rootEntityId,
+        width,
+        height,
+      );
+      rawLayoutRef.current = {
+        signature: layoutSignature,
+        width,
+        height,
+        positions: rawPositions,
+      };
+    }
     const next = fitPositionsToCanvas(
-      {
-        ...organicLayout(layoutGraphData.nodes, layoutGraphData.edges, rootEntityId, width, height),
-        ...initialOffsetsRef.current,
-      },
+      { ...rawPositions, ...initialOffsetsRef.current },
       width,
       height,
       { paddingY: layoutPaddingY },
     );
     setPositions(next);
-    setView({
-      x: initialViewRef.current?.pan.x ?? 0,
-      y: initialViewRef.current?.pan.y ?? 0,
-      zoom: initialViewRef.current?.zoom ?? 1,
-    });
-    setHoveredNodeId("");
+    if (!sameTopology) {
+      setView({
+        x: initialViewRef.current?.pan.x ?? 0,
+        y: initialViewRef.current?.pan.y ?? 0,
+        zoom: initialViewRef.current?.zoom ?? 1,
+      });
+      setHoveredNodeId("");
+      pointerSelectedNodeRef.current = "";
+    }
     setShowIsolatedNodes(defaultShowIsolatedNodes);
-    pointerSelectedNodeRef.current = "";
   }, [
     defaultShowIsolatedNodes,
     height,
     layoutGraphData.edges,
     layoutGraphData.nodes,
     layoutPaddingY,
+    layoutSignature,
     rootEntityId,
     width,
   ]);
@@ -363,20 +412,27 @@ export function InstanceGraphCanvas({
       return;
     }
     resetSeenRef.current = resetToken;
-    setPositions(
-      fitPositionsToCanvas(
-        organicLayout(layoutGraphData.nodes, layoutGraphData.edges, rootEntityId, width, height),
-        width,
-        height,
-        { paddingY: layoutPaddingY },
-      ),
+    const rawPositions = organicLayout(
+      layoutGraphData.nodes,
+      layoutGraphData.edges,
+      rootEntityId,
+      width,
+      height,
     );
+    rawLayoutRef.current = {
+      signature: layoutSignature,
+      width,
+      height,
+      positions: rawPositions,
+    };
+    setPositions(fitPositionsToCanvas(rawPositions, width, height, { paddingY: layoutPaddingY }));
     setView({ x: 0, y: 0, zoom: 1 });
   }, [
     height,
     layoutGraphData.edges,
     layoutGraphData.nodes,
     layoutPaddingY,
+    layoutSignature,
     resetToken,
     rootEntityId,
     width,
@@ -705,8 +761,17 @@ export function InstanceGraphCanvas({
             onClick={() => setShowIsolatedNodes((current) => !current)}
           >
             {showIsolatedNodes
-              ? t("knowledgeNetwork.instanceGraphHideIsolated")
-              : t("knowledgeNetwork.instanceGraphShowIsolated", { count: isolatedCount })}
+              ? t(
+                  isolatedContext === "frame"
+                    ? "knowledgeNetwork.instanceGraphHideFrameIsolated"
+                    : "knowledgeNetwork.instanceGraphHideIsolated",
+                )
+              : t(
+                  isolatedContext === "frame"
+                    ? "knowledgeNetwork.instanceGraphShowFrameIsolated"
+                    : "knowledgeNetwork.instanceGraphShowIsolated",
+                  { count: isolatedCount },
+                )}
           </button>
         ) : null}
         <button
@@ -937,8 +1002,18 @@ export function InstanceGraphCanvas({
         })}
         {isolatedCount
           ? showIsolatedNodes
-            ? ` · ${t("knowledgeNetwork.instanceGraphCanvasIsolated", { count: isolatedCount })}`
-            : ` · ${t("knowledgeNetwork.instanceGraphHiddenIsolated", { count: isolatedCount })}`
+            ? ` · ${t(
+                isolatedContext === "frame"
+                  ? "knowledgeNetwork.instanceGraphCanvasFrameIsolated"
+                  : "knowledgeNetwork.instanceGraphCanvasIsolated",
+                { count: isolatedCount },
+              )}`
+            : ` · ${t(
+                isolatedContext === "frame"
+                  ? "knowledgeNetwork.instanceGraphHiddenFrameIsolated"
+                  : "knowledgeNetwork.instanceGraphHiddenIsolated",
+                { count: isolatedCount },
+              )}`
           : ""}
       </div>
     </div>

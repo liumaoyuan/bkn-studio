@@ -91,3 +91,23 @@ it("rejects a text substitute or an unavailable action", () => {
       .toThrow("knowledgeNetwork.ruleAiActionMissing");
   }
 });
+
+it("retains ordered actions, mappings and transition settings when editing conditions", () => {
+  const { action, condition } = response("amount").branches[0];
+  const first = { ...action, parameters: [{ name: "orderId", value: { kind: "const", value: "another" } }] };
+  const branch = { objectTypeId: "order", condition, actions: [first, action], onlyOnEnter: true };
+  const { draft } = parseRuleAiDraft({ name: "Review", comment: "", branches: [branch] }, schema, t);
+  expect(draft.branches[0].additionalActions).toEqual([action]);
+  const plan = planRuleActions([{ objectTypeId: "order", keepActionFrom: 1 }], schema, draft, t);
+  const edited = applyRuleActionPlan({ branches: [{ objectTypeId: "order", condition }] }, plan, draft);
+  expect(edited?.branches).toMatchObject([branch]);
+});
+
+it("rejects a missing step or an unknown target in a later action", () => {
+  const row = response("amount").branches[0];
+  const target = row.action.actionTypeId;
+  const plan = planRuleActions([{ objectTypeId: "order", targetIds: [target, target] }], schema, current, t);
+  expect(applyRuleActionPlan({ branches: [row] }, plan, current)).toBeUndefined();
+  expect(() => planRuleActions([{ objectTypeId: "order", targetIds: [target, "missing"] }], schema, current, t))
+    .toThrow("knowledgeNetwork.ruleAiActionMissing");
+});

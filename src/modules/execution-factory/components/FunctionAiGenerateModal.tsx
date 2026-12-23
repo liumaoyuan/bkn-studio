@@ -6,7 +6,7 @@
  */
 
 import { Alert, Collapse, Form, Input, Modal, Select, Spin } from "antd";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 
 import { useAppServices } from "@/framework/context/use-app-services";
@@ -26,7 +26,12 @@ import {
   type FunctionAiApplyResult,
 } from "@/modules/execution-factory/utils/function-ai-content";
 
+type Metadata = Extract<FunctionAiApplyResult, { type: "metadata" }>;
+
 type FunctionAiGenerateModalProps = {
+  generationControls?: (busy: boolean) => ReactNode;
+  generationBlocked?: boolean;
+  reviewMetadata?: (metadata: Metadata | null) => { error?: string; preview?: ReactNode };
   /** Host-owned localized context prepended to the generation query; omitted by the factory's own entries. */
   aiGenerateContext?: string;
   /** After applying generated code, infer metadata and fill blank sibling fields. */
@@ -51,6 +56,9 @@ type GenerateOutcome = {
 
 export function FunctionAiGenerateModal({
   aiGenerateContext,
+  generationControls,
+  generationBlocked,
+  reviewMetadata,
   autoFillMetadata,
   initialCode,
   mode = "generate",
@@ -64,6 +72,7 @@ export function FunctionAiGenerateModal({
   const [applying, setApplying] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [inferred, setInferred] = useState<Metadata | null>(null);
   const [outcome, setOutcome] = useState<GenerateOutcome | null>(null);
   const [streamContent, setStreamContent] = useState("");
   const [reasoning, setReasoning] = useState("");
@@ -88,6 +97,15 @@ export function FunctionAiGenerateModal({
     () => (outcome ? parseFunctionAiContent(outcome.generateType, outcome.content) : null),
     [outcome],
   );
+
+  useEffect(() => () => abortRef.current?.abort(), []);
+
+  const review = applyResult?.type === "code" && reviewMetadata ? reviewMetadata(inferred) : null;
+  useEffect(() => {
+    setOutcome(null);
+    setInferred(null);
+    setError(null);
+  }, [aiGenerateContext]);
 
   // Show streaming code while generating and the final result afterward; metadata is JSON and functions are Python.
   const resultLanguage: CodeEditorLanguage =
@@ -148,6 +166,7 @@ export function FunctionAiGenerateModal({
 
   const handleGenerate = async () => {
     setSubmitting(true);
+    setInferred(null);
     setError(null);
     setOutcome(null);
     setStreamContent("");
@@ -190,6 +209,16 @@ export function FunctionAiGenerateModal({
           },
           controller.signal,
         );
+        if (reviewMetadata) {
+          const code = parseFunctionAiContent(values.type, generateResult.content ?? generateResult);
+          if (code?.type === "code") {
+            setReasoningOpen(false);
+            const result = await generateFunction({ code: code.code, type: "metadata_param_generator" });
+            controller.signal.throwIfAborted();
+            const metadata = parseFunctionAiContent("metadata_param_generator", result.content ?? result);
+            if (metadata?.type === "metadata") setInferred(metadata);
+          }
+        }
       } else {
         generateResult = await generateFunction(input);
       }
@@ -215,6 +244,13 @@ export function FunctionAiGenerateModal({
       return;
     }
 
+    if (review) {
+      if (review.error || !inferred) return;
+      onApply?.(applyResult);
+      onApply?.({ ...inferred, fillMode: "reviewed-parameters" });
+      onClose();
+      return;
+    }
     if (applyResult.type !== "code" || !autoFillMetadata) {
       onApply?.(applyResult);
       onClose();
@@ -274,6 +310,7 @@ export function FunctionAiGenerateModal({
             }))}
           />
         </Form.Item>
+        {generateType === "python_function_generator" && generationControls?.(submitting || applying)}
         {generateType === "python_function_generator" ? (
           <Form.Item
             label={t(`${modalKey}Query`)}
@@ -361,6 +398,8 @@ export function FunctionAiGenerateModal({
           />
         </div>
       ) : null}
+      {review?.preview}
+      {review?.error && <Alert type="error" showIcon message={review.error} style={{ marginBottom: 16 }} />}
       {outcome && !applyResult ? (
         <Alert
           message={t("executionFactory.functionAiGenerateUnusable")}
@@ -382,7 +421,7 @@ export function FunctionAiGenerateModal({
           {t("common.cancel")}
         </AppButton>
         <AppButton
-          disabled={applying || missingCode}
+          disabled={applying || missingCode || (generateType === "python_function_generator" && generationBlocked)}
           loading={submitting}
           onClick={() => {
             void handleGenerate();
@@ -393,6 +432,7 @@ export function FunctionAiGenerateModal({
         </AppButton>
         {applyResult ? (
           <AppButton
+            disabled={Boolean(review?.error)}
             loading={applying}
             onClick={() => {
               void handleApply();

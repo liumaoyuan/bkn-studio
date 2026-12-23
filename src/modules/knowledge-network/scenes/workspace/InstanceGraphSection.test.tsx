@@ -215,7 +215,7 @@ describe("InstanceGraphSection search", () => {
     );
 
     await waitFor(() => expect(loadInstanceGraphMock).toHaveBeenCalledWith("navy"));
-    expect(screen.getByRole("checkbox", { name: "按时间过滤关系" })).toBeDisabled();
+    expect(screen.getByRole("checkbox", { name: "按时间回放关系" })).toBeDisabled();
   });
 
   it("derives declared current-position relations from events and enables playback", async () => {
@@ -328,7 +328,7 @@ describe("InstanceGraphSection search", () => {
     );
 
     await waitFor(() => expect(loadInstanceGraphMock).toHaveBeenCalledWith("navy"));
-    expect(screen.getByRole("checkbox", { name: "按时间过滤关系" })).toBeChecked();
+    expect(screen.getByRole("checkbox", { name: "按时间回放关系" })).toBeChecked();
     expect(screen.queryByLabelText("节点：待命")).not.toBeInTheDocument();
     expect(screen.getAllByText(/第 1\/2 帧/).length).toBeGreaterThan(0);
     expect(screen.getAllByText(/本帧事件/).length).toBeGreaterThan(0);
@@ -350,7 +350,7 @@ describe("InstanceGraphSection search", () => {
     expect(screen.queryByLabelText("节点：待命")).not.toBeInTheDocument();
     expect(screen.getByLabelText("节点：出航")).toBeInTheDocument();
 
-    const timeToggle = screen.getByRole("checkbox", { name: "按时间过滤关系" });
+    const timeToggle = screen.getByRole("checkbox", { name: "按时间回放关系" });
     fireEvent.click(timeToggle);
     expect(timeToggle).not.toBeChecked();
     expect(expandEvents).not.toBeChecked();
@@ -360,4 +360,115 @@ describe("InstanceGraphSection search", () => {
     ).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "态势回放" })).toBeDisabled();
   }, 30000);
+
+  it("reveals nodes progressively during point-in-time replay", async () => {
+    loadInstanceGraphMock.mockResolvedValue({
+      nodes: [
+        {
+          id: "customer-1",
+          label: "李四",
+          objectTypeId: "customer",
+          objectTypeName: "客户",
+          row: {},
+        },
+        {
+          id: "order-1",
+          label: "SO20261211001",
+          objectTypeId: "order",
+          objectTypeName: "订单",
+          row: {},
+        },
+        {
+          id: "product-1",
+          label: "星云手机 X1",
+          objectTypeId: "product",
+          objectTypeName: "商品",
+          row: {},
+        },
+      ],
+      edges: [
+        {
+          id: "order-customer",
+          name: "关联",
+          relationTypeId: "rel_order_customer",
+          source: "order-1",
+          target: "customer-1",
+          validFrom: "2026-12-11T02:50:00.000Z",
+        },
+        {
+          id: "order-product",
+          name: "指向",
+          relationTypeId: "rel_order_product",
+          source: "order-1",
+          target: "product-1",
+          validFrom: "2026-12-12T02:50:00.000Z",
+        },
+      ],
+      objectTypes: [
+        { bound: true, id: "customer", instanceCount: 1, loaded: true, name: "客户" },
+        { bound: true, id: "order", instanceCount: 1, loaded: true, name: "订单" },
+        { bound: true, id: "product", instanceCount: 1, loaded: true, name: "商品" },
+      ],
+      relations: [
+        {
+          droppedKeys: 0,
+          edges: 1,
+          id: "rel_order_customer",
+          loaded: true,
+          name: "关联",
+          sourceObjectTypeId: "order",
+          sourceObjectTypeName: "订单",
+          targetObjectTypeId: "customer",
+          targetObjectTypeName: "客户",
+        },
+        {
+          droppedKeys: 0,
+          edges: 1,
+          id: "rel_order_product",
+          loaded: true,
+          name: "指向",
+          sourceObjectTypeId: "order",
+          sourceObjectTypeName: "订单",
+          targetObjectTypeId: "product",
+          targetObjectTypeName: "商品",
+        },
+      ],
+      stats: {
+        boundObjectTypes: 3,
+        connectableRelations: 2,
+        droppedKeys: 0,
+        edges: 2,
+        emptyRelations: 0,
+        instances: 3,
+        objectTypes: 3,
+        relations: 2,
+        truncated: false,
+        truncatedEdges: false,
+        truncatedInstances: false,
+      },
+    });
+
+    render(
+      <MemoryRouter>
+        <InstanceGraphSection networkId="orders" networkName="订单履约" />
+      </MemoryRouter>,
+    );
+
+    await waitFor(() => expect(loadInstanceGraphMock).toHaveBeenCalledWith("orders"));
+    const timeToggle = screen.getByRole("checkbox", { name: "按时间回放关系" });
+    fireEvent.click(timeToggle);
+    expect(timeToggle).toBeChecked();
+    expect(await screen.findByLabelText("节点：SO20261211001")).toBeInTheDocument();
+    expect(screen.getByLabelText("节点：李四")).toBeInTheDocument();
+    expect(screen.queryByLabelText("节点：星云手机 X1")).not.toBeInTheDocument();
+    expect(document.querySelectorAll("path[data-kind]")).toHaveLength(1);
+    expect(document.querySelector("path[data-kind]")).toHaveAttribute("data-validity", "open");
+
+    fireEvent.click(screen.getByRole("button", { name: "下一帧" }));
+    await waitFor(() => {
+      expect(screen.getAllByText(/第 2\/2 帧/).length).toBeGreaterThan(0);
+    });
+    expect(screen.getByLabelText("节点：星云手机 X1")).toBeInTheDocument();
+    expect(document.querySelectorAll("path[data-kind]")).toHaveLength(2);
+  }, 30_000);
 });

@@ -110,7 +110,8 @@ export const networkPart = {
   identifierRequired: "请输入知识网络 ID。",
   importButton: "导入",
   importFunctionConflict: "创建独立函数时发生标识或名称冲突，请重新导入。现有函数未被覆盖。",
-  importAutomationHint: "请只导入可信文件。随包函数会创建独立副本并绑定到目标知识网络，两种绑定方式均保留这些函数。已启用的规则可在数据变更时触发。",
+  importAutomationHint:
+    "请只导入可信文件。随包函数会创建独立副本并绑定到目标知识网络，两种绑定方式均保留这些函数。已启用的规则可在数据变更时触发。",
   importSkippedCapabilities: "知识网络已导入，有 {{count}} 项能力未能挂载，请在网络中检查。",
   importBindingPolicyDescription:
     "导入文件可能引用当前环境之外的数据源或工具。请选择如何处理这些绑定。",
@@ -294,6 +295,10 @@ export const networkPart = {
   instanceGraphHideIsolated: "隐藏孤立节点",
   instanceGraphHiddenIsolated: "已隐藏孤立节点 {{count}} 个",
   instanceGraphShowIsolated: "显示孤立节点（{{count}}）",
+  instanceGraphShowFrameIsolated: "显示当前帧未关联节点（{{count}}）",
+  instanceGraphHideFrameIsolated: "隐藏当前帧未关联节点",
+  instanceGraphCanvasFrameIsolated: "当前帧未关联 {{count}} 个",
+  instanceGraphHiddenFrameIsolated: "已隐藏当前帧未关联节点 {{count}} 个",
   instanceGraphTreeView: "层级视图",
   instanceGraphNetView: "网络视图",
   instanceGraphTreeHint: "按「下辖 / 隶属」关系生成可折叠的组织树",
@@ -323,8 +328,11 @@ export const networkPart = {
   instanceRelationEditorRecognizedValues: "最近一次识别原值",
   instanceRelationEditorRestore: "恢复识别原值",
   instanceRelationEditorRequired: "请选择关系类型、源实例和目标实例",
-  instanceGraphTimeToggle: "按时间过滤关系",
+  instanceGraphTimeToggle: "按时间回放关系",
+  instanceGraphTimeFilterHint:
+    "按当前时间展示已出现的实例和当时有效的关系；随着时间推进，新增节点会逐步出现。",
   instanceGraphTimeCount: "区间内 {{edges}} / {{total}} 条边",
+  instanceGraphTimePointCount: "当前时间 {{edges}} / {{total}} 条边",
   instanceGraphTimePoint: "时刻",
   instanceGraphTimeRange: "区间",
   instanceGraphTimeStart: "开始日期",
@@ -468,19 +476,21 @@ export const networkPart = {
   dataImportPreflightTitle: "智能导入预检",
   dataImportPreflightHint: "逐个数据集试映射，确认每个数据集会写入哪些对象类、哪些没有匹配字段。",
   dataImportPreflightDuplicate:
-    "发现多份可写入「{{names}}」的数据集，已优先选择最近入库的一份，请核对。",
+    "发现多份可写入「{{names}}」的数据集，已按同一入库批次优先勾选一组，请核对。",
   dataImportPreflightDuplicateHint:
     "请确认当前勾选的是希望导入的数据版本；如需其他版本，可手动取消或勾选。",
   dataImportPreflightRunning: "正在预检，请稍候…",
   dataImportPreflightSelectAll: "全选可导入数据集",
   dataImportPreflightSelected: "已选 {{selected}} / {{total}} 个数据集",
+  dataImportPreflightShowIncompatible: "显示不兼容数据集（{{count}} 个）",
+  dataImportPreflightHideIncompatible: "隐藏不兼容数据集",
   dataImportPreflightRows: "{{rows}} 行",
   dataImportPreflightObjects: "可写入：{{names}}",
   dataImportPreflightNoObjects: "无可写入对象类",
   dataImportPreflightZero: "无匹配字段（不会写入）：{{names}}",
   dataImportPreflightWide:
-    "「{{name}}」覆盖多个对象类，是宽表：建议单独导入它并在第 2 步配置关系映射，实例关系才能连上。",
-  dataImportPreflightUseWide: "用宽表导入（推荐）",
+    "检测到宽表「{{name}}」：它覆盖多个对象类，不参与普通批量导入；如需导入，请单独处理并在第 2 步配置关系映射。",
+  dataImportPreflightUseWide: "单独导入宽表",
   dataImportPreflightAll: "全部逐表导入",
   dataImportPreflightImportSelected: "导入所选（{{count}} 个）",
   dataImportPreflightMerge: "合并导入（自动连接列）",
@@ -503,6 +513,8 @@ export const networkPart = {
   dataImportSheetRelationApplyError: "已写入 {{applied}} 条，另有关系映射失败：{{error}}",
   dataImportBatchRunning: "批量导入中…",
   dataImportBatchDone: "批量导入完成（{{count}} 张表）",
+  dataImportBatchProcessed: "已处理 {{count}} 张表",
+  dataImportBatchProgress: "正在导入第 {{current}}/{{total}} 张表：{{name}}",
   dataImportBatchItem: "写入 {{written}} 行，失败 {{failed}} 行",
   dataImportSheetAll: "全部工作表（按行分派）",
   dataImportDatasetPlaceholder: "请选择要导入的数据集",
@@ -646,6 +658,8 @@ export const networkPart = {
     "检测到数据行分派到 {{count}} 个对象类，已自动勾选；如需调整可取消勾选。",
   dataImportRoutedHint_other:
     "检测到数据行分派到 {{count}} 个对象类，已自动勾选；如需调整可取消勾选。",
+  dataImportWideUnderrouted:
+    "该数据集匹配多个对象类，但当前数据行只会写入一个对象类，容易产生大量孤立实例；请返回检查目标对象和字段映射后再导入。",
   dataImportRoutingSummary:
     "共读取 {{total}} 行，分派到 {{types}} 个对象类并写入 {{assigned}} 条，跳过 {{skipped}} 行，去重 {{deduped}} 条。",
   dataImportDone: "完成",

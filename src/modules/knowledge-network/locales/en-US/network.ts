@@ -117,9 +117,12 @@ export const networkPart = {
     "Use lowercase letters, numbers, underscores, or hyphens. It must start with a letter or number.",
   identifierRequired: "Please enter a knowledge network ID.",
   importButton: "Import",
-  importFunctionConflict: "A name or ID conflict prevented creation of independent functions. Retry the import. Existing functions were preserved.",
-  importAutomationHint: "Only import trusted files. Both options create separate copies of bundled functions and bind them to the target network. Enabled rules can run on data changes.",
-  importSkippedCapabilities: "The network was imported. Check the {{count}} capabilities that could not be mounted.",
+  importFunctionConflict:
+    "A name or ID conflict prevented creation of independent functions. Retry the import. Existing functions were preserved.",
+  importAutomationHint:
+    "Only import trusted files. Both options create separate copies of bundled functions and bind them to the target network. Enabled rules can run on data changes.",
+  importSkippedCapabilities:
+    "The network was imported. Check the {{count}} capabilities that could not be mounted.",
   importBindingPolicyDescription:
     "The file may reference data sources or tools outside this environment. Choose how to handle those bindings.",
   importBindingPolicyDetachDescription:
@@ -312,6 +315,10 @@ export const networkPart = {
   instanceGraphHideIsolated: "Hide isolated nodes",
   instanceGraphHiddenIsolated: "{{count}} isolated nodes hidden",
   instanceGraphShowIsolated: "Show isolated nodes ({{count}})",
+  instanceGraphShowFrameIsolated: "Show nodes unlinked in this frame ({{count}})",
+  instanceGraphHideFrameIsolated: "Hide nodes unlinked in this frame",
+  instanceGraphCanvasFrameIsolated: "{{count}} unlinked in this frame",
+  instanceGraphHiddenFrameIsolated: "{{count}} nodes unlinked in this frame hidden",
   instanceGraphTreeView: "Tree view",
   instanceGraphNetView: "Network view",
   instanceGraphTreeHint: "Collapsible tree built from 下辖 / 隶属 relations",
@@ -341,8 +348,11 @@ export const networkPart = {
   instanceRelationEditorRecognizedValues: "Latest recognized values",
   instanceRelationEditorRestore: "Restore recognized values",
   instanceRelationEditorRequired: "Choose a relation type, source instance and target instance",
-  instanceGraphTimeToggle: "Filter relations by time",
+  instanceGraphTimeToggle: "Replay relations by time",
+  instanceGraphTimeFilterHint:
+    "Shows instances that have appeared by the selected time and the relations active then; new nodes appear as time advances.",
   instanceGraphTimeCount: "{{edges}} / {{total}} edges in range",
+  instanceGraphTimePointCount: "{{edges}} / {{total}} edges at this time",
   instanceGraphTimePoint: "Point",
   instanceGraphTimeRange: "Range",
   instanceGraphTimeStart: "Start date",
@@ -493,19 +503,21 @@ export const networkPart = {
   dataImportPreflightHint:
     "Dry-run each dataset to see which object types receive rows and which have no matched fields.",
   dataImportPreflightDuplicate:
-    "Multiple datasets can write to: {{names}}. The most recently ingested dataset has been selected; please review.",
+    "Multiple datasets can write to: {{names}}. One dataset group from the same ingestion batch has been selected; please review.",
   dataImportPreflightDuplicateHint:
     "Confirm that the selected datasets represent the version you want to import. You can change the selection manually.",
   dataImportPreflightRunning: "Checking datasets…",
   dataImportPreflightSelectAll: "Select all importable datasets",
   dataImportPreflightSelected: "{{selected}} of {{total}} datasets selected",
+  dataImportPreflightShowIncompatible: "Show incompatible datasets ({{count}})",
+  dataImportPreflightHideIncompatible: "Hide incompatible datasets",
   dataImportPreflightRows: "{{rows}} rows",
   dataImportPreflightObjects: "Writes to: {{names}}",
   dataImportPreflightNoObjects: "No object type to write",
   dataImportPreflightZero: "No matched fields (not written): {{names}}",
   dataImportPreflightWide:
-    '"{{name}}" covers multiple object types (wide table). Import it alone and configure relation mappings in step 2 so instance relations can be joined.',
-  dataImportPreflightUseWide: "Use wide table (recommended)",
+    '"{{name}}" covers multiple object types (wide table) and is excluded from regular batch import. Import it separately and configure relation mappings in step 2 if needed.',
+  dataImportPreflightUseWide: "Import wide table separately",
   dataImportPreflightMerge: "Merge & import (auto join key)",
   dataImportPreflightImportSelected: "Import selected ({{count}})",
   dataImportPreflightMergeSelected: "Merge selected ({{count}})",
@@ -531,6 +543,8 @@ export const networkPart = {
   dataImportPreflightAll: "Import all datasets one by one",
   dataImportBatchRunning: "Importing all sheets…",
   dataImportBatchDone: "Batch import done ({{count}} sheets)",
+  dataImportBatchProcessed: "{{count}} sheets processed",
+  dataImportBatchProgress: "Importing sheet {{current}} of {{total}}: {{name}}",
   dataImportBatchItem: "{{written}} written, {{failed}} failed",
   dataImportSheetAll: "All worksheets (row routing)",
   dataImportDatasetPlaceholder: "Select a dataset to import",
@@ -680,6 +694,8 @@ export const networkPart = {
     "Rows were routed to 1 object type and are selected automatically; uncheck to adjust.",
   dataImportRoutedHint_other:
     "Rows were routed to {{count}} object types and are selected automatically; uncheck to adjust.",
+  dataImportWideUnderrouted:
+    "This dataset matches multiple object types, but the rows would be written to only one. Return and review the target objects and field mappings before importing.",
   dataImportRoutingSummary:
     "{{total}} rows read, {{assigned}} written across {{types}} object types, {{skipped}} skipped, {{deduped}} deduped.",
   dataImportDone: "Done",

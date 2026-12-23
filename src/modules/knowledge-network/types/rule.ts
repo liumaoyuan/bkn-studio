@@ -110,6 +110,7 @@ export type RuleBranch = {
   objectTypeId: string;
   condition: RuleCondition;
   action: RuleAction;
+  additionalActions?: RuleAction[];
 };
 
 /**
@@ -217,6 +218,7 @@ export type RuleRunTraceEntry = {
   objectTypeId: string;
   branchIndex: number;
   action?: RuleActionPreview;
+  actions?: RuleActionPreview[];
 };
 
 export type RuleRunInstance = RuleRunTraceEntry & {
@@ -244,7 +246,7 @@ export type RuleRunResult = {
 /** Outcome of one action applied by a real execution. */
 export type RuleExecuteStatus = "succeeded" | "partial" | "failed" | "skipped" | "accepted";
 
-/** The real execution request: every matched instance runs its branch action. */
+/** The real execution request: every matched instance runs its branch actions. */
 export type RuleExecuteRequest = {
   branch?: string;
   /** The object type whose instances are evaluated; must be used by at least one branch. */
@@ -286,6 +288,7 @@ export type RuleExecuteInstanceResult = {
   objectTypeId: string;
   branchIndex: number;
   action?: RuleActionExecution;
+  actions?: RuleActionExecution[];
 };
 
 /**
@@ -315,7 +318,7 @@ export type RuleListResult = {
   totalCount: number;
 };
 
-/** The instance write that fired an automatic rule run. Deleting an instance does not trigger. */
+/** The instance write or manual request that started the run. */
 export type RuleRunLogTriggerEvent = "create" | "update" | "delete" | "manual";
 
 /**
@@ -350,6 +353,7 @@ export type RuleRunLog = {
   error?: string;
   /** The full backend execution result; its shape is versioned with the rule engine. */
   result?: unknown;
+  actionResults?: RuleActionExecution[];
   accountId?: string;
   accountType?: string;
   createTime: number;

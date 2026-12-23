@@ -14,7 +14,7 @@ import { useAppServices } from "@/framework/context/use-app-services";
 import { PermissionGate } from "@/framework/permission/PermissionGate";
 import { extractRequestErrorMessage } from "@/framework/request/error-message";
 import { AppButton } from "@/framework/ui/common/AppButton";
-import { FunctionAiGenerateModal } from "@/modules/execution-factory/components/FunctionAiGenerateModal";
+import { NetworkFunctionAiModal } from "./NetworkFunctionAiModal";
 import { FunctionDefinitionFields } from "@/modules/execution-factory/components/FunctionDefinitionFields";
 import { getToolDetail, updateTool } from "@/modules/execution-factory/services/tool.service";
 import type { FunctionParameterDef } from "@/modules/execution-factory/types/function-input";
@@ -253,12 +253,14 @@ export function FunctionEditDrawer({
               <Input.TextArea rows={2} />
             </Form.Item>
             <FunctionDefinitionFields
+              sandboxNetworkId={networkId}
               aiGenerateContext={aiGenerateContext}
               autoFillMetadata
               showAiGenerate={false}
             />
           </Form>
-          <FunctionAiGenerateModal
+          <NetworkFunctionAiModal
+            networkId={networkId}
             aiGenerateContext={aiGenerateContext}
             autoFillMetadata
             initialCode={code}

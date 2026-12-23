@@ -50,8 +50,12 @@ import { collectLinkedFlowNodeIds } from "@/modules/knowledge-network/services/i
 import { deleteInstanceRelation } from "@/modules/knowledge-network/services/instance-relations.service";
 import {
   advanceTimeline,
+  buildNodeVisibility,
+  edgeFirstVisibleTime,
   filterEdgesByTimeline,
+  filterEdgesByTimelineAndVisibility,
   nextTimelineSnapshot,
+  nodeVisibleAt,
   timelineBounds,
   timelinePlaybackSnapshots,
 } from "@/modules/knowledge-network/services/instance-graph.timeline";
@@ -288,10 +292,41 @@ export function InstanceGraphSection({ networkId }: Props) {
   const projectedGraph = projection?.graph ?? null;
   const projectedEventCount = projection?.eventCount ?? 0;
   const timelineEdges = useMemo(() => projectedGraph?.edges ?? [], [projectedGraph?.edges]);
-  const timeBounds = useMemo(() => timelineBounds(timelineEdges), [timelineEdges]);
+  const nodeVisibleFrom = useMemo(
+    () => buildNodeVisibility(projectedGraph?.nodes ?? [], timelineEdges),
+    [projectedGraph?.nodes, timelineEdges],
+  );
+  // 节点自身时间（如库存快照时间）可能晚于所有关系时间，需要补进播放帧里，
+  // 否则库存、仓库等快照节点永远不会在时间回放中出现。
+  const extraTimelineTimes = useMemo(() => {
+    let latestEdgeTime = Number.NEGATIVE_INFINITY;
+    for (const edge of timelineEdges) {
+      for (const value of [edge.validFrom, edge.validTo]) {
+        if (!value) continue;
+        const time = new Date(value).getTime();
+        if (Number.isFinite(time)) latestEdgeTime = Math.max(latestEdgeTime, time);
+      }
+    }
+    const extras = new Set<number>();
+    for (const time of nodeVisibleFrom.values()) {
+      if (typeof time === "number" && Number.isFinite(time) && time > latestEdgeTime) {
+        extras.add(time);
+      }
+    }
+    for (const edge of timelineEdges) {
+      if (edge.validFrom || edge.validTo) continue;
+      const time = edgeFirstVisibleTime(edge, nodeVisibleFrom);
+      if (time !== null && time > latestEdgeTime) extras.add(time);
+    }
+    return Array.from(extras).sort((left, right) => left - right);
+  }, [nodeVisibleFrom, timelineEdges]);
+  const timeBounds = useMemo(
+    () => timelineBounds(timelineEdges, Date.now(), extraTimelineTimes),
+    [extraTimelineTimes, timelineEdges],
+  );
   const timeSnapshots = useMemo(
-    () => timelinePlaybackSnapshots(timelineEdges, timeBounds),
-    [timelineEdges, timeBounds],
+    () => timelinePlaybackSnapshots(timelineEdges, timeBounds, extraTimelineTimes),
+    [extraTimelineTimes, timelineEdges, timeBounds],
   );
   const timeMin = timeSnapshots[0] ?? timeBounds.min;
   const timeMax = timeSnapshots[timeSnapshots.length - 1] ?? timeBounds.max;
@@ -303,7 +338,7 @@ export function InstanceGraphSection({ networkId }: Props) {
     const at = timeAt ?? timeMin;
     let index = 0;
     for (let cursor = 0; cursor < timeSnapshots.length; cursor += 1) {
-      if ((timeSnapshots[cursor] ?? Number.POSITIVE_INFINITY) <= at + 1000) {
+      if ((timeSnapshots[cursor] ?? Number.POSITIVE_INFINITY) <= at) {
         index = cursor;
       } else {
         break;
@@ -419,23 +454,35 @@ export function InstanceGraphSection({ networkId }: Props) {
   }, [typeFilterResetKey]);
 
   const timeEdges = useMemo(() => {
-    const edges = merged?.edges ?? [];
+    const edges = (merged?.edges ?? []).filter(
+      (edge) => edge.relationTypeId !== SHIP_CURRENT_AT_RELATION_ID,
+    );
     if (!timeEnabled) {
-      return edges.filter((edge) => edge.relationTypeId !== SHIP_CURRENT_AT_RELATION_ID);
+      return edges;
     }
-    return timeMode === "range"
-      ? filterEdgesByTimeline(edges, {
-          enabled: true,
-          mode: "range",
-          from: timeFrom ?? timeBounds.min,
-          to: timeTo ?? timeBounds.max,
-        })
-      : filterEdgesByTimeline(edges, {
-          enabled: true,
-          mode: "point",
-          at: timeAt ?? timeMin,
-        });
-  }, [merged?.edges, timeAt, timeBounds, timeEnabled, timeFrom, timeMin, timeMode, timeTo]);
+    // 按“节点出现时间 + 关系有效时间”展示当前帧子图：第一帧只有最早出现的
+    // 节点，随着时间推进逐步增长，到最后一帧恢复完整图谱。
+    const filter =
+      timeMode === "range"
+        ? {
+            enabled: true as const,
+            mode: "range" as const,
+            from: timeFrom ?? timeBounds.min,
+            to: timeTo ?? timeBounds.max,
+          }
+        : { enabled: true as const, mode: "point" as const, at: timeAt ?? timeMin };
+    return filterEdgesByTimelineAndVisibility(edges, nodeVisibleFrom, filter);
+  }, [
+    merged?.edges,
+    nodeVisibleFrom,
+    timeAt,
+    timeBounds,
+    timeEnabled,
+    timeFrom,
+    timeMin,
+    timeMode,
+    timeTo,
+  ]);
   const projectedTimeEdges = useMemo(() => {
     if (!timeEnabled) {
       return timelineEdges.filter((edge) => edge.relationTypeId !== SHIP_CURRENT_AT_RELATION_ID);
@@ -526,8 +573,8 @@ export function InstanceGraphSection({ networkId }: Props) {
     );
     return timelineEdges
       .filter((edge) => {
-        const start = edge.validFrom ? new Date(edge.validFrom).getTime() : Number.NaN;
-        return Number.isFinite(start) && Math.abs(start - activeFrameTime) <= 1000;
+        const start = edgeFirstVisibleTime(edge, nodeVisibleFrom);
+        return start !== null && Math.abs(start - activeFrameTime) <= 1000;
       })
       .map((edge) => {
         const evidence = extractInstanceEvidence(edge);
@@ -556,7 +603,7 @@ export function InstanceGraphSection({ networkId }: Props) {
           target: nodeById.get(edge.target)?.label ?? edge.target,
         };
       });
-  }, [activeFrameTime, merged, timeEnabled, timelineEdges]);
+  }, [activeFrameTime, merged, nodeVisibleFrom, timeEnabled, timelineEdges]);
   const currentFrameId = frameChangeItems.find((item) => item.frameId)?.frameId ?? "";
   const currentFrameEvidence =
     frameChangeItems.find((item) => item.frameId === currentFrameId && item.imageUrl) ??
@@ -633,7 +680,12 @@ export function InstanceGraphSection({ networkId }: Props) {
     if (!merged) {
       return [];
     }
-    const visibleNodeIds = new Set(filteredNodes.map((node) => node.id));
+    let baseNodes = filteredNodes;
+    if (timeEnabled) {
+      const cutoff = timeMode === "point" ? (timeAt ?? timeMin) : (timeTo ?? timeBounds.max);
+      baseNodes = baseNodes.filter((node) => nodeVisibleAt(nodeVisibleFrom, node.id, cutoff));
+    }
+    const visibleNodeIds = new Set(baseNodes.map((node) => node.id));
     if (focusOnly && selectedId) {
       visibleNodeIds.forEach((id) => {
         if (!relatedIds.has(id)) {
@@ -642,22 +694,38 @@ export function InstanceGraphSection({ networkId }: Props) {
       });
     }
     return merged.nodes.filter((node) => visibleNodeIds.has(node.id));
-  }, [filteredNodes, focusOnly, merged, relatedIds, selectedId]);
+  }, [
+    filteredNodes,
+    focusOnly,
+    merged,
+    nodeVisibleFrom,
+    relatedIds,
+    selectedId,
+    timeAt,
+    timeBounds.max,
+    timeEnabled,
+    timeMin,
+    timeMode,
+    timeTo,
+  ]);
 
+  // 回放时布局仍以完整（按搜索/对象类筛选后的）拓扑计算一次，
+  // 新增节点直接出现在预定位置，避免每帧重排导致节点乱跳。
+  const layoutSourceNodes = timeEnabled && !focusOnly ? filteredNodes : visibleNodes;
   const layoutEdges = useMemo(() => {
-    const visibleNodeIds = new Set(visibleNodes.map((node) => node.id));
+    const visibleNodeIds = new Set(layoutSourceNodes.map((node) => node.id));
     return (merged?.edges ?? []).filter(
       (edge) => visibleNodeIds.has(edge.source) && visibleNodeIds.has(edge.target),
     );
-  }, [merged?.edges, visibleNodes]);
+  }, [layoutSourceNodes, merged?.edges]);
 
   const visibleCanvasGraph = useMemo(() => {
     const visibleNodeIds = new Set(visibleNodes.map((node) => node.id));
     const edges = timeEdges.filter(
       (edge) => visibleNodeIds.has(edge.source) && visibleNodeIds.has(edge.target),
     );
-    return { edges, layoutEdges, nodes: visibleNodes };
-  }, [layoutEdges, timeEdges, visibleNodes]);
+    return { edges, layoutEdges, layoutNodes: layoutSourceNodes, nodes: visibleNodes };
+  }, [layoutEdges, layoutSourceNodes, timeEdges, visibleNodes]);
 
   const expand = useCallback(
     async (depth: 1 | 2 = 1) => {
@@ -759,8 +827,10 @@ export function InstanceGraphSection({ networkId }: Props) {
       locationLabel: target?.label ?? evidence.subLocation,
     };
   }, [merged, projectedTimeEdges, selected]);
-  const showFrameSummary = timeEnabled && timeMode === "point" && !selected && !selectedEdge;
-  const hasSidePanel = Boolean(selected || selectedEdge || showFrameSummary);
+  // 本帧事件面板按需展开（勾选「展开本帧事件」），不再一开启时间回放就挤占画布。
+  const showFrameSummary =
+    timeEnabled && timeMode === "point" && showFrameEvents && !selected && !selectedEdge;
+  const hasSidePanel = Boolean(selected || selectedEdge);
 
   const stats = merged?.stats;
 
@@ -1167,6 +1237,11 @@ export function InstanceGraphSection({ networkId }: Props) {
                 >
                   {t("knowledgeNetwork.instanceGraphTimeToggle")}
                 </Checkbox>
+                {timeEnabled ? (
+                  <span className={styles.legendCount}>
+                    {t("knowledgeNetwork.instanceGraphTimeFilterHint")}
+                  </span>
+                ) : null}
                 <Checkbox
                   checked={showFrameEvents && timeEnabled && timeMode === "point"}
                   disabled={!timeEnabled || timeMode !== "point"}
@@ -1205,12 +1280,12 @@ export function InstanceGraphSection({ networkId }: Props) {
                       <input
                         aria-label={t("knowledgeNetwork.instanceGraphTimeline")}
                         className={styles.timeSlider}
-                        max={timeMax}
-                        min={timeMin}
-                        onChange={(event) => setTimeAt(Number(event.target.value))}
-                        step={60 * 1000}
+                        max={Math.max(0, timeSnapshots.length - 1)}
+                        min={0}
+                        onChange={(event) => goToFrame(Number(event.target.value))}
+                        step={1}
                         type="range"
-                        value={timeAt ?? timeMin}
+                        value={activeFrameIndex}
                       />
                     ) : (
                       <>
@@ -1291,10 +1366,15 @@ export function InstanceGraphSection({ networkId }: Props) {
                       </AppButton>
                     ) : null}
                     <span className={styles.legendCount}>
-                      {t("knowledgeNetwork.instanceGraphTimeCount", {
-                        edges: timeEdges.length,
-                        total: merged?.edges.length ?? 0,
-                      })}
+                      {t(
+                        timeMode === "point"
+                          ? "knowledgeNetwork.instanceGraphTimePointCount"
+                          : "knowledgeNetwork.instanceGraphTimeCount",
+                        {
+                          edges: timeEdges.length,
+                          total: merged?.edges.length ?? 0,
+                        },
+                      )}
                     </span>
                   </>
                 ) : null}
@@ -1393,7 +1473,9 @@ export function InstanceGraphSection({ networkId }: Props) {
                 ) : (
                   <InstanceGraphCanvas
                     defaultShowIsolatedNodes={
-                      projectedEventCount > 0 || visibleCanvasGraph.edges.length === 0
+                      timeEnabled ||
+                      projectedEventCount > 0 ||
+                      visibleCanvasGraph.edges.length === 0
                     }
                     emphasizedNodeIds={emphasizedNodeIds}
                     edges={visibleCanvasGraph.edges}
@@ -1403,9 +1485,10 @@ export function InstanceGraphSection({ networkId }: Props) {
                     height={graphSize.height}
                     initialOffsets={layoutStore.offsets}
                     initialView={layoutStore.view}
+                    isolatedContext={timeEnabled && timeMode === "range" ? "frame" : "graph"}
                     key={networkId}
                     layoutEdges={visibleCanvasGraph.layoutEdges}
-                    layoutNodes={visibleCanvasGraph.nodes}
+                    layoutNodes={visibleCanvasGraph.layoutNodes}
                     nodes={visibleCanvasGraph.nodes}
                     onEdgeSelect={(edge) => {
                       setSelectedEdgeId(edge ? edge.id : null);

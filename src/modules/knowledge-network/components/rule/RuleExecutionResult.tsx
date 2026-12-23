@@ -126,7 +126,8 @@ function ActionDetail({ action }: { action: RuleActionExecution }) {
       {action.warnings && action.warnings.length > 0 ? (
         <Alert
           message={t("knowledgeNetwork.ruleExecuteWarnings", {
-            warnings: action.warnings.join(", "),
+            warnings: action.warnings.map((warning) => warning === "previous_action_failed"
+              ? t("knowledgeNetwork.rulePreviousActionFailed") : warning).join(", "),
           })}
           showIcon
           type="warning"
@@ -175,7 +176,7 @@ export function RuleExecutionResult({ result }: { result: RuleExecuteResult }) {
       {result.results.length === 0 ? (
         <Empty description={t("knowledgeNetwork.ruleExecuteNoResults")} />
       ) : (
-        <Table<RuleExecuteInstanceResult>
+        <Table<RuleExecuteInstanceResult & { step?: number }>
           columns={[
             {
               dataIndex: "instanceDisplay",
@@ -202,9 +203,14 @@ export function RuleExecutionResult({ result }: { result: RuleExecuteResult }) {
               key: "action",
               title: t("knowledgeNetwork.ruleActionLabel"),
               render: (_value, record) =>
-                record.action
-                  ? t(`knowledgeNetwork.${RULE_ACTION_KIND_LABEL_KEY[record.action.kind]}`)
-                  : t("knowledgeNetwork.ruleRunNoAction"),
+                record.action ? (
+                  <>
+                    {record.step && <Tag>#{record.step}</Tag>}
+                    {record.action.actionTypeId
+                      ? fixedActionLabel(record.action.actionTypeId, t)
+                      : t(`knowledgeNetwork.${RULE_ACTION_KIND_LABEL_KEY[record.action.kind]}`)}
+                  </>
+                ) : t("knowledgeNetwork.ruleRunNoAction"),
             },
             {
               key: "status",
@@ -214,14 +220,16 @@ export function RuleExecutionResult({ result }: { result: RuleExecuteResult }) {
               width: 110,
             },
           ]}
-          dataSource={result.results}
+          dataSource={result.results.flatMap((record) =>
+            record.actions?.length ? record.actions.map((action, i) => ({ ...record, action, step: i + 1 })) : [record],
+          )}
           expandable={{
             expandedRowRender: (record) =>
               record.action ? <ActionDetail action={record.action} /> : null,
             rowExpandable: (record) => Boolean(record.action),
           }}
           pagination={{ pageSize: 10 }}
-          rowKey={(record, index) => `${record.instanceId}-${index ?? 0}`}
+          rowKey={(record) => `${record.instanceId}-${record.step ?? 0}`}
           size="small"
         />
       )}

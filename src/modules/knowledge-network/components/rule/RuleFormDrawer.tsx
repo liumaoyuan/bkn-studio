@@ -78,6 +78,7 @@ export function RuleFormDrawer({
   const { message } = useAppServices();
   const [form] = Form.useForm<RuleFormValues>();
   const watchedBranches = Form.useWatch("branches", form);
+  const deleteRule = (watchedBranches ?? rule?.branches)?.[0]?.triggerEvent === "delete";
   const [submitting, setSubmitting] = useState(false);
   const [aiCurrent, setAiCurrent] = useState<RuleFormValues>();
   const [loadingCatalog, setLoadingCatalog] = useState(false);
@@ -228,9 +229,7 @@ export function RuleFormDrawer({
     }
 
     const payload: RuleMutationPayload = {
-      branches: rule?.branches[0]?.triggerEvent === "delete"
-        ? branchList.map((branch) => ({ ...branch, triggerEvent: "delete" }))
-        : branchList,
+      branches: branchList,
       comment: values.comment ?? "",
       level: rule?.level ?? "medium",
       name: values.name,
@@ -297,12 +296,12 @@ export function RuleFormDrawer({
         <Form.Item label={t("knowledgeNetwork.ruleDescriptionLabel")} name="comment">
           <Input.TextArea autoSize={{ maxRows: 4, minRows: 2 }} maxLength={1000} showCount />
         </Form.Item>
-        {rule?.branches[0]?.triggerEvent === "delete" && (
+        {deleteRule && (
           <Alert type="info" showIcon message={t("knowledgeNetwork.fixedDeleteTrigger")} />
         )}
         <Form.Item name="branches">
           <RuleBranchActionEditor
-            deleteRule={rule?.branches[0]?.triggerEvent === "delete"}
+            deleteRule={deleteRule}
             networkId={networkId}
             actionTypes={actionTypes}
             objectTypes={objectTypes}
@@ -316,6 +315,7 @@ export function RuleFormDrawer({
           catalog={{ actionTypes, functions: [], objectTypes, relations }}
           current={aiCurrent}
           editing={Boolean(rule)}
+          ruleId={rule?.id}
           networkId={networkId}
           networkName={networkName || networkId}
           onApply={(draft) => {

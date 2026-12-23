@@ -2599,7 +2599,7 @@ export const OntologyCopilotDrawer = forwardRef<
           persisted={stepsPersisted}
           running={analyzing}
           steps={analyzeSteps}
-          summary={analyzeSummary}
+          summary={draft ? summarizeIr(draft) : analyzeSummary}
         />
         <div className={styles.scrollArea}>
           {analyzeSteps.length === 0 ? (

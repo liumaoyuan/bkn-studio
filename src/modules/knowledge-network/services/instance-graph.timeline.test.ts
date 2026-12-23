@@ -7,11 +7,15 @@
 
 import { describe, expect, it } from "vitest";
 
-import type { InstanceGraphEdge } from "./instance-graph.service";
+import type { InstanceGraphEdge, InstanceGraphNode } from "./instance-graph.service";
 import {
   advanceTimeline,
+  buildNodeVisibility,
+  edgeFirstVisibleTime,
   filterEdgesByTimeline,
+  filterEdgesByTimelineAndVisibility,
   nextTimelineSnapshot,
+  nodeVisibleAt,
   timelineBounds,
   timelinePlaybackSnapshots,
   timelineSnapshots,
@@ -127,5 +131,118 @@ describe("instance graph timeline", () => {
     ]);
     expect(nextTimelineSnapshot(snapshots[0], snapshots, bounds.max)).toBe(snapshots[1]);
     expect(nextTimelineSnapshot(snapshots[2], snapshots, bounds.max)).toBe(snapshots[2]);
+  });
+
+  it("keeps base data visible from the start and reveals transaction nodes progressively", () => {
+    const nodes: Array<Pick<InstanceGraphNode, "id" | "row">> = [
+      {
+        id: "order-1",
+        row: {
+          created_at: "2026-12-11T10:50:00+08:00",
+          recorded_at: "2026-12-11T10:50:05+08:00",
+        },
+      },
+      {
+        id: "order-line-1",
+        row: {
+          created_at: "2026-12-11T10:51:52+08:00",
+          recorded_at: "2026-12-11T10:51:55+08:00",
+        },
+      },
+      { id: "customer-1", row: { recorded_at: "2026-12-18T08:00:00+08:00" } },
+      { id: "inventory-1", row: { snapshot_time: "2026-12-18T08:00:00+08:00" } },
+      { id: "warehouse-1", row: { recorded_at: "2026-12-18T08:00:00+08:00" } },
+    ];
+    const edges: InstanceGraphEdge[] = [
+      {
+        id: "order-customer",
+        name: "下单",
+        relationTypeId: "rel_order_customer",
+        source: "order-1",
+        target: "customer-1",
+        validFrom: "2026-12-11T10:50:05+08:00",
+      },
+      {
+        id: "order-line-order",
+        name: "属于",
+        relationTypeId: "rel_order_line_order",
+        source: "order-line-1",
+        target: "order-1",
+        validFrom: "2026-12-11T10:51:55+08:00",
+      },
+      {
+        id: "inventory-warehouse",
+        name: "存放于",
+        relationTypeId: "rel_inventory_warehouse",
+        source: "inventory-1",
+        target: "warehouse-1",
+      },
+    ];
+    const visibility = buildNodeVisibility(nodes, edges);
+    const firstFrame = new Date("2026-12-11T10:50:05+08:00").getTime();
+    const secondFrame = new Date("2026-12-11T10:51:55+08:00").getTime();
+
+    expect(nodes.filter((node) => nodeVisibleAt(visibility, node.id, firstFrame))).toEqual([
+      nodes[0],
+      nodes[2],
+      nodes[3],
+      nodes[4],
+    ]);
+    expect(
+      filterEdgesByTimelineAndVisibility(edges, visibility, {
+        enabled: true,
+        mode: "point",
+        at: firstFrame,
+      }).map((item) => item.id),
+    ).toEqual(["order-customer", "inventory-warehouse"]);
+
+    expect(nodes.filter((node) => nodeVisibleAt(visibility, node.id, secondFrame))).toHaveLength(5);
+    expect(
+      filterEdgesByTimelineAndVisibility(edges, visibility, {
+        enabled: true,
+        mode: "point",
+        at: secondFrame,
+      }).map((item) => item.id),
+    ).toEqual(["order-customer", "order-line-order", "inventory-warehouse"]);
+    expect(edgeFirstVisibleTime(edges[2], visibility)).toBeNull();
+  });
+
+  it("adds late node snapshot times to playback snapshots", () => {
+    const edges = [edge("first", "2026-12-11T10:50:05+08:00")];
+    const bounds = timelineBounds(edges);
+    const snapshotTime = new Date("2026-12-18T08:00:00+08:00").getTime();
+    const snapshots = timelinePlaybackSnapshots(edges, bounds, [snapshotTime]);
+
+    expect(snapshots).toContain(snapshotTime);
+    expect(snapshots[snapshots.length - 1]).toBe(snapshotTime);
+  });
+
+  it("recognizes creation timestamps across different field naming conventions", () => {
+    const nodes: Array<Pick<InstanceGraphNode, "id" | "row">> = [
+      { id: "zh-1", row: { 申请时间: "2025-03-01T08:00:00+08:00" } },
+      {
+        id: "camel-1",
+        row: {
+          createdAt: "2025-03-02T08:00:00+08:00",
+          updatedAt: "2025-03-09T08:00:00+08:00",
+        },
+      },
+      {
+        id: "base-1",
+        row: {
+          snapshotTime: "2025-03-10T08:00:00+08:00",
+          updatedAt: "2025-03-10T08:00:00+08:00",
+        },
+      },
+    ];
+    const visibility = buildNodeVisibility(nodes, []);
+    const firstDay = new Date("2025-03-01T08:00:00+08:00").getTime();
+    const secondDay = new Date("2025-03-02T08:00:00+08:00").getTime();
+
+    expect(nodes.filter((node) => nodeVisibleAt(visibility, node.id, firstDay))).toEqual([
+      nodes[0],
+      nodes[2],
+    ]);
+    expect(nodes.filter((node) => nodeVisibleAt(visibility, node.id, secondDay))).toHaveLength(3);
   });
 });

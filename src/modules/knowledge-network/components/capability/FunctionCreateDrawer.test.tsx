@@ -31,6 +31,15 @@ Object.defineProperty(window, "matchMedia", {
   })),
 });
 
+vi.mock("@/modules/knowledge-network/services/object-type.service", () => ({
+  listKnowledgeNetworkObjectTypes: vi.fn().mockResolvedValue([]),
+  getKnowledgeNetworkObjectTypeDetail: vi.fn(),
+}));
+
+vi.mock("@/modules/knowledge-network/services/relation-type.service", () => ({
+  listKnowledgeNetworkRelationTypes: vi.fn().mockResolvedValue([]),
+}));
+
 vi.mock("react-i18next", async (importOriginal) => ({
   ...(await importOriginal<typeof import("react-i18next")>()),
   useTranslation: () => ({ t: translate }),
@@ -98,6 +107,7 @@ describe("FunctionCreateDrawer AI context", () => {
     expect(context).toContain('"name":"Demo Network"');
     // Metadata auto-fill is scoped to the knowledge network create drawer.
     expect(mocks.definitionFieldsProps?.autoFillMetadata).toBe(true);
+    expect(mocks.definitionFieldsProps?.sandboxNetworkId).toBe("kn-1");
     // The drawer owns the only AI entry point, so the code field must not render its own.
     expect(mocks.definitionFieldsProps?.showAiGenerate).toBe(false);
   });
@@ -118,7 +128,7 @@ describe("FunctionCreateDrawer AI context", () => {
     const trigger = await screen.findByRole("button", {
       name: "executionFactory.functionAiGenerate",
     });
-    expect(mocks.aiGenerateModalProps?.open).toBe(false);
+    expect(mocks.aiGenerateModalProps).toBeUndefined();
 
     fireEvent.click(trigger);
 
@@ -136,6 +146,6 @@ describe("FunctionCreateDrawer AI context", () => {
     expect(
       screen.queryByRole("button", { name: "executionFactory.functionAiGenerate" }),
     ).toBeNull();
-    expect(mocks.aiGenerateModalProps?.open).toBe(false);
+    expect(mocks.aiGenerateModalProps).toBeUndefined();
   });
 });

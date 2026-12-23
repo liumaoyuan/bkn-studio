@@ -117,7 +117,7 @@ export function RuleActionEditor({
 
   return (
     <div className={styles.editor}>
-      {value && !selected && actionTypes.length > 0 && (
+      {value && (!action || action.actionTypeId) && !selected && actionTypes.length > 0 && (
         <Alert showIcon type="warning" message={t("knowledgeNetwork.fixedLegacy")} />
       )}
       {!manual && <Select

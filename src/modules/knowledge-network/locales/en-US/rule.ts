@@ -94,7 +94,7 @@ export const rulePart = {
   ruleAiModel: "Model",
   ruleAiRequest: "Rule requirements",
   ruleAiChanges: "Requested changes",
-  ruleAiNetworkHint: "{{count}} object types available. AI maps inputs to one built-in action per branch.",
+  ruleAiNetworkHint: "{{count}} object types available. AI can map inputs to multiple ordered actions per branch.",
   ruleAiGeneratePlaceholder:
     "Describe when the rule should match “{{name}}” and what should happen in each branch.",
   ruleAiEditPlaceholder:
@@ -108,6 +108,11 @@ export const rulePart = {
     "“{{subject}}” cannot directly reference “{{fields}}”. Review the adjusted message before applying.",
   ruleAiUnavailableValue: "(property unavailable)",
   ruleAiWorking: "Drafting a rule from the current network and form…",
+  ruleAiRelatedRules: "Enabled rules that may run if their conditions match the written object and event include {{names}}.",
+  ruleAiRelatedUnavailable: "Could not load existing rules. Review possible cascades before saving.",
+  ruleAiCascadeHint: "Instance changes may trigger other rules. Check the conditions and written fields.",
+  ruleAiRepeatHint: "A branch repeats an action with identical inputs. Check whether it should run twice.",
+  ruleDeleteConditionInvalid: "All branches need the same event. Delete triggers support only comparisons, existence and null checks on the subject.",
   ruleAiReview:
     "Applying replaces the form’s name, description and all branches. Review branch order and actions before saving.",
   ruleAiRetry: "Regenerate",
@@ -122,7 +127,7 @@ export const rulePart = {
   ruleAiUnknown: "Could not verify “{{value}}” in this network. Check the reference and try again.",
   workspaceRules: "Rules",
   ruleListDescription:
-    "Each branch selects an object type and condition, then runs one action when it matches.",
+    "Actions run in order for the first matching branch.",
   ruleUsageTipLabel: "How this is used",
   ruleCreateAction: "New rule",
   ruleCreateSubmit: "Create",
@@ -152,6 +157,10 @@ export const rulePart = {
   ruleBranchSubjectChangeDescription:
     "The object type of the first condition changed. Continuing resets this branch to the new first condition and clears its action.",
   ruleBranchSubjectChangeConfirm: "Continue",
+  ruleAddAction: "Add action",
+  ruleRemoveAction: "Remove action",
+  ruleActionOrderHint: "Actions run in order using values from the original match. Failure skips later actions without rolling back earlier writes.",
+  rulePreviousActionFailed: "Skipped because a previous action failed",
   ruleActionLabel: "Action",
   ruleActionRequired: "Configure the branch action",
   ruleActionKindText: "Return text",
