@@ -14,6 +14,7 @@ import { useTranslation } from "react-i18next";
 import { extractRequestErrorMessage } from "@/framework/request/error-message";
 import { AppButton } from "@/framework/ui/common/AppButton";
 import { TablePaginationBar } from "@/framework/ui/common/TablePaginationBar";
+import { fixedActionLabel } from "../../lib/fixed-action";
 import { RULE_ACTION_KIND_LABEL_KEY } from "@/modules/knowledge-network/components/rule/RuleActionPreview";
 import listStyles from "@/modules/knowledge-network/components/shared/ResourceListPanel.module.css";
 import { listKnowledgeNetworkRuleRunLogs } from "@/modules/knowledge-network/services/rule.service";
@@ -119,7 +120,19 @@ function RunLogDetail({ log }: { log: RuleRunLog }) {
           key: "result",
           label: t("knowledgeNetwork.ruleRunLogDetailResult"),
           children: resultJson ? (
-            <pre style={preStyle}>{resultJson}</pre>
+            <>
+              {log.actionResults?.map((step, index) => (
+                <div key={index} style={{ marginBottom: 6 }}>
+                  <StatusTag status={step.status} />
+                  #{index + 1} · {fixedActionLabel(step.actionTypeId, t)}
+                  {step.error && <Typography.Text type="danger"> · {step.error}</Typography.Text>}
+                  {step.warnings?.includes("previous_action_failed") && (
+                    <Typography.Text type="secondary"> · {t("knowledgeNetwork.rulePreviousActionFailed")}</Typography.Text>
+                  )}
+                </div>
+              ))}
+              <pre style={preStyle}>{resultJson}</pre>
+            </>
           ) : (
             <Typography.Text type="secondary">
               {t("knowledgeNetwork.ruleRunLogDetailResultEmpty")}

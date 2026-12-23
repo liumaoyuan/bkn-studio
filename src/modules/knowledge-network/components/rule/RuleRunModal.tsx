@@ -383,7 +383,9 @@ export function RuleRunModal({ mode, networkId, open, rule, onClose }: RuleRunMo
   const disabled = rule.status !== "enabled";
 
   const renderActionColumn = (_value: unknown, record: RuleRunTraceEntry) =>
-    traceActionSummary(record.action, (key, options) => t(key, options));
+    (record.actions ?? [record.action]).map((action) =>
+      traceActionSummary(action, (key, options) => t(key, options)),
+    ).join(" → ");
 
   return (
     <Modal
@@ -579,14 +581,17 @@ export function RuleRunModal({ mode, networkId, open, rule, onClose }: RuleRunMo
                   {
                     key: "action",
                     label: t("knowledgeNetwork.ruleActionLabel"),
-                    children: result.instance.action ? null : t("knowledgeNetwork.ruleRunNoAction"),
+                    children: result.instance.action || result.instance.actions?.length ? null : t("knowledgeNetwork.ruleRunNoAction"),
                   },
                 ]}
                 size="small"
               />
-              {result.instance.action ? (
-                <RuleActionPreview action={result.instance.action} />
-              ) : null}
+              {(result.instance.actions ?? [result.instance.action]).map((action, index) => action && (
+                <div key={index}>
+                  {result.instance?.actions && <Tag>#{index + 1}</Tag>}
+                  <RuleActionPreview action={action} />
+                </div>
+              ))}
             </>
           ) : null}
 

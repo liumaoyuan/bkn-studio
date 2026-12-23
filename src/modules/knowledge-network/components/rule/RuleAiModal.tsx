@@ -14,6 +14,7 @@ import {
   RULE_ACTION_KIND_LABEL_KEYS,
   RULE_ACTION_KIND_TAG_COLORS,
   ruleActionSummary,
+  ruleBranchActions,
 } from "@/modules/knowledge-network/lib/rule-action";
 import type {
   RuleAiCatalog,
@@ -31,6 +32,7 @@ type RuleAiModalProps = {
   catalog: RuleAiCatalog;
   current: RuleFormValues;
   editing: boolean;
+  ruleId?: string;
   networkId: string;
   networkName: string;
   onApply: (draft: RuleAiDraft) => void;
@@ -66,47 +68,53 @@ function DraftPreview({ catalog, draft }: { catalog: RuleAiCatalog; draft: RuleA
     <section className={styles.preview}>
       <Typography.Text strong>{draft.name}</Typography.Text>
       {draft.comment ? <div>{draft.comment}</div> : null}
-      {draft.branches.map(({ objectTypeId, condition, action }, index) => {
-        const summary =
-          action.kind === "execute_operation" && action.targetType === "action_type"
-            ? t("knowledgeNetwork.ruleActionSummaryExecuteActionType", {
-                actionType: catalog.actionTypes.find((item) => item.value === action.actionTypeId)
-                  ?.label,
-              })
-            : ruleActionSummary(action, (key, options) => t(key, options), { objectTypeName });
-        const mappings =
-          action.kind === "text"
-            ? []
-            : action.kind === "execute_operation"
-              ? action.parameters
-              : action.properties;
-        return (
-          <div className={styles.previewBranch} key={index}>
-            <div>
-              <Tag>{t("knowledgeNetwork.ruleBranchLabel", { index: index + 1 })}</Tag>
-              <Tag color={RULE_ACTION_KIND_TAG_COLORS[action.kind]}>
-                {t(RULE_ACTION_KIND_LABEL_KEYS[action.kind])}
-              </Tag>
-              <strong>{objectTypeName(objectTypeId)}</strong>
-            </div>
-            <code>{ruleConditionToText(condition, { relationName })}</code>
-            <div>
-              {summary}
-              {action.kind === "update_property" && action.updateTargetRelationTypeId
-                ? ` · ${relationName(action.updateTargetRelationTypeId)}`
-                : null}
-            </div>
-            {mappings.map((entry) => {
-              const name = "name" in entry ? entry.name : entry.property;
-              return (
-                <code key={name}>
-                  {name} ← {sourceText(entry.value)}
-                </code>
-              );
-            })}
+      {draft.branches.map((branch, index) => (
+        <div className={styles.previewBranch} key={index}>
+          <div>
+            <Tag>{t("knowledgeNetwork.ruleBranchLabel", { index: index + 1 })}</Tag>
+            <strong>{objectTypeName(branch.objectTypeId)}</strong>
+            {branch.onlyOnEnter && <Tag color="blue">{t("knowledgeNetwork.ruleOnlyOnEnter")}</Tag>}
+            {branch.triggerEvent === "delete" && <Tag color="orange">{t("knowledgeNetwork.ruleRunLogTriggerDelete")}</Tag>}
           </div>
-        );
-      })}
+          <code>{ruleConditionToText(branch.condition, { relationName })}</code>
+          {ruleBranchActions(branch).map((action, position) => {
+            const summary =
+              action.kind === "execute_operation" && action.targetType === "action_type"
+                ? t("knowledgeNetwork.ruleActionSummaryExecuteActionType", {
+                    actionType: catalog.actionTypes.find((item) => item.value === action.actionTypeId)
+                      ?.label,
+                  })
+                : ruleActionSummary(action, (key, options) => t(key, options), { objectTypeName });
+            const mappings =
+              action.kind === "text"
+                ? []
+                : action.kind === "execute_operation"
+                  ? action.parameters
+                  : action.properties;
+            return (
+              <div key={position}>
+                <Tag color={RULE_ACTION_KIND_TAG_COLORS[action.kind]}>
+                  #{position + 1} · {t(RULE_ACTION_KIND_LABEL_KEYS[action.kind])}
+                </Tag>
+                <div>
+                  {summary}
+                  {action.kind === "update_property" && action.updateTargetRelationTypeId
+                    ? ` · ${relationName(action.updateTargetRelationTypeId)}`
+                    : null}
+                </div>
+                {mappings.map((entry) => {
+                  const name = "name" in entry ? entry.name : entry.property;
+                  return (
+                    <code key={name}>
+                      {name} ← {sourceText(entry.value)}
+                    </code>
+                  );
+                })}
+              </div>
+            );
+          })}
+        </div>
+      ))}
       <Typography.Text type="secondary">{t("knowledgeNetwork.ruleAiReview")}</Typography.Text>
     </section>
   );
@@ -116,6 +124,7 @@ export function RuleAiModal({
   catalog,
   current,
   editing,
+  ruleId,
   networkId,
   networkName,
   onApply,
@@ -167,6 +176,7 @@ export function RuleAiModal({
         current,
         networkId,
         networkName,
+        ruleId,
         mode: editing ? "edit" : "create",
         modelName: model,
         request: request.trim(),

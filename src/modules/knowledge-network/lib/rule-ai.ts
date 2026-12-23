@@ -6,7 +6,7 @@
  */
 
 import type { FixedParameter } from "./fixed-action";
-import { renderRuleTemplate, validateRuleBranches } from "./rule-action";
+import { renderRuleTemplate, ruleBranchActions, validateRuleBranches } from "./rule-action";
 import {
   buildRuleScopeOptions,
   isRuleLogicalOperation,
@@ -16,7 +16,6 @@ import {
 } from "./rule-condition";
 import type {
   RuleAction,
-  RuleActionKind,
   RuleActionValueSource,
   RuleBranch,
   RuleBranchDraft,
@@ -93,9 +92,9 @@ function formatUnknownValue(value: unknown): string {
 
 type PlannedAction = {
   objectTypeId: string;
-  kind: RuleActionKind;
-  targetId?: string;
-  boxId?: string;
+  targetIds: string[];
+  triggerEvent: "change" | "delete";
+  onlyOnEnter?: boolean;
   keepActionFrom?: number;
 };
 
@@ -140,12 +139,23 @@ export function planRuleActions(
     ) {
       throw problem();
     }
-    const kind = original?.action?.kind ?? row.kind;
-    const { targetId, boxId } = original?.action ? actionTarget(original.action) : row;
-    if (kind !== "execute_operation" || boxId || typeof targetId !== "string" ||
-        !targetId.startsWith("builtin:")) throw problem();
-    if (!catalog.actionTypes.some((item) => item.value === targetId)) throw problem();
-    return { objectTypeId, kind, targetId, keepActionFrom };
+    const targets: unknown = original
+      ? ruleBranchActions(original).map((action) =>
+          action.kind === "execute_operation" && action.targetType === "action_type" ? action.actionTypeId : undefined)
+      : row.targetIds ?? (row.kind === "execute_operation" && !row.boxId ? [row.targetId] : []);
+    if (!Array.isArray(targets) || !targets.length) throw problem();
+    const targetIds = targets.map((id: unknown) => {
+      if (typeof id !== "string" || !id.startsWith("builtin:") ||
+          !catalog.actionTypes.some((item) => item.value === id)) throw problem();
+      return id;
+    });
+    const prior = original ?? current.branches[index];
+    const triggerEvent = row.triggerEvent ?? current.branches[0]?.triggerEvent ?? "change";
+    if (triggerEvent !== "delete" && triggerEvent !== "change") throw problem();
+    const onlyOnEnter = row.onlyOnEnter ?? (prior?.objectTypeId === objectTypeId ? prior.onlyOnEnter : undefined);
+    if (onlyOnEnter !== undefined && typeof onlyOnEnter !== "boolean") throw problem();
+    if (triggerEvent === "delete" && onlyOnEnter) throw problem();
+    return { objectTypeId, targetIds, keepActionFrom, triggerEvent, onlyOnEnter };
   });
 }
 
@@ -160,14 +170,18 @@ export function applyRuleActionPlan(
   for (const [index, expected] of plan.entries()) {
     const branch: unknown = result.branches[index];
     if (!isObject(branch) || branch.objectTypeId !== expected.objectTypeId) return undefined;
-    if (expected.keepActionFrom !== undefined) {
-      branches.push({ ...branch, action: current.branches[expected.keepActionFrom - 1].action });
-      continue;
+    const actions = expected.keepActionFrom !== undefined
+      ? ruleBranchActions(current.branches[expected.keepActionFrom - 1])
+      : branch.actions ?? [branch.action];
+    if (!Array.isArray(actions) || actions.length !== expected.targetIds.length) return undefined;
+    for (const [i, action] of actions.entries()) {
+      if (!isObject(action) || action.kind !== "execute_operation" || action.targetType !== "action_type" ||
+          actionTarget(action).targetId !== expected.targetIds[i]) return undefined;
     }
-    if (!isObject(branch.action) || branch.action.kind !== expected.kind) return undefined;
-    const target = actionTarget(branch.action);
-    if (target.targetId !== expected.targetId || target.boxId !== expected.boxId) return undefined;
-    branches.push(branch);
+    branches.push({
+      objectTypeId: branch.objectTypeId, condition: branch.condition, actions,
+      triggerEvent: expected.triggerEvent, onlyOnEnter: expected.onlyOnEnter ?? branch.onlyOnEnter,
+    });
   }
   return { ...result, branches };
 }
@@ -453,13 +467,20 @@ export function parseRuleAiDraft(result: JsonObject, schema: RuleAiSchema, t: Ru
     invalid();
   const branches = rows(result.branches).map((branch, index) => {
     const { objectTypeId } = branch;
-    if (typeof objectTypeId !== "string" || !isObject(branch.action) || !isObject(branch.condition))
-      invalid();
+    if (typeof objectTypeId !== "string" || !isObject(branch.condition)) invalid();
+    if (branch.onlyOnEnter !== undefined && typeof branch.onlyOnEnter !== "boolean") invalid();
+    if (branch.triggerEvent !== undefined && !["change", "delete"].includes(String(branch.triggerEvent))) invalid();
     const scopes = buildRuleScopeOptions(objectTypeId, schema.relations);
+    const steps = rows(branch.actions ?? [branch.action]);
+    if (!steps.length || (branch.actions !== undefined && branch.action !== undefined)) invalid();
+    const [first, ...rest] = steps.map((entry) => action(entry, scopes, objectTypeId, index));
     return {
       objectTypeId,
       condition: condition(branch.condition, scopes),
-      action: action(branch.action, scopes, objectTypeId, index),
+      action: first,
+      ...(rest.length ? { additionalActions: rest } : {}),
+      ...(branch.onlyOnEnter ? { onlyOnEnter: true } : {}),
+      ...(branch.triggerEvent === "delete" ? { triggerEvent: "delete" as const } : {}),
     };
   });
   const error = validateRuleBranches(branches, {

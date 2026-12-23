@@ -9,12 +9,9 @@ import { Descriptions } from "antd";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 
-import { ruleActionSummary, ruleBranchSubjects } from "@/modules/knowledge-network/lib/rule-action";
-import {
-  collectRuleConditionObjectTypeIds,
-  ruleConditionToText,
-} from "@/modules/knowledge-network/lib/rule-condition";
-import { getKnowledgeNetworkObjectType } from "@/modules/knowledge-network/services/object-type.service";
+import { ruleActionSummary, ruleBranchActions } from "@/modules/knowledge-network/lib/rule-action";
+import { ruleConditionToText } from "@/modules/knowledge-network/lib/rule-condition";
+import { loadRuleObjectTypeNames } from "@/modules/knowledge-network/services/rule-object-type-names";
 import { listKnowledgeNetworkRelationTypes } from "@/modules/knowledge-network/services/relation-type.service";
 import { formatTimestamp } from "@/modules/knowledge-network/services/shared/runtime";
 import type { KnowledgeNetworkRule } from "@/modules/knowledge-network/types/rule";
@@ -35,24 +32,11 @@ export function RuleOverviewPanel({ networkId, rule }: RuleOverviewPanelProps) {
   const [relationNames, setRelationNames] = useState<Record<string, string>>({});
 
   useEffect(() => {
-    const objectTypeIds = [
-      ...ruleBranchSubjects(rule.branches),
-      ...rule.branches.flatMap((branch) => collectRuleConditionObjectTypeIds(branch.condition)),
-    ].filter(Boolean);
-    const uniqueObjectTypeIds = [...new Set(objectTypeIds)];
-    if (uniqueObjectTypeIds.length === 0) {
-      return;
-    }
     let cancelled = false;
-    for (const objectTypeId of uniqueObjectTypeIds) {
-      void getKnowledgeNetworkObjectType(networkId, objectTypeId)
-        .then((record) => {
-          if (!cancelled && record) {
-            setObjectTypeNames((current) => ({ ...current, [objectTypeId]: record.name }));
-          }
-        })
-        .catch(() => undefined);
-    }
+    setObjectTypeNames({});
+    void loadRuleObjectTypeNames(networkId, [rule]).then((names) => {
+      if (!cancelled) setObjectTypeNames(names);
+    });
     return () => {
       cancelled = true;
     };
@@ -113,14 +97,15 @@ export function RuleOverviewPanel({ networkId, rule }: RuleOverviewPanelProps) {
                   {t("knowledgeNetwork.ruleBranchSubjectLabel")}：
                   {objectTypeName(branch.objectTypeId)}
                 </span>
+                {branch.triggerEvent === "delete" && <span>{t("knowledgeNetwork.ruleRunLogTriggerDelete")}</span>}
                 {branch.onlyOnEnter && <span>{t("knowledgeNetwork.ruleOnlyOnEnter")}</span>}
                 <code className={styles.expressionInline}>
                   {ruleConditionToText(branch.condition, { relationName }) || "--"}
                 </code>
                 <span className={styles.branchAction}>
-                  {ruleActionSummary(branch.action, (key, options) => t(key, options), {
-                    objectTypeName,
-                  })}
+                  {ruleBranchActions(branch).map((action) =>
+                    ruleActionSummary(action, (key, options) => t(key, options), { objectTypeName }),
+                  ).join(" → ")}
                 </span>
               </div>
             </div>
