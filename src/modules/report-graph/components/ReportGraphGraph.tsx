@@ -6,8 +6,10 @@
  */
 
 import { useEffect, useRef, useState } from "react";
+import { useTranslation } from "react-i18next";
 
 import { EmptyStatePanel } from "@/framework/ui/common/EmptyStatePanel";
+import { entityTypeLabel } from "@/modules/report-graph/scenes/display-labels";
 import {
   edgeTemporalState,
   type SharedTemporalContext,
@@ -299,6 +301,8 @@ export function ReportGraphGraph({
   temporalContext,
   temporalHint,
 }: ReportGraphGraphProps) {
+  const { t, i18n } = useTranslation();
+  const displayLocale = i18n.language || "zh-CN";
   const svgRef = useRef<SVGSVGElement | null>(null);
   const dragRef = useRef<DragState | null>(null);
   const pointerSelectedNodeRef = useRef("");
@@ -881,7 +885,10 @@ export function ReportGraphGraph({
                     );
                   })}
                   <title>
-                    {node.label} · {node.entity_type} · {node.status}
+                    {node.label} · {entityTypeLabel(node.entity_type, displayLocale)} ·{" "}
+                    {t(`reportGraph.status.${node.status}`, {
+                      defaultValue: node.status,
+                    })}
                   </title>
                 </g>
               );

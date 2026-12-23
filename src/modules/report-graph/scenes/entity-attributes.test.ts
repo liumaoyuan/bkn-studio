@@ -8,6 +8,11 @@
 import { describe, expect, it } from "vitest";
 
 import { buildEntityAttributeRows } from "@/modules/report-graph/scenes/entity-attributes";
+import {
+  entityTypeLabel,
+  modalityLabel,
+  sourceStanceLabel,
+} from "@/modules/report-graph/scenes/display-labels";
 import type { EvidenceView } from "@/modules/report-graph/types/report-graph";
 
 const evidence: EvidenceView = {
@@ -27,6 +32,48 @@ const evidence: EvidenceView = {
 };
 
 describe("buildEntityAttributeRows", () => {
+  it("localizes attribute names without rewriting stored values", () => {
+    expect(
+      buildEntityAttributeRows(
+        {
+          source: "deterministic_adapter",
+          deterministic: true,
+          deterministic_source: "structured_or_annotation",
+          crs: "WGS84",
+          geometry_type: "Polygon",
+          geometry_hash: "abc123",
+          _manual: true,
+        },
+        undefined,
+        "zh-CN",
+      ),
+    ).toEqual([
+      {
+        key: "crs",
+        name: "坐标系统",
+        value: "WGS84",
+        evidence: "",
+        evidenceId: "",
+        range: "",
+      },
+      {
+        key: "geometry_type",
+        name: "几何类型",
+        value: "Polygon",
+        evidence: "",
+        evidenceId: "",
+        range: "",
+      },
+    ]);
+  });
+
+  it("localizes domain enum labels for Chinese users", () => {
+    expect(entityTypeLabel("Organization", "zh-CN")).toBe("组织");
+    expect(modalityLabel("asserted", "zh-CN")).toBe("明确表述");
+    expect(sourceStanceLabel("own_assessment", "zh-CN")).toBe("本方研判");
+    expect(entityTypeLabel("Organization", "en-US")).toBe("Organization");
+  });
+
   it("flattens extracted attributes with evidence spans", () => {
     expect(
       buildEntityAttributeRows({

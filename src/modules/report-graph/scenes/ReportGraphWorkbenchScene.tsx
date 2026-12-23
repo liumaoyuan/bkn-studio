@@ -116,6 +116,11 @@ import {
   buildEntityAttributeRows,
   type EntityAttributeRow,
 } from "@/modules/report-graph/scenes/entity-attributes";
+import {
+  entityTypeLabel,
+  modalityLabel,
+  sourceStanceLabel,
+} from "@/modules/report-graph/scenes/display-labels";
 import { groupEntityMentions } from "@/modules/report-graph/scenes/entity-mentions";
 import { graphChangeMoments } from "@/modules/report-graph/scenes/graph-changes";
 import {
@@ -328,7 +333,8 @@ function businessTime(value: string | null | undefined) {
 }
 
 export function ReportGraphWorkbenchScene() {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
+  const displayLocale = i18n.language || "zh-CN";
   const navigate = useNavigate();
   const location = useLocation();
   const [activeTab, setActiveTab] = useState<TabKey>(() =>
@@ -469,6 +475,7 @@ export function ReportGraphWorkbenchScene() {
   const [showDerivedStates, setShowDerivedStates] = useState(true);
   const [graphScope, setGraphScope] = useState<GraphScope>("overview");
   const [selectedGraphAssertion, setSelectedGraphAssertion] = useState<AssertionView | null>(null);
+  const [selectedGraphAssertionIds, setSelectedGraphAssertionIds] = useState<string[]>([]);
   const [selectedGraphEvent, setSelectedGraphEvent] = useState<EventView | null>(null);
   const [sourceClaims, setSourceClaims] = useState<AssertionView[]>([]);
   const [sourceClaimsLoading, setSourceClaimsLoading] = useState(false);
@@ -509,7 +516,10 @@ export function ReportGraphWorkbenchScene() {
   const [deletingEntity, setDeletingEntity] = useState(false);
   const [assertionDeleteTarget, setAssertionDeleteTarget] =
     useState<AssertionView | null>(null);
+  const [assertionDeleteIds, setAssertionDeleteIds] = useState<string[]>([]);
   const [assertionDeleteReason, setAssertionDeleteReason] = useState("");
+  const [assertionDeleteAcknowledged, setAssertionDeleteAcknowledged] =
+    useState(false);
   const [deletingAssertion, setDeletingAssertion] = useState(false);
   const [mergeOpen, setMergeOpen] = useState(false);
   const [splitOpen, setSplitOpen] = useState(false);
@@ -578,9 +588,15 @@ export function ReportGraphWorkbenchScene() {
       });
   };
 
-  const showAssertionDetail = (assertion: AssertionView) => {
+  const showAssertionDetail = (
+    assertion: AssertionView,
+    assertionIds: string[] = [assertion.id],
+  ) => {
     sourceClaimsRequestIdRef.current += 1;
     setSelectedGraphAssertion(assertion);
+    setSelectedGraphAssertionIds(
+      assertionIds.length ? Array.from(new Set(assertionIds)) : [assertion.id],
+    );
     setSelectedGraphEvent(null);
     setSourceClaims([]);
     setSourceClaimsPage(1);
@@ -1125,33 +1141,6 @@ export function ReportGraphWorkbenchScene() {
     loadAllRef.current = loadAll;
   }, [loadAll]);
 
-  const refreshReviewViews = useCallback(async () => {
-    const results = await Promise.allSettled([
-      loadReports(reports.page),
-      loadReview(),
-      loadEntities(),
-      loadAssertions(),
-      loadTimeline(),
-      loadSync(true),
-    ]);
-    const failed = results.find(
-      (result): result is PromiseRejectedResult => result.status === "rejected",
-    );
-    if (failed) {
-      showError("reportGraph.errors.load", failed.reason);
-    }
-    setGraphRefreshToken((current) => current + 1);
-  }, [
-    loadAssertions,
-    loadEntities,
-    loadReports,
-    loadReview,
-    loadSync,
-    loadTimeline,
-    reports.page,
-    showError,
-  ]);
-
   const loadGraphCollections = useCallback(async () => {
     const requestId = ++graphCollectionsRequestIdRef.current;
     const items = await reportGraphService.listGraphCollections();
@@ -1169,6 +1158,37 @@ export function ReportGraphWorkbenchScene() {
     reportGraphService.setActiveGraph(candidate);
     return candidate;
   }, []);
+
+  const refreshGraphWorkspace = useCallback(async () => {
+    const results = await Promise.allSettled([
+      loadReports(reports.page),
+      loadEntities(),
+      loadAssertions(),
+      loadTimeline(),
+      loadReview(),
+      loadSync(true),
+      loadDerivedStates(),
+      loadGraphCollections(),
+    ]);
+    const failed = results.find(
+      (result): result is PromiseRejectedResult => result.status === "rejected",
+    );
+    setGraphRefreshToken((current) => current + 1);
+    if (failed) {
+      showError("reportGraph.errors.load", failed.reason);
+    }
+  }, [
+    loadAssertions,
+    loadDerivedStates,
+    loadEntities,
+    loadGraphCollections,
+    loadReports,
+    loadReview,
+    loadSync,
+    loadTimeline,
+    reports.page,
+    showError,
+  ]);
 
   useEffect(() => {
     let cancelled = false;
@@ -1350,6 +1370,9 @@ export function ReportGraphWorkbenchScene() {
     setTemporalContext(createDefaultTemporalContext());
     setGraphRootId("");
     setGraphOptions([]);
+    setSelectedGraphAssertion(null);
+    setSelectedGraphAssertionIds([]);
+    setSelectedGraphEvent(null);
   };
 
   const changeGraph = (value: string) => {
@@ -1369,6 +1392,9 @@ export function ReportGraphWorkbenchScene() {
     setGraphOptions([]);
     setSelectedEntity(null);
     setSelectedReport(null);
+    setSelectedGraphAssertion(null);
+    setSelectedGraphAssertionIds([]);
+    setSelectedGraphEvent(null);
   };
 
   const openReport = useCallback(
@@ -1983,7 +2009,7 @@ export function ReportGraphWorkbenchScene() {
         message.warning(t("reportGraph.review.savedSyncPending"));
       }
       removeReviewSelection(targetType, targetId);
-      await refreshReviewViews();
+      await refreshGraphWorkspace();
     } catch (error) {
       showError("reportGraph.errors.action", error);
     }
@@ -2009,7 +2035,7 @@ export function ReportGraphWorkbenchScene() {
       });
       message.success(t("reportGraph.review.reviewed"));
       removeReviewSelection("entity_alignment", sourceId, candidateEntityId);
-      await refreshReviewViews();
+      await refreshGraphWorkspace();
     } catch (error) {
       showError("reportGraph.errors.action", error);
     } finally {
@@ -2031,7 +2057,7 @@ export function ReportGraphWorkbenchScene() {
       });
       message.success(t("reportGraph.review.reviewed"));
       removeReviewSelection("event_alignment", item.id);
-      await refreshReviewViews();
+      await refreshGraphWorkspace();
     } catch (error) {
       showError("reportGraph.errors.action", error);
     }
@@ -2294,7 +2320,7 @@ export function ReportGraphWorkbenchScene() {
           }),
         );
       }
-      await refreshReviewViews();
+      await refreshGraphWorkspace();
     } catch (error) {
       showError("reportGraph.errors.action", error);
     } finally {
@@ -2359,7 +2385,11 @@ export function ReportGraphWorkbenchScene() {
   };
 
   const selectedEntityAttributeRows = selectedEntity
-    ? buildEntityAttributeRows(selectedEntity.attributes, selectedEntity.attribute_evidence)
+    ? buildEntityAttributeRows(
+        selectedEntity.attributes,
+        selectedEntity.attribute_evidence,
+        displayLocale,
+      )
     : [];
   const selectedEntityMentionGroups = selectedEntity
     ? groupEntityMentions(selectedEntity.mentions)
@@ -2463,14 +2493,8 @@ export function ReportGraphWorkbenchScene() {
       setCorrectionOpen(false);
       setCorrectionAssertion(null);
       setSelectedGraphAssertion(saved);
-      await Promise.all([
-        loadEntities(),
-        loadAssertions(),
-        loadTimeline(),
-        loadSync(true),
-        loadGraphCollections(),
-      ]);
-      setGraphRefreshToken((current) => current + 1);
+      setSelectedGraphAssertionIds([saved.id]);
+      await refreshGraphWorkspace();
     } catch (error) {
       showError("reportGraph.errors.action", error);
     }
@@ -2547,8 +2571,7 @@ export function ReportGraphWorkbenchScene() {
           if (selectedReport?.id === record.id) {
             setSelectedReport(null);
           }
-          setGraphRefreshToken((current) => current + 1);
-          await Promise.all([loadAll(), loadReview(), loadGraphCollections()]);
+          await refreshGraphWorkspace();
           message.success(t("reportGraph.reports.deleted"));
           if (result.storage_errors.length || result.sync?.failed) {
             message.warning(t("reportGraph.reports.deletePartial"));
@@ -2669,7 +2692,7 @@ export function ReportGraphWorkbenchScene() {
       title: t("reportGraph.entities.type"),
       dataIndex: "entity_type",
       width: 130,
-      render: (value: string) => <Tag>{value}</Tag>,
+      render: (value: string) => <Tag>{entityTypeLabel(value, displayLocale)}</Tag>,
     },
     {
       title: t("reportGraph.entities.columns.aliases"),
@@ -2771,8 +2794,10 @@ export function ReportGraphWorkbenchScene() {
       width: 180,
       render: (_, record) => (
         <Space direction="vertical" size={0}>
-          <Tag>{record.modality}</Tag>
-          <Typography.Text type="secondary">{record.source_stance}</Typography.Text>
+          <Tag>{modalityLabel(record.modality, displayLocale)}</Tag>
+          <Typography.Text type="secondary">
+            {sourceStanceLabel(record.source_stance, displayLocale)}
+          </Typography.Text>
           <Typography.Text type="secondary">
             {t("reportGraph.assertions.supportConflict", {
               support: record.support_count,
@@ -2830,7 +2855,9 @@ export function ReportGraphWorkbenchScene() {
             danger
             onClick={() => {
               setAssertionDeleteTarget(record);
+              setAssertionDeleteIds([record.id]);
               setAssertionDeleteReason("");
+              setAssertionDeleteAcknowledged(false);
             }}
             type="link"
           >
@@ -2888,12 +2915,17 @@ export function ReportGraphWorkbenchScene() {
       title: t("reportGraph.timeline.columns.modality"),
       dataIndex: "modality",
       width: 120,
-      render: (value: string | undefined, record) => value || record.status || "—",
+      render: (value: string | undefined, record) =>
+        value
+          ? modalityLabel(value, displayLocale)
+          : record.status || "—",
     },
     {
       title: t("reportGraph.timeline.columns.source"),
       dataIndex: "source_stance",
       width: 170,
+      render: (value: string | undefined) =>
+        value ? sourceStanceLabel(value, displayLocale) : "—",
     },
   ];
 
@@ -2910,6 +2942,7 @@ export function ReportGraphWorkbenchScene() {
       title: t("reportGraph.lexicon.columns.type"),
       dataIndex: "entity_type",
       width: 130,
+      render: (value: string) => entityTypeLabel(value, displayLocale),
     },
     {
       title: t("reportGraph.lexicon.columns.aliases"),
@@ -3074,14 +3107,7 @@ export function ReportGraphWorkbenchScene() {
         }),
       );
     }
-    await Promise.all([
-      loadReports(),
-      loadGraphCollections(),
-      loadEntities(),
-      loadAssertions(),
-      loadReview(),
-      loadSync(true),
-    ]);
+    await refreshGraphWorkspace();
   };
 
   const submitGraphCollection = async () => {
@@ -3158,8 +3184,7 @@ export function ReportGraphWorkbenchScene() {
       message.success(t("reportGraph.entities.merged"));
       setMergeOpen(false);
       setSelectedEntity(null);
-      await Promise.all([loadReports(reports.page), loadEntities(), loadReview(), loadSync(true)]);
-      setGraphRefreshToken((current) => current + 1);
+      await refreshGraphWorkspace();
     } catch (error) {
       showError("reportGraph.errors.action", error);
     }
@@ -3181,8 +3206,7 @@ export function ReportGraphWorkbenchScene() {
       message.success(t("reportGraph.entities.splitDone"));
       setSplitOpen(false);
       setSelectedEntity(null);
-      await Promise.all([loadReports(reports.page), loadEntities(), loadReview(), loadSync(true)]);
-      setGraphRefreshToken((current) => current + 1);
+      await refreshGraphWorkspace();
     } catch (error) {
       showError("reportGraph.errors.action", error);
     }
@@ -3205,16 +3229,7 @@ export function ReportGraphWorkbenchScene() {
       setEntityCorrectionOpen(false);
       setEntityEditTargetId("");
       setSelectedEntity(saved);
-      await Promise.all([
-        loadReports(reports.page),
-        loadReview(),
-        loadEntities(),
-        loadAssertions(),
-        loadTimeline(),
-        loadSync(true),
-        loadGraphCollections(),
-      ]);
-      setGraphRefreshToken((current) => current + 1);
+      await refreshGraphWorkspace();
     } catch (error) {
       showError("reportGraph.errors.action", error);
     }
@@ -3268,15 +3283,7 @@ export function ReportGraphWorkbenchScene() {
       message.success(t("reportGraph.entities.created"));
       setEntityCreateOpen(false);
       setSelectedEntity(created);
-      await Promise.all([
-        loadEntities(),
-        loadAssertions(),
-        loadTimeline(),
-        loadReview(),
-        loadSync(true),
-        loadGraphCollections(),
-      ]);
-      setGraphRefreshToken((current) => current + 1);
+      await refreshGraphWorkspace();
     } catch (error) {
       showError("reportGraph.errors.action", error);
     }
@@ -3301,13 +3308,7 @@ export function ReportGraphWorkbenchScene() {
       setEntityDeleteTarget(null);
       setEntityDeleteReason("");
       setSelectedEntity(null);
-      await Promise.all([
-        loadEntities(),
-        loadReview(),
-        loadSync(true),
-        loadGraphCollections(),
-      ]);
-      setGraphRefreshToken((current) => current + 1);
+      await refreshGraphWorkspace();
     } catch (error) {
       showError("reportGraph.errors.action", error);
     } finally {
@@ -3319,27 +3320,41 @@ export function ReportGraphWorkbenchScene() {
     if (!assertionDeleteTarget || !assertionDeleteReason.trim()) {
       return;
     }
+    const deleteIds = assertionDeleteIds.length
+      ? assertionDeleteIds
+      : [assertionDeleteTarget.id];
+    if (deleteIds.length > 1 && !assertionDeleteAcknowledged) {
+      return;
+    }
     setDeletingAssertion(true);
     try {
-      await reportGraphService.deleteAssertion(
-        assertionDeleteTarget.id,
-        assertionDeleteReason.trim(),
-      );
-      message.success(t("reportGraph.assertions.deleted"));
+      if (deleteIds.length > 1) {
+        await reportGraphService.deleteAssertions(
+          deleteIds,
+          assertionDeleteReason.trim(),
+        );
+        message.success(
+          t("reportGraph.assertions.deletedMany", {
+            count: deleteIds.length,
+          }),
+        );
+      } else {
+        await reportGraphService.deleteAssertion(
+          assertionDeleteTarget.id,
+          assertionDeleteReason.trim(),
+        );
+        message.success(t("reportGraph.assertions.deleted"));
+      }
       setAssertionDeleteTarget(null);
+      setAssertionDeleteIds([]);
       setAssertionDeleteReason("");
+      setAssertionDeleteAcknowledged(false);
       setSelectedGraphAssertion(null);
+      setSelectedGraphAssertionIds([]);
       if (selectedEntity) {
         await openEntity(selectedEntity.id);
       }
-      await Promise.all([
-        loadEntities(),
-        loadAssertions(),
-        loadTimeline(),
-        loadSync(true),
-        loadGraphCollections(),
-      ]);
-      setGraphRefreshToken((current) => current + 1);
+      await refreshGraphWorkspace();
     } catch (error) {
       showError("reportGraph.errors.action", error);
     } finally {
@@ -3457,7 +3472,12 @@ export function ReportGraphWorkbenchScene() {
               placeholder={t("reportGraph.entities.type")}
               value={entityType || undefined}
               onChange={(value) => setEntityType(value ?? "")}
-              options={capabilities?.entity_types.map((value) => ({ value, label: value })) ?? []}
+              options={
+                capabilities?.entity_types.map((value) => ({
+                  value,
+                  label: entityTypeLabel(value, displayLocale),
+                })) ?? []
+              }
             />
             <Select
               allowClear
@@ -3762,7 +3782,10 @@ export function ReportGraphWorkbenchScene() {
               onChange={(value) => void openGraph(value)}
               options={graphOptions.map((item) => ({
                 value: item.id,
-                label: `${item.canonical_name} · ${item.entity_type}`,
+                label: `${item.canonical_name} · ${entityTypeLabel(
+                  item.entity_type,
+                  displayLocale,
+                )}`,
               }))}
             />
             <Segmented
@@ -3779,12 +3802,6 @@ export function ReportGraphWorkbenchScene() {
                 }
               }}
             />
-            <Button onClick={openEntityCreator}>
-              {t("reportGraph.entities.createTitle")}
-            </Button>
-            <Button disabled={!entities.entries.length} onClick={openAssertionCreator}>
-              {t("reportGraph.assertions.createTitle")}
-            </Button>
             <Button loading={graphLoading} type="primary" onClick={refreshGraph}>
               {t("reportGraph.actions.refresh")}
             </Button>
@@ -4025,6 +4042,14 @@ export function ReportGraphWorkbenchScene() {
             onChange={setTemporalContext}
           />
           <div className={styles.graphCanvasWrap}>
+            <Space className={styles.graphCreateActions} size="small">
+              <Button onClick={openEntityCreator}>
+                {t("reportGraph.entities.createTitle")}
+              </Button>
+              <Button disabled={!entities.entries.length} onClick={openAssertionCreator}>
+                {t("reportGraph.assertions.createTitle")}
+              </Button>
+            </Space>
             {graphLoading && graph ? (
               <div className={styles.graphRefreshing}>
                 <Spin size="small" />
@@ -4099,7 +4124,12 @@ export function ReportGraphWorkbenchScene() {
                   void reportGraphService
                     .getAssertion(edge.assertion_id)
                     .then((assertion) => {
-                      showAssertionDetail(assertion);
+                      showAssertionDetail(
+                        assertion,
+                        edge.assertion_ids?.length
+                          ? edge.assertion_ids
+                          : [edge.assertion_id],
+                      );
                     })
                     .catch((error) => showError("reportGraph.errors.load", error));
                 }}
@@ -4311,12 +4341,23 @@ export function ReportGraphWorkbenchScene() {
                     danger
                     onClick={() => {
                       setAssertionDeleteTarget(selectedGraphAssertion);
+                      setAssertionDeleteIds(
+                        selectedGraphAssertionIds.length
+                          ? selectedGraphAssertionIds
+                          : [selectedGraphAssertion.id],
+                      );
                       setAssertionDeleteReason("");
+                      setAssertionDeleteAcknowledged(false);
                     }}
                   >
                     {t("reportGraph.actions.delete")}
                   </Button>
-                  <Button onClick={() => setSelectedGraphAssertion(null)}>
+                  <Button
+                    onClick={() => {
+                      setSelectedGraphAssertion(null);
+                      setSelectedGraphAssertionIds([]);
+                    }}
+                  >
                     {t("reportGraph.actions.close")}
                   </Button>
                 </Space>
@@ -4324,6 +4365,15 @@ export function ReportGraphWorkbenchScene() {
               title={t("reportGraph.assertions.columns.relation")}
             >
               <Space direction="vertical" size="middle" className={styles.fullWidth}>
+                {selectedGraphAssertionIds.length > 1 ? (
+                  <Alert
+                    message={t("reportGraph.assertions.aggregatedHint", {
+                      count: selectedGraphAssertionIds.length,
+                    })}
+                    showIcon
+                    type="info"
+                  />
+                ) : null}
                 <Descriptions column={2} size="small">
                   <Descriptions.Item label={t("reportGraph.assertions.direction")} span={2}>
                     {selectedGraphAssertion.subject_name} {selectedGraphAssertion.predicate}{" "}
@@ -4364,7 +4414,15 @@ export function ReportGraphWorkbenchScene() {
                     {selectedGraphAssertion.credibility.toFixed(2)}
                   </Descriptions.Item>
                   <Descriptions.Item label={t("reportGraph.assertions.columns.stance")}>
-                    {selectedGraphAssertion.modality} / {selectedGraphAssertion.source_stance}
+                    {modalityLabel(
+                      selectedGraphAssertion.modality,
+                      displayLocale,
+                    )}{" "}
+                    /{" "}
+                    {sourceStanceLabel(
+                      selectedGraphAssertion.source_stance,
+                      displayLocale,
+                    )}
                   </Descriptions.Item>
                   <Descriptions.Item
                     label={t("reportGraph.assertions.supportConflict", {
@@ -4771,7 +4829,7 @@ export function ReportGraphWorkbenchScene() {
                   <Button type="link" onClick={() => void openEntity(item.id)}>
                     {item.canonical_name}
                   </Button>
-                  <Tag>{item.entity_type}</Tag>
+                  <Tag>{entityTypeLabel(item.entity_type, displayLocale)}</Tag>
                   <Tag>{item.confidence.toFixed(2)}</Tag>
                   <Button onClick={() => void submitReview("entity", item.id, "approve")}>
                     {t("reportGraph.actions.approve")}
@@ -5555,10 +5613,7 @@ export function ReportGraphWorkbenchScene() {
         onClose={() => setEventReplacementOpen(false)}
         onReplaced={() => {
           setSelectedGraphEvent(null);
-          setGraphRefreshToken((current) => current + 1);
-          void Promise.all([loadReports(reports.page), loadTimeline(), loadSync(true)]).catch(
-            (error) => showError("reportGraph.errors.load", error),
-          );
+          void refreshGraphWorkspace();
         }}
       />
 
@@ -6002,15 +6057,18 @@ export function ReportGraphWorkbenchScene() {
             <Card title={t("reportGraph.reports.mentions")}>
               <Table
                 columns={[
-                  { title: "Surface", dataIndex: "surface_form" },
-                  { title: "Entity", dataIndex: "entity_name" },
                   {
-                    title: "Type",
+                    title: t("reportGraph.lexicon.surface"),
+                    dataIndex: "surface_form",
+                  },
+                  { title: t("reportGraph.tabs.entities"), dataIndex: "entity_name" },
+                  {
+                    title: t("reportGraph.entities.type"),
                     dataIndex: "candidate_types",
                     render: (value: string[]) => value.join(" / "),
                   },
                   {
-                    title: "Confidence",
+                    title: t("reportGraph.entities.columns.confidence"),
                     dataIndex: "confidence",
                     render: (value: number) => value.toFixed(2),
                   },
@@ -6135,7 +6193,9 @@ export function ReportGraphWorkbenchScene() {
                 </Typography.Text>
               </Descriptions.Item>
               <Descriptions.Item label={t("reportGraph.entities.type")}>
-                <Tag>{selectedEntity.entity_type}</Tag>
+                <Tag>
+                  {entityTypeLabel(selectedEntity.entity_type, displayLocale)}
+                </Tag>
               </Descriptions.Item>
               <Descriptions.Item label={t("reportGraph.entities.columns.aliases")} span={2}>
                 <span className={styles.entityAliases}>
@@ -6213,7 +6273,10 @@ export function ReportGraphWorkbenchScene() {
             <Card title={t("reportGraph.reports.mentions")}>
               <Table
                 columns={[
-                  { title: "Surface", dataIndex: "surface_form" },
+                  {
+                    title: t("reportGraph.lexicon.surface"),
+                    dataIndex: "surface_form",
+                  },
                   {
                     title: t("reportGraph.entities.mentionReport"),
                     dataIndex: "report_title",
@@ -6222,9 +6285,13 @@ export function ReportGraphWorkbenchScene() {
                     title: t("reportGraph.entities.mentionCount"),
                     dataIndex: "mention_count",
                   },
-                  { title: "Status", dataIndex: "status", render: statusTag },
                   {
-                    title: "Confidence",
+                    title: t("reportGraph.entities.status"),
+                    dataIndex: "status",
+                    render: statusTag,
+                  },
+                  {
+                    title: t("reportGraph.entities.columns.confidence"),
                     dataIndex: "confidence",
                     render: (value: number) => value.toFixed(2),
                   },
@@ -6379,12 +6446,12 @@ export function ReportGraphWorkbenchScene() {
               onOpenFile={(reportId) => void openReportSourceFile(reportId)}
               onOpenText={(reportId) => void openSourceText(reportId)}
             />
-            <Card title="Quote">
+            <Card title={t("reportGraph.evidence.quote")}>
               <Typography.Paragraph>
                 {evidenceDetail.evidence.quote.slice(0, TEXT_PREVIEW_MAX_CHARS)}
               </Typography.Paragraph>
             </Card>
-            <Card title="Source chunk">
+            <Card title={t("reportGraph.evidence.sourceChunk")}>
               <Typography.Paragraph>
                 {(
                   evidenceDetail.chunk?.text ?? evidenceDetail.evidence.quote
@@ -6443,7 +6510,7 @@ export function ReportGraphWorkbenchScene() {
             <Select
               options={(capabilities?.entity_types ?? ["Other"]).map((value) => ({
                 value,
-                label: value,
+                label: entityTypeLabel(value, displayLocale),
               }))}
             />
           </Form.Item>
@@ -6486,7 +6553,7 @@ export function ReportGraphWorkbenchScene() {
             <Select
               options={(capabilities?.entity_types ?? ["Other"]).map((value) => ({
                 value,
-                label: value,
+                label: entityTypeLabel(value, displayLocale),
               }))}
             />
           </Form.Item>
@@ -6525,7 +6592,7 @@ export function ReportGraphWorkbenchScene() {
             <Select
               options={(capabilities?.entity_types ?? ["Other"]).map((value) => ({
                 value,
-                label: value,
+                label: entityTypeLabel(value, displayLocale),
               }))}
             />
           </Form.Item>
@@ -6611,7 +6678,7 @@ export function ReportGraphWorkbenchScene() {
             <Select
               options={(capabilities?.entity_types ?? ["Other"]).map((value) => ({
                 value,
-                label: value,
+                label: entityTypeLabel(value, displayLocale),
               }))}
             />
           </Form.Item>
@@ -6706,7 +6773,10 @@ export function ReportGraphWorkbenchScene() {
                   optionFilterProp="label"
                   options={entities.entries.map((item) => ({
                     value: item.id,
-                    label: `${item.canonical_name} · ${item.entity_type}`,
+                    label: `${item.canonical_name} · ${entityTypeLabel(
+                      item.entity_type,
+                      displayLocale,
+                    )}`,
                   }))}
                 />
               </Form.Item>
@@ -6722,7 +6792,10 @@ export function ReportGraphWorkbenchScene() {
                   optionFilterProp="label"
                   options={entities.entries.map((item) => ({
                     value: item.id,
-                    label: `${item.canonical_name} · ${item.entity_type}`,
+                    label: `${item.canonical_name} · ${entityTypeLabel(
+                      item.entity_type,
+                      displayLocale,
+                    )}`,
                   }))}
                 />
               </Form.Item>
@@ -6761,13 +6834,19 @@ export function ReportGraphWorkbenchScene() {
               <Form.Item label={t("reportGraph.assertions.columns.stance")} name="modality">
                 <Select
                   options={["actual", "planned", "possible", "reported", "denied", "negated"].map(
-                    (value) => ({ value, label: value }),
+                    (value) => ({
+                      value,
+                      label: modalityLabel(value, displayLocale),
+                    }),
                   )}
                 />
               </Form.Item>
             </Col>
             <Col span={12}>
-              <Form.Item label="Source stance" name="sourceStance">
+              <Form.Item
+                label={t("reportGraph.assertions.sourceStance")}
+                name="sourceStance"
+              >
                 <Select
                   options={[
                     "own_assessment",
@@ -6776,7 +6855,10 @@ export function ReportGraphWorkbenchScene() {
                     "historical_reference",
                     "unconfirmed",
                     "denied",
-                  ].map((value) => ({ value, label: value }))}
+                  ].map((value) => ({
+                    value,
+                    label: sourceStanceLabel(value, displayLocale),
+                  }))}
                 />
               </Form.Item>
             </Col>
@@ -6802,25 +6884,50 @@ export function ReportGraphWorkbenchScene() {
         confirmLoading={deletingAssertion}
         okButtonProps={{
           danger: true,
-          disabled: !assertionDeleteReason.trim(),
+          disabled:
+            !assertionDeleteReason.trim() ||
+            (assertionDeleteIds.length > 1 && !assertionDeleteAcknowledged),
         }}
         okText={t("reportGraph.actions.delete")}
         open={Boolean(assertionDeleteTarget)}
-        title={t("reportGraph.assertions.deleteTitle")}
+        title={t(
+          assertionDeleteIds.length > 1
+            ? "reportGraph.assertions.batchDeleteTitle"
+            : "reportGraph.assertions.deleteTitle",
+        )}
         onCancel={() => {
           if (!deletingAssertion) {
             setAssertionDeleteTarget(null);
+            setAssertionDeleteIds([]);
             setAssertionDeleteReason("");
+            setAssertionDeleteAcknowledged(false);
           }
         }}
         onOk={() => void submitAssertionDelete()}
       >
         <Space direction="vertical" size={12} style={{ width: "100%" }}>
           <Alert
-            message={t("reportGraph.assertions.deleteHint")}
+            message={t(
+              assertionDeleteIds.length > 1
+                ? "reportGraph.assertions.batchDeleteHint"
+                : "reportGraph.assertions.deleteHint",
+              { count: assertionDeleteIds.length || 1 },
+            )}
             showIcon
             type="warning"
           />
+          {assertionDeleteIds.length > 1 ? (
+            <Checkbox
+              checked={assertionDeleteAcknowledged}
+              onChange={(event) =>
+                setAssertionDeleteAcknowledged(event.target.checked)
+              }
+            >
+              {t("reportGraph.assertions.aggregateAcknowledge", {
+                count: assertionDeleteIds.length,
+              })}
+            </Checkbox>
+          ) : null}
           <Input.TextArea
             onChange={(event) => setAssertionDeleteReason(event.target.value)}
             placeholder={t("reportGraph.assertions.deleteReason")}

@@ -178,6 +178,13 @@
   width: 100%;
 }
 
+.graphCreateActions {
+  position: absolute;
+  top: 12px;
+  left: 12px;
+  z-index: 4;
+}
+
 .graphRefreshing {
   position: absolute;
   top: 54px;

@@ -764,6 +764,7 @@ export const reportGraphEnUS = {
       editTitle: "Edit relation",
       subjectEntity: "Subject entity",
       objectEntity: "Object entity (optional)",
+      sourceStance: "Source stance",
       confidence: "Confidence",
       editReason: "Edit reason",
       swapDirection: "Swap subject and object",
@@ -771,14 +772,27 @@ export const reportGraphEnUS = {
       correctModal: "Correct relation fact",
       created: "Relation added",
       deleted: "Relation deleted",
+      deletedMany:
+        "Relation edge deleted with {{count}} underlying relation facts",
       deleteTitle: "Delete relation?",
+      batchDeleteTitle: "Delete relation edge?",
       deleteHint:
         "The relation will be removed from the published graph and a new graph library version will be created. Its source evidence remains in the relation record.",
+      batchDeleteHint:
+        "This edge aggregates {{count}} relation facts. Deleting it removes all {{count}} facts and creates only one new graph library version.",
+      aggregatedHint:
+        "This edge aggregates {{count}} relation facts; the details show one representative record.",
+      aggregateAcknowledge:
+        "I confirm removing all {{count}} underlying relation facts",
       deleteReason: "Deletion reason (required)",
       validFrom: "Valid from",
       validTo: "Valid to",
       start: "Start",
       end: "End",
+    },
+    evidence: {
+      quote: "Source quote",
+      sourceChunk: "Source chunk",
     },
     temporal: {
       title: "Shared time context",

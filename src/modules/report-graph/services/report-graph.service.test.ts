@@ -734,6 +734,10 @@ describe("report graph service", () => {
       reason: "修改关系",
     });
     await reportGraphService.deleteAssertion("assertion/1", "删除关系");
+    await reportGraphService.deleteAssertions(
+      ["assertion/1", "assertion/2"],
+      "删除聚合连线",
+    );
 
     const config = {
       headers: {
@@ -789,6 +793,14 @@ describe("report graph service", () => {
     expect(mocks.delete).toHaveBeenCalledWith(
       "/data-ingestion/report-graph/assertions/assertion%2F1",
       { ...config, params: { reason: "删除关系" } },
+    );
+    expect(mocks.post).toHaveBeenCalledWith(
+      "/data-ingestion/report-graph/assertions/batch-delete",
+      {
+        assertion_ids: ["assertion/1", "assertion/2"],
+        reason: "删除聚合连线",
+      },
+      config,
     );
   });
 });

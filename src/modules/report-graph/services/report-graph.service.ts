@@ -1204,6 +1204,18 @@ export const reportGraphService = {
       })
       .then((response) => response.data),
 
+  deleteAssertions: (assertionIds: string[], reason: string) =>
+    scopedHttp
+      .post<{
+        deleted_assertion_ids: string[];
+        deleted_count: number;
+        current_version_number: number;
+      }>(`${PREFIX}/assertions/batch-delete`, {
+        assertion_ids: assertionIds,
+        reason,
+      })
+      .then((response) => response.data),
+
   listTerms: (params: { q?: string; page?: number; pageSize?: number }) =>
     scopedHttp
       .get<PageResult<LexiconTermView>>(`${PREFIX}/terms`, {

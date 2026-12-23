@@ -699,6 +699,7 @@ export const reportGraphZhCN = {
       editTitle: "编辑关系",
       subjectEntity: "主体实体",
       objectEntity: "客体实体（可选）",
+      sourceStance: "信息来源立场",
       confidence: "置信度",
       editReason: "修改原因",
       swapDirection: "交换主体和客体",
@@ -706,14 +707,25 @@ export const reportGraphZhCN = {
       correctModal: "修正关系事实",
       created: "关系已新增",
       deleted: "关系已删除",
+      deletedMany: "关系连线已删除，共清理 {{count}} 条关系事实",
       deleteTitle: "删除关系？",
+      batchDeleteTitle: "删除关系连线？",
       deleteHint:
         "删除后该关系将从正式图谱中移除，并生成新的图谱库版本；原始证据仍保留在关系中。",
+      batchDeleteHint:
+        "当前连线聚合了 {{count}} 条关系事实。删除后会一并清理这 {{count}} 条事实，并且只生成一个新的图谱库版本。",
+      aggregatedHint:
+        "当前连线聚合了 {{count}} 条关系事实，详情展示其中一条代表记录。",
+      aggregateAcknowledge: "我确认同时清理这 {{count}} 条关系事实",
       deleteReason: "删除原因（必填）",
       validFrom: "有效期开始",
       validTo: "有效期结束",
       start: "开始",
       end: "结束",
+    },
+    evidence: {
+      quote: "原文摘录",
+      sourceChunk: "来源文本块",
     },
     temporal: {
       title: "共享时间上下文",
