@@ -2382,6 +2382,18 @@ export function DataIngestionWorkbenchScene({
           .map((item) => item.trim())
           .filter(Boolean),
       };
+      const validation = await dataIngestionService.validateDatasetName(
+        payload.name,
+        editingDatasetId ?? "",
+      );
+      if (!validation.valid) {
+        message.error(t("dataIngestion.catalog.nameInvalid"));
+        return;
+      }
+      if (!validation.available) {
+        message.error(t("dataIngestion.catalog.nameUnavailable"));
+        return;
+      }
       const dataset = editingDatasetId
         ? await dataIngestionService.updateDataset(editingDatasetId, payload)
         : await dataIngestionService.createDataset({

@@ -50,7 +50,7 @@ describe("TemporalContextBar", () => {
     );
   });
 
-  it("keeps playback available from data bounds after resetting to all time", () => {
+  it("keeps playback available from data bounds after resetting to latest", () => {
     const onChange = vi.fn<(value: SharedTemporalContext) => void>();
     const bounds = {
       start: new Date("2026-12-01T00:00:00.000Z"),
@@ -69,6 +69,10 @@ describe("TemporalContextBar", () => {
       name: "reportGraph.temporal.play",
     });
     expect(play).toBeEnabled();
+    expect(screen.getByText("reportGraph.temporal.latest")).toBeInTheDocument();
+    expect(
+      screen.getByPlaceholderText("reportGraph.temporal.latestPlaceholder"),
+    ).toBeInTheDocument();
 
     fireEvent.click(
       screen.getByRole("button", {
@@ -91,9 +95,7 @@ describe("TemporalContextBar", () => {
       }),
     ).toBeEnabled();
 
-    fireEvent.click(
-      screen.getByLabelText("reportGraph.temporal.nextFrame"),
-    );
+    fireEvent.click(screen.getByLabelText("reportGraph.temporal.previousFrame"));
     const stepped = onChange.mock.calls.at(-1)?.[0];
     expect(stepped?.playheadAt).toEqual(expect.any(String));
   });

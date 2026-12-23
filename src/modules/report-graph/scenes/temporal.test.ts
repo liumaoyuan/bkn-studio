@@ -144,10 +144,17 @@ describe("report graph temporal semantics", () => {
     });
   });
 
-  it("defaults to all time and keeps an explicitly selected range for point fallback", () => {
+  it("defaults to the latest snapshot and keeps an explicitly selected range for point fallback", () => {
     const defaultContext = createDefaultTemporalContext();
+    expect(defaultContext.mode).toBe("point");
+    expect(defaultContext.at).toBeNull();
     expect(defaultContext.startAt).toBeNull();
     expect(defaultContext.endAt).toBeNull();
+    expect(temporalQueryFromContext(defaultContext)).toEqual({
+      asOfSystemTime: undefined,
+      includeHistory: false,
+      includeSuperseded: false,
+    });
 
     const context = {
       ...defaultContext,
@@ -327,6 +334,20 @@ describe("report graph temporal semantics", () => {
         context,
       ),
     ).toBe("expired");
+  });
+
+  it("renders bounded relations as active in the default latest view", () => {
+    expect(
+      temporalStateFor(
+        {
+          start: new Date("2026-11-01T00:00:00.000Z"),
+          end: new Date("2026-11-03T00:00:00.000Z"),
+        },
+        "published",
+        "closed",
+        createDefaultTemporalContext(),
+      ),
+    ).toBe("active");
   });
 
   it("filters current and historical facts without dropping open intervals in a range", () => {

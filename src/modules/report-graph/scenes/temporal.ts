@@ -66,7 +66,7 @@ const CONTINUOUS_RELATION_LABELS = new Set([
 export function createDefaultTemporalContext(): SharedTemporalContext {
   return {
     cognition: "current",
-    mode: "range",
+    mode: "point",
     at: null,
     startAt: null,
     endAt: null,
@@ -138,13 +138,17 @@ export function temporalQueryFromContext(context: SharedTemporalContext): Tempor
     };
   }
   if (context.mode === "point") {
-    const fallbackEnd = new Date();
-    const fallbackStart = new Date(
-      fallbackEnd.valueOf() - DEFAULT_TEMPORAL_WINDOW_DAYS * 24 * 60 * 60 * 1000,
-    );
+    if (!context.startAt && !context.endAt) {
+      return {
+        asOfSystemTime:
+          context.cognition === "history" ? (context.asOfSystemTime ?? undefined) : undefined,
+        includeHistory,
+        includeSuperseded,
+      };
+    }
     return {
-      startAt: context.startAt ?? fallbackStart.toISOString(),
-      endAt: context.endAt ?? fallbackEnd.toISOString(),
+      startAt: context.startAt ?? undefined,
+      endAt: context.endAt ?? undefined,
       asOfSystemTime:
         context.cognition === "history" ? (context.asOfSystemTime ?? undefined) : undefined,
       includeHistory,
@@ -166,7 +170,7 @@ export function graphHistoryQueryFromContext(context: SharedTemporalContext): Te
   // A selected range always fetches the full range so the change-time list
   // remains complete. A temporary playhead is applied client-side to the
   // returned edges without discarding or narrowing the selected range.
-  if (context.mode === "range") {
+  if (context.mode === "range" || (context.playheadAt && (context.startAt || context.endAt))) {
     return {
       startAt: context.startAt ?? undefined,
       endAt: context.endAt ?? undefined,
@@ -246,7 +250,19 @@ export function edgeInterval(edge: GraphEdge): TemporalInterval {
 }
 
 function referenceDate(context: SharedTemporalContext, interval: TemporalInterval) {
-  return parseDate(context.playheadAt) ?? parseDate(context.at) ?? interval.end ?? interval.start;
+  const explicit = parseDate(context.playheadAt) ?? parseDate(context.at);
+  if (explicit) {
+    return explicit;
+  }
+  if (
+    context.mode === "point" &&
+    interval.start &&
+    interval.end &&
+    interval.end.valueOf() > interval.start.valueOf()
+  ) {
+    return new Date(interval.end.valueOf() - 1);
+  }
+  return interval.end ?? interval.start;
 }
 
 export function temporalStateFor(

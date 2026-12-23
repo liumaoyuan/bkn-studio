@@ -68,7 +68,7 @@ export function TemporalContextBar({
 }: TemporalContextBarProps) {
   const { t } = useTranslation();
   const [playing, setPlaying] = useState(false);
-  const [progress, setProgress] = useState(0);
+  const [progress, setProgress] = useState(() => (value.mode === "point" && !value.at ? 100 : 0));
   const [speedMs, setSpeedMs] = useState(900);
   const atValue = useMemo(() => asDayjs(value.at), [value.at]);
   const rangeValue = useMemo<[Dayjs | null, Dayjs | null]>(
@@ -109,6 +109,13 @@ export function TemporalContextBar({
   }, [bounds, onChange, playbackRange, playing, progress, speedMs, value]);
 
   useEffect(() => {
+    if (value.mode === "point" && !value.at) {
+      setPlaying(false);
+      setProgress(100);
+    }
+  }, [value.at, value.mode]);
+
+  useEffect(() => {
     const pauseWhenHidden = () => {
       if (document.hidden) {
         setPlaying(false);
@@ -137,7 +144,7 @@ export function TemporalContextBar({
 
   const reset = () => {
     setPlaying(false);
-    setProgress(0);
+    setProgress(100);
     onChange(createDefaultTemporalContext());
   };
 
@@ -146,7 +153,7 @@ export function TemporalContextBar({
       <DatePicker
         aria-label={t("reportGraph.temporal.pointTime")}
         allowClear={false}
-        placeholder={t("reportGraph.temporal.pointPlaceholder")}
+        placeholder={t("reportGraph.temporal.latestPlaceholder")}
         showTime
         value={atValue}
         onChange={(date) =>
@@ -269,7 +276,11 @@ export function TemporalContextBar({
           <Tag color="geekblue">
             {value.startAt || value.endAt
               ? t("reportGraph.temporal.customRange")
-              : t("reportGraph.temporal.allTime")}
+              : value.mode === "point"
+                ? value.at
+                  ? t("reportGraph.temporal.customPoint")
+                  : t("reportGraph.temporal.latest")
+                : t("reportGraph.temporal.allTime")}
           </Tag>
           {dateControl}
           <Button onClick={reset}>{t("reportGraph.temporal.reset")}</Button>

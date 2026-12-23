@@ -1312,6 +1312,8 @@ export const dataIngestionZhCN = {
       emptyRecords: "暂无规范记录",
       created: "数据集已创建",
       updated: "数据集已更新",
+      nameInvalid: "请输入不超过 120 个字符的数据集名称",
+      nameUnavailable: "该数据集名称已存在（比较时忽略大小写、首尾空格和全角/半角差异）",
       deleted: "数据集已删除",
       permanentlyDeleted: "数据集已彻底删除",
       deleteHint: "默认从当前数据集列表删除，历史版本、快照和审计记录仍保留，可在版本管理中追踪。",

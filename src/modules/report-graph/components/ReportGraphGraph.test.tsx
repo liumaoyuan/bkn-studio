@@ -12,6 +12,62 @@ import { ReportGraphGraph } from "@/modules/report-graph/components/ReportGraphG
 import { DEFAULT_TEMPORAL_CONTEXT } from "@/modules/report-graph/scenes/temporal";
 
 describe("ReportGraphGraph", () => {
+  it("selects a relation from its wide hit target or label", () => {
+    const onEdgeSelect = vi.fn();
+    const { container } = render(
+      <ReportGraphGraph
+        edges={[
+          {
+            id: "edge-clickable",
+            source: "entity-1",
+            target: "entity-2",
+            label: "驻泊",
+            predicate_id: "predicate-1",
+            assertion_id: "assertion-1",
+            event_id: null,
+            kind: "direct",
+            occurred_at: null,
+            valid_from: "2026-01-01T00:00:00.000Z",
+            valid_to: "2026-01-02T00:00:00.000Z",
+            modality: "actual",
+            confidence: 0.95,
+            status: "published",
+          },
+        ]}
+        emptyText="empty"
+        nodes={[
+          {
+            id: "entity-1",
+            kind: "entity",
+            label: "A舰",
+            entity_type: "Equipment",
+            status: "active",
+            confidence: 0.95,
+          },
+          {
+            id: "entity-2",
+            kind: "entity",
+            label: "左营港",
+            entity_type: "Facility",
+            status: "active",
+            confidence: 0.95,
+          },
+        ]}
+        onEdgeSelect={onEdgeSelect}
+        rootEntityId=""
+      />,
+    );
+    const edge = container.querySelector('g[data-edge-id="edge-clickable"]');
+    expect(edge).not.toBeNull();
+    fireEvent.click(edge as Element);
+    expect(onEdgeSelect).toHaveBeenCalledTimes(1);
+    fireEvent.click(screen.getByText("驻泊"));
+    expect(onEdgeSelect).toHaveBeenCalledTimes(2);
+    fireEvent.keyDown(edge as Element, { key: "Enter" });
+    expect(onEdgeSelect).toHaveBeenCalledTimes(3);
+    expect(edge?.querySelector("path")).not.toBeNull();
+  });
+
   it("keeps existing node positions stable across incremental frame updates", () => {
     const baseNodes = [
       {

@@ -86,6 +86,7 @@ import type {
   EventView,
   EventAlignmentView,
   EvidenceView,
+  GraphEdge,
   HardCaseView,
   LexiconTermView,
   PageResult,
@@ -210,6 +211,7 @@ const CLIENT_TABLE_PAGINATION = {
 };
 const TIMELINE_DISPLAY_CONTEXT: SharedTemporalContext = {
   ...createDefaultTemporalContext(),
+  mode: "range",
   at: null,
   startAt: null,
   endAt: null,
@@ -494,6 +496,7 @@ export function ReportGraphWorkbenchScene() {
   const [graphScope, setGraphScope] = useState<GraphScope>("overview");
   const [selectedGraphAssertion, setSelectedGraphAssertion] = useState<AssertionView | null>(null);
   const [selectedGraphAssertionIds, setSelectedGraphAssertionIds] = useState<string[]>([]);
+  const [selectedGraphEdge, setSelectedGraphEdge] = useState<GraphEdge | null>(null);
   const [selectedGraphEvent, setSelectedGraphEvent] = useState<EventView | null>(null);
   const [sourceClaims, setSourceClaims] = useState<AssertionView[]>([]);
   const [sourceClaimsLoading, setSourceClaimsLoading] = useState(false);
@@ -1980,6 +1983,68 @@ export function ReportGraphWorkbenchScene() {
   }, [derivedStates, graph?.derived_states, showDerivedStates]);
   const graphFilteredEmpty =
     Boolean(graph) && (graph?.total_nodes ?? 0) > 0 && (displayedGraph?.nodes.length ?? 0) === 0;
+  const selectedGraphEdgeStart =
+    selectedGraphEdge?.valid_from ??
+    selectedGraphEdge?.occurred_at ??
+    selectedGraphAssertion?.valid_from ??
+    selectedGraphAssertion?.occurred_at;
+  const selectedGraphEdgeEnd = selectedGraphEdge
+    ? selectedGraphEdge.valid_to
+    : selectedGraphAssertion?.valid_to;
+  const selectedGraphEdgeSourceLabel =
+    displayedGraph?.nodes.find((node) => node.id === selectedGraphEdge?.source)?.label ??
+    selectedGraphAssertion?.subject_name ??
+    "";
+  const selectedGraphEdgeTargetLabel =
+    displayedGraph?.nodes.find((node) => node.id === selectedGraphEdge?.target)?.label ??
+    selectedGraphAssertion?.object_name ??
+    selectedGraphAssertion?.event_title ??
+    "";
+  const selectedGraphEdgeId =
+    displayedGraph?.edges.find(
+      (edge) =>
+        edge.id === selectedGraphEdge?.id ||
+        edge.assertion_id === selectedGraphAssertion?.id ||
+        Boolean(
+          selectedGraphAssertion?.id && edge.assertion_ids?.includes(selectedGraphAssertion.id),
+        ),
+    )?.id ??
+    selectedGraphEdge?.id ??
+    "";
+  const correctionEntityOptions = useMemo(() => {
+    const options = new Map(
+      entities.entries.map((item) => [
+        item.id,
+        {
+          value: item.id,
+          label: `${item.canonical_name} · ${entityTypeLabel(item.entity_type, displayLocale)}`,
+        },
+      ]),
+    );
+    const assertion = correctionAssertion ?? selectedGraphAssertion;
+    for (const [entityId, entityName] of [
+      [assertion?.subject_entity_id, assertion?.subject_name],
+      [assertion?.object_entity_id, assertion?.object_name],
+    ] as const) {
+      if (!entityId || options.has(entityId)) {
+        continue;
+      }
+      const node = displayedGraph?.nodes.find((item) => item.id === entityId);
+      options.set(entityId, {
+        value: entityId,
+        label: node
+          ? `${entityName || node.label} · ${entityTypeLabel(node.entity_type, displayLocale)}`
+          : entityName || entityId,
+      });
+    }
+    return [...options.values()];
+  }, [
+    correctionAssertion,
+    displayLocale,
+    displayedGraph?.nodes,
+    entities.entries,
+    selectedGraphAssertion,
+  ]);
 
   const selectedReportWarnings = useMemo(
     () =>
@@ -2521,6 +2586,7 @@ export function ReportGraphWorkbenchScene() {
       setCorrectionAssertion(null);
       setSelectedGraphAssertion(saved);
       setSelectedGraphAssertionIds([saved.id]);
+      setSelectedGraphEdge(null);
       await refreshGraphWorkspace();
     } catch (error) {
       showError("reportGraph.errors.action", error);
@@ -2792,7 +2858,15 @@ export function ReportGraphWorkbenchScene() {
       width: 220,
       render: (_, record) => (
         <Space direction="vertical" size={0}>
-          <span>{businessTime(record.occurred_at)}</span>
+          <span>
+            {businessTime(record.valid_from ?? record.occurred_at)} –{" "}
+            {record.valid_to
+              ? formatDateTimeYmdHms(record.valid_to)
+              : t("reportGraph.temporal.unknownOpenEnd")}
+          </span>
+          <Typography.Text type="secondary">
+            {t("reportGraph.assertions.timeFields.occurred")}: {businessTime(record.occurred_at)}
+          </Typography.Text>
           <Typography.Text type="secondary">
             {t("reportGraph.assertions.timeFields.observed")}: {businessTime(record.observed_at)}
           </Typography.Text>
@@ -3364,6 +3438,7 @@ export function ReportGraphWorkbenchScene() {
       setAssertionDeleteAcknowledged(false);
       setSelectedGraphAssertion(null);
       setSelectedGraphAssertionIds([]);
+      setSelectedGraphEdge(null);
       if (selectedEntity) {
         await openEntity(selectedEntity.id);
       }
@@ -4050,7 +4125,12 @@ export function ReportGraphWorkbenchScene() {
             bounds={timelineTemporalBounds}
             compact
             value={temporalContext}
-            onChange={setTemporalContext}
+            onChange={(next) => {
+              setSelectedGraphEdge(null);
+              setSelectedGraphAssertion(null);
+              setSelectedGraphAssertionIds([]);
+              setTemporalContext(next);
+            }}
           />
           <div className={styles.graphCanvasWrap}>
             <Space className={styles.graphCreateActions} size="small">
@@ -4059,6 +4139,77 @@ export function ReportGraphWorkbenchScene() {
                 {t("reportGraph.assertions.createTitle")}
               </Button>
             </Space>
+            {selectedGraphEdge ? (
+              <div
+                aria-label={t("reportGraph.graph.selectedRelation")}
+                className={styles.selectedRelationPanel}
+                data-testid="selected-relation-panel"
+                role="region"
+              >
+                <div className={styles.selectedRelationMain}>
+                  <Tag color="blue">{selectedGraphEdge.label}</Tag>
+                  <Typography.Text strong className={styles.selectedRelationText}>
+                    {selectedGraphEdgeSourceLabel} → {selectedGraphEdgeTargetLabel}
+                  </Typography.Text>
+                  <Typography.Text className={styles.selectedRelationTime} type="secondary">
+                    {selectedGraphEdgeStart
+                      ? t("reportGraph.graph.relationTimeRange", {
+                          start: businessTime(selectedGraphEdgeStart),
+                          end: selectedGraphEdgeEnd
+                            ? formatDateTimeYmdHms(selectedGraphEdgeEnd)
+                            : t("reportGraph.temporal.unknownOpenEnd"),
+                        })
+                      : t("reportGraph.graph.relationTimeUnknown")}
+                  </Typography.Text>
+                </div>
+                <Space size={4}>
+                  <Button
+                    disabled={!selectedGraphAssertion}
+                    onClick={() => {
+                      if (selectedGraphAssertion) {
+                        openCorrection(selectedGraphAssertion);
+                      }
+                    }}
+                    size="small"
+                  >
+                    {t("reportGraph.assertions.editTitle")}
+                  </Button>
+                  <Button
+                    danger
+                    disabled={!selectedGraphAssertion}
+                    onClick={() => {
+                      if (!selectedGraphAssertion) {
+                        return;
+                      }
+                      setAssertionDeleteTarget(selectedGraphAssertion);
+                      setAssertionDeleteIds(
+                        selectedGraphEdge.assertion_ids?.length
+                          ? selectedGraphEdge.assertion_ids
+                          : selectedGraphAssertionIds.length
+                            ? selectedGraphAssertionIds
+                            : [selectedGraphAssertion.id],
+                      );
+                      setAssertionDeleteReason("");
+                      setAssertionDeleteAcknowledged(false);
+                    }}
+                    size="small"
+                  >
+                    {t("reportGraph.actions.delete")}
+                  </Button>
+                  <Button
+                    onClick={() => {
+                      setSelectedGraphAssertion(null);
+                      setSelectedGraphAssertionIds([]);
+                      setSelectedGraphEdge(null);
+                    }}
+                    size="small"
+                    type="text"
+                  >
+                    {t("reportGraph.actions.close")}
+                  </Button>
+                </Space>
+              </div>
+            ) : null}
             {graphLoading && graph ? (
               <div className={styles.graphRefreshing}>
                 <Spin size="small" />
@@ -4096,6 +4247,7 @@ export function ReportGraphWorkbenchScene() {
                 )}
                 nodes={displayedGraph?.nodes ?? []}
                 rootEntityId={graphScope === "entity" ? graphRootId : ""}
+                selectedEdgeId={selectedGraphEdgeId}
                 showAllNodes={graphScope === "overview" && graphMode === "canonical"}
                 temporalContext={temporalContext}
                 temporalHint={t("reportGraph.graph.temporalEdgeHint")}
@@ -4103,7 +4255,8 @@ export function ReportGraphWorkbenchScene() {
                   if (!edge.assertion_id) {
                     return;
                   }
-                  const timelineItem = selectTimelineTarget(
+                  setSelectedGraphEdge(edge);
+                  selectTimelineTarget(
                     "assertion",
                     edge.assertion_id,
                     edge.revision_id,
@@ -4112,14 +4265,9 @@ export function ReportGraphWorkbenchScene() {
                   setTemporalContext((current) => contextForInterval(edgeInterval(edge), current));
                   const edgeIsHistorical =
                     temporalContext.cognition === "history" ||
-                    (edge.revision_no ?? 1) > 1 ||
                     Boolean(edge.superseded_at) ||
                     ["withdrawn", "rejected", "superseded", "replaced"].includes(edge.status);
-                  if (
-                    edge.revision_id &&
-                    (edgeIsHistorical ||
-                      (timelineItem && isHistoricalTimelineItem(timelineItem, temporalContext)))
-                  ) {
+                  if (edge.revision_id && edgeIsHistorical) {
                     setHistoricalFact({
                       targetType: "assertion",
                       targetId: edge.assertion_id,
@@ -4127,6 +4275,7 @@ export function ReportGraphWorkbenchScene() {
                       title: edge.label,
                     });
                     setSelectedGraphAssertion(null);
+                    setSelectedGraphEdge(null);
                     setSelectedGraphEvent(null);
                     return;
                   }
@@ -4138,9 +4287,13 @@ export function ReportGraphWorkbenchScene() {
                         edge.assertion_ids?.length ? edge.assertion_ids : [edge.assertion_id],
                       );
                     })
-                    .catch((error) => showError("reportGraph.errors.load", error));
+                    .catch((error) => {
+                      setSelectedGraphEdge(null);
+                      showError("reportGraph.errors.load", error);
+                    });
                 }}
                 onNodeSelect={(node) => {
+                  setSelectedGraphEdge(null);
                   if (
                     (node.kind === "event" || node.kind === "assertion") &&
                     node.revision_id &&
@@ -4153,6 +4306,7 @@ export function ReportGraphWorkbenchScene() {
                       title: node.label,
                     });
                     setSelectedGraphAssertion(null);
+                    setSelectedGraphEdge(null);
                     setSelectedGraphEvent(null);
                     return;
                   }
@@ -4173,6 +4327,7 @@ export function ReportGraphWorkbenchScene() {
                         title: timelineItem.title,
                       });
                       setSelectedGraphAssertion(null);
+                      setSelectedGraphEdge(null);
                       setSelectedGraphEvent(null);
                       return;
                     }
@@ -4214,6 +4369,7 @@ export function ReportGraphWorkbenchScene() {
                         title: timelineItem.title,
                       });
                       setSelectedGraphAssertion(null);
+                      setSelectedGraphEdge(null);
                       setSelectedGraphEvent(null);
                       return;
                     }
@@ -4363,6 +4519,7 @@ export function ReportGraphWorkbenchScene() {
                     onClick={() => {
                       setSelectedGraphAssertion(null);
                       setSelectedGraphAssertionIds([]);
+                      setSelectedGraphEdge(null);
                     }}
                   >
                     {t("reportGraph.actions.close")}
@@ -4387,11 +4544,11 @@ export function ReportGraphWorkbenchScene() {
                     {selectedGraphAssertion.object_name}
                   </Descriptions.Item>
                   <Descriptions.Item label={t("reportGraph.assertions.validFrom")}>
-                    {businessTime(selectedGraphAssertion.valid_from)}
+                    {businessTime(selectedGraphEdgeStart)}
                   </Descriptions.Item>
                   <Descriptions.Item label={t("reportGraph.assertions.validTo")}>
-                    {selectedGraphAssertion.valid_to
-                      ? formatDateTimeYmdHms(selectedGraphAssertion.valid_to)
+                    {selectedGraphEdgeEnd
+                      ? formatDateTimeYmdHms(selectedGraphEdgeEnd)
                       : t("reportGraph.temporal.unknownOpenEnd")}
                   </Descriptions.Item>
                   <Descriptions.Item label={t("reportGraph.temporal.validityState")}>
@@ -6767,17 +6924,7 @@ export function ReportGraphWorkbenchScene() {
                 name="subjectEntityId"
                 rules={[{ required: true }]}
               >
-                <Select
-                  showSearch
-                  optionFilterProp="label"
-                  options={entities.entries.map((item) => ({
-                    value: item.id,
-                    label: `${item.canonical_name} · ${entityTypeLabel(
-                      item.entity_type,
-                      displayLocale,
-                    )}`,
-                  }))}
-                />
+                <Select showSearch optionFilterProp="label" options={correctionEntityOptions} />
               </Form.Item>
             </Col>
             <Col span={12}>
@@ -6786,13 +6933,7 @@ export function ReportGraphWorkbenchScene() {
                   allowClear
                   showSearch
                   optionFilterProp="label"
-                  options={entities.entries.map((item) => ({
-                    value: item.id,
-                    label: `${item.canonical_name} · ${entityTypeLabel(
-                      item.entity_type,
-                      displayLocale,
-                    )}`,
-                  }))}
+                  options={correctionEntityOptions}
                 />
               </Form.Item>
             </Col>

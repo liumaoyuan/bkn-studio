@@ -1370,6 +1370,9 @@ export const dataIngestionEnUS = {
       emptyRecords: "No canonical records",
       created: "Dataset created",
       updated: "Dataset updated",
+      nameInvalid: "Enter a dataset name with at most 120 characters",
+      nameUnavailable:
+        "This dataset name already exists (comparison ignores case, surrounding spaces, and full-width/half-width differences)",
       deleted: "Dataset deleted",
       permanentlyDeleted: "Dataset permanently deleted",
       deleteHint:

@@ -83,6 +83,7 @@ type ReportGraphGraphProps = {
   onEdgeSelect?: (edge: GraphEdge) => void;
   onNodeSelect?: (node: GraphNode) => void;
   rootEntityId: string;
+  selectedEdgeId?: string;
   showAllNodes?: boolean;
   temporalContext?: SharedTemporalContext;
   temporalHint?: string;
@@ -297,6 +298,7 @@ export function ReportGraphGraph({
   onEdgeSelect,
   onNodeSelect,
   rootEntityId,
+  selectedEdgeId,
   showAllNodes = false,
   temporalContext,
   temporalHint,
@@ -576,6 +578,73 @@ export function ReportGraphGraph({
     }
   };
 
+  const renderedEdges = edges.flatMap((edge) => {
+    const source = positions[edge.source];
+    const target = edge.target ? positions[edge.target] : null;
+    if (
+      !currentNodeIds.has(edge.source) ||
+      !edge.target ||
+      !currentNodeIds.has(edge.target) ||
+      !source ||
+      !target ||
+      !viewportNodeIds.has(edge.source) ||
+      !viewportNodeIds.has(edge.target)
+    ) {
+      return [];
+    }
+    const midpoint = {
+      x: (source.x + target.x) / 2,
+      y: (source.y + target.y) / 2,
+    };
+    const deltaX = target.x - source.x;
+    const deltaY = target.y - source.y;
+    const distance = Math.max(1, Math.hypot(deltaX, deltaY));
+    const curveDirection =
+      [...edge.id].reduce((total, character) => total + character.charCodeAt(0), 0) % 2 === 0
+        ? 1
+        : -1;
+    const curveOffset =
+      Math.min(
+        evidenceOverviewLayout ? 14 : 32,
+        (evidenceOverviewLayout ? 5 : 12) + distance * 0.035,
+      ) * curveDirection;
+    const control = {
+      x: midpoint.x + (-deltaY / distance) * curveOffset,
+      y: midpoint.y + (deltaX / distance) * curveOffset,
+    };
+    const labelPoint = {
+      x: source.x * 0.25 + control.x * 0.5 + target.x * 0.25,
+      y: source.y * 0.25 + control.y * 0.5 + target.y * 0.25,
+    };
+    const edgeHighlighted =
+      Boolean(hoveredNodeId) && (edge.source === hoveredNodeId || edge.target === hoveredNodeId);
+    const sourceLabel = nodes.find((node) => node.id === edge.source)?.label ?? edge.source;
+    const targetLabel = nodes.find((node) => node.id === edge.target)?.label ?? edge.target ?? "";
+    const temporalState = temporalContext ? edgeTemporalState(edge, temporalContext) : undefined;
+    const validityText = edge.valid_from
+      ? `${new Date(edge.valid_from).toLocaleString()} – ${
+          edge.valid_to ? new Date(edge.valid_to).toLocaleString() : "…"
+        }`
+      : edge.occurred_at
+        ? new Date(edge.occurred_at).toLocaleString()
+        : "";
+    return [
+      {
+        edge,
+        source,
+        target,
+        control,
+        labelPoint,
+        edgeSelected: edge.id === selectedEdgeId,
+        edgeHighlighted,
+        sourceLabel,
+        targetLabel,
+        temporalState,
+        validityText,
+      },
+    ];
+  });
+
   return (
     <div className={styles.graphShell}>
       <div className={styles.graphToolbar} aria-label="图谱缩放工具">
@@ -660,67 +729,48 @@ export function ReportGraphGraph({
             </g>
           ) : null}
           <g key={`edges:${edgeLayerKey}`} className={styles.edges}>
-            {edges.map((edge) => {
-              const source = positions[edge.source];
-              const target = edge.target ? positions[edge.target] : null;
-              if (
-                !currentNodeIds.has(edge.source) ||
-                !edge.target ||
-                !currentNodeIds.has(edge.target) ||
-                !source ||
-                !target ||
-                !viewportNodeIds.has(edge.source) ||
-                !viewportNodeIds.has(edge.target)
-              ) {
-                return null;
-              }
-              const midpoint = {
-                x: (source.x + target.x) / 2,
-                y: (source.y + target.y) / 2,
-              };
-              const deltaX = target.x - source.x;
-              const deltaY = target.y - source.y;
-              const distance = Math.max(1, Math.hypot(deltaX, deltaY));
-              const curveDirection =
-                [...edge.id].reduce((total, character) => total + character.charCodeAt(0), 0) %
-                  2 ===
-                0
-                  ? 1
-                  : -1;
-              const curveOffset =
-                Math.min(
-                  evidenceOverviewLayout ? 14 : 32,
-                  (evidenceOverviewLayout ? 5 : 12) + distance * 0.035,
-                ) * curveDirection;
-              const control = {
-                x: midpoint.x + (-deltaY / distance) * curveOffset,
-                y: midpoint.y + (deltaX / distance) * curveOffset,
-              };
-              const labelPoint = {
-                x: source.x * 0.25 + control.x * 0.5 + target.x * 0.25,
-                y: source.y * 0.25 + control.y * 0.5 + target.y * 0.25,
-              };
-              const edgeHighlighted =
-                Boolean(hoveredNodeId) &&
-                (edge.source === hoveredNodeId || edge.target === hoveredNodeId);
-              const edgeLabel = edge.label;
-              const supportCount = Math.max(1, edge.support_count ?? 1);
-              const edgeTitleLabel =
-                supportCount > 1 ? `${edge.label} ×${supportCount}` : edge.label;
-              const temporalState = temporalContext
-                ? edgeTemporalState(edge, temporalContext)
-                : undefined;
-              const validityText = edge.valid_from
-                ? `${new Date(edge.valid_from).toLocaleString()} – ${
-                    edge.valid_to ? new Date(edge.valid_to).toLocaleString() : "…"
-                  }`
-                : edge.occurred_at
-                  ? new Date(edge.occurred_at).toLocaleString()
-                  : "";
-              return (
-                <g key={edge.id}>
+            {renderedEdges.map(
+              ({
+                edge,
+                source,
+                target,
+                control,
+                edgeSelected,
+                edgeHighlighted,
+                sourceLabel,
+                targetLabel,
+                temporalState,
+                validityText,
+              }) => (
+                <g
+                  aria-label={t("reportGraph.graph.edgeSelectLabel", {
+                    source: sourceLabel,
+                    relation: edge.label,
+                    target: targetLabel,
+                  })}
+                  className={`${styles.edge} ${edgeSelected ? styles.edgeSelected : ""}`}
+                  data-edge-id={edge.id}
+                  key={edge.id}
+                  onClick={(event) => {
+                    event.stopPropagation();
+                    onEdgeSelect?.(edge);
+                  }}
+                  onKeyDown={(event) => {
+                    if (event.key === "Enter" || event.key === " ") {
+                      event.preventDefault();
+                      onEdgeSelect?.(edge);
+                    }
+                  }}
+                  onPointerDown={(event) => event.stopPropagation()}
+                  role="button"
+                  tabIndex={0}
+                >
                   <path
-                    className={`${styles.edgeLine} ${
+                    className={styles.edgeHitArea}
+                    d={`M ${source.x} ${source.y} Q ${control.x} ${control.y} ${target.x} ${target.y}`}
+                  />
+                  <path
+                    className={`${styles.edgeLine} ${edgeSelected ? styles.edgeFocused : ""} ${
                       hoveredNodeId
                         ? edgeHighlighted
                           ? styles.edgeFocused
@@ -729,35 +779,42 @@ export function ReportGraphGraph({
                     }`}
                     data-kind={edge.kind}
                     data-validity={temporalState}
-                    onClick={() => onEdgeSelect?.(edge)}
-                    role="button"
-                    tabIndex={0}
                     d={`M ${source.x} ${source.y} Q ${control.x} ${control.y} ${target.x} ${target.y}`}
-                    onKeyDown={(event) => {
-                      if (event.key === "Enter" || event.key === " ") {
-                        onEdgeSelect?.(edge);
-                      }
-                    }}
                   >
                     <title>
-                      {edgeTitleLabel} · {edge.confidence.toFixed(2)} · {edge.modality} ·{" "}
+                      {edge.label} · {edge.confidence.toFixed(2)} · {edge.modality} ·{" "}
                       {validityText || "no time"}
                       {temporalState ? ` · ${temporalState}` : ""}
-                      {edge.evidence_ids?.length
-                        ? ` · ${edge.evidence_ids.length} evidence`
-                        : edge.assertion_id
-                          ? " · evidence available from relation detail"
-                          : ""}
+                      {edge.evidence_ids?.length === 1
+                        ? " · 1 evidence"
+                        : edge.evidence_ids?.length
+                          ? " · evidence available"
+                          : edge.assertion_id
+                            ? " · evidence available from relation detail"
+                            : ""}
                     </title>
                   </path>
-                  {denseGraph && !edgeHighlighted ? null : (
-                    <text className={styles.edgeLabel} x={labelPoint.x} y={labelPoint.y - 6}>
-                      {edgeLabel}
-                    </text>
-                  )}
                 </g>
-              );
-            })}
+              ),
+            )}
+            {renderedEdges.map(({ edge, labelPoint, edgeSelected, edgeHighlighted }) =>
+              denseGraph && !edgeHighlighted && !edgeSelected ? null : (
+                <text
+                  className={`${styles.edgeLabel} ${edgeSelected ? styles.edgeLabelSelected : ""}`}
+                  data-edge-label-id={edge.id}
+                  key={`${edge.id}:label`}
+                  onClick={(event) => {
+                    event.stopPropagation();
+                    onEdgeSelect?.(edge);
+                  }}
+                  onPointerDown={(event) => event.stopPropagation()}
+                  x={labelPoint.x}
+                  y={labelPoint.y - 6}
+                >
+                  {edge.label}
+                </text>
+              ),
+            )}
           </g>
           <g key={`nodes:${nodeLayerKey}`}>
             {viewportNodes.map((node, nodeIndex) => {

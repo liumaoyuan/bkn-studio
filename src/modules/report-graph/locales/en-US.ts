@@ -9,7 +9,7 @@ export const reportGraphEnUS = {
   reportGraph: {
     navigation: {
       label: "Report Graph",
-      agentLabel: "Report Ingestion Agent",
+      agentLabel: "Report Extraction",
     },
     export: {
       action: "Export extraction results",
@@ -51,7 +51,7 @@ export const reportGraphEnUS = {
       },
     },
     agent: {
-      title: "Report Ingestion Agent",
+      title: "Report Extraction",
       description:
         "Upload reports and custom extraction rules. A rule applies only when explicitly selected for that import; otherwise the platform default is used.",
       ruleContextTitle: "Extraction rule for this session",
@@ -299,7 +299,7 @@ export const reportGraphEnUS = {
       graph: "Target graph library",
       fileHint:
         "TXT, MD, DOCX, PDF, shooting-bulletin CSV/ZIP, and annotated images are supported. Annotated images use OCR plus box association after upload.",
-      goToIngestAgent: "Go to report ingestion Agent",
+      goToIngestAgent: "Go to Report Extraction",
       titleField: "Report title",
       reportType: "Report type",
       issuer: "Issuer",
@@ -729,11 +729,11 @@ export const reportGraphEnUS = {
       attributesJson: "Attributes (JSON object)",
       editReason: "Edit reason",
       created: "Entity node added",
-      deleted: "Entity node deleted with {{relations}} related relations",
+      deleted: "Entity node deleted with all of its relation records removed",
       editTitle: "Edit entity",
       deleteTitle: 'Delete entity node "{{name}}"?',
       deleteHint:
-        "Deleting the node also removes its relations and clears references from related events. A new graph library version will be created.",
+        "Deleting the node removes all of its relation records across every time interval and clears references from related events. These relations are no longer kept after the node is gone. A new graph library version will be created.",
       deleteReason: "Deletion reason (required)",
       correctTypeTitle: "Correct entity type",
       typeCorrected: "Entity updated as a new graph library version",
@@ -773,16 +773,16 @@ export const reportGraphEnUS = {
       correctModal: "Correct relation fact",
       created: "Relation added",
       deleted: "Relation deleted",
-      deletedMany: "Relation edge deleted with {{count}} underlying relation facts",
+      deletedMany: "Relation deleted with all of its time intervals",
       deleteTitle: "Delete relation?",
       batchDeleteTitle: "Delete relation edge?",
       deleteHint:
         "The relation will be removed from the published graph and a new graph library version will be created. Its source evidence remains in the relation record.",
       batchDeleteHint:
-        "This edge aggregates {{count}} relation facts. Deleting it removes all {{count}} facts and creates only one new graph library version.",
+        "This edge represents one graph relation. Deleting it removes all time-interval records for that relation and creates only one new graph library version.",
       aggregatedHint:
-        "This edge aggregates {{count}} relation facts; the details show one representative record.",
-      aggregateAcknowledge: "I confirm removing all {{count}} underlying relation facts",
+        "This edge represents multiple continuous time intervals for one graph relation; the details show the combined time range and a representative fact.",
+      aggregateAcknowledge: "I confirm removing all time-interval records for this relation",
       deleteReason: "Deletion reason (required)",
       validFrom: "Valid from",
       validTo: "Valid to",
@@ -803,14 +803,17 @@ export const reportGraphEnUS = {
       range: "Range",
       pointTime: "Time point",
       pointPlaceholder: "Select a time",
+      latestPlaceholder: "Latest relation time",
       rangeTime: "Time range",
       startPlaceholder: "Start time",
       endPlaceholder: "End time",
-      reset: "Reset to all time",
+      reset: "Reset to latest view",
       advancedSettings: "Advanced time settings",
       defaultWindow: "Default {{days}}-day window",
       allTime: "All time",
       customRange: "Selected range",
+      customPoint: "Selected point",
+      latest: "Latest time",
       includeHistory: "Include ended relations",
       includeSuperseded: "Include corrected or withdrawn facts",
       asOf: "Knowledge as of",
@@ -976,6 +979,10 @@ export const reportGraphEnUS = {
       temporalEdgeHint:
         "Solid lines are active relations; dashed lines are historical or unknown intervals. Color reflects state.",
       openInTimeline: "Open in timeline",
+      edgeSelectLabel: "Select relation: {{source}} {{relation}} {{target}}",
+      selectedRelation: "Selected relation",
+      relationTimeRange: "Relation time: {{start}} to {{end}}",
+      relationTimeUnknown: "Relation time is not recorded",
       truncatedTitle: "Graph results are paged or truncated by the server limit",
       truncatedHint:
         "Rendering {{nodes}} nodes and {{edges}} edges; at most {{limit}} seed nodes are requested. Narrow the time window, reduce relation types, or page through the graph.",

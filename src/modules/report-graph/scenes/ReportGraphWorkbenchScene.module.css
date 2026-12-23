@@ -185,6 +185,46 @@
   z-index: 4;
 }
 
+.selectedRelationPanel {
+  position: absolute;
+  top: 56px;
+  right: 12px;
+  z-index: 5;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  max-width: min(680px, calc(100% - 250px));
+  padding: 7px 10px;
+  border: 1px solid color-mix(in srgb, var(--ant-color-primary) 34%, transparent);
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--ant-color-bg-container) 96%, transparent);
+  box-shadow: 0 8px 22px rgba(15, 30, 54, 0.14);
+  backdrop-filter: blur(8px);
+}
+
+.selectedRelationMain {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 8px;
+}
+
+.selectedRelationText {
+  overflow: hidden;
+  max-width: 240px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.selectedRelationTime {
+  overflow: hidden;
+  max-width: 250px;
+  font-size: 12px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .graphRefreshing {
   position: absolute;
   top: 54px;
@@ -217,5 +257,11 @@
 @media (max-width: 900px) {
   .intro {
     flex-direction: column;
+  }
+
+  .selectedRelationPanel {
+    position: static;
+    max-width: none;
+    margin: 10px 12px 0;
   }
 }

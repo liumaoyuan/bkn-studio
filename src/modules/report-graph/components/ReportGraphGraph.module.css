@@ -96,19 +96,31 @@
   cursor: grabbing;
 }
 
-.edgeLine {
-  fill: none;
-  stroke: #aab4c4;
-  stroke-width: 1.8;
+.edge {
   cursor: pointer;
   outline: none;
+}
+
+.edgeHitArea {
+  fill: none;
+  pointer-events: stroke;
+  stroke: transparent;
+  stroke-width: 18;
+}
+
+.edgeLine {
+  fill: none;
+  pointer-events: none;
+  stroke: #aab4c4;
+  stroke-width: 1.8;
   transition:
     opacity 160ms ease,
     stroke 160ms ease,
     stroke-width 160ms ease;
 }
 
-.edgeLine:hover {
+.edge:hover .edgeLine,
+.edge:focus-visible .edgeLine {
   stroke: #2563eb;
   stroke-width: 3;
 }
@@ -170,7 +182,8 @@
   stroke-opacity: 0.38;
 }
 
-.evidenceGraph .edgeLine:hover,
+.evidenceGraph .edge:hover .edgeLine,
+.evidenceGraph .edge:focus-visible .edgeLine,
 .evidenceGraph .edgeFocused {
   stroke-opacity: 1;
 }
@@ -201,11 +214,18 @@
   fill: var(--openbkn-color-text-secondary, #737373);
   font-size: 11px;
   text-anchor: middle;
-  pointer-events: none;
+  cursor: pointer;
+  pointer-events: auto;
   paint-order: stroke;
   stroke: var(--openbkn-color-bg-container, #fff);
   stroke-linejoin: round;
   stroke-width: 3px;
+}
+
+.edgeLabelSelected,
+.edgeLabel:hover {
+  fill: #1d4ed8;
+  font-weight: 650;
 }
 
 .node {
