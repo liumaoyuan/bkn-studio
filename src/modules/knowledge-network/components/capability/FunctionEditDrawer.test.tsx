@@ -15,6 +15,15 @@ const mocks = vi.hoisted(() => ({
   updateTool: vi.fn(),
 }));
 
+vi.mock("@/modules/knowledge-network/services/object-type.service", () => ({
+  listKnowledgeNetworkObjectTypes: vi.fn().mockResolvedValue([]),
+  getKnowledgeNetworkObjectTypeDetail: vi.fn(),
+}));
+
+vi.mock("@/modules/knowledge-network/services/relation-type.service", () => ({
+  listKnowledgeNetworkRelationTypes: vi.fn().mockResolvedValue([]),
+}));
+
 vi.mock("react-i18next", async (importOriginal) => ({
   ...(await importOriginal<typeof import("react-i18next")>()),
   useTranslation: () => ({ t: (key: string, options?: { id?: string }) => options?.id ?? key }),

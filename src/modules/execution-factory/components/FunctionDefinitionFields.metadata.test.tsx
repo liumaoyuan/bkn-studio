@@ -116,6 +116,21 @@ describe("FunctionDefinitionFields metadata application", () => {
     vi.clearAllMocks();
   });
 
+  it("replaces reviewed parameter mappings without overwriting the edited name", async () => {
+    mocks.payload = metadataResult({ fillMode: "reviewed-parameters" });
+    render(
+      <Harness initialValues={{
+        name: "Manual name", description: "Manual description",
+        functionInputs: [{ name: "old" }], functionOutputs: [{ name: "old" }],
+      }} />,
+    );
+    fireEvent.click(await screen.findByText("apply-metadata"));
+    await waitFor(() => expect(formHolder.current?.getFieldValue("functionInputs")).toEqual(INPUTS));
+    expect(formHolder.current?.getFieldValue("functionOutputs")).toEqual(OUTPUTS);
+    expect(formHolder.current?.getFieldValue("name")).toBe("Manual name");
+    expect(formHolder.current?.getFieldValue("description")).toBe("Manual description");
+  });
+
   it("fills only blank fields in empty-only mode", async () => {
     mocks.payload = metadataResult({ fillMode: "empty-only" });
 

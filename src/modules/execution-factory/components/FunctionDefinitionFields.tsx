@@ -17,6 +17,7 @@ import { applyFunctionAiMetadata } from "@/modules/execution-factory/utils/funct
 type FunctionDefinitionFieldsProps = {
   /** Host-owned localized context forwarded to AI generation; omitted by the factory's own forms. */
   aiGenerateContext?: string;
+  sandboxNetworkId?: string;
   /** Fill metadata inferred from generated code into blank fields after the code is applied. */
   autoFillMetadata?: boolean;
   codeFieldName?: string | (string | number)[];
@@ -31,6 +32,7 @@ type FunctionDefinitionFieldsProps = {
 
 export function FunctionDefinitionFields({
   aiGenerateContext,
+  sandboxNetworkId,
   autoFillMetadata,
   codeFieldName = "functionCode",
   descriptionNamePath = ["description"],
@@ -43,6 +45,12 @@ export function FunctionDefinitionFields({
   const { t } = useTranslation();
   const { message } = useAppServices();
   const form = Form.useFormInstance();
+
+  const sandboxTemplate = sandboxNetworkId ? () => {
+    const inputs: { name?: string; required?: boolean }[] = form.getFieldValue(inputsNamePath) ?? [];
+    return JSON.stringify(Object.fromEntries(inputs.filter((input) => input?.name && (input.name === "kn_id" || input.required !== false))
+      .map(({ name }) => [name, name === "kn_id" ? sandboxNetworkId : null])), null, 2);
+  } : undefined;
 
   const applyMetadata = (result: Extract<FunctionAiApplyResult, { type: "metadata" }>) => {
     const applied = applyFunctionAiMetadata(form, result, {
@@ -74,6 +82,7 @@ export function FunctionDefinitionFields({
           rules={[{ required: true, message: t("common.required") }]}
         >
           <FunctionCodeField
+            sandboxTemplate={sandboxTemplate}
             aiGenerateContext={aiGenerateContext}
             autoFillMetadata={autoFillMetadata}
             onMetadataApply={applyMetadata}

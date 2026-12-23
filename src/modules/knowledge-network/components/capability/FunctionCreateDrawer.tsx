@@ -13,7 +13,7 @@ import { useTranslation } from "react-i18next";
 import { useAppServices } from "@/framework/context/use-app-services";
 import { extractRequestErrorMessage } from "@/framework/request/error-message";
 import { AppButton } from "@/framework/ui/common/AppButton";
-import { FunctionAiGenerateModal } from "@/modules/execution-factory/components/FunctionAiGenerateModal";
+import { NetworkFunctionAiModal } from "./NetworkFunctionAiModal";
 import { FunctionDefinitionFields } from "@/modules/execution-factory/components/FunctionDefinitionFields";
 import type { FunctionParameterDef } from "@/modules/execution-factory/types/function-input";
 import type { FunctionAiApplyResult } from "@/modules/execution-factory/utils/function-ai-content";
@@ -240,12 +240,14 @@ export function FunctionCreateDrawer({
               <Input.TextArea rows={2} />
             </Form.Item>
             <FunctionDefinitionFields
+              sandboxNetworkId={networkId}
               aiGenerateContext={aiGenerateContext}
               autoFillMetadata
               showAiGenerate={false}
             />
           </Form>
-          <FunctionAiGenerateModal
+          <NetworkFunctionAiModal
+            networkId={networkId}
             aiGenerateContext={aiGenerateContext}
             autoFillMetadata
             initialCode={code}
