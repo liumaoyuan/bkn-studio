@@ -11,6 +11,7 @@ import { Navigate, type RouteObject } from "react-router-dom";
 import type { AppRouteContribution } from "@/app/router/types";
 import { RouteLoading } from "@/app/router/RouteLoading";
 import { RequirePermission } from "@/framework/permission/RequirePermission";
+import { LegacyVersionsRedirect } from "@/modules/data-ingestion/components/LegacyVersionsRedirect";
 
 const DataIngestionPage = lazy(async () => {
   const module = await import("@/modules/data-ingestion/pages/DataIngestionPage");
@@ -32,6 +33,7 @@ const pageHandles = {
   sources: "dataIngestion.tabs.sources",
   catalog: "dataIngestion.tabs.catalog",
   versions: "dataIngestion.tabs.versions",
+  versionManagement: "dataIngestion.versionManagement.navigation",
   autoScan: "dataIngestion.tabs.autoScan",
   agent: "dataIngestion.tabs.agent",
 } as const;
@@ -47,6 +49,11 @@ function handle(titleKey: string, menuKey = "data-ingestion") {
 }
 
 export const dataIngestionRoutes: RouteObject[] = [
+  {
+    path: "version-management",
+    handle: handle(pageHandles.versionManagement, "version-management"),
+    element: page(<DataIngestionPage activeView="versions" standaloneVersionManagement />),
+  },
   {
     path: "data-ingestion",
     handle: handle(pageHandles.overview),
@@ -82,8 +89,7 @@ export const dataIngestionRoutes: RouteObject[] = [
   },
   {
     path: "data-ingestion/versions",
-    handle: handle(pageHandles.versions),
-    element: page(<DataIngestionPage activeView="versions" />),
+    element: page(<LegacyVersionsRedirect />),
   },
   {
     path: "data-ingestion/auto-scan",

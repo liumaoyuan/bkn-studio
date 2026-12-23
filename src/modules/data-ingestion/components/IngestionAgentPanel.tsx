@@ -2288,11 +2288,12 @@ export function IngestionAgentPanel({
                                         <Button
                                           onClick={() => {
                                             const params = new URLSearchParams({
+                                              type: "dataset",
                                               dataset: item.target_dataset_id || "",
                                               table: run.table_id || "",
                                             });
                                             void navigate(
-                                              `/data-ingestion/versions?${params.toString()}`,
+                                              `/version-management?${params.toString()}`,
                                             );
                                           }}
                                           size="small"

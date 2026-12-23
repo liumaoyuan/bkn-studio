@@ -74,6 +74,7 @@ export const reportGraphZhCN = {
       required: "请选择图谱库",
       create: "新建图谱库",
       refresh: "刷新图谱库",
+      versionManagement: "版本管理",
       createTitle: "新建图谱库",
       name: "名称",
       nameRequired: "请输入图谱库名称",
@@ -710,12 +711,10 @@ export const reportGraphZhCN = {
       deletedMany: "关系连线已删除，共清理 {{count}} 条关系事实",
       deleteTitle: "删除关系？",
       batchDeleteTitle: "删除关系连线？",
-      deleteHint:
-        "删除后该关系将从正式图谱中移除，并生成新的图谱库版本；原始证据仍保留在关系中。",
+      deleteHint: "删除后该关系将从正式图谱中移除，并生成新的图谱库版本；原始证据仍保留在关系中。",
       batchDeleteHint:
         "当前连线聚合了 {{count}} 条关系事实。删除后会一并清理这 {{count}} 条事实，并且只生成一个新的图谱库版本。",
-      aggregatedHint:
-        "当前连线聚合了 {{count}} 条关系事实，详情展示其中一条代表记录。",
+      aggregatedHint: "当前连线聚合了 {{count}} 条关系事实，详情展示其中一条代表记录。",
       aggregateAcknowledge: "我确认同时清理这 {{count}} 条关系事实",
       deleteReason: "删除原因（必填）",
       validFrom: "有效期开始",

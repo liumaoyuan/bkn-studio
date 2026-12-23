@@ -1738,10 +1738,44 @@ export const dataIngestionEnUS = {
         ready: "Ready",
       },
     },
+    versionManagement: {
+      navigation: "Version Management",
+      title: "Version Management",
+      description:
+        "Manage ingestion versions and report-graph versions in one place while preserving their own comparison, restore, detail, and export behavior.",
+      tabs: {
+        dataset: "Ingestion Versions",
+        reportGraph: "Report Graph Versions",
+      },
+      columns: {
+        graphLibrary: "Graph Library",
+        operation: "Operation",
+        changeReason: "Change Note",
+        actor: "Actor",
+        createdAt: "Created At",
+      },
+      graph: {
+        title: "Report Graph Version Management",
+        description:
+          "This records graph-library ingestion, manual changes, deletion, and restore operations. Exporting report data downloads reports, extraction results, evidence, and review information as ZIP, JSON, JSONL, XLSX, or CSV ZIP.",
+        historyTitle: "Graph Library Version History",
+        openGraph: "Open Graph",
+        exportReports: "Export Report Data",
+        deleted: "Deleted",
+        empty: "No graph-library versions match the current filters",
+        snapshot: "Version Snapshot",
+        stats: {
+          libraries: "Graph Libraries",
+        },
+      },
+    },
     versions: {
       title: "Version management",
       shortTitle: "Versions",
       openPage: "Open version management",
+      select: "Select",
+      compareSelectionHint:
+        "Select two versions from the same dataset and table, then choose Compare versions. Table exports support XLSX, CSV, JSON, JSONL, and ZIP.",
       detail: "Version detail",
       detailTitle: "Version detail · v{{version}}",
       current: "Current",

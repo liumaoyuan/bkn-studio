@@ -16,12 +16,18 @@ const VIEW_PATHS: Record<DataIngestionView, string> = {
   pipelines: "/data-ingestion/pipelines",
   sources: "/data-ingestion/sources",
   catalog: "/data-ingestion/catalog",
-  versions: "/data-ingestion/versions",
+  versions: "/version-management",
   "auto-scan": "/data-ingestion/auto-scan",
   agent: "/data-ingestion/agent",
 };
 
-export function DataIngestionPage({ activeView }: { activeView: DataIngestionView }) {
+export function DataIngestionPage({
+  activeView,
+  standaloneVersionManagement = false,
+}: {
+  activeView: DataIngestionView;
+  standaloneVersionManagement?: boolean;
+}) {
   const navigate = useNavigate();
 
   return (
@@ -38,6 +44,7 @@ export function DataIngestionPage({ activeView }: { activeView: DataIngestionVie
       onViewChange={(view) => {
         void navigate(VIEW_PATHS[view]);
       }}
+      standaloneVersionManagement={standaloneVersionManagement}
     />
   );
 }

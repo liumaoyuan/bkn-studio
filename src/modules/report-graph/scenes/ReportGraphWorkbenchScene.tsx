@@ -532,12 +532,10 @@ export function ReportGraphWorkbenchScene() {
   const [entityEditTargetId, setEntityEditTargetId] = useState("");
   const [entityDeleteReason, setEntityDeleteReason] = useState("");
   const [deletingEntity, setDeletingEntity] = useState(false);
-  const [assertionDeleteTarget, setAssertionDeleteTarget] =
-    useState<AssertionView | null>(null);
+  const [assertionDeleteTarget, setAssertionDeleteTarget] = useState<AssertionView | null>(null);
   const [assertionDeleteIds, setAssertionDeleteIds] = useState<string[]>([]);
   const [assertionDeleteReason, setAssertionDeleteReason] = useState("");
-  const [assertionDeleteAcknowledged, setAssertionDeleteAcknowledged] =
-    useState(false);
+  const [assertionDeleteAcknowledged, setAssertionDeleteAcknowledged] = useState(false);
   const [deletingAssertion, setDeletingAssertion] = useState(false);
   const [mergeOpen, setMergeOpen] = useState(false);
   const [splitOpen, setSplitOpen] = useState(false);
@@ -2453,8 +2451,7 @@ export function ReportGraphWorkbenchScene() {
 
   const openAssertionCreator = () => {
     const subjectId = selectedEntity?.id || entities.entries[0]?.id || "";
-    const objectId =
-      entities.entries.find((item) => item.id !== subjectId)?.id || null;
+    const objectId = entities.entries.find((item) => item.id !== subjectId)?.id || null;
     setCorrectionMode("create");
     setCorrectionAssertion(null);
     correctionForm.setFieldsValue({
@@ -2518,10 +2515,7 @@ export function ReportGraphWorkbenchScene() {
       const saved =
         correctionMode === "create"
           ? await reportGraphService.createAssertion(payload)
-          : await reportGraphService.updateAssertion(
-              correctionAssertion?.id || "",
-              payload,
-            );
+          : await reportGraphService.updateAssertion(correctionAssertion?.id || "", payload);
       message.success(t("reportGraph.assertions.correctionSaved"));
       setCorrectionOpen(false);
       setCorrectionAssertion(null);
@@ -2769,17 +2763,10 @@ export function ReportGraphWorkbenchScene() {
           <Button onClick={() => void openGraph(record.id)} type="link">
             {t("reportGraph.actions.graph")}
           </Button>
-          <Button
-            onClick={() => void openEntityForEdit(record.id)}
-            type="link"
-          >
+          <Button onClick={() => void openEntityForEdit(record.id)} type="link">
             {t("reportGraph.entities.editTitle")}
           </Button>
-          <Button
-            danger
-            onClick={() => void openEntityForDelete(record.id)}
-            type="link"
-          >
+          <Button danger onClick={() => void openEntityForDelete(record.id)} type="link">
             {t("reportGraph.actions.delete")}
           </Button>
         </Space>
@@ -2949,9 +2936,7 @@ export function ReportGraphWorkbenchScene() {
       dataIndex: "modality",
       width: 120,
       render: (value: string | undefined, record) =>
-        value
-          ? modalityLabel(value, displayLocale)
-          : record.status || "—",
+        value ? modalityLabel(value, displayLocale) : record.status || "—",
     },
     {
       title: t("reportGraph.timeline.columns.source"),
@@ -3353,19 +3338,14 @@ export function ReportGraphWorkbenchScene() {
     if (!assertionDeleteTarget || !assertionDeleteReason.trim()) {
       return;
     }
-    const deleteIds = assertionDeleteIds.length
-      ? assertionDeleteIds
-      : [assertionDeleteTarget.id];
+    const deleteIds = assertionDeleteIds.length ? assertionDeleteIds : [assertionDeleteTarget.id];
     if (deleteIds.length > 1 && !assertionDeleteAcknowledged) {
       return;
     }
     setDeletingAssertion(true);
     try {
       if (deleteIds.length > 1) {
-        await reportGraphService.deleteAssertions(
-          deleteIds,
-          assertionDeleteReason.trim(),
-        );
+        await reportGraphService.deleteAssertions(deleteIds, assertionDeleteReason.trim());
         message.success(
           t("reportGraph.assertions.deletedMany", {
             count: deleteIds.length,
@@ -3523,9 +3503,7 @@ export function ReportGraphWorkbenchScene() {
               }))}
             />
             <Button onClick={() => void loadEntities()}>{t("reportGraph.actions.refresh")}</Button>
-            <Button onClick={openEntityCreator}>
-              {t("reportGraph.entities.createTitle")}
-            </Button>
+            <Button onClick={openEntityCreator}>{t("reportGraph.entities.createTitle")}</Button>
           </Space>
           {!entityStatus ? (
             <Alert message={t("reportGraph.entities.defaultFilterHint")} showIcon type="info" />
@@ -4076,9 +4054,7 @@ export function ReportGraphWorkbenchScene() {
           />
           <div className={styles.graphCanvasWrap}>
             <Space className={styles.graphCreateActions} size="small">
-              <Button onClick={openEntityCreator}>
-                {t("reportGraph.entities.createTitle")}
-              </Button>
+              <Button onClick={openEntityCreator}>{t("reportGraph.entities.createTitle")}</Button>
               <Button disabled={!entities.entries.length} onClick={openAssertionCreator}>
                 {t("reportGraph.assertions.createTitle")}
               </Button>
@@ -4159,9 +4135,7 @@ export function ReportGraphWorkbenchScene() {
                     .then((assertion) => {
                       showAssertionDetail(
                         assertion,
-                        edge.assertion_ids?.length
-                          ? edge.assertion_ids
-                          : [edge.assertion_id],
+                        edge.assertion_ids?.length ? edge.assertion_ids : [edge.assertion_id],
                       );
                     })
                     .catch((error) => showError("reportGraph.errors.load", error));
@@ -4447,15 +4421,8 @@ export function ReportGraphWorkbenchScene() {
                     {selectedGraphAssertion.credibility.toFixed(2)}
                   </Descriptions.Item>
                   <Descriptions.Item label={t("reportGraph.assertions.columns.stance")}>
-                    {modalityLabel(
-                      selectedGraphAssertion.modality,
-                      displayLocale,
-                    )}{" "}
-                    /{" "}
-                    {sourceStanceLabel(
-                      selectedGraphAssertion.source_stance,
-                      displayLocale,
-                    )}
+                    {modalityLabel(selectedGraphAssertion.modality, displayLocale)} /{" "}
+                    {sourceStanceLabel(selectedGraphAssertion.source_stance, displayLocale)}
                   </Descriptions.Item>
                   <Descriptions.Item
                     label={t("reportGraph.assertions.supportConflict", {
@@ -5533,6 +5500,16 @@ export function ReportGraphWorkbenchScene() {
           <Button onClick={() => setGraphCollectionOpen(true)}>
             {t("reportGraph.graphCollection.create")}
           </Button>
+          <Button
+            disabled={!graphId}
+            onClick={() =>
+              void navigate(
+                `/version-management?type=report_graph&graph=${encodeURIComponent(graphId)}`,
+              )
+            }
+          >
+            {t("reportGraph.graphCollection.versionManagement")}
+          </Button>
           <Button onClick={() => void loadAll()}>{t("reportGraph.actions.refresh")}</Button>
         </Space>
       </div>
@@ -6226,9 +6203,7 @@ export function ReportGraphWorkbenchScene() {
                 </Typography.Text>
               </Descriptions.Item>
               <Descriptions.Item label={t("reportGraph.entities.type")}>
-                <Tag>
-                  {entityTypeLabel(selectedEntity.entity_type, displayLocale)}
-                </Tag>
+                <Tag>{entityTypeLabel(selectedEntity.entity_type, displayLocale)}</Tag>
               </Descriptions.Item>
               <Descriptions.Item label={t("reportGraph.entities.columns.aliases")} span={2}>
                 <span className={styles.entityAliases}>
@@ -6486,9 +6461,10 @@ export function ReportGraphWorkbenchScene() {
             </Card>
             <Card title={t("reportGraph.evidence.sourceChunk")}>
               <Typography.Paragraph>
-                {(
-                  evidenceDetail.chunk?.text ?? evidenceDetail.evidence.quote
-                ).slice(0, TEXT_PREVIEW_MAX_CHARS)}
+                {(evidenceDetail.chunk?.text ?? evidenceDetail.evidence.quote).slice(
+                  0,
+                  TEXT_PREVIEW_MAX_CHARS,
+                )}
               </Typography.Paragraph>
             </Card>
           </Space>
@@ -6590,10 +6566,7 @@ export function ReportGraphWorkbenchScene() {
               }))}
             />
           </Form.Item>
-          <Form.Item
-            label={t("reportGraph.entities.attributesJson")}
-            name="attributesJson"
-          >
+          <Form.Item label={t("reportGraph.entities.attributesJson")} name="attributesJson">
             <Input.TextArea autoSize={{ minRows: 4, maxRows: 12 }} />
           </Form.Item>
           <Form.Item label={t("reportGraph.entities.editReason")} name="reason">
@@ -6629,10 +6602,7 @@ export function ReportGraphWorkbenchScene() {
               }))}
             />
           </Form.Item>
-          <Form.Item
-            label={t("reportGraph.entities.attributesJson")}
-            name="attributesJson"
-          >
+          <Form.Item label={t("reportGraph.entities.attributesJson")} name="attributesJson">
             <Input.TextArea autoSize={{ minRows: 4, maxRows: 12 }} />
           </Form.Item>
           <Form.Item label={t("reportGraph.entities.editReason")} name="reason">
@@ -6662,11 +6632,7 @@ export function ReportGraphWorkbenchScene() {
         onOk={() => void submitEntityDelete()}
       >
         <Space direction="vertical" size={12} style={{ width: "100%" }}>
-          <Alert
-            message={t("reportGraph.entities.deleteHint")}
-            showIcon
-            type="warning"
-          />
+          <Alert message={t("reportGraph.entities.deleteHint")} showIcon type="warning" />
           <Input.TextArea
             onChange={(event) => setEntityDeleteReason(event.target.value)}
             placeholder={t("reportGraph.entities.deleteReason")}
@@ -6815,10 +6781,7 @@ export function ReportGraphWorkbenchScene() {
               </Form.Item>
             </Col>
             <Col span={12}>
-              <Form.Item
-                label={t("reportGraph.assertions.objectEntity")}
-                name="objectEntityId"
-              >
+              <Form.Item label={t("reportGraph.assertions.objectEntity")} name="objectEntityId">
                 <Select
                   allowClear
                   showSearch
@@ -6876,10 +6839,7 @@ export function ReportGraphWorkbenchScene() {
               </Form.Item>
             </Col>
             <Col span={12}>
-              <Form.Item
-                label={t("reportGraph.assertions.sourceStance")}
-                name="sourceStance"
-              >
+              <Form.Item label={t("reportGraph.assertions.sourceStance")} name="sourceStance">
                 <Select
                   options={[
                     "own_assessment",
@@ -6896,10 +6856,7 @@ export function ReportGraphWorkbenchScene() {
               </Form.Item>
             </Col>
           </Row>
-          <Form.Item
-            label={t("reportGraph.assertions.confidence")}
-            name="confidence"
-          >
+          <Form.Item label={t("reportGraph.assertions.confidence")} name="confidence">
             <InputNumber max={1} min={0} step={0.05} style={{ width: "100%" }} />
           </Form.Item>
           <Form.Item label={t("reportGraph.assertions.editReason")} name="reason">
@@ -6952,9 +6909,7 @@ export function ReportGraphWorkbenchScene() {
           {assertionDeleteIds.length > 1 ? (
             <Checkbox
               checked={assertionDeleteAcknowledged}
-              onChange={(event) =>
-                setAssertionDeleteAcknowledged(event.target.checked)
-              }
+              onChange={(event) => setAssertionDeleteAcknowledged(event.target.checked)}
             >
               {t("reportGraph.assertions.aggregateAcknowledge", {
                 count: assertionDeleteIds.length,

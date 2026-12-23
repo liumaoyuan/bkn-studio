@@ -444,9 +444,7 @@ export const dataIngestionService = {
           snapshot: Record<string, unknown>;
           created_at: string | null;
         }>
-      >(
-        `${PREFIX}/report-graph/graph-collections/${encodeURIComponent(graphId)}/versions`,
-      )
+      >(`${PREFIX}/report-graph/graph-collections/${encodeURIComponent(graphId)}/versions`)
       .then((r) => r.data),
 
   listDataAssetTasks: (
@@ -1441,8 +1439,11 @@ export const dataIngestionService = {
   listAllVersions: (params?: {
     datasetId?: string;
     tableId?: string;
+    assetType?: "dataset" | "report_graph";
+    graphId?: string;
     scope?: string;
     sourceType?: string;
+    operationType?: string;
     startedAfter?: string;
     startedBefore?: string;
     page?: number;
@@ -1471,8 +1472,11 @@ export const dataIngestionService = {
         params: {
           dataset_id: params?.datasetId || undefined,
           table_id: params?.tableId || undefined,
+          asset_type: params?.assetType || undefined,
+          graph_id: params?.graphId || undefined,
           scope: params?.scope || undefined,
           source_type: params?.sourceType || undefined,
+          operation_type: params?.operationType || undefined,
           started_after: params?.startedAfter || undefined,
           started_before: params?.startedBefore || undefined,
           page: params?.page ?? 1,

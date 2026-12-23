@@ -12,4 +12,5 @@ export interface DataIngestionWorkbenchSceneProps {
   onViewChange: (view: DataIngestionView) => void;
   onOpenRun?: (runId: string) => void;
   onOpenCatalogResource?: (resourceId: string, tab?: "detail" | "index" | "preview") => void;
+  standaloneVersionManagement?: boolean;
 }

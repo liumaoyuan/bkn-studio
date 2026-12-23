@@ -173,8 +173,11 @@ const MAX_BATCH_REVIEW_REQUEST_ITEMS = 500;
 
 export const reportGraphService = {
   setActiveSpace(spaceId: string) {
-    activeSpaceId = spaceId.trim();
-    activeGraphId = "";
+    const nextSpaceId = spaceId.trim();
+    if (activeSpaceId !== nextSpaceId) {
+      activeGraphId = "";
+    }
+    activeSpaceId = nextSpaceId;
     if (typeof window !== "undefined" && activeSpaceId) {
       window.localStorage.setItem(ACTIVE_SPACE_KEY, activeSpaceId);
       window.localStorage.setItem("data-ingestion.active-space", activeSpaceId);
@@ -200,9 +203,22 @@ export const reportGraphService = {
     return response.data;
   },
 
-  listGraphCollections: () =>
+  listGraphCollections: (
+    options: {
+      includeDeleted?: boolean;
+    } = {},
+  ) =>
     scopedHttp
-      .get<ReportGraphCollection[]>(`${PREFIX}/graph-collections`)
+      .get<ReportGraphCollection[]>(
+        `${PREFIX}/graph-collections`,
+        options.includeDeleted
+          ? {
+              params: {
+                include_deleted: true,
+              },
+            }
+          : undefined,
+      )
       .then((response) => response.data),
 
   createGraphCollection: (payload: { name: string; description?: string }) =>

@@ -23,6 +23,7 @@ import {
   Statistic,
   Table,
   Tag,
+  Tooltip,
   Typography,
 } from "antd";
 import type { ColumnsType } from "antd/es/table";
@@ -52,6 +53,7 @@ import type {
 } from "@/modules/data-ingestion/types/data-ingestion";
 
 const { Text } = Typography;
+type VersionExportFormat = "csv" | "xlsx" | "json" | "jsonl" | "zip";
 
 type VersionRow = DataIngestionDatasetVersion & {
   dataset_name?: string;
@@ -60,6 +62,7 @@ type VersionRow = DataIngestionDatasetVersion & {
 };
 
 interface VersionManagementPanelProps {
+  assetType?: "dataset" | "report_graph" | "all";
   datasets: DataIngestionDataset[];
   initialDatasetId?: string;
   initialSourceType?: string;
@@ -99,6 +102,7 @@ function statusColor(status: string) {
 }
 
 export function VersionManagementPanel({
+  assetType = "all",
   datasets,
   initialDatasetId = "",
   initialSourceType = "",
@@ -140,6 +144,9 @@ export function VersionManagementPanel({
   const [restorePreview, setRestorePreview] = useState<Record<string, unknown> | null>(null);
   const [restoreReason, setRestoreReason] = useState("");
   const [restoreLoading, setRestoreLoading] = useState(false);
+  const [exportTarget, setExportTarget] = useState<VersionRow | null>(null);
+  const [exportFormat, setExportFormat] = useState<VersionExportFormat>("xlsx");
+  const [exportStarting, setExportStarting] = useState(false);
   const [exportTask, setExportTask] = useState<DataIngestionExportTask | null>(null);
   const detailRequestIdRef = useRef(0);
   const datasetsRevision = useMemo(() => datasetsVersionRevisionKey(datasets), [datasets]);
@@ -152,6 +159,7 @@ export function VersionManagementPanel({
       try {
         const result = await dataIngestionService.listAllVersions({
           datasetId: datasetFilter || undefined,
+          assetType: assetType === "all" ? undefined : assetType,
           scope: scopeFilter || undefined,
           sourceType: sourceFilter || undefined,
           startedAfter: startedAfter || undefined,
@@ -169,7 +177,16 @@ export function VersionManagementPanel({
         setLoading(false);
       }
     },
-    [datasetFilter, pageSize, scopeFilter, sourceFilter, spaceId, startedAfter, startedBefore],
+    [
+      assetType,
+      datasetFilter,
+      pageSize,
+      scopeFilter,
+      sourceFilter,
+      spaceId,
+      startedAfter,
+      startedBefore,
+    ],
   );
 
   useEffect(() => {
@@ -342,18 +359,28 @@ export function VersionManagementPanel({
     }
   }
 
-  async function exportVersion(row: VersionRow) {
+  function exportVersion(row: VersionRow) {
+    setExportFormat("xlsx");
+    setExportTarget(row);
+  }
+
+  async function startVersionExport() {
+    if (!exportTarget) return;
+    setExportStarting(true);
     try {
-      const task = await dataIngestionService.createDatasetExport(row.dataset_id, {
-        table_ids: [row.table_id],
-        export_format: "jsonl",
+      const task = await dataIngestionService.createDatasetExport(exportTarget.dataset_id, {
+        table_ids: [exportTarget.table_id],
+        export_format: exportFormat,
         include_history: true,
-        include_raw: Boolean(row.raw_snapshot_path),
-        filters: { run_id: row.run_id },
+        include_raw: Boolean(exportTarget.raw_snapshot_path),
+        filters: { run_id: exportTarget.run_id },
       });
+      setExportTarget(null);
       setExportTask(task);
     } catch (exportError) {
       message.error(extractRequestErrorMessage(exportError));
+    } finally {
+      setExportStarting(false);
     }
   }
 
@@ -442,9 +469,7 @@ export function VersionManagementPanel({
         row.asset_type === "report_graph_collection" ? (
           <Space size={4} wrap>
             <Text strong>{value || row.graph_id}</Text>
-            <Tag color="purple">
-              {t("dataIngestion.assets.types.report_graph_collection")}
-            </Tag>
+            <Tag color="purple">{t("dataIngestion.assets.types.report_graph_collection")}</Tag>
           </Space>
         ) : (
           <Button
@@ -590,9 +615,7 @@ export function VersionManagementPanel({
               {t("dataIngestion.versions.detail")}
             </Button>
           ) : row.asset_type === "report_graph_collection" ? (
-            <Tag color="purple">
-              {t("dataIngestion.assets.types.report_graph_collection")}
-            </Tag>
+            <Tag color="purple">{t("dataIngestion.assets.types.report_graph_collection")}</Tag>
           ) : row.template_code === "report_graph_standard" ? (
             <Tag color="blue">{t("dataIngestion.versions.reportGraphIndependent")}</Tag>
           ) : (
@@ -641,7 +664,7 @@ export function VersionManagementPanel({
           {row.asset_type !== "report_graph_collection" ? (
             <Button
               icon={<ExportOutlined />}
-              onClick={() => void exportVersion(row)}
+              onClick={() => exportVersion(row)}
               size="small"
               type="link"
             >
@@ -679,6 +702,7 @@ export function VersionManagementPanel({
     ],
     [t],
   );
+  const firstSelectedVersion = rows.find((row) => row.run_id === selectedRunIds[0]);
 
   return (
     <Space direction="vertical" size={16} style={{ width: "100%" }}>
@@ -748,6 +772,13 @@ export function VersionManagementPanel({
       >
         <Space direction="vertical" size={16} style={{ width: "100%" }}>
           {error ? <Alert message={error} showIcon type="error" /> : null}
+          {assetType === "dataset" ? (
+            <Alert
+              message={t("dataIngestion.versions.compareSelectionHint")}
+              showIcon
+              type="info"
+            />
+          ) : null}
           <Space wrap>
             <Select
               allowClear
@@ -822,9 +853,21 @@ export function VersionManagementPanel({
             }}
             rowKey="run_id"
             rowSelection={{
+              columnTitle: (
+                <Tooltip title={t("dataIngestion.versions.compareSelectionHint")}>
+                  {t("dataIngestion.versions.select")}
+                </Tooltip>
+              ),
               getCheckboxProps: (row) => ({
-                disabled: row.asset_type === "report_graph_collection",
+                disabled:
+                  row.asset_type === "report_graph_collection" ||
+                  Boolean(
+                    firstSelectedVersion &&
+                    (row.dataset_id !== firstSelectedVersion.dataset_id ||
+                      row.table_id !== firstSelectedVersion.table_id),
+                  ),
               }),
+              hideSelectAll: true,
               selectedRowKeys: selectedRunIds,
               onChange: (keys) => setSelectedRunIds(keys.map(String).slice(-2)),
             }}
@@ -910,6 +953,41 @@ export function VersionManagementPanel({
           </Space>
         ) : null}
       </Drawer>
+
+      <Modal
+        destroyOnClose
+        confirmLoading={exportStarting}
+        okText={t("dataIngestion.export.start")}
+        onCancel={() => setExportTarget(null)}
+        onOk={() => void startVersionExport()}
+        open={Boolean(exportTarget)}
+        title={t("dataIngestion.export.versionExport")}
+      >
+        {exportTarget ? (
+          <Space direction="vertical" size={12} style={{ width: "100%" }}>
+            <Text>
+              {exportTarget.dataset_name || exportTarget.dataset_id}
+              {exportTarget.table_name ? ` · ${exportTarget.table_name}` : ""} · v
+              {exportTarget.version_number}
+            </Text>
+            <Space>
+              <Text>{t("dataIngestion.export.format")}</Text>
+              <Select<VersionExportFormat>
+                onChange={setExportFormat}
+                options={[
+                  { label: "XLSX", value: "xlsx" },
+                  { label: "CSV", value: "csv" },
+                  { label: "JSON", value: "json" },
+                  { label: "JSONL", value: "jsonl" },
+                  { label: "ZIP", value: "zip" },
+                ]}
+                style={{ width: 160 }}
+                value={exportFormat}
+              />
+            </Space>
+          </Space>
+        ) : null}
+      </Modal>
 
       <Modal
         destroyOnClose

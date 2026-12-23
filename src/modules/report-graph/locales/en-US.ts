@@ -75,6 +75,7 @@ export const reportGraphEnUS = {
       required: "Select a graph library.",
       create: "New graph library",
       refresh: "Refresh graph libraries",
+      versionManagement: "Version management",
       createTitle: "Create graph library",
       name: "Name",
       nameRequired: "Enter a graph library name",
@@ -772,8 +773,7 @@ export const reportGraphEnUS = {
       correctModal: "Correct relation fact",
       created: "Relation added",
       deleted: "Relation deleted",
-      deletedMany:
-        "Relation edge deleted with {{count}} underlying relation facts",
+      deletedMany: "Relation edge deleted with {{count}} underlying relation facts",
       deleteTitle: "Delete relation?",
       batchDeleteTitle: "Delete relation edge?",
       deleteHint:
@@ -782,8 +782,7 @@ export const reportGraphEnUS = {
         "This edge aggregates {{count}} relation facts. Deleting it removes all {{count}} facts and creates only one new graph library version.",
       aggregatedHint:
         "This edge aggregates {{count}} relation facts; the details show one representative record.",
-      aggregateAcknowledge:
-        "I confirm removing all {{count}} underlying relation facts",
+      aggregateAcknowledge: "I confirm removing all {{count}} underlying relation facts",
       deleteReason: "Deletion reason (required)",
       validFrom: "Valid from",
       validTo: "Valid to",
@@ -1198,8 +1197,7 @@ export const reportGraphEnUS = {
       failureLatest: "Latest failure",
       noFailures: "No current sync failures",
       inProgress: "Graph sync is running in the background; {{pending}} items are still pending.",
-      inProgress_one:
-        "Graph sync is running in the background; {{pending}} item is still pending.",
+      inProgress_one: "Graph sync is running in the background; {{pending}} item is still pending.",
       inProgress_other:
         "Graph sync is running in the background; {{pending}} items are still pending.",
       autoHint:

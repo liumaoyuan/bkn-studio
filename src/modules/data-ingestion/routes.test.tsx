@@ -15,6 +15,7 @@ import { dataIngestionModuleManifest } from "@/modules/data-ingestion/module.man
 describe("data-ingestion module registration", () => {
   it("registers ingestion workbench views without a separate run list", () => {
     expect(dataIngestionRoutes.map((route) => route.path)).toEqual([
+      "version-management",
       "data-ingestion",
       "data-ingestion/import",
       "data-ingestion/pipelines",
@@ -29,22 +30,24 @@ describe("data-ingestion module registration", () => {
     expect(dataIngestionModuleManifest.scenes[0].inputs).not.toContain("runId?");
   });
 
-  it("adds one ingestion navigation entry under the data group", () => {
+  it("adds ingestion and version-management navigation entries under the data group", () => {
     expect(dataIngestionNavigation.parentKey).toBe("general-business-knowledge-network");
-    expect(dataIngestionNavigation.items).toHaveLength(1);
+    expect(dataIngestionNavigation.items).toHaveLength(2);
     expect(dataIngestionNavigation.items[0]).toMatchObject({
       path: "/data-ingestion",
       permission: "data_ingestion:view",
     });
+    expect(dataIngestionNavigation.items[1]).toMatchObject({
+      path: "/version-management",
+      permission: "data_ingestion:view",
+    });
   });
 
-  it("keeps every ingestion workbench route highlighted on the data ingestion item", () => {
+  it("keeps ingestion workbench routes and version management on separate navigation items", () => {
     const ingestionRoutes = dataIngestionRoutes.filter((route) =>
       route.path?.startsWith("data-ingestion"),
     );
-    const versionsRoute = dataIngestionRoutes.find(
-      (route) => route.path === "data-ingestion/versions",
-    );
+    const versionRoute = dataIngestionRoutes.find((route) => route.path === "version-management");
 
     for (const route of ingestionRoutes) {
       const routeHandle = route.handle as AppRouteHandle | undefined;
@@ -52,10 +55,10 @@ describe("data-ingestion module registration", () => {
         expect(routeHandle.console.menuKey).toBe("data-ingestion");
       }
     }
-    expect(versionsRoute?.handle).toMatchObject({
+    expect(versionRoute?.handle).toMatchObject({
       console: {
-        menuKey: "data-ingestion",
-        titleKey: "dataIngestion.tabs.versions",
+        menuKey: "version-management",
+        titleKey: "dataIngestion.versionManagement.navigation",
       },
     });
   });

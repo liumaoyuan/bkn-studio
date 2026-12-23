@@ -1664,10 +1664,44 @@ export const dataIngestionZhCN = {
         ready: "已就绪",
       },
     },
+    versionManagement: {
+      navigation: "版本管理",
+      title: "版本管理",
+      description:
+        "统一管理数据入库版本和报文图谱版本，分别保留各自的数据口径、恢复、对比和导出能力。",
+      tabs: {
+        dataset: "数据入库版本",
+        reportGraph: "报文图谱版本",
+      },
+      columns: {
+        graphLibrary: "图谱库",
+        operation: "操作类型",
+        changeReason: "变更说明",
+        actor: "操作人",
+        createdAt: "创建时间",
+      },
+      graph: {
+        title: "报文图谱版本管理",
+        description:
+          "这里记录图谱库入库、人工增删改、删除和恢复等版本操作。导出报文数据会下载该图谱库下的报文、抽取结果、证据和审核信息，可选择 ZIP、JSON、JSONL、XLSX 或 CSV ZIP。",
+        historyTitle: "图谱库版本历史",
+        openGraph: "打开图谱",
+        exportReports: "导出报文数据",
+        deleted: "已删除",
+        empty: "当前筛选条件下没有图谱库版本",
+        snapshot: "版本快照",
+        stats: {
+          libraries: "图谱库数",
+        },
+      },
+    },
     versions: {
       title: "版本管理",
       shortTitle: "版本历史",
       openPage: "进入版本管理",
+      select: "选择",
+      compareSelectionHint:
+        "勾选同一数据集、同一数据表的两个版本后点击“版本对比”；表数据导出可选择 XLSX、CSV、JSON、JSONL 或 ZIP。",
       detail: "版本详情",
       detailTitle: "版本详情 · v{{version}}",
       current: "当前版本",
@@ -1864,10 +1898,8 @@ export const dataIngestionZhCN = {
           nullable: "允许为空",
           primaryKey: "业务主键",
           deleteField: "删除字段",
-          deleteFieldConfirm_one:
-            "删除字段 {{field}} 将影响当前表 {{count}} 条记录，确认继续？",
-          deleteFieldConfirm_other:
-            "删除字段 {{field}} 将影响当前表 {{count}} 条记录，确认继续？",
+          deleteFieldConfirm_one: "删除字段 {{field}} 将影响当前表 {{count}} 条记录，确认继续？",
+          deleteFieldConfirm_other: "删除字段 {{field}} 将影响当前表 {{count}} 条记录，确认继续？",
           addField: "新增字段",
           chunkIndex: "分块序号",
           pageNumber: "页码",

@@ -215,6 +215,7 @@ export interface DataIngestionDatasetVersion {
   error_count: number;
   operation_type?: string;
   change_reason?: string;
+  snapshot?: Record<string, unknown>;
   snapshot_record_count?: number;
   can_restore?: boolean;
   restored_from_run_id?: string;

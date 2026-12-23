@@ -76,7 +76,7 @@ import {
 import { DatasetProvenanceDrawer } from "@/modules/data-ingestion/components/DatasetProvenanceDrawer";
 import { IngestionAgentPanel } from "@/modules/data-ingestion/components/IngestionAgentPanel";
 import { SourceRoutingPanel } from "@/modules/data-ingestion/components/SourceRoutingPanel";
-import { VersionManagementPanel } from "@/modules/data-ingestion/components/VersionManagementPanel";
+import { VersionManagementHub } from "@/modules/data-ingestion/components/VersionManagementHub";
 import { ReportExtractionImportPanel } from "@/modules/report-graph/components/ReportExtractionImportPanel";
 import { reportGraphService } from "@/modules/report-graph/services/report-graph.service";
 import type { DataIngestionWorkbenchSceneProps } from "@/modules/data-ingestion/contracts/scenes";
@@ -851,6 +851,7 @@ export function DataIngestionWorkbenchScene({
   onViewChange,
   onOpenRun,
   onOpenCatalogResource,
+  standaloneVersionManagement = false,
 }: DataIngestionWorkbenchSceneProps) {
   const { t } = useTranslation();
   const navigate = useNavigate();
@@ -936,14 +937,12 @@ export function DataIngestionWorkbenchScene({
   const [dataAssetsPageSize, setDataAssetsPageSize] = useState(20);
   const [dataAssetsTotal, setDataAssetsTotal] = useState(0);
   const [dataAssetsIncludeDeleted, setDataAssetsIncludeDeleted] = useState(false);
-  const [deleteGraphTarget, setDeleteGraphTarget] =
-    useState<DataIngestionDataAsset | null>(null);
+  const [deleteGraphTarget, setDeleteGraphTarget] = useState<DataIngestionDataAsset | null>(null);
   const [deleteGraphReason, setDeleteGraphReason] = useState("");
   const [deleteGraphPermanent, setDeleteGraphPermanent] = useState(false);
   const [deleteGraphConfirmName, setDeleteGraphConfirmName] = useState("");
   const [deletingGraph, setDeletingGraph] = useState(false);
-  const [restoreGraphTarget, setRestoreGraphTarget] =
-    useState<DataIngestionDataAsset | null>(null);
+  const [restoreGraphTarget, setRestoreGraphTarget] = useState<DataIngestionDataAsset | null>(null);
   const [restoreGraphReason, setRestoreGraphReason] = useState("");
   const [restoringGraph, setRestoringGraph] = useState(false);
   const [uploadItems, setUploadItems] = useState<UploadQueueItem[]>([]);
@@ -2024,7 +2023,8 @@ export function DataIngestionWorkbenchScene({
       },
       ["tab", "drawer"],
     );
-    void navigate(pathWithSearchParams("/data-ingestion/versions", params));
+    params.set("type", "dataset");
+    void navigate(pathWithSearchParams("/version-management", params));
   }
 
   async function startFullQualityCheck() {
@@ -2250,14 +2250,9 @@ export function DataIngestionWorkbenchScene({
           name: activeSpace.name,
         }),
       );
-      const refreshTasks: Array<Promise<unknown>> = [
-        loadCore(true),
-        loadScanJobs(true),
-      ];
+      const refreshTasks: Array<Promise<unknown>> = [loadCore(true), loadScanJobs(true)];
       if (activeView === "catalog") {
-        refreshTasks.push(
-          loadDataAssets(dataAssetsPage, dataAssetsPageSize, true),
-        );
+        refreshTasks.push(loadDataAssets(dataAssetsPage, dataAssetsPageSize, true));
       }
       void Promise.allSettled(refreshTasks);
     } catch (error) {
@@ -3585,7 +3580,9 @@ export function DataIngestionWorkbenchScene({
             </Button>
             <Button
               onClick={() =>
-                void navigate(`/data-ingestion/versions?dataset=${encodeURIComponent(item.id)}`)
+                void navigate(
+                  `/version-management?type=dataset&dataset=${encodeURIComponent(item.id)}`,
+                )
               }
               size="small"
               type="link"
@@ -3715,8 +3712,7 @@ export function DataIngestionWorkbenchScene({
       render: (value: string, item) => (
         <Space size={4} wrap>
           <Tag color={statusColor(value)}>{value}</Tag>
-          {item.asset_type === "report_graph_collection" &&
-          item.current_version_number ? (
+          {item.asset_type === "report_graph_collection" && item.current_version_number ? (
             <Tag>v{item.current_version_number}</Tag>
           ) : null}
         </Space>
@@ -3792,7 +3788,7 @@ export function DataIngestionWorkbenchScene({
             <Button
               onClick={() =>
                 void navigate(
-                  "/data-ingestion/versions?source=report_graph",
+                  `/version-management?type=report_graph&graph=${encodeURIComponent(item.id)}`,
                 )
               }
               type="link"
@@ -4140,7 +4136,6 @@ export function DataIngestionWorkbenchScene({
     { key: "pipelines", label: t("dataIngestion.tabs.pipelines") },
     { key: "sources", label: t("dataIngestion.tabs.sources") },
     { key: "catalog", label: t("dataIngestion.tabs.catalog") },
-    { key: "versions", label: t("dataIngestion.tabs.versions") },
     { key: "auto-scan", label: t("dataIngestion.tabs.autoScan") },
     ...(can("data_ingestion:agent_use")
       ? [{ key: "agent", label: t("dataIngestion.tabs.agent") }]
@@ -4192,7 +4187,7 @@ export function DataIngestionWorkbenchScene({
         </Row>
         <Card
           extra={
-            <Button onClick={() => void navigate("/data-ingestion/versions")} type="link">
+            <Button onClick={() => void navigate("/version-management?type=dataset")} type="link">
               {t("dataIngestion.versions.openPage")}
             </Button>
           }
@@ -5456,9 +5451,7 @@ export function DataIngestionWorkbenchScene({
               />
               <Checkbox
                 checked={dataAssetsIncludeDeleted}
-                onChange={(event) =>
-                  setDataAssetsIncludeDeleted(event.target.checked)
-                }
+                onChange={(event) => setDataAssetsIncludeDeleted(event.target.checked)}
               >
                 {t("dataIngestion.assets.showDeletedGraphs")}
               </Checkbox>
@@ -5657,7 +5650,7 @@ export function DataIngestionWorkbenchScene({
     sources: renderSources,
     catalog: renderCatalog,
     versions: () => (
-      <VersionManagementPanel
+      <VersionManagementHub
         datasets={datasets}
         initialDatasetId={searchParams.get("dataset")?.trim() || ""}
         initialSourceType={searchParams.get("source")?.trim() || ""}
@@ -5669,6 +5662,11 @@ export function DataIngestionWorkbenchScene({
           } else {
             void navigate(`/data-ingestion/catalog?dataset=${encodeURIComponent(datasetId)}`);
           }
+        }}
+        onOpenGraph={(graphId) => {
+          reportGraphService.setActiveSpace(activeSpaceId);
+          reportGraphService.setActiveGraph(graphId);
+          void navigate("/report-graph?tab=graph");
         }}
         spaceId={activeSpaceId}
         templates={templates}
@@ -5738,8 +5736,16 @@ export function DataIngestionWorkbenchScene({
     <div className={styles.workbench} data-loading={loading || undefined}>
       <div className={styles.header}>
         <div>
-          <Title level={2}>{t("dataIngestion.title")}</Title>
-          <Paragraph type="secondary">{t("dataIngestion.description")}</Paragraph>
+          <Title level={2}>
+            {standaloneVersionManagement
+              ? t("dataIngestion.versionManagement.title")
+              : t("dataIngestion.title")}
+          </Title>
+          <Paragraph type="secondary">
+            {standaloneVersionManagement
+              ? t("dataIngestion.versionManagement.description")
+              : t("dataIngestion.description")}
+          </Paragraph>
         </div>
         <Space align="center" wrap>
           <div className={styles.spacePicker}>
@@ -5876,12 +5882,14 @@ export function DataIngestionWorkbenchScene({
         />
       ) : null}
 
-      <Tabs
-        activeKey={activeView}
-        items={tabs.map((tab) => ({ ...tab, disabled: !activeSpaceId }))}
-        onChange={(key) => onViewChange(key as typeof activeView)}
-        type="card"
-      />
+      {!standaloneVersionManagement ? (
+        <Tabs
+          activeKey={activeView}
+          items={tabs.map((tab) => ({ ...tab, disabled: !activeSpaceId }))}
+          onChange={(key) => onViewChange(key as typeof activeView)}
+          type="card"
+        />
+      ) : null}
 
       <div className={styles.content}>
         {spacesReady && !activeSpaceId ? (
@@ -5933,7 +5941,7 @@ export function DataIngestionWorkbenchScene({
                     setRunDetailOpen(false);
                     setDrawerRunLoading(false);
                     void navigate(
-                      `/data-ingestion/versions?dataset=${encodeURIComponent(drawerRun.dataset_id)}&table=${encodeURIComponent(drawerRun.table_id || "")}`,
+                      `/version-management?type=dataset&dataset=${encodeURIComponent(drawerRun.dataset_id)}&table=${encodeURIComponent(drawerRun.table_id || "")}`,
                     );
                   }
                 : undefined
@@ -6022,10 +6030,11 @@ export function DataIngestionWorkbenchScene({
                               setScanRunDetail(null);
                               setScanRunDetailError("");
                               const params = new URLSearchParams({
+                                type: "dataset",
                                 dataset: job.dataset_id,
                                 table: event.table_id || "",
                               });
-                              void navigate(`/data-ingestion/versions?${params.toString()}`);
+                              void navigate(`/version-management?${params.toString()}`);
                             }}
                             size="small"
                             type="link"
@@ -6693,8 +6702,7 @@ export function DataIngestionWorkbenchScene({
           danger: true,
           disabled:
             !deleteGraphReason.trim() ||
-            (deleteGraphPermanent &&
-              deleteGraphConfirmName.trim() !== deleteGraphTarget?.name),
+            (deleteGraphPermanent && deleteGraphConfirmName.trim() !== deleteGraphTarget?.name),
         }}
         okText={
           deleteGraphPermanent
@@ -6712,10 +6720,7 @@ export function DataIngestionWorkbenchScene({
         onOk={() => {
           if (!deleteGraphTarget) return;
           if (!deleteGraphReason.trim()) return;
-          if (
-            deleteGraphPermanent &&
-            deleteGraphConfirmName.trim() !== deleteGraphTarget.name
-          ) {
+          if (deleteGraphPermanent && deleteGraphConfirmName.trim() !== deleteGraphTarget.name) {
             return;
           }
           void deleteReportGraphCollection(deleteGraphTarget);
@@ -6726,7 +6731,7 @@ export function DataIngestionWorkbenchScene({
             ? "dataIngestion.assets.deleteGraphPermanentTitle"
             : "dataIngestion.assets.deleteGraphTitle",
           {
-          name: deleteGraphTarget?.name || "",
+            name: deleteGraphTarget?.name || "",
           },
         )}
       >
@@ -6763,9 +6768,7 @@ export function DataIngestionWorkbenchScene({
               aria-label={t("dataIngestion.assets.deleteGraphConfirmLabel", {
                 name: deleteGraphTarget?.name || "",
               })}
-              onChange={(event) =>
-                setDeleteGraphConfirmName(event.target.value)
-              }
+              onChange={(event) => setDeleteGraphConfirmName(event.target.value)}
               placeholder={t("dataIngestion.assets.deleteGraphConfirmLabel", {
                 name: deleteGraphTarget?.name || "",
               })}
@@ -6797,11 +6800,7 @@ export function DataIngestionWorkbenchScene({
         })}
       >
         <Space direction="vertical" size={12} style={{ width: "100%" }}>
-          <Alert
-            message={t("dataIngestion.assets.restoreGraphHint")}
-            showIcon
-            type="info"
-          />
+          <Alert message={t("dataIngestion.assets.restoreGraphHint")} showIcon type="info" />
           <Input
             onChange={(event) => setRestoreGraphReason(event.target.value)}
             placeholder={t("dataIngestion.assets.restoreGraphReason")}
