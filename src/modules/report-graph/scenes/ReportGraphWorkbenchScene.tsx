@@ -152,9 +152,10 @@ import {
   temporalQueryFromContext,
   temporalStateForItem,
   temporalStateFor,
-  timelineBounds,
   timelineItemIdentity,
   type SharedTemporalContext,
+  type TemporalBounds,
+  type TemporalInterval,
   type TemporalValidityState,
 } from "@/modules/report-graph/scenes/temporal";
 
@@ -330,6 +331,23 @@ function metadataText(value: unknown) {
 
 function businessTime(value: string | null | undefined) {
   return value ? formatDateTimeYmdHms(value) : "—";
+}
+
+function rangeBoundsFromIntervals(intervals: TemporalInterval[]): TemporalBounds {
+  const dates: Date[] = [];
+  for (const interval of intervals) {
+    if (interval.start) {
+      dates.push(interval.start);
+    }
+    if (interval.end) {
+      dates.push(interval.end);
+    }
+  }
+  if (!dates.length) {
+    return { start: null, end: null };
+  }
+  dates.sort((left, right) => left.valueOf() - right.valueOf());
+  return { start: dates[0], end: dates[dates.length - 1] };
 }
 
 export function ReportGraphWorkbenchScene() {
@@ -1141,6 +1159,13 @@ export function ReportGraphWorkbenchScene() {
     loadAllRef.current = loadAll;
   }, [loadAll]);
 
+  useEffect(() => {
+    if (activeTab !== "graph" || !spaceId || !graphId) {
+      return;
+    }
+    void loadTimeline().catch(showTemporalQueryError);
+  }, [activeTab, graphId, loadTimeline, showTemporalQueryError, spaceId]);
+
   const loadGraphCollections = useCallback(async () => {
     const requestId = ++graphCollectionsRequestIdRef.current;
     const items = await reportGraphService.listGraphCollections();
@@ -1808,7 +1833,15 @@ export function ReportGraphWorkbenchScene() {
       temporalStartAt,
     ],
   );
-  const timelineTemporalBounds = useMemo(() => timelineBounds(timeline), [timeline]);
+  const timelineTemporalBounds = useMemo(
+    () =>
+      rangeBoundsFromIntervals([
+        ...timeline.map(itemInterval),
+        ...timelineAssertions.map(assertionInterval),
+        ...(graph?.edges ?? []).map(edgeInterval),
+      ]),
+    [graph?.edges, timeline, timelineAssertions],
+  );
 
   useEffect(() => {
     setGraphPage(1);

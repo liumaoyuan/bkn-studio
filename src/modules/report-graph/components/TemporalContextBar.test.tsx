@@ -10,6 +10,7 @@ import { describe, expect, it, vi } from "vitest";
 
 import { TemporalContextBar } from "@/modules/report-graph/components/TemporalContextBar";
 import {
+  createDefaultTemporalContext,
   DEFAULT_TEMPORAL_CONTEXT,
   type SharedTemporalContext,
 } from "@/modules/report-graph/scenes/temporal";
@@ -47,5 +48,53 @@ describe("TemporalContextBar", () => {
     expect(screen.getAllByLabelText("reportGraph.temporal.playbackSpeed").length).toBeGreaterThan(
       0,
     );
+  });
+
+  it("keeps playback available from data bounds after resetting to all time", () => {
+    const onChange = vi.fn<(value: SharedTemporalContext) => void>();
+    const bounds = {
+      start: new Date("2026-12-01T00:00:00.000Z"),
+      end: new Date("2026-12-10T00:00:00.000Z"),
+    };
+    const { rerender } = render(
+      <TemporalContextBar
+        bounds={bounds}
+        compact
+        onChange={onChange}
+        value={createDefaultTemporalContext()}
+      />,
+    );
+
+    const play = screen.getByRole("button", {
+      name: "reportGraph.temporal.play",
+    });
+    expect(play).toBeEnabled();
+
+    fireEvent.click(
+      screen.getByRole("button", {
+        name: "reportGraph.temporal.reset",
+      }),
+    );
+    expect(onChange).toHaveBeenCalledWith(createDefaultTemporalContext());
+
+    rerender(
+      <TemporalContextBar
+        bounds={bounds}
+        compact
+        onChange={onChange}
+        value={createDefaultTemporalContext()}
+      />,
+    );
+    expect(
+      screen.getByRole("button", {
+        name: "reportGraph.temporal.play",
+      }),
+    ).toBeEnabled();
+
+    fireEvent.click(
+      screen.getByLabelText("reportGraph.temporal.nextFrame"),
+    );
+    const stepped = onChange.mock.calls.at(-1)?.[0];
+    expect(stepped?.playheadAt).toEqual(expect.any(String));
   });
 });
