@@ -2073,6 +2073,20 @@ export function ReportGraphWorkbenchScene() {
       timelineTemporalBounds.start,
     ],
   );
+  const graphPlaybackMoments = useMemo(() => {
+    const edges = graph?.edges ?? [];
+    return graphMoments
+      .map((moment) => moment.at)
+      .filter(
+        (value): value is string =>
+          Boolean(value) &&
+          filterGraphEdges(edges, {
+            ...createDefaultTemporalContext(),
+            mode: "point",
+            at: value,
+          }).length > 0,
+      );
+  }, [graph?.edges, graphMoments]);
 
   const removeReviewSelection = (
     targetType: ReviewTargetType,
@@ -4124,6 +4138,7 @@ export function ReportGraphWorkbenchScene() {
           <TemporalContextBar
             bounds={timelineTemporalBounds}
             compact
+            playbackMoments={graphPlaybackMoments}
             value={temporalContext}
             onChange={(next) => {
               setSelectedGraphEdge(null);
@@ -4248,7 +4263,7 @@ export function ReportGraphWorkbenchScene() {
                 nodes={displayedGraph?.nodes ?? []}
                 rootEntityId={graphScope === "entity" ? graphRootId : ""}
                 selectedEdgeId={selectedGraphEdgeId}
-                showAllNodes={graphScope === "overview" && graphMode === "canonical"}
+                showAllNodes={false}
                 temporalContext={temporalContext}
                 temporalHint={t("reportGraph.graph.temporalEdgeHint")}
                 onEdgeSelect={(edge) => {

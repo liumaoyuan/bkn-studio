@@ -32,6 +32,7 @@ type TemporalContextBarProps = {
   bounds?: TemporalBounds;
   compact?: boolean;
   onChange: (context: SharedTemporalContext) => void;
+  playbackMoments?: Array<string | null | undefined>;
   value: SharedTemporalContext;
 };
 
@@ -60,10 +61,33 @@ function progressForTime(
   return new Date(Math.min(target.valueOf(), end.valueOf() - 1)).toISOString();
 }
 
+function playbackPoint(
+  points: Dayjs[],
+  currentValue: string | null | undefined,
+  direction: -1 | 1,
+) {
+  if (!points.length) {
+    return null;
+  }
+  const current = asDayjs(currentValue);
+  if (!current) {
+    return direction > 0 ? points[0] : (points.at(-1) ?? null);
+  }
+  if (direction > 0) {
+    return points.find((point) => point.valueOf() > current.valueOf()) ?? null;
+  }
+  return [...points].reverse().find((point) => point.valueOf() < current.valueOf()) ?? null;
+}
+
+function progressForPlaybackIndex(count: number, index: number) {
+  return count <= 1 ? 100 : (index / (count - 1)) * 100;
+}
+
 export function TemporalContextBar({
   bounds,
   compact = false,
   onChange,
+  playbackMoments = [],
   value,
 }: TemporalContextBarProps) {
   const { t } = useTranslation();
@@ -84,12 +108,42 @@ export function TemporalContextBar({
     }
     return { start, end };
   }, [bounds?.end, bounds?.start, value.endAt, value.startAt]);
+  const playbackPoints = useMemo(
+    () =>
+      [...new Set(playbackMoments.map((item) => asDayjs(item)?.toISOString()).filter(Boolean))]
+        .map((item) => dayjs(item as string))
+        .sort((left, right) => left.valueOf() - right.valueOf()),
+    [playbackMoments],
+  );
+  const canPlayback = Boolean(playbackRange || playbackPoints.length > 1);
 
   useEffect(() => {
-    if (!playing || !playbackRange) {
+    if (!playing || !canPlayback) {
       return;
     }
     const timer = window.setTimeout(() => {
+      if (playbackPoints.length > 1) {
+        const nextPoint = playbackPoint(playbackPoints, value.playheadAt ?? value.at, 1);
+        if (!nextPoint) {
+          setProgress(100);
+          setPlaying(false);
+          return;
+        }
+        const nextIndex = playbackPoints.findIndex(
+          (point) => point.valueOf() === nextPoint.valueOf(),
+        );
+        setProgress(progressForPlaybackIndex(playbackPoints.length, nextIndex));
+        onChange({
+          ...value,
+          mode: "range",
+          at: null,
+          playheadAt: nextPoint.toISOString(),
+        });
+        if (nextIndex >= playbackPoints.length - 1) {
+          setPlaying(false);
+        }
+        return;
+      }
       const next = Math.min(100, progress + PLAYBACK_STEP);
       setProgress(next);
       const playheadAt = progressForTime(value, bounds, next);
@@ -106,7 +160,7 @@ export function TemporalContextBar({
       }
     }, speedMs);
     return () => window.clearTimeout(timer);
-  }, [bounds, onChange, playbackRange, playing, progress, speedMs, value]);
+  }, [bounds, canPlayback, onChange, playbackPoints, playing, progress, speedMs, value]);
 
   useEffect(() => {
     if (value.mode === "point" && !value.at) {
@@ -140,6 +194,26 @@ export function TemporalContextBar({
         playheadAt,
       });
     }
+  };
+
+  const stepPlayback = (direction: -1 | 1) => {
+    if (playbackPoints.length > 1) {
+      const point = playbackPoint(playbackPoints, value.playheadAt ?? value.at, direction);
+      if (!point) {
+        return;
+      }
+      const index = playbackPoints.findIndex((item) => item.valueOf() === point.valueOf());
+      setPlaying(false);
+      setProgress(progressForPlaybackIndex(playbackPoints.length, index));
+      onChange({
+        ...value,
+        mode: "range",
+        at: null,
+        playheadAt: point.toISOString(),
+      });
+      return;
+    }
+    setPlaybackProgress(progress + direction * PLAYBACK_STEP);
   };
 
   const reset = () => {
@@ -291,34 +365,49 @@ export function TemporalContextBar({
         <Space.Compact>
           <Button
             aria-label={t("reportGraph.temporal.previousFrame")}
-            disabled={!playbackRange || progress <= 0}
-            onClick={() => setPlaybackProgress(progress - PLAYBACK_STEP)}
+            disabled={!canPlayback || progress <= 0}
+            onClick={() => stepPlayback(-1)}
           >
             ‹
           </Button>
           <Button
-            disabled={!playbackRange}
+            disabled={!canPlayback}
             type={playing ? "default" : "primary"}
             onClick={() => {
+              if (playing) {
+                setPlaying(false);
+                return;
+              }
+              if (playbackPoints.length > 1 && (progress >= 100 || !value.playheadAt)) {
+                setProgress(0);
+                onChange({
+                  ...value,
+                  mode: "range",
+                  at: null,
+                  playheadAt: playbackPoints[0].toISOString(),
+                });
+                setPlaying(true);
+                return;
+              }
               if (progress >= 100) {
                 setProgress(0);
               }
-              setPlaying((current) => !current);
+              setPlaying(true);
             }}
           >
             {playing ? t("reportGraph.temporal.pause") : t("reportGraph.temporal.play")}
           </Button>
           <Button
             aria-label={t("reportGraph.temporal.nextFrame")}
-            disabled={!playbackRange || progress >= 100}
-            onClick={() => setPlaybackProgress(progress + PLAYBACK_STEP)}
+            disabled={!canPlayback || progress >= 100}
+            onClick={() => stepPlayback(1)}
           >
             ›
           </Button>
         </Space.Compact>
         <Slider
           aria-label={t("reportGraph.temporal.playhead")}
-          disabled={!playbackRange}
+          disabled={!canPlayback}
           max={100}
           min={0}
           tooltip={{

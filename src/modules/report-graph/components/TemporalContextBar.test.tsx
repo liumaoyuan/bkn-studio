@@ -16,6 +16,34 @@ import {
 } from "@/modules/report-graph/scenes/temporal";
 
 describe("TemporalContextBar", () => {
+  it("starts playback from the first relationship change moment", () => {
+    const onChange = vi.fn<(value: SharedTemporalContext) => void>();
+    render(
+      <TemporalContextBar
+        bounds={{
+          start: new Date("2026-12-01T00:00:00.000Z"),
+          end: new Date("2026-12-10T00:00:00.000Z"),
+        }}
+        compact
+        onChange={onChange}
+        playbackMoments={[
+          "2026-12-01T03:00:00.000Z",
+          "2026-12-03T04:00:00.000Z",
+          "2026-12-08T05:00:00.000Z",
+        ]}
+        value={createDefaultTemporalContext()}
+      />,
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "reportGraph.temporal.play" }));
+    expect(onChange).toHaveBeenCalledWith(
+      expect.objectContaining({
+        mode: "range",
+        playheadAt: "2026-12-01T03:00:00.000Z",
+      }),
+    );
+  });
+
   it("steps playback without rebuilding the surrounding graph state", () => {
     const onChange = vi.fn<(value: SharedTemporalContext) => void>();
     render(
