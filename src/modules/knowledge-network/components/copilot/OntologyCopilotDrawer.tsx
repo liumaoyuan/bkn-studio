@@ -87,7 +87,9 @@ import {
   compileCopilotAttachPlan,
   listCopilotDatabaseTables,
   listCopilotEmbeddingModels,
+  getCopilotModelSettings,
   streamCopilotChat,
+  testCopilotModelSettings,
   testCopilotDatabaseConnection,
   checkCopilotIr,
 } from "@/modules/knowledge-network/services/ontology-copilot.service";
@@ -141,24 +143,26 @@ import { VirtualList } from "./VirtualList";
 /** 与后端 bkn id 规则保持一致：小写字母开头，只含小写字母/数字/下划线。 */
 const IDENTIFIER = /^[a-z][a-z0-9_]*$/;
 
-function defaultIngestionTableId(dataset: CopilotIngestionDataset): string {
-  return (
-    dataset.defaultTableId || (dataset.tables?.length === 1 ? (dataset.tables[0]?.id ?? "") : "")
-  );
+function defaultIngestionTableIds(dataset: CopilotIngestionDataset): string[] {
+  const tables = dataset.tables ?? [];
+  if (tables.length > 1) {
+    return tables.map((table) => table.id);
+  }
+  const onlyTableId = dataset.defaultTableId || tables[0]?.id || "";
+  return onlyTableId ? [onlyTableId] : [];
 }
 
 function normalizeIngestionTableIds(
   datasets: CopilotIngestionDataset[],
-  current: Record<string, string>,
-): Record<string, string> {
-  const next: Record<string, string> = {};
+  current: Record<string, string[]>,
+): Record<string, string[]> {
+  const next: Record<string, string[]> = {};
   datasets.forEach((dataset) => {
-    const tableIds = new Set((dataset.tables ?? []).map((table) => table.id));
-    const existing = current[dataset.id] ?? "";
-    next[dataset.id] =
-      existing && (tableIds.size === 0 || tableIds.has(existing))
-        ? existing
-        : defaultIngestionTableId(dataset);
+    const validIds = new Set((dataset.tables ?? []).map((table) => table.id));
+    const existing = (current[dataset.id] ?? []).filter(
+      (tableId) => validIds.size === 0 || validIds.has(tableId),
+    );
+    next[dataset.id] = existing.length > 0 ? existing : defaultIngestionTableIds(dataset);
   });
   return next;
 }
@@ -228,6 +232,8 @@ export type OntologyCopilotDrawerProps = {
   autoCollapseDraft?: boolean;
   /** 构建失败（模型不可用等）时回传，供上层禁用「导入到平台」。 */
   onBuildStateChange?: (failed: boolean) => void;
+  /** 撤销/重做可用状态变化时回传，供工作台预览工具栏同步按钮状态。 */
+  onHistoryChange?: (state: { canUndo: boolean; canRedo: boolean }) => void;
 };
 
 /** 上传文件的两类用途：设计报告用于理解业务语义，数据表用于推导结构。 */
@@ -294,6 +300,10 @@ export type OntologyCopilotDrawerHandle = {
   collapseDraft: () => void;
   /** 触发导入到平台（工作台预览头部复用）。 */
   importDraft: () => void;
+  /** 撤销一次草案修改（工作台预览头部工具栏复用）。 */
+  undoDraft: () => void;
+  /** 重做一次被撤销的修改。 */
+  redoDraft: () => void;
 };
 
 export const OntologyCopilotDrawer = forwardRef<
@@ -308,6 +318,7 @@ export const OntologyCopilotDrawer = forwardRef<
     variant = "drawer",
     initialSnapshot,
     onSnapshotChange,
+    onHistoryChange,
     onImportedNetwork,
     focusedObject = null,
     onClearFocusedObject,
@@ -468,6 +479,8 @@ export const OntologyCopilotDrawer = forwardRef<
   const [selectedObjects, setSelectedObjects] = useState<string[]>([]);
   const [selectedRelations, setSelectedRelations] = useState<string[]>([]);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [checkingModel, setCheckingModel] = useState(false);
+  const modelVerifiedRef = useRef(false);
   const [progress, setProgress] = useState<string | null>(null);
   const [draftCollapsed, setDraftCollapsed] = useState(false);
   const [draftView, setDraftView] = useState<"list" | "graph">("list");
@@ -590,7 +603,7 @@ export const OntologyCopilotDrawer = forwardRef<
   const [ingestionSpace, setIngestionSpace] = useState("");
   const [ingestionDatasets, setIngestionDatasets] = useState<CopilotIngestionDataset[]>([]);
   const [ingestionDatasetIds, setIngestionDatasetIds] = useState<string[]>([]);
-  const [ingestionTableIds, setIngestionTableIds] = useState<Record<string, string>>({});
+  const [ingestionTableIds, setIngestionTableIds] = useState<Record<string, string[]>>({});
   const [timelineImportOpen, setTimelineImportOpen] = useState(false);
   const [timelineImportDatasetId, setTimelineImportDatasetId] = useState("");
   const [timelineImportTableId, setTimelineImportTableId] = useState("");
@@ -610,6 +623,10 @@ export const OntologyCopilotDrawer = forwardRef<
       canRedo: draftFutureRef.current.length > 0,
     });
   }, []);
+
+  useEffect(() => {
+    onHistoryChange?.(historyState);
+  }, [historyState, onHistoryChange]);
 
   /**
    * 草案唯一写入口：支持值和函数两种写法。
@@ -1049,7 +1066,7 @@ export const OntologyCopilotDrawer = forwardRef<
   const handleSend = useCallback(
     async (overrideText?: string) => {
       const text = (overrideText ?? input).trim();
-      if (!text || streaming) {
+      if (!text || streaming || checkingModel) {
         return;
       }
       const content = focusedObject
@@ -1102,8 +1119,6 @@ export const OntologyCopilotDrawer = forwardRef<
                 setDraftQuery("");
                 setObjectScope("all");
                 setEndpointFilter("all");
-                setSelectedObjects([]);
-                setSelectedRelations([]);
               }
               if (event.applied && event.applied.length > 0) {
                 setMessages((prev) => {
@@ -1138,7 +1153,7 @@ export const OntologyCopilotDrawer = forwardRef<
         setProgress(null);
       }
     },
-    [draft, focusedObject, input, messages, streaming, t, setDraft],
+    [checkingModel, draft, focusedObject, input, messages, streaming, t, setDraft],
   );
 
   function openQuestionOptions(question: string) {
@@ -1642,6 +1657,28 @@ export const OntologyCopilotDrawer = forwardRef<
     }
   }, [t]);
 
+  /** 选择数据集时为多表数据集默认带上全部工作表，同时清理已取消数据集的表选择。 */
+  const handleIngestionDatasetsChange = useCallback(
+    (values: string[]) => {
+      const nextDatasetIds = orderIngestionDatasetIds(ingestionDatasets, values);
+      setIngestionDatasetIds(nextDatasetIds);
+      setIngestionTableIds((current) => {
+        const next: Record<string, string[]> = {};
+        nextDatasetIds.forEach((datasetId) => {
+          const dataset = ingestionDatasets.find((item) => item.id === datasetId);
+          if (!dataset) return;
+          const validIds = new Set((dataset.tables ?? []).map((table) => table.id));
+          const existing = (current[datasetId] ?? []).filter(
+            (tableId) => validIds.size === 0 || validIds.has(tableId),
+          );
+          next[datasetId] = existing.length > 0 ? existing : defaultIngestionTableIds(dataset);
+        });
+        return next;
+      });
+    },
+    [ingestionDatasets],
+  );
+
   /** 把数据入库数据集的前 N 条记录转成 CSV，交给既有分析链路生成草案。 */
   const handleIngestionGenerate = useCallback(async () => {
     const selectedDatasets = ingestionDatasets.filter((item) =>
@@ -1651,7 +1688,8 @@ export const OntologyCopilotDrawer = forwardRef<
       selectedDatasets.length === 0 ||
       ingestionBusy ||
       selectedDatasets.some(
-        (dataset) => (dataset.tables?.length ?? 0) > 1 && !ingestionTableIds[dataset.id],
+        (dataset) =>
+          (dataset.tables?.length ?? 0) > 1 && (ingestionTableIds[dataset.id]?.length ?? 0) === 0,
       )
     ) {
       return;
@@ -1665,11 +1703,22 @@ export const OntologyCopilotDrawer = forwardRef<
       setAnalyzeSteps((prev) => [...prev.filter((item) => item.id !== step.id), step]);
     };
     try {
-      const samples = await Promise.all(
-        selectedDatasets.map((dataset) =>
-          buildCopilotIngestionSample(dataset, ingestionTableIds[dataset.id] ?? ""),
-        ),
-      );
+      const samples = (
+        await Promise.all(
+          selectedDatasets.map((dataset) => {
+            const tableIds =
+              (dataset.tables?.length ?? 0) > 1
+                ? (ingestionTableIds[dataset.id] ?? [])
+                : [ingestionTableIds[dataset.id]?.[0] ?? ""];
+            return Promise.all(
+              tableIds.map((tableId) => buildCopilotIngestionSample(dataset, tableId)),
+            );
+          }),
+        )
+      ).flat();
+      if (samples.length === 0) {
+        return;
+      }
       const result = await analyzeCopilotStream({
         text: t("knowledgeNetwork.copilotIngestionPrompt", {
           name: selectedDatasets.map((dataset) => dataset.name).join("、"),
@@ -1759,7 +1808,7 @@ export const OntologyCopilotDrawer = forwardRef<
   }, [importedId, t, timelineImportBusy, timelineImportDatasetId, timelineImportTableId]);
 
   const handleGenerate = useCallback(async () => {
-    if (analyzing) {
+    if (analyzing || checkingModel) {
       return;
     }
     const text =
@@ -1772,6 +1821,45 @@ export const OntologyCopilotDrawer = forwardRef<
     if (!text && files.length === 0) {
       setDraftError(t("knowledgeNetwork.copilotNoInput"));
       return;
+    }
+
+    // 构建前先快速验证模型连接；连不上时立即提示并打开模型设置，避免卡在完整构建超时。
+    if (!modelVerifiedRef.current) {
+      setCheckingModel(true);
+      setDraftError(null);
+      let connectionError = "";
+      try {
+        const settings = await getCopilotModelSettings().catch(() => null);
+        if (settings && settings.mode !== "none") {
+          let timer: number | undefined;
+          const probe = await Promise.race([
+            testCopilotModelSettings({}),
+            new Promise<{ ok: false; error: string }>((resolve) => {
+              timer = window.setTimeout(
+                () =>
+                  resolve({
+                    ok: false,
+                    error: t("knowledgeNetwork.copilotModelCheckTimeout", { seconds: 12 }),
+                  }),
+                12_000,
+              );
+            }),
+          ]).finally(() => {
+            if (timer !== undefined) window.clearTimeout(timer);
+          });
+          if (!probe.ok) {
+            connectionError = probe.error || t("knowledgeNetwork.copilotModelCheckFailed");
+          }
+        }
+      } finally {
+        setCheckingModel(false);
+      }
+      if (connectionError) {
+        setDraftError(t("knowledgeNetwork.copilotModelNotReady", { error: connectionError }));
+        setSettingsOpen(true);
+        return;
+      }
+      modelVerifiedRef.current = true;
     }
 
     setAnalyzing(true);
@@ -1816,7 +1904,7 @@ export const OntologyCopilotDrawer = forwardRef<
       analyzeAbortRef.current = null;
       setAnalyzing(false);
     }
-  }, [analyzing, applyAnalyzeResult, files, input, messages, onBuildStateChange, t]);
+  }, [analyzing, applyAnalyzeResult, checkingModel, files, input, messages, onBuildStateChange, t]);
 
   const handleCancelAnalyze = useCallback(() => {
     analyzeAbortRef.current?.abort();
@@ -2360,8 +2448,14 @@ export const OntologyCopilotDrawer = forwardRef<
       importDraft: () => {
         void handleImport();
       },
+      undoDraft: () => {
+        undoDraft();
+      },
+      redoDraft: () => {
+        redoDraft();
+      },
     }),
-    [handleImport, openPropertyEditor, setDraft],
+    [handleImport, openPropertyEditor, redoDraft, setDraft, undoDraft],
   );
 
   const closePropertyEditor = useCallback(() => {
@@ -3642,15 +3736,29 @@ export const OntologyCopilotDrawer = forwardRef<
           <Input.TextArea
             autoSize={{ maxRows: 6, minRows: 3 }}
             onChange={(event) => setInput(event.target.value)}
+            onPressEnter={(event) => {
+              if (event.shiftKey) return;
+              if (event.nativeEvent.isComposing || event.keyCode === 229) return;
+              event.preventDefault();
+              if (analyzing || streaming || checkingModel) return;
+              if (draft) {
+                if (input.trim()) void handleSend();
+              } else {
+                void handleGenerate();
+              }
+            }}
             placeholder={t("knowledgeNetwork.copilotInputPlaceholder")}
             variant="borderless"
             value={input}
           />
           {error ? <span className={styles.error}>{error}</span> : null}
           {draftError ? <span className={styles.error}>{draftError}</span> : null}
+          {checkingModel ? (
+            <span className={styles.hint}>{t("knowledgeNetwork.copilotModelChecking")}</span>
+          ) : null}
           <div className={styles.actions}>
             <AppButton
-              disabled={!input.trim()}
+              disabled={!input.trim() || checkingModel}
               loading={streaming}
               onClick={() => void handleSend()}
             >
@@ -3658,18 +3766,29 @@ export const OntologyCopilotDrawer = forwardRef<
             </AppButton>
             <AppButton
               icon={<ThunderboltOutlined />}
-              loading={analyzing}
+              loading={analyzing || checkingModel}
               onClick={() => void handleGenerate()}
               type="primary"
             >
-              {analyzing
-                ? t("knowledgeNetwork.copilotGenerating")
-                : t("knowledgeNetwork.copilotGenerate")}
+              {checkingModel
+                ? t("knowledgeNetwork.copilotModelChecking")
+                : analyzing
+                  ? t("knowledgeNetwork.copilotGenerating")
+                  : t("knowledgeNetwork.copilotGenerate")}
             </AppButton>
           </div>
         </section>
 
-        <CopilotModelSettingsModal onClose={() => setSettingsOpen(false)} open={settingsOpen} />
+        <CopilotModelSettingsModal
+          onClose={() => {
+            setSettingsOpen(false);
+            modelVerifiedRef.current = false;
+          }}
+          onSaved={() => {
+            modelVerifiedRef.current = false;
+          }}
+          open={settingsOpen}
+        />
 
         <CopilotRunsModal
           highlightRunId={runId ?? undefined}
@@ -4121,9 +4240,7 @@ export const OntologyCopilotDrawer = forwardRef<
                 allowClear
                 loading={ingestionLoading}
                 mode="multiple"
-                onChange={(values: string[]) =>
-                  setIngestionDatasetIds(orderIngestionDatasetIds(ingestionDatasets, values))
-                }
+                onChange={handleIngestionDatasetsChange}
                 optionFilterProp="label"
                 options={ingestionDatasets.map((item) => ({
                   label: `${item.name}（${item.recordCount} 条记录）`,
@@ -4142,21 +4259,33 @@ export const OntologyCopilotDrawer = forwardRef<
               .map((dataset) => (
                 <div className={styles.introspectRow} key={dataset.id}>
                   <Select
-                    aria-label={`${dataset.name} · ${t("knowledgeNetwork.dataImportTable")}`}
-                    onChange={(value: string) =>
+                    allowClear
+                    aria-label={`${dataset.name} · ${t("knowledgeNetwork.dataImportTable")}（${t(
+                      "knowledgeNetwork.copilotIngestionTableMultiHint",
+                    )}）`}
+                    mode="multiple"
+                    onChange={(values: string[]) =>
                       setIngestionTableIds((current) => ({
                         ...current,
-                        [dataset.id]: value,
+                        [dataset.id]: values,
                       }))
                     }
                     options={(dataset.tables ?? []).map((table) => ({
                       label: `${table.name}（${table.recordCount} 条记录）`,
                       value: table.id,
                     }))}
-                    placeholder={`${dataset.name} · ${t("knowledgeNetwork.dataImportTable")}`}
+                    placeholder={`${dataset.name} · 请选择${t("knowledgeNetwork.dataImportTable")}（${t(
+                      "knowledgeNetwork.copilotIngestionTableMultiHint",
+                    )}）`}
                     style={{ width: "100%" }}
-                    value={ingestionTableIds[dataset.id] || undefined}
+                    value={ingestionTableIds[dataset.id] ?? []}
                   />
+                  <div className={styles.introspectHint}>
+                    {t("knowledgeNetwork.copilotIngestionTablesSelected", {
+                      selected: ingestionTableIds[dataset.id]?.length ?? 0,
+                      total: dataset.tables?.length ?? 0,
+                    })}
+                  </div>
                 </div>
               ))}
             {!ingestionLoading && ingestionDatasets.length === 0 ? (
@@ -4176,7 +4305,7 @@ export const OntologyCopilotDrawer = forwardRef<
                     (dataset) =>
                       ingestionDatasetIds.includes(dataset.id) &&
                       (dataset.tables?.length ?? 0) > 1 &&
-                      !ingestionTableIds[dataset.id],
+                      (ingestionTableIds[dataset.id]?.length ?? 0) === 0,
                   )
                 }
                 loading={ingestionBusy}

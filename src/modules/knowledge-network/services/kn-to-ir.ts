@@ -113,13 +113,17 @@ function readProperties(raw: unknown): CopilotIrProperty[] {
       continue;
     }
 
+    const rawMappedField = readField(record, "mappedField", "mapped_field");
+    const mappedField =
+      asText(rawMappedField) ?? readText(asRecord(rawMappedField) ?? {}, "name", "name");
+
     properties.push({
       name,
       displayName: readText(record, "displayName", "display_name"),
       type: mapKnPropertyType(readField(record, "type", "type")),
       description:
         readText(record, "comment", "comment") ?? readText(record, "description", "description"),
-      mappedField: readText(record, "mappedField", "mapped_field"),
+      mappedField,
     });
   }
 

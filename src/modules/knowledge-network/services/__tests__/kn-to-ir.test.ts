@@ -135,6 +135,30 @@ describe("knToCopilotIr", () => {
     ]);
   });
 
+  it("keeps mapped field names from object-type detail properties", () => {
+    const ir = knToCopilotIr({
+      network,
+      objectTypes: [
+        {
+          id: "risk_order",
+          name: "风险订单",
+          data_properties: [
+            {
+              name: "order_id",
+              display_name: "订单号",
+              type: "string",
+              mapped_field: { name: "order_no", type: "string" },
+            },
+          ],
+          primary_keys: ["order_id"],
+        },
+      ],
+      relationTypes: [],
+    });
+
+    expect(ir.objectTypes[0]?.properties[0]?.mappedField).toBe("order_no");
+  });
+
   it("falls back to id when the platform record has no primary key", () => {
     const ir = knToCopilotIr({
       network,

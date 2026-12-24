@@ -142,6 +142,17 @@ const ir: CopilotIr = {
 describe("OntologyCopilotDrawer", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    getCopilotModelSettings.mockResolvedValue({
+      source: "file",
+      mode: "manual",
+      platformModel: "",
+      platformModelName: "",
+      baseUrl: "http://model.test/v1",
+      model: "test-model",
+      apiKeyMasked: "sk-***",
+    });
+    testCopilotModelSettings.mockResolvedValue({ ok: true, latencyMs: 15 });
+    listCopilotPlatformModels.mockResolvedValue({ ok: true, models: [] });
     checkCopilotIr.mockImplementation((value: unknown) =>
       Promise.resolve({
         ok: true,
@@ -816,12 +827,70 @@ describe("OntologyCopilotDrawer", () => {
     await screen.findByDisplayValue("设备");
 
     fireEvent.change(input, { target: { value: "再加一个备件对象" } });
-    fireEvent.click(screen.getByRole("button", { name: /发\s*送|Send/ }));
+    fireEvent.keyDown(input, { key: "Enter", code: "Enter", keyCode: 13 });
 
     await waitFor(() => expect(screen.getByDisplayValue("备件")).toBeInTheDocument());
     // 发送时应把当前草案带给后端
     const chatCall = streamCopilotChat.mock.calls.at(-1)?.[0];
     expect(chatCall?.draft).toMatchObject({ networkId: "kn_demo" });
+    // 对话式编辑返回新草案后，原有对象和新增对象都应保持勾选，否则「导入到平台」会被拦截。
+    expect(
+      await screen.findByText(
+        i18n.t("knowledgeNetwork.copilotImportSelectionCount", {
+          selected: 3,
+          total: 3,
+          relations: 1,
+          relationTotal: 1,
+        }),
+      ),
+    ).toBeInTheDocument();
+  });
+
+  it("submits the requirement with Enter to generate a draft", async () => {
+    analyzeCopilot.mockResolvedValue({ ok: true, mode: "llm", ir, warnings: [] });
+
+    render(
+      <App>
+        <OntologyCopilotDrawer onClose={() => undefined} open />
+      </App>,
+    );
+
+    const input = await screen.findByPlaceholderText(
+      i18n.t("knowledgeNetwork.copilotInputPlaceholder"),
+    );
+    fireEvent.change(input, { target: { value: "设备与故障" } });
+    fireEvent.keyDown(input, { key: "Enter", code: "Enter", keyCode: 13 });
+
+    await waitFor(() => expect(analyzeCopilot).toHaveBeenCalledTimes(1));
+    expect(testCopilotModelSettings).toHaveBeenCalledTimes(1);
+  });
+
+  it("prompts and opens model settings when the connection check fails", async () => {
+    testCopilotModelSettings.mockResolvedValue({ ok: false, error: "connect ECONNREFUSED" });
+    analyzeCopilot.mockResolvedValue({ ok: true, mode: "llm", ir, warnings: [] });
+
+    render(
+      <App>
+        <OntologyCopilotDrawer onClose={() => undefined} open />
+      </App>,
+    );
+
+    const input = await screen.findByPlaceholderText(
+      i18n.t("knowledgeNetwork.copilotInputPlaceholder"),
+    );
+    fireEvent.change(input, { target: { value: "设备与故障" } });
+    fireEvent.click(screen.getByRole("button", { name: /生成本体草案/ }));
+
+    await waitFor(() => expect(testCopilotModelSettings).toHaveBeenCalledTimes(1));
+    expect(
+      await screen.findByText(
+        i18n.t("knowledgeNetwork.copilotModelNotReady", { error: "connect ECONNREFUSED" }),
+      ),
+    ).toBeInTheDocument();
+    expect(analyzeCopilot).not.toHaveBeenCalled();
+    expect(
+      await screen.findByText(i18n.t("knowledgeNetwork.copilotSettingsTitle")),
+    ).toBeInTheDocument();
   });
 
   it("saves model settings from the drawer header", async () => {
@@ -2001,6 +2070,68 @@ describe("OntologyCopilotDrawer", () => {
     expect(buildCopilotIngestionSample).not.toHaveBeenCalled();
   });
 
+  it("generates one draft from multiple tables of a single data ingestion dataset", async () => {
+    listCopilotIngestionDatasets.mockResolvedValue({
+      spaceName: "默认数据空间",
+      datasets: [
+        {
+          id: "ds-orders",
+          name: "订单业务",
+          description: "",
+          dataType: "tabular",
+          recordCount: 30,
+          defaultTableId: "orders",
+          tables: [
+            { id: "orders", name: "订单", recordCount: 10, tableType: "table" },
+            { id: "order_lines", name: "订单行", recordCount: 20, tableType: "table" },
+          ],
+        },
+      ],
+    });
+    buildCopilotIngestionSample.mockImplementation((_dataset: { name: string }, tableId: string) =>
+      Promise.resolve({
+        fileName: `${tableId}.csv`,
+        file: new File([`id\n${tableId}`], `${tableId}.csv`, { type: "text/csv" }),
+        rows: 1,
+        columns: ["id"],
+      }),
+    );
+    analyzeCopilot.mockResolvedValue({
+      ok: true,
+      ir,
+      mode: "llm",
+      warnings: [],
+    });
+
+    render(
+      <App>
+        <OntologyCopilotDrawer onClose={() => undefined} open />
+      </App>,
+    );
+    fireEvent.click(screen.getByText(i18n.t("knowledgeNetwork.copilotIngestionOpen")));
+    await waitFor(() => expect(listCopilotIngestionDatasets).toHaveBeenCalledTimes(1));
+    const title = await screen.findByText(i18n.t("knowledgeNetwork.copilotIngestionTitle"));
+    const modal = title.closest(".ant-modal") as HTMLElement;
+    fireEvent.mouseDown(within(modal).getAllByRole("combobox")[0]);
+    fireEvent.click(await screen.findByText("订单业务（30 条记录）"));
+
+    expect(
+      await screen.findByText(
+        i18n.t("knowledgeNetwork.copilotIngestionTablesSelected", { selected: 2, total: 2 }),
+      ),
+    ).toBeInTheDocument();
+    fireEvent.click(screen.getByText(i18n.t("knowledgeNetwork.copilotIngestionRun")));
+
+    await waitFor(() => expect(analyzeCopilot).toHaveBeenCalledTimes(1));
+    expect(buildCopilotIngestionSample).toHaveBeenCalledTimes(2);
+    expect(buildCopilotIngestionSample.mock.calls.map((call) => call[1])).toEqual([
+      "orders",
+      "order_lines",
+    ]);
+    const payload = analyzeCopilot.mock.calls[0][0] as { dataFiles?: File[] };
+    expect(payload.dataFiles?.map((file) => file.name)).toEqual(["orders.csv", "order_lines.csv"]);
+  });
+
   it("merges synonym groups into the canonical object", async () => {
     const synonymIr: CopilotIr = {
       networkId: "kn_demo",
@@ -2448,9 +2579,7 @@ describe("OntologyCopilotDrawer", () => {
     fireEvent.click(screen.getByText(i18n.t("knowledgeNetwork.copilotGenerate")));
 
     await waitFor(() => expect(screen.getByText("2 条关系")).toBeInTheDocument());
-    fireEvent.click(
-      screen.getByLabelText(`${i18n.t("knowledgeNetwork.copilotDelete")} 关联`),
-    );
+    fireEvent.click(screen.getByLabelText(`${i18n.t("knowledgeNetwork.copilotDelete")} 关联`));
 
     await waitFor(() => expect(screen.getByText("1 条关系")).toBeInTheDocument());
   });

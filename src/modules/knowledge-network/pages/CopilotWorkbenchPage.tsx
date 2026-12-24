@@ -14,7 +14,9 @@ import {
   MenuFoldOutlined,
   MenuUnfoldOutlined,
   PlusOutlined,
+  RedoOutlined,
   RightOutlined,
+  UndoOutlined,
 } from "@ant-design/icons";
 import { message, Modal, Popover, Tag } from "antd";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -83,6 +85,7 @@ export function CopilotWorkbenchPage() {
   const [historyOpen, setHistoryOpen] = useState(true);
   const [previewOpen, setPreviewOpen] = useState(false);
   const [buildFailed, setBuildFailed] = useState(false);
+  const [historyState, setHistoryState] = useState({ canUndo: false, canRedo: false });
   const hadDraftRef = useRef(false);
   const [versionsOpen, setVersionsOpen] = useState(false);
 
@@ -439,6 +442,7 @@ export function CopilotWorkbenchPage() {
             onChangeApplied={handleChangeApplied}
             onClearFocusedObject={handleClearFocusedObject}
             onClose={handleCreate}
+            onHistoryChange={setHistoryState}
             onImportedNetwork={handleImportedNetwork}
             onOpenNetwork={(networkId) =>
               void navigate(`/knowledge-network/workspace/${networkId}/overview`)
@@ -476,6 +480,24 @@ export function CopilotWorkbenchPage() {
                 {t("knowledgeNetwork.copilotWorkbenchCounts", counts)}
               </span>
             ) : null}
+            <AppButton
+              aria-label={t("knowledgeNetwork.copilotUndo")}
+              disabled={!historyState.canUndo}
+              icon={<UndoOutlined />}
+              onClick={() => drawerRef.current?.undoDraft()}
+              size="small"
+              title={t("knowledgeNetwork.copilotUndo")}
+              type="text"
+            />
+            <AppButton
+              aria-label={t("knowledgeNetwork.copilotRedo")}
+              disabled={!historyState.canRedo}
+              icon={<RedoOutlined />}
+              onClick={() => drawerRef.current?.redoDraft()}
+              size="small"
+              title={t("knowledgeNetwork.copilotRedo")}
+              type="text"
+            />
             {activeSession?.importedNetworkId ? (
               <AppButton
                 onClick={() =>

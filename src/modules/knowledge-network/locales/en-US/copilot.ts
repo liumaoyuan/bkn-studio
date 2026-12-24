@@ -14,6 +14,11 @@ export const copilotPart = {
     "Describe the ontology to build, e.g. model equipment, faults and work orders as objects and relations…",
   copilotSend: "Send",
   copilotSending: "Sending…",
+  copilotModelChecking: "Checking model connection…",
+  copilotModelCheckTimeout: "Connection timed out after {{seconds}}s",
+  copilotModelCheckFailed: "Model connection failed",
+  copilotModelNotReady:
+    "Model connection unavailable: {{error}}. Please test the connection under Model connection before building.",
   copilotFileHint: "Word / PDF / Excel / PPT / CSV / SQL / JSON / Markdown / TXT",
   copilotUpload: "Upload file",
   copilotUploadReport: "Import design report",
@@ -316,6 +321,8 @@ export const copilotPart = {
     "Pick one or more datasets already ingested in data ingestion as ontology extraction input (first 200 records of each dataset are sampled).",
   copilotIngestionSpace: "Data space: {{name}}",
   copilotIngestionSelect: "Select datasets (multi-select)",
+  copilotIngestionTableMultiHint: "multi-select",
+  copilotIngestionTablesSelected: "{{selected}} of {{total}} tables selected",
   copilotIngestionEmpty: 'No datasets yet. Finish an ingestion run in "Data ingestion" first.',
   copilotIngestionPrompt:
     'Dataset "{{name}}" from data ingestion; infer the ontology from its data.',
