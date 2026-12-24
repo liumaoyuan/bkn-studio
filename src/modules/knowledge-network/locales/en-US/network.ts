@@ -554,7 +554,11 @@ export const networkPart = {
   dataImportBatchProcessed: "{{count}} sheets processed",
   dataImportBatchProgress: "Importing sheet {{current}} of {{total}}: {{name}}",
   dataImportBatchItem: "{{written}} written, {{failed}} failed",
+  dataImportBatchManualMappingError:
+    "Fields could not be matched automatically. Select only this worksheet, adjust the field mapping, and import it again.",
   dataImportSheetAll: "All worksheets (row routing)",
+  dataImportSheetMultiPlaceholder: "Select worksheets (multi-select, {{count}} available)",
+  dataImportSheetMultiHint: "{{selected}} of {{total}} worksheets selected",
   dataImportDatasetPlaceholder: "Select a dataset to import",
   dataImportDatasetMeta_one: "1 record · target table {{table}}",
   dataImportDatasetMeta_other: "{{count}} records · target table {{table}}",

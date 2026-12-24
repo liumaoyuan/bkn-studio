@@ -523,7 +523,11 @@ export const networkPart = {
   dataImportBatchProcessed: "已处理 {{count}} 张表",
   dataImportBatchProgress: "正在导入第 {{current}}/{{total}} 张表：{{name}}",
   dataImportBatchItem: "写入 {{written}} 行，失败 {{failed}} 行",
+  dataImportBatchManualMappingError:
+    "无法自动匹配字段（列名与本体的属性名不一致），请只选这一张工作表并调整字段映射后导入",
   dataImportSheetAll: "全部工作表（按行分派）",
+  dataImportSheetMultiPlaceholder: "选择工作表（可多选，共 {{count}} 张）",
+  dataImportSheetMultiHint: "已选 {{selected}} / {{total}} 张工作表",
   dataImportDatasetPlaceholder: "请选择要导入的数据集",
   dataImportDatasetMeta_one: "共 {{count}} 条记录 · 目标表 {{table}}",
   dataImportDatasetMeta_other: "共 {{count}} 条记录 · 目标表 {{table}}",

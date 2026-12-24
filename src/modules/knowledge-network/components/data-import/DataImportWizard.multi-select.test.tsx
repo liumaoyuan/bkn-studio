@@ -43,7 +43,12 @@ vi.mock("react-i18next", () => ({
   useTranslation: () => ({
     t: (key: string, values: Record<string, unknown> = {}) => {
       const labels: Record<string, string> = {
+        "knowledgeNetwork.dataImportBatchAll": "批量导入 {{count}} 个工作表",
+        "knowledgeNetwork.dataImportBatchDone": "已处理 {{count}} 张工作表",
+        "knowledgeNetwork.dataImportBatchItem": "写入 {{written}} 行，失败 {{failed}} 行",
         "knowledgeNetwork.dataImportBatchDatasets": "批量导入全部数据集（{{count}} 个）",
+        "knowledgeNetwork.dataImportBatchProgress":
+          "正在导入第 {{current}}/{{total}} 张表：{{name}}",
         "knowledgeNetwork.dataImportCancel": "取消",
         "knowledgeNetwork.dataImportDataset": "数据集",
         "knowledgeNetwork.dataImportDatasetPlaceholder": "请选择要导入的数据集",
@@ -64,6 +69,9 @@ vi.mock("react-i18next", () => ({
         "knowledgeNetwork.dataImportPreflightShowIncompatible": "显示不兼容数据集（{{count}} 个）",
         "knowledgeNetwork.dataImportPreflightHideIncompatible": "隐藏不兼容数据集",
         "knowledgeNetwork.dataImportPreflightTitle": "智能导入预检",
+        "knowledgeNetwork.dataImportSheet": "工作表",
+        "knowledgeNetwork.dataImportSheetMultiHint": "已选 {{selected}} / {{total}} 张工作表",
+        "knowledgeNetwork.dataImportSheetMultiPlaceholder": "选择工作表（可多选，共 {{count}} 张）",
         "knowledgeNetwork.dataImportSheetLink": "Sheet 连接：{{column}} → {{other}}（{{rate}}%）",
         "knowledgeNetwork.dataImportSheetRelationApply": "一键写入关系映射（{{count}} 条）",
         "knowledgeNetwork.dataImportSheetRelationHint":
@@ -630,6 +638,131 @@ describe("DataImportWizard multi-dataset selection", () => {
     expect(within(navyRow).getByRole("checkbox")).toBeDisabled();
     expect(screen.getByText("已选 1 / 1 个数据集")).toBeInTheDocument();
     expect(screen.queryByText(/→ 海军/)).not.toBeInTheDocument();
+  }, 30_000);
+
+  it("lets the user select multiple worksheets from one dataset and imports only those worksheets", async () => {
+    const baseTable = datasetFor("orders", "订单业务", "orders-table", "订单", 30).tables[0];
+    serviceMocks.listDataImportSpaces.mockResolvedValue([
+      { id: "default", name: "默认空间", databaseLabel: "MariaDB", isDefault: true },
+    ]);
+    serviceMocks.listDataImportDatasets.mockResolvedValue([
+      {
+        ...datasetFor("orders", "订单业务", "orders-table", "订单", 35),
+        tables: [
+          baseTable,
+          {
+            ...baseTable,
+            id: "customers-table",
+            slug: "customers-table",
+            displayName: "客户",
+            isDefault: false,
+            recordCount: 5,
+          },
+          {
+            ...baseTable,
+            id: "unused-table",
+            slug: "unused-table",
+            displayName: "不导入",
+            isDefault: false,
+            recordCount: 12,
+          },
+        ],
+      },
+    ]);
+    serviceMocks.listDataImportSheets.mockResolvedValue([]);
+    serviceMocks.listDataImportRelationMappings.mockResolvedValue([]);
+    serviceMocks.fetchSheetLinks.mockResolvedValue([]);
+    serviceMocks.previewDataImport.mockImplementation(({ tableId }: { tableId?: string }) => {
+      if (tableId === "customers-table") {
+        return Promise.resolve({
+          ...previewFor("officers"),
+          mapping: {
+            identityMode: "system",
+            objects: [
+              {
+                objectTypeId: "customer",
+                objectTypeName: "客户",
+                fields: [{ sourceColumn: "客户ID", propertyName: "customer_id", type: "string" }],
+              },
+            ],
+          },
+          objectTypes: [
+            {
+              id: "customer",
+              name: "客户",
+              primaryKey: "customer_id",
+              properties: [{ name: "customer_id", displayName: "客户ID", type: "string" }],
+            },
+          ],
+        });
+      }
+      return Promise.resolve(previewFor("officers"));
+    });
+    serviceMocks.runDataImport.mockImplementation(({ tableId }: { tableId?: string }) =>
+      Promise.resolve({
+        ok: true,
+        networkId: "orders",
+        datasetId: "orders",
+        startedAt: "2026-12-24T00:00:00.000Z",
+        finishedAt: "2026-12-24T00:00:01.000Z",
+        elapsedMs: 1000,
+        objects: [
+          {
+            objectTypeId: String(tableId),
+            objectTypeName: tableId === "customers-table" ? "客户" : "订单",
+            written: tableId === "customers-table" ? 5 : 30,
+            failed: 0,
+            bound: true,
+          },
+        ],
+        issues: [],
+      }),
+    );
+
+    render(<DataImportWizard networkId="orders" onClose={vi.fn()} open />);
+
+    const datasetField = (await screen.findByText("数据集", {}, { timeout: 5000 })).closest(
+      "label",
+    ) as HTMLElement;
+    fireEvent.mouseDown(within(datasetField).getByRole("combobox"));
+    fireEvent.click(
+      await screen.findByText("订单业务（35 条）", {
+        selector: ".ant-select-item-option-content",
+      }),
+    );
+
+    await waitFor(() => expect(screen.getByText("已选 1 / 3 张工作表")).toBeInTheDocument());
+    const sheetField = screen.getByText("工作表").closest("label") as HTMLElement;
+    fireEvent.mouseDown(within(sheetField).getByRole("combobox"));
+    const dropdown = await waitFor(() => {
+      const result = document.querySelector(
+        ".ant-select-dropdown:not(.ant-select-dropdown-hidden)",
+      );
+      expect(result).not.toBeNull();
+      return result as HTMLElement;
+    });
+    fireEvent.click(within(dropdown).getByText("客户（5 条）"));
+
+    await waitFor(() => expect(screen.getByText("已选 2 / 3 张工作表")).toBeInTheDocument());
+    expect(screen.getByRole("button", { name: "下一步" })).toBeDisabled();
+    fireEvent.click(screen.getByRole("button", { name: "批量导入 2 个工作表" }));
+
+    await waitFor(() => expect(serviceMocks.runDataImport).toHaveBeenCalledTimes(2), {
+      timeout: 5000,
+    });
+    expect(
+      (serviceMocks.previewDataImport.mock.calls as Array<[{ tableId?: string }]>).map(
+        ([input]) => input.tableId,
+      ),
+    ).toEqual(["orders-table", "customers-table"]);
+    expect(
+      (serviceMocks.runDataImport.mock.calls as Array<[{ tableId?: string }]>).map(
+        ([input]) => input.tableId,
+      ),
+    ).toEqual(["orders-table", "customers-table"]);
+    expect(
+      await screen.findByRole("button", { name: /完\s*成/ }, { timeout: 5000 }),
+    ).toBeInTheDocument();
   }, 30_000);
 
   it("opens the selected dataset and worksheet when using the recommended wide table", async () => {

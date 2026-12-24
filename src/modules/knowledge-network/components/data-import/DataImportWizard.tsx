@@ -169,6 +169,7 @@ export function DataImportWizard({
   const [datasetId, setDatasetId] = useState("");
   const [datasetTables, setDatasetTables] = useState<DataImportDatasetTable[]>([]);
   const [datasetTableId, setDatasetTableId] = useState("");
+  const [datasetTableIds, setDatasetTableIds] = useState<string[]>([]);
   const [batchImporting, setBatchImporting] = useState(false);
   const [batchProgress, setBatchProgress] = useState("");
   const [batchResults, setBatchResults] = useState<BatchImportResult[]>([]);
@@ -249,6 +250,7 @@ export function DataImportWizard({
     setDatasetId("");
     setDatasetTables([]);
     setDatasetTableId("");
+    setDatasetTableIds([]);
     preferredDatasetTableIdRef.current = "";
     setSheetName("");
     setFile(null);
@@ -350,6 +352,7 @@ export function DataImportWizard({
     if (!open || !spaceId || !datasetId) {
       setDatasetTables([]);
       setDatasetTableId("");
+      setDatasetTableIds([]);
       preferredDatasetTableIdRef.current = "";
       setSheetName("");
       return;
@@ -366,12 +369,14 @@ export function DataImportWizard({
         (embeddedTables.length === 1 ? embeddedTables[0] : undefined);
       setDatasetTables(embeddedTables);
       setDatasetTableId(preferred?.id ?? "");
+      setDatasetTableIds(preferred ? [preferred.id] : []);
       preferredDatasetTableIdRef.current = "";
       setSheetName("");
       return;
     }
     setDatasetTables([]);
     setDatasetTableId("");
+    setDatasetTableIds([]);
     setSheetName("");
     void listDataImportDatasetTables(spaceId, datasetId)
       .then((items) => {
@@ -383,12 +388,14 @@ export function DataImportWizard({
           items.find((item) => item.isDefault) ??
           (items.length === 1 ? items[0] : undefined);
         setDatasetTableId(preferred?.id ?? "");
+        setDatasetTableIds(preferred ? [preferred.id] : []);
         preferredDatasetTableIdRef.current = "";
       })
       .catch(() => {
         if (!cancelled) {
           setDatasetTables([]);
           setDatasetTableId("");
+          setDatasetTableIds([]);
         }
       });
     return () => {
@@ -1200,8 +1207,9 @@ export function DataImportWizard({
     }
   };
 
-  const handleBatchImport = async () => {
-    if (!spaceId || !datasetId || datasetTables.length === 0) {
+  const handleBatchImport = async (tableIds: string[] = datasetTableIds) => {
+    const selectedTables = datasetTables.filter((table) => tableIds.includes(table.id));
+    if (!spaceId || !datasetId || selectedTables.length === 0) {
       return;
     }
     setBatchImporting(true);
@@ -1211,11 +1219,11 @@ export function DataImportWizard({
     const startedAtMs = Date.now();
     const results: BatchImportResult[] = [];
     try {
-      for (const [tableIndex, table] of datasetTables.entries()) {
+      for (const [tableIndex, table] of selectedTables.entries()) {
         setBatchProgress(
           t("knowledgeNetwork.dataImportBatchProgress", {
             current: tableIndex + 1,
-            total: datasetTables.length,
+            total: selectedTables.length,
             name: table.displayName,
           }),
         );
@@ -1235,8 +1243,7 @@ export function DataImportWizard({
               written: 0,
               failed: table.recordCount,
               objects: [],
-              error:
-                "无法自动匹配字段（列名与本体的属性名不一致），请改为「全部工作表」手动映射后导入",
+              error: t("knowledgeNetwork.dataImportBatchManualMappingError"),
             });
           } else {
             const report = await runDataImport({
@@ -1917,15 +1924,27 @@ export function DataImportWizard({
                     <label className={styles.field}>
                       <span className={styles.label}>{t("knowledgeNetwork.dataImportSheet")}</span>
                       <Select
-                        onChange={(value: string) => setDatasetTableId(value)}
+                        allowClear
+                        maxTagCount="responsive"
+                        mode="multiple"
+                        onChange={(values: string[]) => {
+                          setDatasetTableIds(values);
+                          setDatasetTableId(values[0] ?? "");
+                        }}
                         options={datasetTables.map((item) => ({
                           label: `${item.displayName || "--"}（${item.recordCount} 条）`,
                           value: item.id,
                         }))}
-                        value={datasetTableId || undefined}
+                        placeholder={t("knowledgeNetwork.dataImportSheetMultiPlaceholder", {
+                          count: datasetTables.length,
+                        })}
+                        value={datasetTableIds}
                       />
                       <span className={styles.metaText}>
-                        {t("knowledgeNetwork.dataImportSheetHint", { count: datasetTables.length })}
+                        {t("knowledgeNetwork.dataImportSheetMultiHint", {
+                          selected: datasetTableIds.length,
+                          total: datasetTables.length,
+                        })}
                       </span>
                     </label>
                   ) : null}
@@ -1935,10 +1954,17 @@ export function DataImportWizard({
                       <span className={styles.metaText}>
                         {t("knowledgeNetwork.dataImportDatasetMeta", {
                           count:
-                            datasetTables.find((item) => item.id === datasetTableId)?.recordCount ??
-                            selectedDataset.recordCount,
+                            datasetTableIds.length > 0
+                              ? datasetTables
+                                  .filter((item) => datasetTableIds.includes(item.id))
+                                  .reduce((sum, item) => sum + item.recordCount, 0)
+                              : selectedDataset.recordCount,
                           table:
-                            datasetTables.find((item) => item.id === datasetTableId)?.displayName ||
+                            datasetTables
+                              .filter((item) => datasetTableIds.includes(item.id))
+                              .map((item) => item.displayName)
+                              .filter(Boolean)
+                              .join("、") ||
                             selectedDataset.targetTable ||
                             "--",
                         })}
@@ -2035,8 +2061,8 @@ export function DataImportWizard({
                   ? t("knowledgeNetwork.dataImportBatchProcessed", { count: batchResults.length })
                   : t("knowledgeNetwork.dataImportBatchDone", { count: batchResults.length })}
               </div>
-              {batchResults.map((item) => (
-                <div className={styles.batchRow} key={item.sheet}>
+              {batchResults.map((item, index) => (
+                <div className={styles.batchRow} key={`${item.sheet}-${index}`}>
                   <span className={styles.batchSheet}>{item.sheet || "--"}</span>
                   <span>
                     {t("knowledgeNetwork.dataImportBatchItem", {
@@ -2073,21 +2099,23 @@ export function DataImportWizard({
                 {t("knowledgeNetwork.dataImportPreflight")}
               </AppButton>
             ) : null}
-            {sourceMode === "dataset" && datasetTables.length > 1 ? (
+            {sourceMode === "dataset" && datasetTables.length > 1 && datasetTableIds.length > 1 ? (
               <AppButton
-                disabled={!datasetId || batchImporting}
+                disabled={!datasetId || datasetTableIds.length === 0 || batchImporting}
                 loading={batchImporting}
-                onClick={() => void handleBatchImport()}
+                onClick={() => void handleBatchImport(datasetTableIds)}
                 size="small"
               >
                 {batchImporting
                   ? t("knowledgeNetwork.dataImportBatchRunning")
-                  : t("knowledgeNetwork.dataImportBatchAll", { count: datasetTables.length })}
+                  : t("knowledgeNetwork.dataImportBatchAll", { count: datasetTableIds.length })}
               </AppButton>
             ) : null}
             {sourceMode === "dataset" && datasetId ? (
               <AppButton
-                disabled={batchImporting}
+                disabled={
+                  batchImporting || (datasetTables.length > 1 && datasetTableIds.length !== 1)
+                }
                 onClick={() => void openRowEditor()}
                 size="small"
               >
@@ -2098,7 +2126,9 @@ export function DataImportWizard({
             <AppButton
               disabled={
                 sourceMode === "dataset"
-                  ? !datasetId || batchImporting || (datasetTables.length > 1 && !datasetTableId)
+                  ? !datasetId ||
+                    batchImporting ||
+                    (datasetTables.length > 1 && datasetTableIds.length !== 1)
                   : sourceMode === "connection"
                     ? !tableId || batchImporting
                     : !file || batchImporting
