@@ -18,6 +18,7 @@ const serviceMocks = vi.hoisted(() => ({
   runDataImport: vi.fn(),
   runMergedDataImport: vi.fn(),
   saveDataImportRelationMapping: vi.fn(),
+  listObjectTypeInstancesForMount: vi.fn(),
 }));
 
 vi.mock("@/modules/knowledge-network/services/data-import.service", async (importOriginal) => {
@@ -38,6 +39,10 @@ vi.mock("@/modules/knowledge-network/services/data-import.service", async (impor
     saveDataImportRelationMapping: serviceMocks.saveDataImportRelationMapping,
   };
 });
+
+vi.mock("@/modules/knowledge-network/services/object-type.service", () => ({
+  listObjectTypeInstancesForMount: serviceMocks.listObjectTypeInstancesForMount,
+}));
 
 vi.mock("react-i18next", () => ({
   useTranslation: () => ({
@@ -92,6 +97,18 @@ vi.mock("react-i18next", () => ({
         "knowledgeNetwork.dataImportPreviewTitle": "预览",
         "knowledgeNetwork.dataImportPreflightNoObjects": "无可写入对象类",
         "knowledgeNetwork.dataImportPreflightRows": "{{rows}} 行",
+        "knowledgeNetwork.dataImportRelatedEntity": "关联已有实体（可选）",
+        "knowledgeNetwork.dataImportRelatedEntityHint":
+          "整张工作表的数据都属于同一个已有实体时，可在这里选择；不选择则不建立关系。",
+        "knowledgeNetwork.dataImportRelatedEntityRelationPlaceholder": "选择上级对象与关系（可选）",
+        "knowledgeNetwork.dataImportRelatedEntityInstancePlaceholder": "选择要关联的具体实体",
+        "knowledgeNetwork.dataImportRelatedEntityInstanceEmpty": "暂无可选实体",
+        "knowledgeNetwork.dataImportRelatedEntityIncomplete":
+          "请选择具体实体，或清除上面的关联关系。",
+        "knowledgeNetwork.dataImportRelatedEntitySelected":
+          "将关联到 {{entity}}，写入 {{property}}",
+        "knowledgeNetwork.dataImportRelatedEntityLoadError": "读取可关联实体失败：{{error}}",
+        "knowledgeNetwork.dataImportRelatedEntityRelationMissing": "关联关系 {{relation}} 不存在",
         "knowledgeNetwork.dataImportStart": "开始导入",
         "knowledgeNetwork.dataImportWideUnderrouted":
           "该数据集匹配多个对象类，但当前数据行只会写入一个对象类，容易产生大量孤立实例；请返回检查目标对象和字段映射后再导入。",
@@ -216,6 +233,7 @@ describe("DataImportWizard multi-dataset selection", () => {
     serviceMocks.runDataImport.mockReset();
     serviceMocks.runMergedDataImport.mockReset();
     serviceMocks.saveDataImportRelationMapping.mockReset();
+    serviceMocks.listObjectTypeInstancesForMount.mockReset();
   });
 
   afterAll(() => {
@@ -228,6 +246,7 @@ describe("DataImportWizard multi-dataset selection", () => {
     serviceMocks.runDataImport.mockReset();
     serviceMocks.runMergedDataImport.mockReset();
     serviceMocks.saveDataImportRelationMapping.mockReset();
+    serviceMocks.listObjectTypeInstancesForMount.mockReset();
   });
 
   it("imports the selected object type even when preview suggested an unmatched second type", async () => {
@@ -236,7 +255,38 @@ describe("DataImportWizard multi-dataset selection", () => {
     ]);
     const dataset = datasetFor("weather", "天气数据集", "weather-table", "天气工作表", 50);
     serviceMocks.listDataImportDatasets.mockResolvedValue([dataset]);
-    serviceMocks.listDataImportRelationMappings.mockResolvedValue([]);
+    serviceMocks.listDataImportRelationMappings.mockResolvedValue([
+      {
+        id: "has_weather_data",
+        name: "拥有",
+        sourceObjectTypeId: "military_harbor",
+        targetObjectTypeId: "weather_data",
+        sourceProperty: "id",
+        targetProperty: "id",
+      },
+    ]);
+    serviceMocks.listObjectTypeInstancesForMount.mockResolvedValue({
+      rows: [{ id: "PORT_SUAO", name: "苏澳中正军港" }],
+      total: 1,
+    });
+    serviceMocks.saveDataImportRelationMapping.mockResolvedValue({
+      createdProperties: [
+        {
+          objectTypeId: "weather_data",
+          objectTypeName: "气象数据",
+          propertyName: "military_harbor_ref",
+          side: "target",
+        },
+      ],
+      item: {
+        id: "has_weather_data",
+        name: "拥有",
+        sourceObjectTypeId: "military_harbor",
+        targetObjectTypeId: "weather_data",
+        sourceProperty: "id",
+        targetProperty: "military_harbor_ref",
+      },
+    });
     serviceMocks.previewDataImport.mockResolvedValue({
       ...previewFor("officers"),
       dataset: {
@@ -288,6 +338,15 @@ describe("DataImportWizard multi-dataset selection", () => {
           properties: [
             { name: "date", displayName: "日期", type: "datetime" },
             { name: "max_wave_height", displayName: "最大浪高", type: "number" },
+          ],
+        },
+        {
+          id: "military_harbor",
+          name: "军港",
+          primaryKey: "id",
+          properties: [
+            { name: "id", displayName: "ID", type: "string" },
+            { name: "name", displayName: "名称", type: "string" },
           ],
         },
       ],
@@ -347,16 +406,73 @@ describe("DataImportWizard multi-dataset selection", () => {
     );
     await waitFor(() => expect(screen.getByRole("button", { name: "下一步" })).not.toBeDisabled());
     fireEvent.click(screen.getByRole("button", { name: "下一步" }));
+
+    const relatedEntityLabel = await screen.findByText("关联已有实体（可选）");
+    const relatedEntityField = relatedEntityLabel.closest("div") as HTMLElement;
+    fireEvent.mouseDown(within(relatedEntityField).getAllByRole("combobox")[0]);
+    fireEvent.click(
+      await screen.findByText("拥有 · 军港", {
+        selector: ".ant-select-item-option-content",
+      }),
+    );
+    await waitFor(() =>
+      expect(serviceMocks.listObjectTypeInstancesForMount).toHaveBeenCalledWith(
+        "weather-network",
+        "military_harbor",
+        { limit: 100 },
+      ),
+    );
+    expect(screen.getByRole("button", { name: "开始导入" })).toBeDisabled();
+    fireEvent.mouseDown(within(relatedEntityField).getAllByRole("combobox")[1]);
+    fireEvent.click(
+      await screen.findByText("苏澳中正军港（PORT_SUAO）", {
+        selector: ".ant-select-item-option-content",
+      }),
+    );
+    expect(
+      await screen.findByText(
+        "将关联到 苏澳中正军港（PORT_SUAO），写入 气象数据.military_harbor_ref",
+      ),
+    ).toBeInTheDocument();
+
     const startImportButton = await screen.findByRole("button", { name: "开始导入" });
     await waitFor(() => expect(startImportButton).toBeEnabled());
     fireEvent.click(startImportButton);
 
     await waitFor(() => expect(serviceMocks.runDataImport).toHaveBeenCalled());
+    expect(serviceMocks.saveDataImportRelationMapping).toHaveBeenCalledWith({
+      networkId: "weather-network",
+      relationTypeId: "has_weather_data",
+      sourceProperty: "id",
+      targetProperty: "military_harbor_ref",
+      autoCreate: true,
+      validFromProperty: "",
+      validToProperty: "",
+    });
     const importCall = serviceMocks.runDataImport.mock.calls.at(-1)?.[0] as
-      { mapping?: { objects?: Array<{ objectTypeId: string }> } } | undefined;
+      | {
+          mapping?: {
+            objects?: Array<{
+              fields?: Array<{
+                fixedValue?: string;
+                propertyName: string;
+              }>;
+              objectTypeId: string;
+            }>;
+          };
+        }
+      | undefined;
     expect(importCall?.mapping?.objects?.map((item) => item.objectTypeId)).toEqual([
       "weather_data",
     ]);
+    expect(
+      importCall?.mapping?.objects?.[0]?.fields?.find(
+        (field) => field.propertyName === "military_harbor_ref",
+      ),
+    ).toMatchObject({
+      fixedValue: "PORT_SUAO",
+      propertyName: "military_harbor_ref",
+    });
   }, 30_000);
 
   it("lets the user choose datasets and applies detected sheet relation mappings", async () => {

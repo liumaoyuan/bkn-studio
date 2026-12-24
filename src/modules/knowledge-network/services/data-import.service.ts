@@ -92,6 +92,7 @@ export type DataImportFieldMapping = {
   sourceColumn: string;
   propertyName: string;
   type: DataImportFieldType;
+  fixedValue?: string;
 };
 
 export type DataImportSourceField = {

@@ -67,10 +67,19 @@ import {
   trustedDataImportMapping,
 } from "@/modules/knowledge-network/components/data-import/data-import-mapping";
 import {
+  applyEntityContextMappings,
+  entityContextRelationMapping,
+  entityInstanceLabel,
+  listContextRelationCandidates,
+  type DataImportContextRelationCandidate,
+  type DataImportEntityContext,
+} from "@/modules/knowledge-network/components/data-import/data-import-entity-context";
+import {
   assessRelationValidity,
   suggestRelationValidity,
   type RelationValidityConfig,
 } from "@/modules/knowledge-network/services/relation-validity";
+import { listObjectTypeInstancesForMount } from "@/modules/knowledge-network/services/object-type.service";
 import {
   editableRowEditorColumns,
   normalizeRowEditorFieldNames,
@@ -104,6 +113,20 @@ type BatchImportResult = {
   objects: string[];
   error?: string;
 };
+
+type EntityContextDraft = {
+  parentInstanceKey: string;
+  relationKey: string;
+};
+
+type EntityInstanceOption = {
+  label: string;
+  value: string;
+};
+
+function entityContextRelationKey(relationId: string, parentObjectTypeId: string) {
+  return `${relationId}::${parentObjectTypeId}`;
+}
 
 function displayPreviewValue(value: unknown) {
   if (value === null || value === undefined || value === "") {
@@ -212,6 +235,13 @@ export function DataImportWizard({
       }
     >
   >({});
+  const [entityContextDrafts, setEntityContextDrafts] = useState<
+    Record<string, EntityContextDraft>
+  >({});
+  const [entityInstanceOptions, setEntityInstanceOptions] = useState<
+    Record<string, EntityInstanceOption[]>
+  >({});
+  const [entityInstanceLoading, setEntityInstanceLoading] = useState<Record<string, boolean>>({});
   const [savingRelationId, setSavingRelationId] = useState("");
   const [autoCreateRelationProperty, setAutoCreateRelationProperty] = useState(true);
   const [propertyNotice, setPropertyNotice] = useState("");
@@ -286,6 +316,9 @@ export function DataImportWizard({
     setIdentityMode("system");
     setRelationMappings([]);
     setRelationDraft({});
+    setEntityContextDrafts({});
+    setEntityInstanceOptions({});
+    setEntityInstanceLoading({});
     setSavingRelationId("");
     setAutoCreateRelationProperty(true);
     setPropertyNotice("");
@@ -495,6 +528,9 @@ export function DataImportWizard({
   const handlePreview = async () => {
     setPreviewing(true);
     setError("");
+    setEntityContextDrafts({});
+    setEntityInstanceOptions({});
+    setEntityInstanceLoading({});
     try {
       if (sourceMode === "file") {
         if (!file) return;
@@ -577,6 +613,130 @@ export function DataImportWizard({
   );
 
   const singleObjectType = selectedObjectTypes.length === 1 ? selectedObjectTypes[0] : null;
+  const contextCandidatesByObjectType = useMemo(() => {
+    const result = new Map<string, DataImportContextRelationCandidate[]>();
+    for (const objectType of selectedObjectTypes) {
+      result.set(
+        objectType.id,
+        listContextRelationCandidates(relationMappings, preview?.objectTypes ?? [], objectType.id),
+      );
+    }
+    return result;
+  }, [preview?.objectTypes, relationMappings, selectedObjectTypes]);
+  const entityContexts = useMemo(() => {
+    const result: Record<string, DataImportEntityContext> = {};
+    for (const objectType of selectedObjectTypes) {
+      const draft = entityContextDrafts[objectType.id];
+      const candidate = contextCandidatesByObjectType
+        .get(objectType.id)
+        ?.find(
+          (item) =>
+            entityContextRelationKey(item.relationId, item.parentObjectTypeId) ===
+            draft?.relationKey,
+        );
+      if (!candidate || !draft?.parentInstanceKey) continue;
+      const optionKey = entityContextRelationKey(
+        candidate.relationId,
+        candidate.parentObjectTypeId,
+      );
+      const option = entityInstanceOptions[optionKey]?.find(
+        (item) => item.value === draft.parentInstanceKey,
+      );
+      if (!option) continue;
+      result[objectType.id] = {
+        ...candidate,
+        parentInstanceKey: option.value,
+        parentInstanceLabel: option.label,
+      };
+    }
+    return result;
+  }, [
+    contextCandidatesByObjectType,
+    entityContextDrafts,
+    entityInstanceOptions,
+    selectedObjectTypes,
+  ]);
+  const hasIncompleteEntityContext = useMemo(
+    () =>
+      selectedObjectTypes.some((objectType) => {
+        const draft = entityContextDrafts[objectType.id];
+        return Boolean(draft?.relationKey && !draft.parentInstanceKey);
+      }),
+    [entityContextDrafts, selectedObjectTypes],
+  );
+
+  async function loadEntityInstances(candidate: DataImportContextRelationCandidate) {
+    const optionKey = entityContextRelationKey(candidate.relationId, candidate.parentObjectTypeId);
+    setEntityInstanceLoading((current) => ({ ...current, [optionKey]: true }));
+    try {
+      const result = await listObjectTypeInstancesForMount(
+        networkId,
+        candidate.parentObjectTypeId,
+        { limit: 100 },
+      );
+      const parentObjectType = preview?.objectTypes.find(
+        (item) => item.id === candidate.parentObjectTypeId,
+      );
+      if (!parentObjectType) {
+        setEntityInstanceOptions((current) => ({ ...current, [optionKey]: [] }));
+        return;
+      }
+      const seen = new Set<string>();
+      const options = result.rows.flatMap((row) => {
+        const raw = row[candidate.parentPrimaryKey];
+        if (raw === null || raw === undefined || String(raw).trim() === "") return [];
+        const value = String(raw).trim();
+        if (seen.has(value)) return [];
+        seen.add(value);
+        const label = entityInstanceLabel(row, parentObjectType, candidate.parentPrimaryKey);
+        return [
+          {
+            label: label === value ? value : `${label}（${value}）`,
+            value,
+          },
+        ];
+      });
+      setEntityInstanceOptions((current) => ({ ...current, [optionKey]: options }));
+    } catch (loadError) {
+      setEntityInstanceOptions((current) => ({ ...current, [optionKey]: [] }));
+      setError(
+        t("knowledgeNetwork.dataImportRelatedEntityLoadError", {
+          error: loadError instanceof Error ? loadError.message : String(loadError),
+        }),
+      );
+    } finally {
+      setEntityInstanceLoading((current) => ({ ...current, [optionKey]: false }));
+    }
+  }
+
+  function selectEntityContextRelation(
+    objectTypeId: string,
+    candidate: DataImportContextRelationCandidate | undefined,
+  ) {
+    if (!candidate) {
+      setEntityContextDrafts((current) => {
+        const next = { ...current };
+        delete next[objectTypeId];
+        return next;
+      });
+      return;
+    }
+    const relationKey = entityContextRelationKey(
+      candidate.relationId,
+      candidate.parentObjectTypeId,
+    );
+    setEntityContextDrafts((current) => ({
+      ...current,
+      [objectTypeId]: {
+        parentInstanceKey: "",
+        relationKey,
+      },
+    }));
+    const optionKey = relationKey;
+    if (!entityInstanceOptions[optionKey] && !entityInstanceLoading[optionKey]) {
+      void loadEntityInstances(candidate);
+    }
+  }
 
   const rowEditorMappedColumns = useMemo(
     () =>
@@ -607,14 +767,20 @@ export function DataImportWizard({
   const rowEditorHasMultipleSheets = rowEditorSheets.length > 1;
 
   const buildMapping = (source: DataImportPreview): DataImportMapping => {
-    return buildDataImportMapping(source, excluded, propertyNames, identityMode);
+    return applyEntityContextMappings(
+      buildDataImportMapping(source, excluded, propertyNames, identityMode),
+      entityContexts,
+    );
   };
 
   useEffect(() => {
     if (step !== 1 || !preview) {
       return undefined;
     }
-    const mapping = buildDataImportMapping(preview, excluded, propertyNames, identityMode);
+    const mapping = applyEntityContextMappings(
+      buildDataImportMapping(preview, excluded, propertyNames, identityMode),
+      entityContexts,
+    );
     if (mapping.objects.length === 0 || mapping.objects.every((item) => item.fields.length === 0)) {
       setMappingPreview({ documents: {}, issues: [], stats: preview.stats });
       setMappingPreviewError("");
@@ -690,6 +856,7 @@ export function DataImportWizard({
     datasetId,
     datasetTableId,
     datasetTables,
+    entityContexts,
     excluded,
     file,
     identityMode,
@@ -777,8 +944,35 @@ export function DataImportWizard({
     setImporting(true);
     setError("");
     try {
+      const contextRelationIds = new Set<string>();
+      for (const context of Object.values(entityContexts)) {
+        const relation = relationMappings.find((item) => item.id === context.relationId);
+        if (!relation) {
+          throw new Error(
+            t("knowledgeNetwork.dataImportRelatedEntityRelationMissing", {
+              relation: context.relationId,
+            }),
+          );
+        }
+        const relationUpdate = entityContextRelationMapping(context, relation);
+        const draft = relationDraft[relation.id];
+        const saved = await saveDataImportRelationMapping({
+          networkId,
+          relationTypeId: relation.id,
+          sourceProperty: relationUpdate.sourceProperty,
+          targetProperty: relationUpdate.targetProperty,
+          autoCreate: true,
+          validFromProperty: draft?.validFrom ?? relation.validFromProperty ?? "",
+          validToProperty: draft?.validTo ?? relation.validToProperty ?? "",
+        });
+        contextRelationIds.add(relation.id);
+        setRelationMappings((current) =>
+          current.map((entry) => (entry.id === saved.item.id ? saved.item : entry)),
+        );
+      }
       const objectIds = new Set(preview?.mapping.objects.map((item) => item.objectTypeId) ?? []);
       const pendingRelationSaves = relationMappings.filter((relation) => {
+        if (contextRelationIds.has(relation.id)) return false;
         if (
           !objectIds.has(relation.sourceObjectTypeId) ||
           !objectIds.has(relation.targetObjectTypeId)
@@ -2394,6 +2588,113 @@ export function DataImportWizard({
             />
             <span className={styles.metaText}>{t("knowledgeNetwork.dataImportMappingHelp")}</span>
           </div>
+          {selectedObjectTypes.some(
+            (objectType) => (contextCandidatesByObjectType.get(objectType.id)?.length ?? 0) > 0,
+          ) ? (
+            <div className={styles.field}>
+              <span className={styles.label}>{t("knowledgeNetwork.dataImportRelatedEntity")}</span>
+              <span className={styles.metaText}>
+                {t("knowledgeNetwork.dataImportRelatedEntityHint")}
+              </span>
+              {selectedObjectTypes.map((objectType) => {
+                const candidates = contextCandidatesByObjectType.get(objectType.id) ?? [];
+                if (candidates.length === 0) return null;
+                const draft = entityContextDrafts[objectType.id];
+                const relationKey = draft?.relationKey ?? "";
+                const candidate = candidates.find(
+                  (item) =>
+                    entityContextRelationKey(item.relationId, item.parentObjectTypeId) ===
+                    relationKey,
+                );
+                const optionKey = relationKey;
+                const instanceOptions = entityInstanceOptions[optionKey] ?? [];
+                const selectedContext = entityContexts[objectType.id];
+                return (
+                  <div
+                    key={objectType.id}
+                    style={{
+                      alignItems: "center",
+                      display: "flex",
+                      flexWrap: "wrap",
+                      gap: 8,
+                      marginTop: 8,
+                    }}
+                  >
+                    <span style={{ minWidth: 100 }}>{objectType.name}</span>
+                    <Select
+                      allowClear
+                      onChange={(value?: string) =>
+                        selectEntityContextRelation(
+                          objectType.id,
+                          candidates.find(
+                            (item) =>
+                              entityContextRelationKey(item.relationId, item.parentObjectTypeId) ===
+                              value,
+                          ),
+                        )
+                      }
+                      optionFilterProp="label"
+                      options={candidates.map((item) => ({
+                        label: `${item.relationName} · ${item.parentObjectTypeName}`,
+                        value: entityContextRelationKey(item.relationId, item.parentObjectTypeId),
+                      }))}
+                      placeholder={t("knowledgeNetwork.dataImportRelatedEntityRelationPlaceholder")}
+                      showSearch
+                      style={{ width: 260 }}
+                      value={candidate ? relationKey : undefined}
+                    />
+                    {candidate ? (
+                      <Select
+                        allowClear
+                        loading={Boolean(entityInstanceLoading[optionKey])}
+                        notFoundContent={
+                          entityInstanceLoading[optionKey] ? (
+                            <Spin size="small" />
+                          ) : (
+                            <Empty
+                              description={t(
+                                "knowledgeNetwork.dataImportRelatedEntityInstanceEmpty",
+                              )}
+                              image={Empty.PRESENTED_IMAGE_SIMPLE}
+                            />
+                          )
+                        }
+                        onChange={(value?: string) =>
+                          setEntityContextDrafts((current) => ({
+                            ...current,
+                            [objectType.id]: {
+                              parentInstanceKey: value ?? "",
+                              relationKey,
+                            },
+                          }))
+                        }
+                        optionFilterProp="label"
+                        options={instanceOptions}
+                        placeholder={t(
+                          "knowledgeNetwork.dataImportRelatedEntityInstancePlaceholder",
+                        )}
+                        showSearch
+                        style={{ width: 300 }}
+                        value={draft?.parentInstanceKey || undefined}
+                      />
+                    ) : null}
+                    {selectedContext ? (
+                      <span className={styles.metaText}>
+                        {t("knowledgeNetwork.dataImportRelatedEntitySelected", {
+                          entity: selectedContext.parentInstanceLabel,
+                          property: `${objectType.name}.${selectedContext.childPropertyName}`,
+                        })}
+                      </span>
+                    ) : candidate ? (
+                      <span style={{ color: "#d46b08", fontSize: 12 }}>
+                        {t("knowledgeNetwork.dataImportRelatedEntityIncomplete")}
+                      </span>
+                    ) : null}
+                  </div>
+                );
+              })}
+            </div>
+          ) : null}
           <div className={styles.field}>
             <span className={styles.label}>{t("knowledgeNetwork.dataImportIdentityStrategy")}</span>
             <Radio.Group
@@ -2483,7 +2784,9 @@ export function DataImportWizard({
               </AppButton>
             ) : null}
             <AppButton
-              disabled={mappingPreviewLoading || Boolean(mappingPreviewError)}
+              disabled={
+                mappingPreviewLoading || Boolean(mappingPreviewError) || hasIncompleteEntityContext
+              }
               loading={importing}
               onClick={() => void handleImport()}
               size="small"

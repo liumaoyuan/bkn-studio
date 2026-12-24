@@ -599,6 +599,16 @@ export const networkPart = {
   dataImportTargetObjectTypesPlaceholder: "Select object types",
   dataImportMappingHelp:
     "Map each source column to an ontology property. A property can be mapped once per object type.",
+  dataImportRelatedEntity: "Link to an existing entity (optional)",
+  dataImportRelatedEntityHint:
+    "Use this when every row in the current table belongs to the same existing entity. Leave it empty to import without creating a relation.",
+  dataImportRelatedEntityRelationPlaceholder: "Select parent object and relation (optional)",
+  dataImportRelatedEntityInstancePlaceholder: "Select the entity to link",
+  dataImportRelatedEntityInstanceEmpty: "No selectable entities",
+  dataImportRelatedEntityIncomplete: "Select a specific entity, or clear the relation above.",
+  dataImportRelatedEntitySelected: "Will link to {{entity}} and write {{property}}",
+  dataImportRelatedEntityLoadError: "Failed to load selectable entities: {{error}}",
+  dataImportRelatedEntityRelationMissing: "Relation {{relation}} does not exist",
   dataImportIdentityStrategy: "Instance identity",
   dataImportIdentitySystemOption: "System-generated ID (recommended)",
   dataImportIdentityBusinessOption: "Use a business key",

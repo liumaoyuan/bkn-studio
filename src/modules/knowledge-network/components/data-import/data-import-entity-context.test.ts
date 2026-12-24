@@ -1,0 +1,113 @@
+/**
+ * Copyright (c) 2026 OpenBKN
+ * SPDX-License-Identifier: LicenseRef-OpenBKN
+ * Licensed under the OpenBKN License, a modified Apache 2.0 with Additional
+ * Conditions. See LICENSE for the full text.
+ */
+
+import { describe, expect, it } from "vitest";
+
+import {
+  applyEntityContextMappings,
+  entityContextRelationMapping,
+  listContextRelationCandidates,
+  type DataImportEntityContext,
+} from "./data-import-entity-context";
+
+const objectTypes = [
+  {
+    id: "military_harbor",
+    name: "军港",
+    primaryKey: "id",
+    properties: [
+      { name: "id", displayName: "ID", type: "string" },
+      { name: "name", displayName: "名称", type: "string" },
+    ],
+  },
+  {
+    id: "weather_data",
+    name: "气象数据",
+    primaryKey: "id",
+    properties: [
+      { name: "id", displayName: "ID", type: "string" },
+      { name: "date", displayName: "日期", type: "datetime" },
+    ],
+  },
+];
+
+const relation = {
+  id: "has_weather_data",
+  name: "拥有",
+  sourceObjectTypeId: "military_harbor",
+  targetObjectTypeId: "weather_data",
+  sourceProperty: "id",
+  targetProperty: "id",
+};
+
+describe("data import entity context", () => {
+  it("derives a generic relation property when the existing target points at the child primary key", () => {
+    const candidates = listContextRelationCandidates([relation], objectTypes, "weather_data");
+    expect(candidates).toEqual([
+      {
+        childObjectTypeId: "weather_data",
+        childPropertyName: "military_harbor_ref",
+        parentObjectTypeId: "military_harbor",
+        parentObjectTypeName: "军港",
+        parentPrimaryKey: "id",
+        relationId: "has_weather_data",
+        relationName: "拥有",
+        sourceIsParent: true,
+      },
+    ]);
+  });
+
+  it("writes the selected entity key as a fixed import field", () => {
+    const context: DataImportEntityContext = {
+      ...listContextRelationCandidates([relation], objectTypes, "weather_data")[0],
+      parentInstanceKey: "PORT_SUAO",
+      parentInstanceLabel: "苏澳中正军港（PORT_SUAO）",
+    };
+    const mapping = applyEntityContextMappings(
+      {
+        identityMode: "system",
+        objects: [
+          {
+            objectTypeId: "weather_data",
+            objectTypeName: "气象数据",
+            fields: [{ sourceColumn: "日期", propertyName: "date", type: "datetime" }],
+          },
+        ],
+      },
+      { weather_data: context },
+    );
+    expect(mapping.objects[0]?.fields).toContainEqual({
+      sourceColumn: "__context_has_weather_data",
+      propertyName: "military_harbor_ref",
+      type: "string",
+      fixedValue: "PORT_SUAO",
+    });
+  });
+
+  it("maps relation endpoints according to the parent-child direction", () => {
+    const context: DataImportEntityContext = {
+      ...listContextRelationCandidates([relation], objectTypes, "weather_data")[0],
+      parentInstanceKey: "PORT_SUAO",
+      parentInstanceLabel: "苏澳中正军港",
+    };
+    expect(entityContextRelationMapping(context, relation)).toEqual({
+      relationTypeId: "has_weather_data",
+      sourceProperty: "id",
+      targetProperty: "military_harbor_ref",
+    });
+
+    const reverseContext = {
+      ...context,
+      sourceIsParent: false,
+    };
+    expect(entityContextRelationMapping(reverseContext, relation)).toEqual({
+      relationTypeId: "has_weather_data",
+      sourceProperty: "military_harbor_ref",
+      targetProperty: "id",
+    });
+  });
+});
