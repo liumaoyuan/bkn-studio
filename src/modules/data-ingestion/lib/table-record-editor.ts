@@ -6,6 +6,7 @@
  */
 
 import type { DataIngestionDatasetRecord } from "@/modules/data-ingestion/types/data-ingestion";
+import { recordValueText } from "./record-preview";
 
 export interface EditableTableField {
   id: string;
@@ -60,9 +61,7 @@ const TYPE_ALIASES: Record<string, string> = {
 };
 
 export function normalizeEditableFieldType(value: unknown) {
-  const normalized = String(value || "")
-    .trim()
-    .toLocaleLowerCase();
+  const normalized = recordValueText(value).trim().toLocaleLowerCase();
   return TYPE_ALIASES[normalized] || normalized || "unknown";
 }
 
@@ -116,11 +115,11 @@ export function buildEditableTableFields(
         })();
   return source
     .filter((item) => {
-      const name = String(item.name || "").trim();
+      const name = recordValueText(item.name).trim();
       return Boolean(name) && !isReservedTableField(name);
     })
     .map((item, index): EditableTableField => {
-      const name = String(item.name || "").trim();
+      const name = recordValueText(item.name).trim();
       return {
         id: `field-${index}-${name}`,
         originalName: name,
@@ -209,9 +208,7 @@ function isEmpty(value: unknown) {
 
 function normalizeBoolean(value: unknown) {
   if (typeof value === "boolean") return value;
-  const text = String(value ?? "")
-    .trim()
-    .toLocaleLowerCase();
+  const text = recordValueText(value).trim().toLocaleLowerCase();
   if (["true", "1", "yes", "y", "是"].includes(text)) return true;
   if (["false", "0", "no", "n", "否"].includes(text)) return false;
   return undefined;
@@ -341,7 +338,7 @@ export function validateEditableTableRows(rows: EditableTableRow[], fields: Edit
     const seen = new Map<string, string>();
     for (const row of normalizedRows) {
       const key = primaryFields
-        .map((field) => String(row.payload[field.name] ?? "").trim())
+        .map((field) => recordValueText(row.payload[field.name]).trim())
         .join("\u0000");
       if (!key.replaceAll("\u0000", "")) {
         errors.push(`记录 ${row.stableRecordId || row.recordId} 的业务主键为空`);

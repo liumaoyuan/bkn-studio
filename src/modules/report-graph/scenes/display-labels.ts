@@ -97,11 +97,7 @@ const TECHNICAL_ENTITY_ATTRIBUTES = new Set([
   "geometry_tolerance",
 ]);
 
-function localizedLabel(
-  labels: Record<string, LabelEntry>,
-  value: string,
-  locale: string,
-) {
+function localizedLabel(labels: Record<string, LabelEntry>, value: string, locale: string) {
   const entry = labels[value];
   if (!entry) {
     return value;

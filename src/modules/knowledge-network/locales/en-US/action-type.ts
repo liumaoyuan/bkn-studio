@@ -23,8 +23,7 @@ export const actiontypePart = {
   actionTypeCreateTitle: "Create action",
   actionTypeDeleteDescription: 'Delete "{{name}}"? This action cannot be undone.',
   actionTypeDeleteTitle: "Delete action",
-  actionTypeDetailDescription:
-    "Review action details, bound object type, and execution mapping.",
+  actionTypeDetailDescription: "Review action details, bound object type, and execution mapping.",
   actionTypeDetailTitle: "Action detail",
   actionTypeUpdater: "Updated by",
   actionTypeUpdateTime: "Updated at",

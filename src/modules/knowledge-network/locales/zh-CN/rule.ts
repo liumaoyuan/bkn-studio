@@ -99,7 +99,8 @@ export const rulePart = {
   ruleAiModel: "模型",
   ruleAiRequest: "规则需求",
   ruleAiChanges: "修改要求",
-  ruleAiNetworkHint: "当前网络有 {{count}} 个可用对象类。同一条件下可指定多个动作，AI 会按顺序配置各自的输入参数。",
+  ruleAiNetworkHint:
+    "当前网络有 {{count}} 个可用对象类。同一条件下可指定多个动作，AI 会按顺序配置各自的输入参数。",
   ruleAiGeneratePlaceholder:
     "描述「{{name}}」在什么条件下需要做什么。例如，订单首次超时后，先更新订单状态，再创建履约异常记录。",
   ruleAiEditPlaceholder: "描述要调整的条件或动作，例如只修改第一条分支的阈值，保留原有动作。",
@@ -114,7 +115,8 @@ export const rulePart = {
   ruleAiRelatedUnavailable: "未能读取已有规则，请在保存前核对可能的级联触发。",
   ruleAiCascadeHint: "实例变更可能级联触发其他规则，请核对触发条件和写入字段。",
   ruleAiRepeatHint: "同一分支包含参数完全相同的动作，请确认是否需要重复执行。",
-  ruleDeleteConditionInvalid: "各分支的触发事件须一致。删除事件仅支持当前对象的比较、存在性和空值条件。",
+  ruleDeleteConditionInvalid:
+    "各分支的触发事件须一致。删除事件仅支持当前对象的比较、存在性和空值条件。",
   ruleAiReview: "应用后将替换表单中的名称、描述和全部分支。请核对分支顺序和动作，确认后再保存。",
   ruleAiRetry: "重新生成",
   ruleAiApply: "应用到表单",
@@ -131,7 +133,8 @@ export const rulePart = {
   ruleBranchesLabel: "分支（从上到下匹配，命中第一条即执行其动作）",
   ruleBranchesRequired: "至少添加一个分支",
   ruleOnlyOnEnter: "仅在条件从不满足变为满足时触发",
-  ruleOnlyOnEnterHint: "新建实例满足条件时仍会触发。更新时如果条件一直满足，不会重复执行。手动执行不受影响。",
+  ruleOnlyOnEnterHint:
+    "新建实例满足条件时仍会触发。更新时如果条件一直满足，不会重复执行。手动执行不受影响。",
   ruleTransitionUnsupported: "此选项仅支持当前对象的等于、不等于、数值比较、存在性和空值判断。",
   ruleBranchLabel: "分支 {{index}}",
   ruleBranchAdd: "添加分支",
@@ -151,7 +154,8 @@ export const rulePart = {
   ruleBranchSubjectChangeConfirm: "继续",
   ruleAddAction: "添加动作",
   ruleRemoveAction: "删除动作",
-  ruleActionOrderHint: "按顺序执行，各动作读取命中时的原始值。失败后跳过后续动作，已成功的操作不回滚。",
+  ruleActionOrderHint:
+    "按顺序执行，各动作读取命中时的原始值。失败后跳过后续动作，已成功的操作不回滚。",
   rulePreviousActionFailed: "前序动作失败，已跳过",
   ruleActionLabel: "动作",
   ruleActionRequired: "请配置分支动作",
@@ -333,7 +337,7 @@ export const rulePart = {
   ruleExecuteTitle: "执行规则",
   ruleExecuteConfirmTitle: "确认执行规则",
   ruleExecuteConfirmDescription:
-    '将对规则「{{name}}」选中的 {{count}} 个实例执行命中分支的动作，可能创建模型、建立关系、新增、修改或永久删除实例。执行后无法撤销。',
+    "将对规则「{{name}}」选中的 {{count}} 个实例执行命中分支的动作，可能创建模型、建立关系、新增、修改或永久删除实例。执行后无法撤销。",
   ruleExecuteConfirmOk: "执行",
   ruleExecuteSubmitted: "执行完成",
   ruleExecuteResultTitle: "执行结果",

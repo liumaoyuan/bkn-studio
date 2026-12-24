@@ -8,27 +8,36 @@
 export const capabilityPart = {
   functionTest: "Test run",
   functionDraftSandbox: "Test draft in sandbox",
-  functionDraftWarning: "Runs the draft without BKN credentials or session. Changes here are not saved. Use test data. External requests may still take effect.",
+  functionDraftWarning:
+    "Runs the draft without BKN credentials or session. Changes here are not saved. Use test data. External requests may still take effect.",
   functionAiPurpose: "Purpose",
   functionAiGeneral: "General function",
   functionAiLogic: "Compute a logical property",
   functionAiObjects: "Object types",
   functionAiFields: "Input properties",
   functionAiAutoFields: "Let AI choose from this object type’s data properties",
-  functionAiGeneralHint: "Optional. AI will use fields, primary keys and relations for the selected object types.",
-  functionAiLogicHint: "Select one object type. Compute a single value from one instance. Configure the logical property on the object type after saving the function.",
-  functionAiNoSchema: "No fields available. Check the selected object types and permissions or select again.",
-  functionAiInvalidLogic: "The inferred parameters cannot be mapped. Use the selected field names as inputs and return one named scalar value.",
-  functionAiReplaceParameters: "Applying replaces the draft inputs and outputs and keeps existing names and descriptions.",
+  functionAiGeneralHint:
+    "Optional. AI will use fields, primary keys and relations for the selected object types.",
+  functionAiLogicHint:
+    "Select one object type. Compute a single value from one instance. Configure the logical property on the object type after saving the function.",
+  functionAiNoSchema:
+    "No fields available. Check the selected object types and permissions or select again.",
+  functionAiInvalidLogic:
+    "The inferred parameters cannot be mapped. Use the selected field names as inputs and return one named scalar value.",
+  functionAiReplaceParameters:
+    "Applying replaces the draft inputs and outputs and keeps existing names and descriptions.",
   functionAiMapping: "Suggested field mappings and result path",
   functionRunTitle: "Sandbox test · {{name}}",
   functionRunDenied: "Execution permission on this knowledge network is required.",
   functionRunUnavailable: "Bind and enable this function first.",
   functionRunStart: "Run in sandbox",
   functionRunClose: "Close",
-  functionRunWarning: "The sandbox runs the saved code without a BKN access token or session. Use test data. External requests made by the code may still take effect.",
-  functionSandboxDenied: "Sandbox tests require function debugging permission (function/adhoc) in Execution Factory.",
-  functionRunNoCode: "No runnable code was returned. Check the function and your access to its definition.",
+  functionRunWarning:
+    "The sandbox runs the saved code without a BKN access token or session. Use test data. External requests made by the code may still take effect.",
+  functionSandboxDenied:
+    "Sandbox tests require function debugging permission (function/adhoc) in Execution Factory.",
+  functionRunNoCode:
+    "No runnable code was returned. Check the function and your access to its definition.",
   functionRunMissing: "Fill in the required parameters {{names}}.",
   functionRunInvalid: "Enter a JSON object. Use {} for a function with no inputs.",
   functionRunCopy: "Copy live MCP call template without test values or session context",
@@ -106,15 +115,13 @@ export const capabilityPart = {
   capabilityDeleteFunctionSuccess: "Deleted",
   capabilityDeleteFunctionBlockedHint:
     "Remove object type or action references before deleting this function.",
-  capabilityFunctionMetadataUnavailable:
-    "Function details are unavailable. Refresh and try again.",
+  capabilityFunctionMetadataUnavailable: "Function details are unavailable. Refresh and try again.",
   capabilityDeleteFunctionNoPermission: "You do not have permission to delete this function.",
   capabilityDeleteMissingFunctionContent:
     "This function no longer exists. Its binding to this network will be removed.",
   capabilityDeleteFunctionCleanupFailed:
     "The function was deleted, but its network binding remains. Refresh and retry deletion.",
-  capabilityDeleteFunctionRefreshFailed:
-    "Failed to reload the function list. Refresh it manually.",
+  capabilityDeleteFunctionRefreshFailed: "Failed to reload the function list. Refresh it manually.",
   capabilityColumnComment: "Comment",
   capabilityColumnDescription: "Description",
   capabilityColumnInputParameters: "Input parameters",

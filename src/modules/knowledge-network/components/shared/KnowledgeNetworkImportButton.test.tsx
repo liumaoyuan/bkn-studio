@@ -252,6 +252,41 @@ describe("KnowledgeNetworkImportButton", () => {
     });
   });
 
+  it("rejects evidence.json before opening the knowledge network import dialog", async () => {
+    vi.stubGlobal(
+      "FileReader",
+      class {
+        onload: ((event: { target: { result: string } }) => void) | null = null;
+
+        readAsText() {
+          this.onload?.({
+            target: {
+              result: JSON.stringify({
+                networkId: "tw_navy_kg",
+                networkName: "台湾海军知识图谱",
+                objects: [],
+                relations: [],
+                actions: [],
+                risks: [],
+              }),
+            },
+          });
+        }
+      },
+    );
+    render(<KnowledgeNetworkImportButton onImported={vi.fn()} />);
+
+    fireEvent.click(screen.getByRole("button", { name: "upload-file" }));
+
+    await waitFor(() => {
+      expect(mocks.messageError).toHaveBeenCalledWith(
+        "knowledgeNetwork.importEvidenceJsonNotModel",
+      );
+    });
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(mocks.importKnowledgeNetwork).not.toHaveBeenCalled();
+  });
+
   it("shows loading only on the conflict action being submitted", async () => {
     render(<KnowledgeNetworkImportButton onImported={vi.fn()} />);
     fireEvent.click(screen.getByRole("button", { name: "upload-file" }));

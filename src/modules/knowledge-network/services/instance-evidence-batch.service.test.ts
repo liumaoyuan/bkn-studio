@@ -1,3 +1,10 @@
+/**
+ * Copyright (c) 2026 OpenBKN
+ * SPDX-License-Identifier: LicenseRef-OpenBKN
+ * Licensed under the OpenBKN License, a modified Apache 2.0 with Additional
+ * Conditions. See LICENSE for the full text.
+ */
+
 import { describe, expect, it } from "vitest";
 
 import type { DataIngestionDatasetRecord } from "@/modules/data-ingestion/types/data-ingestion";
@@ -191,10 +198,10 @@ describe("instance evidence batch matching", () => {
   });
 
   it("recognizes dataset types that are allowed to contain images", () => {
-    expect(isImageCapableDataset({ data_type: "media" } as never)).toBe(true);
-    expect(isImageCapableDataset({ data_type: "ocr" } as never)).toBe(true);
-    expect(isImageCapableDataset({ data_type: "mixed" } as never)).toBe(true);
-    expect(isImageCapableDataset({ data_type: "tabular" } as never)).toBe(false);
-    expect(isImageCapableDataset({ data_type: "document" } as never)).toBe(false);
+    expect(isImageCapableDataset({ data_type: "media" })).toBe(true);
+    expect(isImageCapableDataset({ data_type: "ocr" })).toBe(true);
+    expect(isImageCapableDataset({ data_type: "mixed" })).toBe(true);
+    expect(isImageCapableDataset({ data_type: "tabular" })).toBe(false);
+    expect(isImageCapableDataset({ data_type: "document" })).toBe(false);
   });
 });

@@ -15,8 +15,7 @@ import {
 describe("record preview formatting", () => {
   const payload = {
     size: 43573,
-    sha256:
-      "d564d4dac31b7cb319d6f58431a42a886d610f3f9dc791b4f67078459565c93f",
+    sha256: "d564d4dac31b7cb319d6f58431a42a886d610f3f9dc791b4f67078459565c93f",
     mediaId: "media-1234567890abcdefghijklmnopqrstuvwxyz",
   };
 

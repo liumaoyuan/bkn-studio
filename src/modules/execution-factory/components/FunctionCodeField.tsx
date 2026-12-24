@@ -89,11 +89,17 @@ export function FunctionCodeField({
           </AppButton>
         ) : null}
         {canExecuteAdhoc ? (
-          <AppButton onClick={() => {
-            setSandboxInput(sandboxTemplate?.());
-            setExecuteOpen(true);
-          }}>
-            {t(sandboxTemplate ? "knowledgeNetwork.functionRunStart" : "executionFactory.runFunction")}
+          <AppButton
+            onClick={() => {
+              setSandboxInput(sandboxTemplate?.());
+              setExecuteOpen(true);
+            }}
+          >
+            {t(
+              sandboxTemplate
+                ? "knowledgeNetwork.functionRunStart"
+                : "executionFactory.runFunction",
+            )}
           </AppButton>
         ) : null}
       </div>

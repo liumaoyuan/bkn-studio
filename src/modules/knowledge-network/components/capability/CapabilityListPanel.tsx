@@ -111,7 +111,12 @@ const STATUS_TONE: Record<string, "muted" | "ok" | "warn"> = {
 type CapabilityColumn = NonNullable<TableProps<CapabilityBindingRecord>["columns"]>[number];
 
 function parameterDescriptions(details?: FunctionParameterDetail[]) {
-  return details?.map((item) => item.description?.trim()).filter(Boolean).join(", ") || "-";
+  return (
+    details
+      ?.map((item) => item.description?.trim())
+      .filter(Boolean)
+      .join(", ") || "-"
+  );
 }
 
 /**
@@ -534,7 +539,11 @@ export function CapabilityListPanel({
 
         const showRun = kind === "function" && Boolean(networkId);
         const runnable = Boolean(
-          canExecute && record.id && record.boxId && record.capabilityId && record.status === "enabled",
+          canExecute &&
+          record.id &&
+          record.boxId &&
+          record.capabilityId &&
+          record.status === "enabled",
         );
 
         if (!isFunctionRow && !showRun && !canDelete) {
@@ -843,7 +852,9 @@ export function CapabilityListPanel({
             if (created === 0) {
               void message.info(t("knowledgeNetwork.capabilityMountNothingNew"));
             } else {
-              void message.success(t("knowledgeNetwork.capabilityMountSuccess", { count: created }));
+              void message.success(
+                t("knowledgeNetwork.capabilityMountSuccess", { count: created }),
+              );
             }
             setMountOpen(false);
           }}

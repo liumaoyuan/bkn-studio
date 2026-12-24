@@ -44,6 +44,7 @@ import type {
   CopilotSessionSnapshot,
   CopilotSessionVersion,
 } from "../services/copilot-session.store";
+import { findCopilotGraphSvg } from "../lib/copilot-graph-export";
 
 import styles from "./CopilotWorkbenchPage.module.css";
 
@@ -289,7 +290,7 @@ export function CopilotWorkbenchPage() {
 
   /** 预览区导出 PNG：把 SVG 的计算样式内联后再栅格化，避免样式表丢失。 */
   const handleExportPng = useCallback(() => {
-    const element = previewBodyRef.current?.querySelector("svg");
+    const element = findCopilotGraphSvg(previewBodyRef.current);
     if (!element) {
       return;
     }

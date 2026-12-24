@@ -734,9 +734,13 @@ export function ObjectTypeDetailScene() {
     void listFixedActionTypes(networkId)
       .then((items) => {
         if (!cancelled) {
-          const matches = items.filter((item) => item.object_type_id === objectTypeId &&
-            fixedActionLabel(item.id, t, item.object_type_name).toLowerCase()
-              .includes((relatedRequestKeyword || "").toLowerCase()));
+          const matches = items.filter(
+            (item) =>
+              item.object_type_id === objectTypeId &&
+              fixedActionLabel(item.id, t, item.object_type_name)
+                .toLowerCase()
+                .includes((relatedRequestKeyword || "").toLowerCase()),
+          );
           setRelatedActions(matches);
           setRelatedActionsTotalCount(matches.length);
           setRelatedActionsLoadedObjectTypeId(objectTypeId);
@@ -759,13 +763,7 @@ export function ObjectTypeDetailScene() {
     return () => {
       cancelled = true;
     };
-  }, [
-    networkId,
-    objectTypeId,
-    relatedRequestKeyword,
-    shouldLoadRelatedActions,
-    t,
-  ]);
+  }, [networkId, objectTypeId, relatedRequestKeyword, shouldLoadRelatedActions, t]);
 
   useEffect(() => {
     if (!shouldLoadRelatedRelations || !networkId || !objectTypeId) {
@@ -2337,7 +2335,9 @@ export function ObjectTypeDetailScene() {
                 <FixedActionTable
                   key={networkId}
                   networkId={networkId}
-                  canModify={canModifyNetwork && hasKnowledgeNetworkRecordOperation(detail, "modify")}
+                  canModify={
+                    canModifyNetwork && hasKnowledgeNetworkRecordOperation(detail, "modify")
+                  }
                   actions={relatedActions}
                   loading={relatedActionsLoading}
                   compact

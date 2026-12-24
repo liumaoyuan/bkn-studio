@@ -250,10 +250,15 @@ function mapValueSource(source: BackendActionValueSource): RuleActionValueSource
   if (source.kind === "instance_property") {
     const scope = source.scope;
     if (scope?.relation_type_id && scope.relation_direction) {
-      return { kind: source.kind, property: source.property ?? "", scope: {
-        object_type_id: scope.object_type_id, relation_type_id: scope.relation_type_id,
-        relation_direction: scope.relation_direction,
-      } };
+      return {
+        kind: source.kind,
+        property: source.property ?? "",
+        scope: {
+          object_type_id: scope.object_type_id,
+          relation_type_id: scope.relation_type_id,
+          relation_direction: scope.relation_direction,
+        },
+      };
     }
     return { kind: source.kind, property: source.property ?? "" };
   }
@@ -491,7 +496,14 @@ function mapRunLog(record: BackendRuleRunLog): RuleRunLog {
     ruleName: record.rule_name ?? "",
     ruleVersion: record.rule_version ?? 0,
     triggerSource: record.trigger_source ?? "",
-    triggerEvent: record.trigger_event === "manual" ? "manual" : record.trigger_event === "delete" ? "delete" : record.trigger_event === "update" ? "update" : "create",
+    triggerEvent:
+      record.trigger_event === "manual"
+        ? "manual"
+        : record.trigger_event === "delete"
+          ? "delete"
+          : record.trigger_event === "update"
+            ? "update"
+            : "create",
     objectTypeId: record.object_type_id ?? "",
     instanceId: record.instance_id ?? "",
     instanceDisplay: record.instance_display ?? "",

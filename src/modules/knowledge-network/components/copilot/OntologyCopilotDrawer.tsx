@@ -55,6 +55,8 @@ import type {
   CopilotSchemaStats,
   CopilotBindingStats,
   CopilotEvidenceStats,
+  CopilotClarification,
+  CopilotClarificationOption,
   CopilotChatMessage,
   CopilotIr,
   CopilotIrObjectType,
@@ -202,7 +204,184 @@ function uniqueId(candidate: string, used: Set<string>): string {
 
 type ObjectScope = "all" | "with_props" | "without_props";
 
-type ChatEntry = CopilotChatMessage & { applied?: string[] };
+type ChatEntry = CopilotChatMessage & {
+  applied?: string[];
+  clarifications?: CopilotClarification[];
+};
+
+type ChatClarificationAnswer = {
+  question: string;
+  option: CopilotClarificationOption;
+};
+
+type ChatClarificationSubmission = {
+  answers: ChatClarificationAnswer[];
+  note?: string;
+};
+
+function clearChatClarifications(messages: ChatEntry[]): ChatEntry[] {
+  return messages.map((message) => {
+    if (!message.clarifications?.length) {
+      return message;
+    }
+    const next = { ...message };
+    delete next.clarifications;
+    return next;
+  });
+}
+
+function ChatClarificationPanel({
+  clarifications,
+  disabled,
+  onSkip,
+  onSubmit,
+}: {
+  clarifications: CopilotClarification[];
+  disabled: boolean;
+  onSkip: () => void;
+  onSubmit: (submission: ChatClarificationSubmission) => void;
+}) {
+  const { t } = useTranslation();
+  const [selectedOptions, setSelectedOptions] = useState<Record<number, number>>({});
+  const [note, setNote] = useState("");
+  const [noteOpen, setNoteOpen] = useState(false);
+  const optionsFor = (clarification: CopilotClarification): CopilotClarificationOption[] =>
+    clarification.options.length > 0
+      ? clarification.options
+      : [
+          {
+            label: t("knowledgeNetwork.copilotQuestionUseSuggestion"),
+            recommended: true,
+          },
+        ];
+  const complete = clarifications.every(
+    (_clarification, index) => selectedOptions[index] !== undefined,
+  );
+
+  const submit = () => {
+    if (!complete) {
+      return;
+    }
+    const trimmedNote = note.trim();
+    onSubmit({
+      answers: clarifications.map((clarification, index) => ({
+        question: clarification.question,
+        option: optionsFor(clarification)[selectedOptions[index]],
+      })),
+      ...(trimmedNote ? { note: trimmedNote } : {}),
+    });
+  };
+
+  return (
+    <section aria-live="polite" className={styles.chatDecision}>
+      <header className={styles.chatDecisionHeader}>
+        <span className={styles.chatDecisionTitle}>
+          <WarningOutlined />
+          {t("knowledgeNetwork.copilotChatDecisionTitle", { count: clarifications.length })}
+        </span>
+        <span className={styles.chatDecisionHint}>
+          {t("knowledgeNetwork.copilotChatDecisionHint")}
+        </span>
+      </header>
+      <div className={styles.chatDecisionQuestions}>
+        {clarifications.map((clarification, questionIndex) => (
+          <fieldset
+            className={styles.chatDecisionQuestion}
+            key={`${clarification.id ?? ""}-${questionIndex}`}
+          >
+            <legend className={styles.chatDecisionQuestionText}>{clarification.question}</legend>
+            {clarification.description ? (
+              <div className={styles.chatDecisionQuestionDescription}>
+                {clarification.description}
+              </div>
+            ) : null}
+            <div className={styles.chatDecisionOptions}>
+              {optionsFor(clarification).map((option, optionIndex) => {
+                const selected = selectedOptions[questionIndex] === optionIndex;
+                return (
+                  <button
+                    aria-pressed={selected}
+                    className={`${styles.chatDecisionOption} ${
+                      selected ? styles.chatDecisionOptionSelected : ""
+                    }`}
+                    disabled={disabled}
+                    key={`${option.label}-${optionIndex}`}
+                    onClick={() =>
+                      setSelectedOptions((current) => ({
+                        ...current,
+                        [questionIndex]: optionIndex,
+                      }))
+                    }
+                    type="button"
+                  >
+                    <span
+                      aria-hidden="true"
+                      className={`${styles.chatDecisionRadio} ${
+                        selected ? styles.chatDecisionRadioSelected : ""
+                      }`}
+                    />
+                    <span className={styles.chatDecisionOptionBody}>
+                      <span className={styles.chatDecisionOptionHeading}>
+                        <span className={styles.chatDecisionOptionLabel}>{option.label}</span>
+                        {option.recommended ? (
+                          <span className={styles.chatDecisionRecommended}>
+                            {t("knowledgeNetwork.copilotChatDecisionRecommended")}
+                          </span>
+                        ) : null}
+                      </span>
+                      {option.description ? (
+                        <span className={styles.chatDecisionOptionDescription}>
+                          {option.description}
+                        </span>
+                      ) : null}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+          </fieldset>
+        ))}
+      </div>
+      {noteOpen ? (
+        <div className={styles.chatDecisionNote}>
+          <span className={styles.chatDecisionNoteLabel}>
+            {t("knowledgeNetwork.copilotChatDecisionNoteLabel")}
+          </span>
+          <Input.TextArea
+            aria-label={t("knowledgeNetwork.copilotChatDecisionNoteLabel")}
+            autoFocus
+            autoSize={{ maxRows: 4, minRows: 2 }}
+            disabled={disabled}
+            onChange={(event) => setNote(event.target.value)}
+            placeholder={t("knowledgeNetwork.copilotChatDecisionNotePlaceholder")}
+            value={note}
+          />
+        </div>
+      ) : null}
+      <div className={styles.chatDecisionFooter}>
+        <button
+          aria-expanded={noteOpen}
+          className={styles.chatDecisionNoteToggle}
+          disabled={disabled}
+          onClick={() => setNoteOpen((current) => !current)}
+          type="button"
+        >
+          {noteOpen
+            ? t("knowledgeNetwork.copilotChatDecisionNoteHide")
+            : t("knowledgeNetwork.copilotChatDecisionNoteToggle")}
+        </button>
+        <div className={styles.chatDecisionActions}>
+          <AppButton disabled={disabled} onClick={onSkip} size="small" type="text">
+            {t("knowledgeNetwork.copilotChatDecisionSkip")}
+          </AppButton>
+          <AppButton disabled={!complete || disabled} onClick={submit} size="small" type="primary">
+            {t("knowledgeNetwork.copilotChatDecisionSubmit")}
+          </AppButton>
+        </div>
+      </div>
+    </section>
+  );
+}
 
 export type OntologyCopilotDrawerProps = {
   open: boolean;
@@ -1073,7 +1252,10 @@ export const OntologyCopilotDrawer = forwardRef<
         ? `${t("knowledgeNetwork.copilotFocusPrefix", { name: focusedObject.name })}\n${text}`
         : text;
 
-      const outgoing: CopilotChatMessage[] = [...messages, { role: "user", content }];
+      const outgoing: ChatEntry[] = [
+        ...clearChatClarifications(messages),
+        { role: "user", content },
+      ];
       setMessages([...outgoing, { role: "assistant", content: "" }]);
       if (!overrideText) {
         setInput("");
@@ -1143,6 +1325,19 @@ export const OntologyCopilotDrawer = forwardRef<
                   return next;
                 });
               }
+              if (event.clarifications && event.clarifications.length > 0) {
+                setMessages((prev) => {
+                  const next = [...prev];
+                  const last = next.at(-1);
+                  if (last?.role === "assistant") {
+                    next[next.length - 1] = {
+                      ...last,
+                      clarifications: event.clarifications,
+                    };
+                  }
+                  return next;
+                });
+              }
             }
           },
         });
@@ -1195,6 +1390,34 @@ export const OntologyCopilotDrawer = forwardRef<
       return;
     }
     void handleSend(`关于“${question}”，我的选择是：${option}。请按这个选择继续调整草案。`);
+  }
+
+  function submitChatClarifications(submission: ChatClarificationSubmission) {
+    const answers = submission.answers
+      .map((item) =>
+        t("knowledgeNetwork.copilotChatDecisionAnswer", {
+          option: item.option.label,
+          question: item.question,
+        }),
+      )
+      .join("\n");
+    const note = submission.note
+      ? t("knowledgeNetwork.copilotChatDecisionNote", { note: submission.note })
+      : "";
+    void handleSend(t("knowledgeNetwork.copilotChatDecisionReply", { answers, note }));
+  }
+
+  function dismissChatClarifications(messageIndex: number) {
+    setMessages((current) =>
+      current.map((message, index) => {
+        if (index !== messageIndex || !message.clarifications?.length) {
+          return message;
+        }
+        const next = { ...message };
+        delete next.clarifications;
+        return next;
+      }),
+    );
   }
 
   /** 把一次分析结果整体落到界面状态：上传生成与数据库内省共用。 */
@@ -1677,6 +1900,20 @@ export const OntologyCopilotDrawer = forwardRef<
       });
     },
     [ingestionDatasets],
+  );
+
+  const selectedIngestionTableCount = useMemo(
+    () =>
+      ingestionDatasetIds.reduce((sum, datasetId) => {
+        const dataset = ingestionDatasets.find((item) => item.id === datasetId);
+        if (!dataset) return sum;
+        const tableCount =
+          (dataset.tables?.length ?? 0) > 1
+            ? (ingestionTableIds[datasetId]?.length ?? 0)
+            : (dataset.tables?.length ?? 1);
+        return sum + tableCount;
+      }, 0),
+    [ingestionDatasetIds, ingestionDatasets, ingestionTableIds],
   );
 
   /** 把数据入库数据集的前 N 条记录转成 CSV，交给既有分析链路生成草案。 */
@@ -2736,6 +2973,16 @@ export const OntologyCopilotDrawer = forwardRef<
                             <span className={styles.typing}>{progress ?? ""}</span>
                           ) : null)}
                       </div>
+                      {message.role === "assistant" &&
+                      message.clarifications &&
+                      message.clarifications.length > 0 ? (
+                        <ChatClarificationPanel
+                          clarifications={message.clarifications}
+                          disabled={streaming}
+                          onSkip={() => dismissChatClarifications(index)}
+                          onSubmit={(submission) => submitChatClarifications(submission)}
+                        />
+                      ) : null}
                       {message.applied && message.applied.length > 0 ? (
                         <ul className={styles.appliedList}>
                           <li className={styles.appliedTitle}>
@@ -4223,8 +4470,14 @@ export const OntologyCopilotDrawer = forwardRef<
           onCancel={() => setIngestionOpen(false)}
           open={ingestionOpen}
           style={{ top: 120 }}
+          styles={{
+            body: {
+              maxHeight: "calc(100vh - 220px)",
+              overflow: "auto",
+            },
+          }}
           title={t("knowledgeNetwork.copilotIngestionTitle")}
-          width={620}
+          width={760}
         >
           <div className={styles.introspectBody}>
             <div className={styles.introspectHint}>
@@ -4251,13 +4504,72 @@ export const OntologyCopilotDrawer = forwardRef<
                 value={orderIngestionDatasetIds(ingestionDatasets, ingestionDatasetIds)}
               />
             </div>
+            {ingestionDatasetIds.length > 0 ? (
+              <div className={styles.introspectHint}>
+                {t("knowledgeNetwork.copilotIngestionSummary", {
+                  datasets: ingestionDatasetIds.length,
+                  tables: selectedIngestionTableCount,
+                })}
+              </div>
+            ) : null}
             {ingestionDatasets
               .filter(
                 (dataset) =>
                   ingestionDatasetIds.includes(dataset.id) && (dataset.tables?.length ?? 0) > 1,
               )
               .map((dataset) => (
-                <div className={styles.introspectRow} key={dataset.id}>
+                <div
+                  key={dataset.id}
+                  style={{
+                    display: "flex",
+                    flexDirection: "column",
+                    gap: 6,
+                    marginBottom: 12,
+                  }}
+                >
+                  <div
+                    style={{
+                      alignItems: "center",
+                      display: "flex",
+                      gap: 8,
+                      justifyContent: "space-between",
+                      marginBottom: 6,
+                    }}
+                  >
+                    <span style={{ fontWeight: 600 }}>{dataset.name}</span>
+                    <span style={{ alignItems: "center", display: "inline-flex", gap: 4 }}>
+                      <span className={styles.introspectHint}>
+                        {t("knowledgeNetwork.copilotIngestionTablesSelected", {
+                          selected: ingestionTableIds[dataset.id]?.length ?? 0,
+                          total: dataset.tables?.length ?? 0,
+                        })}
+                      </span>
+                      <AppButton
+                        onClick={() =>
+                          setIngestionTableIds((current) => ({
+                            ...current,
+                            [dataset.id]: (dataset.tables ?? []).map((table) => table.id),
+                          }))
+                        }
+                        size="small"
+                        type="text"
+                      >
+                        {t("knowledgeNetwork.copilotIngestionSelectAll")}
+                      </AppButton>
+                      <AppButton
+                        onClick={() =>
+                          setIngestionTableIds((current) => ({
+                            ...current,
+                            [dataset.id]: [],
+                          }))
+                        }
+                        size="small"
+                        type="text"
+                      >
+                        {t("knowledgeNetwork.copilotIngestionClearAll")}
+                      </AppButton>
+                    </span>
+                  </div>
                   <Select
                     allowClear
                     aria-label={`${dataset.name} · ${t("knowledgeNetwork.dataImportTable")}（${t(
@@ -4280,12 +4592,6 @@ export const OntologyCopilotDrawer = forwardRef<
                     style={{ width: "100%" }}
                     value={ingestionTableIds[dataset.id] ?? []}
                   />
-                  <div className={styles.introspectHint}>
-                    {t("knowledgeNetwork.copilotIngestionTablesSelected", {
-                      selected: ingestionTableIds[dataset.id]?.length ?? 0,
-                      total: dataset.tables?.length ?? 0,
-                    })}
-                  </div>
                 </div>
               ))}
             {!ingestionLoading && ingestionDatasets.length === 0 ? (

@@ -46,18 +46,24 @@ const {
   mergeCopilotSynonyms,
   mergeCopilotMaterial,
 } = vi.hoisted(() => ({
-  streamCopilotChat:
-    vi.fn<
-      (options: {
-        draft?: unknown;
-        onEvent: (event: {
-          type: "delta" | "done" | "error";
-          text?: string;
-          ir?: unknown;
-          note?: string;
-        }) => void;
-      }) => Promise<void>
-    >(),
+  streamCopilotChat: vi.fn<
+    (options: {
+      draft?: unknown;
+      messages?: Array<{ role: string; content: string }>;
+      onEvent: (event: {
+        type: "delta" | "done" | "error";
+        text?: string;
+        ir?: unknown;
+        note?: string;
+        clarifications?: Array<{
+          id?: string;
+          question: string;
+          description?: string;
+          options: Array<{ label: string; description?: string; recommended?: boolean }>;
+        }>;
+      }) => void;
+    }) => Promise<void>
+  >(),
   analyzeCopilot: vi.fn(),
   downloadCopilotBindingKit: vi.fn(),
   downloadCopilotPackage: vi.fn(),
@@ -194,6 +200,103 @@ describe("OntologyCopilotDrawer", () => {
         messages: [{ content: "围绕设备与故障建模", role: "user" }],
       }),
     );
+  });
+
+  it("collects multiple clarification choices and sends them together", async () => {
+    let callCount = 0;
+    streamCopilotChat.mockImplementation(({ onEvent }) => {
+      callCount += 1;
+      if (callCount === 1) {
+        onEvent({ type: "delta", text: "我建议新增「物流源」；有两项需要你确认。" });
+        onEvent({
+          type: "done",
+          clarifications: [
+            {
+              question: "「物流源」按哪种粒度建模？",
+              description: "这会决定一个物流源对应多个运单，还是只对应一条线路。",
+              options: [
+                {
+                  label: "承运商主体",
+                  description: "一个物流源可关联多个运单",
+                  recommended: true,
+                },
+                {
+                  label: "具体发货渠道或线路",
+                  description: "按线路表达更细粒度",
+                },
+              ],
+            },
+            {
+              question: "物流源先保留哪些属性？",
+              options: [
+                {
+                  label: "先保留最小字段",
+                  description: "编号、名称、类型、状态",
+                  recommended: true,
+                },
+                {
+                  label: "一次补全全部属性",
+                  description: "补充覆盖区域、服务时效等",
+                },
+              ],
+            },
+          ],
+        });
+      } else {
+        onEvent({ type: "delta", text: "已按你的选择继续。" });
+        onEvent({ type: "done" });
+      }
+      return Promise.resolve();
+    });
+
+    render(
+      <App>
+        <OntologyCopilotDrawer onClose={() => undefined} open />
+      </App>,
+    );
+
+    const input = await screen.findByPlaceholderText(
+      i18n.t("knowledgeNetwork.copilotInputPlaceholder"),
+    );
+    fireEvent.change(input, { target: { value: "新增物流源对象并补充关系" } });
+    fireEvent.click(screen.getByRole("button", { name: /发\s*送|Send/ }));
+
+    expect(
+      await screen.findByText(i18n.t("knowledgeNetwork.copilotChatDecisionTitle", { count: 2 })),
+    ).toBeInTheDocument();
+    expect(
+      screen.getAllByText(i18n.t("knowledgeNetwork.copilotChatDecisionRecommended")),
+    ).toHaveLength(2);
+
+    const continueButton = screen.getByRole("button", {
+      name: i18n.t("knowledgeNetwork.copilotChatDecisionSubmit"),
+    });
+    expect(continueButton).toBeDisabled();
+    fireEvent.click(screen.getByRole("button", { name: /承运商主体/ }));
+    fireEvent.click(screen.getByRole("button", { name: /先保留最小字段/ }));
+    expect(continueButton).not.toBeDisabled();
+
+    expect(
+      screen.queryByPlaceholderText(i18n.t("knowledgeNetwork.copilotChatDecisionNotePlaceholder")),
+    ).not.toBeInTheDocument();
+    fireEvent.click(
+      screen.getByRole("button", {
+        name: i18n.t("knowledgeNetwork.copilotChatDecisionNoteToggle"),
+      }),
+    );
+    fireEvent.change(
+      screen.getByPlaceholderText(i18n.t("knowledgeNetwork.copilotChatDecisionNotePlaceholder")),
+      { target: { value: "同时保留数据来源字段" } },
+    );
+    fireEvent.click(continueButton);
+
+    await waitFor(() => expect(streamCopilotChat).toHaveBeenCalledTimes(2));
+    const reply = streamCopilotChat.mock.calls[1][0].messages?.at(-1);
+    expect(reply?.role).toBe("user");
+    expect(reply?.content).toContain("「物流源」按哪种粒度建模？");
+    expect(reply?.content).toContain("承运商主体");
+    expect(reply?.content).toContain("先保留最小字段");
+    expect(reply?.content).toContain("同时保留数据来源字段");
   });
 
   it("把预览选中的对象作为聚焦上下文拼进下一条消息", async () => {
@@ -2124,12 +2227,91 @@ describe("OntologyCopilotDrawer", () => {
 
     await waitFor(() => expect(analyzeCopilot).toHaveBeenCalledTimes(1));
     expect(buildCopilotIngestionSample).toHaveBeenCalledTimes(2);
-    expect(buildCopilotIngestionSample.mock.calls.map((call) => call[1])).toEqual([
+    expect(buildCopilotIngestionSample.mock.calls.map((call) => call[1] as string)).toEqual([
       "orders",
       "order_lines",
     ]);
     const payload = analyzeCopilot.mock.calls[0][0] as { dataFiles?: File[] };
     expect(payload.dataFiles?.map((file) => file.name)).toEqual(["orders.csv", "order_lines.csv"]);
+  });
+
+  it("generates one draft from multiple tables across multiple datasets", async () => {
+    listCopilotIngestionDatasets.mockResolvedValue({
+      spaceName: "默认数据空间",
+      datasets: [
+        {
+          id: "ds-orders",
+          name: "订单业务",
+          description: "",
+          dataType: "tabular",
+          recordCount: 30,
+          defaultTableId: "orders",
+          tables: [
+            { id: "orders", name: "订单", recordCount: 10, tableType: "table" },
+            { id: "order_lines", name: "订单行", recordCount: 20, tableType: "table" },
+          ],
+        },
+        {
+          id: "ds-inventory",
+          name: "库存业务",
+          description: "",
+          dataType: "tabular",
+          recordCount: 24,
+          defaultTableId: "inventory",
+          tables: [
+            { id: "inventory", name: "库存", recordCount: 12, tableType: "table" },
+            { id: "warehouse", name: "仓库", recordCount: 12, tableType: "table" },
+          ],
+        },
+      ],
+    });
+    buildCopilotIngestionSample.mockImplementation((_dataset: { name: string }, tableId: string) =>
+      Promise.resolve({
+        fileName: `${tableId}.csv`,
+        file: new File([`id\n${tableId}`], `${tableId}.csv`, { type: "text/csv" }),
+        rows: 1,
+        columns: ["id"],
+      }),
+    );
+    analyzeCopilot.mockResolvedValue({
+      ok: true,
+      ir,
+      mode: "llm",
+      warnings: [],
+    });
+
+    render(
+      <App>
+        <OntologyCopilotDrawer onClose={() => undefined} open />
+      </App>,
+    );
+    fireEvent.click(screen.getByText(i18n.t("knowledgeNetwork.copilotIngestionOpen")));
+    await waitFor(() => expect(listCopilotIngestionDatasets).toHaveBeenCalledTimes(1));
+    const title = await screen.findByText(i18n.t("knowledgeNetwork.copilotIngestionTitle"));
+    const modal = title.closest(".ant-modal") as HTMLElement;
+    fireEvent.mouseDown(within(modal).getAllByRole("combobox")[0]);
+    fireEvent.click(await screen.findByText("订单业务（30 条记录）"));
+    fireEvent.click(await screen.findByText("库存业务（24 条记录）"));
+
+    expect(
+      await screen.findByText(
+        i18n.t("knowledgeNetwork.copilotIngestionSummary", { datasets: 2, tables: 4 }),
+      ),
+    ).toBeInTheDocument();
+    expect(screen.getAllByText("订单业务").length).toBeGreaterThan(0);
+    expect(screen.getAllByText("库存业务").length).toBeGreaterThan(0);
+
+    fireEvent.click(screen.getByText(i18n.t("knowledgeNetwork.copilotIngestionRun")));
+
+    await waitFor(() => expect(analyzeCopilot).toHaveBeenCalledTimes(1));
+    expect(buildCopilotIngestionSample).toHaveBeenCalledTimes(4);
+    const payload = analyzeCopilot.mock.calls[0][0] as { dataFiles?: File[] };
+    expect(payload.dataFiles?.map((file) => file.name)).toEqual([
+      "orders.csv",
+      "order_lines.csv",
+      "inventory.csv",
+      "warehouse.csv",
+    ]);
   });
 
   it("merges synonym groups into the canonical object", async () => {
@@ -2556,14 +2738,14 @@ describe("OntologyCopilotDrawer", () => {
         { id: "r2", name: "包含", source: "order", target: "order_line" },
       ],
     };
-    analyzeCopilot.mockImplementation(async (input: { onStep?: (step: unknown) => void }) => {
+    analyzeCopilot.mockImplementation((input: { onStep?: (step: unknown) => void }) => {
       input.onStep?.({
         id: "generate",
         status: "done",
         label: "构建完成",
         ms: 100,
       });
-      return { ok: true, mode: "heuristic", ir: relationIr, warnings: [] };
+      return Promise.resolve({ ok: true, mode: "heuristic", ir: relationIr, warnings: [] });
     });
 
     render(

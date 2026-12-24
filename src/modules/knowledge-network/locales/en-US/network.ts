@@ -141,6 +141,10 @@ export const networkPart = {
   networkIdOrNameExists: "Knowledge network ID or name already exists.",
   importIgnore: "Ignore",
   importInvalidJson: "The import file is not valid JSON.",
+  importEvidenceJsonNotModel:
+    "This is the evidence.json exported by AI build, not a knowledge network model, so it cannot be imported as a network. Choose the ontology definition JSON or upload the ontology package .zip instead.",
+  importInvalidKnowledgeNetworkJson:
+    "This JSON is not a knowledge network model (missing id/name/object_types/relation_types). Please confirm you selected the ontology definition file.",
   importFileTooLarge: "The import file exceeds the {{maxSizeMB}} MB gateway limit.",
   importOverwrite: "Overwrite",
   importPending:
@@ -296,6 +300,10 @@ export const networkPart = {
   instanceGraphSubtitle:
     "Read-only view: only object types bound to a data source are loaded, and instance edges are joined locally by the properties declared in relation mappings.",
   instanceGraphRefresh: "Refresh",
+  instanceExportData: "Export ontology data",
+  instanceExportDataDone:
+    "Exported {{objects}} object records and {{relations}} relationship records",
+  instanceExportDataFailed: "Failed to export ontology data",
   instanceGraphResetLayout: "Reset layout",
   instanceGraphSearch: "Search name / ID / field value",
   instanceGraphTypeFilter: "Filter by object type",

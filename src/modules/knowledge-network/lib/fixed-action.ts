@@ -32,8 +32,13 @@ type Translate = (key: string) => string;
 export const CREATE_RELATION_INSTANCE = "builtin:create_relation_instance";
 
 export function isFixedActionId(id: string | undefined): id is string {
-  return !!id && (/^builtin:(create_instance|update_instance|delete_instance):[^:]+$/.test(id) ||
-    id === CREATE_RELATION_INSTANCE || id === "builtin:create_object_type" || id === "builtin:create_relation_type");
+  return (
+    !!id &&
+    (/^builtin:(create_instance|update_instance|delete_instance):[^:]+$/.test(id) ||
+      id === CREATE_RELATION_INSTANCE ||
+      id === "builtin:create_object_type" ||
+      id === "builtin:create_relation_type")
+  );
 }
 
 export function fixedActionLabel(id: string | undefined, t: Translate, name?: string) {

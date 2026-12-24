@@ -17,31 +17,39 @@ vi.mock("@/modules/knowledge-network/services/object-type.service", () => ({
 }));
 vi.mock("@/modules/knowledge-network/services/rule.service", () => ({
   deleteKnowledgeNetworkRules: vi.fn(),
-  listKnowledgeNetworkRules: async () => ({
-    totalCount: 1,
-    entries: [
-      {
-        id: "logistics",
-        name: "物流异常自动创建履约异常",
-        branches: [
-          {
-            objectTypeId: "shipment",
-            condition: { object_type_id: "shipment", field: "status", operation: "==", value: "异常" },
-            action: {
-              kind: "execute_operation",
-              targetType: "action_type",
-              actionTypeId: "builtin:create_instance:fulfillment_exception",
-              parameters: [],
+  listKnowledgeNetworkRules: () =>
+    Promise.resolve({
+      totalCount: 1,
+      entries: [
+        {
+          id: "logistics",
+          name: "物流异常自动创建履约异常",
+          branches: [
+            {
+              objectTypeId: "shipment",
+              condition: {
+                object_type_id: "shipment",
+                field: "status",
+                operation: "==",
+                value: "异常",
+              },
+              action: {
+                kind: "execute_operation",
+                targetType: "action_type",
+                actionTypeId: "builtin:create_instance:fulfillment_exception",
+                parameters: [],
+              },
             },
-          },
-        ],
-      },
-    ],
-  }),
+          ],
+        },
+      ],
+    }),
 }));
 vi.mock("react-i18next", () => ({
+  initReactI18next: { type: "3rdParty", init: vi.fn() },
   useTranslation: () => ({
-    t: (key: string) => key === "knowledgeNetwork.fixedAction_create_instance" ? "创建对象实例" : key,
+    t: (key: string) =>
+      key === "knowledgeNetwork.fixedAction_create_instance" ? "创建对象实例" : key,
   }),
 }));
 vi.mock("@/framework/context/use-app-services", () => {

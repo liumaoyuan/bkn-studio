@@ -306,7 +306,11 @@ export function WorkspaceOverviewSection({
               </dt>
               <dd>
                 <p>{t("knowledgeNetwork.actionTypes")}</p>
-                <p>{formatOverviewCount(detail ? 3 + 3 * detail.statistics.objectTypesTotal : undefined)}</p>
+                <p>
+                  {formatOverviewCount(
+                    detail ? 3 + 3 * detail.statistics.objectTypesTotal : undefined,
+                  )}
+                </p>
               </dd>
             </dl>
           </div>

@@ -9,14 +9,18 @@ import type {
   CopilotBindingDetails,
   CopilotBindingStats,
   CopilotChatMessage,
+  CopilotClarification,
   CopilotEvidenceStats,
   CopilotIr,
   CopilotSchemaStats,
 } from "@/modules/knowledge-network/services/ontology-copilot.service";
 import type { CopilotBaseNetwork } from "@/modules/knowledge-network/services/copilot-base.service";
 
-/** 会话消息：与抽屉内部的 ChatEntry 保持一致，保留模型应用过的操作。 */
-export type CopilotSessionMessage = CopilotChatMessage & { applied?: string[] };
+/** 会话消息：与抽屉内部的 ChatEntry 保持一致，保留操作记录与待确认选项。 */
+export type CopilotSessionMessage = CopilotChatMessage & {
+  applied?: string[];
+  clarifications?: CopilotClarification[];
+};
 
 /** 一次构建快照：恢复会话所需的全部上下文（等价于抽屉的本地草稿缓存）。 */
 export type CopilotSessionSnapshot = {

@@ -15,7 +15,8 @@ import type {
 
 const mocks = vi.hoisted(() => ({
   confirm: vi.fn<(options: { onOk: () => Promise<void> }) => void>(),
-  deleteFunction: vi.fn<(record: CapabilityBindingRecord) => Promise<"deleted" | "cleanup_failed">>(),
+  deleteFunction:
+    vi.fn<(record: CapabilityBindingRecord) => Promise<"deleted" | "cleanup_failed">>(),
   detach: vi.fn(),
   refresh: vi.fn(),
   navigate: vi.fn(),

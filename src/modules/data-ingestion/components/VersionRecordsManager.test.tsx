@@ -124,6 +124,7 @@ describe("VersionRecordsManager", () => {
     expect(screen.queryByDisplayValue(/__sheet_index/)).toBeNull();
     fireEvent.change(editor, { target: { value: "updated" } });
     fireEvent.click(screen.getByRole("button", { name: "dataIngestion.actions.save" }));
+    const updatedPayload: unknown = expect.objectContaining({ id: "1", name: "updated" });
 
     await waitFor(() =>
       expect(mocks.updateTableRecordsForSpace).toHaveBeenCalledWith(
@@ -137,7 +138,7 @@ describe("VersionRecordsManager", () => {
           updates: [
             expect.objectContaining({
               record_id: "record-1",
-              payload: expect.objectContaining({ id: "1", name: "updated" }),
+              payload: updatedPayload,
             }),
           ],
         }),

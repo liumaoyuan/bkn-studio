@@ -10,14 +10,17 @@ import { beforeAll, expect, it, vi } from "vitest";
 import { ActionTypeListPanel } from "./ActionTypeListPanel";
 
 vi.mock("react-i18next", () => ({
+  initReactI18next: { type: "3rdParty", init: vi.fn() },
   useTranslation: () => ({ t: (key: string) => key }),
 }));
 
 vi.mock("../../services/object-type.service", () => ({
-  listKnowledgeNetworkObjectTypes: vi.fn(async () => [
-    { id: "other", name: "Orders", icon: "team", color: "#cc3300" },
-    { id: "orders", name: "Orders", icon: "shop", color: "#008577" },
-  ]),
+  listKnowledgeNetworkObjectTypes: vi.fn(() =>
+    Promise.resolve([
+      { id: "other", name: "Orders", icon: "team", color: "#cc3300" },
+      { id: "orders", name: "Orders", icon: "shop", color: "#008577" },
+    ]),
+  ),
 }));
 
 vi.mock("../shared/ResourceIconSelect", () => ({
@@ -25,28 +28,39 @@ vi.mock("../shared/ResourceIconSelect", () => ({
 }));
 
 vi.mock("../../services/action-type.service", () => ({
-  listFixedActionTypes: vi.fn(async () => [
-    { id: "builtin:create_object_type", parameters: [] },
-    {
-      id: "builtin:create_instance:orders",
-      object_type_id: "orders",
-      object_type_name: "Orders",
-      parameters: ["amount", "status", "customer", "address", "owner", "notes"].map((name) => ({
-        name,
-        required: name === "owner",
-        type: "string",
-      })),
-    },
-    { id: "builtin:delete_instance:orders", object_type_id: "orders", object_type_name: "Orders",
-      parameters: [{ name: "order_id", required: true, primary_key: true, type: "string" }] },
-  ]),
+  listFixedActionTypes: vi.fn(() =>
+    Promise.resolve([
+      { id: "builtin:create_object_type", parameters: [] },
+      {
+        id: "builtin:create_instance:orders",
+        object_type_id: "orders",
+        object_type_name: "Orders",
+        parameters: ["amount", "status", "customer", "address", "owner", "notes"].map((name) => ({
+          name,
+          required: name === "owner",
+          type: "string",
+        })),
+      },
+      {
+        id: "builtin:delete_instance:orders",
+        object_type_id: "orders",
+        object_type_name: "Orders",
+        parameters: [{ name: "order_id", required: true, primary_key: true, type: "string" }],
+      },
+    ]),
+  ),
 }));
 
 beforeAll(() => {
   Object.defineProperty(window, "matchMedia", {
     configurable: true,
-    value: () => ({ matches: false, addListener: vi.fn(), removeListener: vi.fn(),
-      addEventListener: vi.fn(), removeEventListener: vi.fn() }),
+    value: () => ({
+      matches: false,
+      addListener: vi.fn(),
+      removeListener: vi.fn(),
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+    }),
   });
 });
 
@@ -86,7 +100,9 @@ it("pins global actions and switches the table to one object type at a time", as
 it("shows every input and required marker without opening the drawer", async () => {
   render(<ActionTypeListPanel networkId="network-1" />);
   fireEvent.click(await screen.findByRole("button", { name: /Orders/ }));
-  const row = within(screen.getByText("knowledgeNetwork.fixedAction_create_instance").closest("tr")!);
+  const row = within(
+    screen.getByText("knowledgeNetwork.fixedAction_create_instance").closest("tr")!,
+  );
   for (const label of ["amount", "status", "customer", "address", "owner *", "notes"]) {
     expect(row.getByText(label)).toBeTruthy();
   }

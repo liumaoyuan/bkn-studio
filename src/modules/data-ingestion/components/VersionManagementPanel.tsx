@@ -219,9 +219,7 @@ export function VersionManagementPanel({
   }, [datasetFilter, scopeFilter, sourceFilter, startedAfter, startedBefore]);
 
   useEffect(() => {
-    setExpandedDatasetKeys(
-      datasetFilter ? [`dataset:${datasetFilter}`] : [],
-    );
+    setExpandedDatasetKeys(datasetFilter ? [`dataset:${datasetFilter}`] : []);
   }, [datasetFilter]);
 
   useEffect(() => {

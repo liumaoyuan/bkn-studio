@@ -119,13 +119,19 @@ describe("FunctionDefinitionFields metadata application", () => {
   it("replaces reviewed parameter mappings without overwriting the edited name", async () => {
     mocks.payload = metadataResult({ fillMode: "reviewed-parameters" });
     render(
-      <Harness initialValues={{
-        name: "Manual name", description: "Manual description",
-        functionInputs: [{ name: "old" }], functionOutputs: [{ name: "old" }],
-      }} />,
+      <Harness
+        initialValues={{
+          name: "Manual name",
+          description: "Manual description",
+          functionInputs: [{ name: "old" }],
+          functionOutputs: [{ name: "old" }],
+        }}
+      />,
     );
     fireEvent.click(await screen.findByText("apply-metadata"));
-    await waitFor(() => expect(formHolder.current?.getFieldValue("functionInputs")).toEqual(INPUTS));
+    await waitFor(() =>
+      expect(formHolder.current?.getFieldValue("functionInputs")).toEqual(INPUTS),
+    );
     expect(formHolder.current?.getFieldValue("functionOutputs")).toEqual(OUTPUTS);
     expect(formHolder.current?.getFieldValue("name")).toBe("Manual name");
     expect(formHolder.current?.getFieldValue("description")).toBe("Manual description");

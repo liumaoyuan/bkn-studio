@@ -187,9 +187,7 @@ describe("InstanceGraphCanvas", () => {
       />,
     );
 
-    expect(
-      screen.getByRole("button", { name: "显示当前帧未关联节点（1）" }),
-    ).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "显示当前帧未关联节点（1）" })).toBeInTheDocument();
   });
 
   it("keeps an externally selected isolated instance visible", () => {

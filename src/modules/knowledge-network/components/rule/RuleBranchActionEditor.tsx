@@ -70,9 +70,10 @@ export function RuleBranchActionEditor({
   const { t } = useTranslation();
   const branches = value ?? [];
 
-  const emit = (next: RuleBranchDraft[]) => onChange?.(
-    deleteRule ? next.map((branch) => ({ ...branch, triggerEvent: "delete" as const })) : next,
-  );
+  const emit = (next: RuleBranchDraft[]) =>
+    onChange?.(
+      deleteRule ? next.map((branch) => ({ ...branch, triggerEvent: "delete" as const })) : next,
+    );
 
   const objectTypeLabel = (objectTypeId: string) =>
     objectTypes.find((item) => item.value === objectTypeId)?.label ?? objectTypeId;
@@ -154,7 +155,10 @@ export function RuleBranchActionEditor({
             const actions = [branch.action, ...(branch.additionalActions ?? [])];
             const setActions = (next: (RuleAction | undefined)[]) => {
               const [action, ...rest] = next;
-              updateBranch(index, { action, additionalActions: rest.filter((item) => item !== undefined) });
+              updateBranch(index, {
+                action,
+                additionalActions: rest.filter((item) => item !== undefined),
+              });
             };
             const moveAction = (from: number, to: number) => {
               const next = [...actions];
@@ -163,17 +167,20 @@ export function RuleBranchActionEditor({
             };
             const supportsTransition = supportsRuleTransition(branch.condition);
             const subjectId = subjectObjectTypeId ?? branch.objectTypeId;
-            const branchProperties = Array.from(branchPropertySources(branch.condition), ([value, source]) => {
-              const { scope, property } = source;
-              const owner = scope?.object_type_id ?? subjectId;
-              const field = propertiesByObjectType[owner]?.find((item) => item.name === property);
-              const name = field?.displayName ? `${field.displayName} (${property})` : property;
-              const relation = relations.find((item) => item.id === scope?.relation_type_id);
-              const path = scope
-                ? `${relation?.name || scope.relation_type_id} ${scope.relation_direction === "forward" ? "→" : "←"} `
-                : "";
-              return { value, source, label: `${path}${objectTypeLabel(owner)} · ${name}` };
-            });
+            const branchProperties = Array.from(
+              branchPropertySources(branch.condition),
+              ([value, source]) => {
+                const { scope, property } = source;
+                const owner = scope?.object_type_id ?? subjectId;
+                const field = propertiesByObjectType[owner]?.find((item) => item.name === property);
+                const name = field?.displayName ? `${field.displayName} (${property})` : property;
+                const relation = relations.find((item) => item.id === scope?.relation_type_id);
+                const path = scope
+                  ? `${relation?.name || scope.relation_type_id} ${scope.relation_direction === "forward" ? "→" : "←"} `
+                  : "";
+                return { value, source, label: `${path}${objectTypeLabel(owner)} · ${name}` };
+              },
+            );
             return (
               <div className={styles.branchCard} key={index}>
                 <div className={styles.branchHeader}>
@@ -239,11 +246,15 @@ export function RuleBranchActionEditor({
                       <Checkbox
                         checked={Boolean(branch.onlyOnEnter)}
                         disabled={disabled || (!supportsTransition && !branch.onlyOnEnter)}
-                        onChange={(event) => updateBranch(index, { onlyOnEnter: event.target.checked })}
+                        onChange={(event) =>
+                          updateBranch(index, { onlyOnEnter: event.target.checked })
+                        }
                       >
                         {t("knowledgeNetwork.ruleOnlyOnEnter")}
                       </Checkbox>
-                      <Typography.Text type={branch.onlyOnEnter && !supportsTransition ? "warning" : "secondary"}>
+                      <Typography.Text
+                        type={branch.onlyOnEnter && !supportsTransition ? "warning" : "secondary"}
+                      >
                         {supportsTransition
                           ? t("knowledgeNetwork.ruleOnlyOnEnterHint")
                           : t("knowledgeNetwork.ruleTransitionUnsupported")}
@@ -252,22 +263,40 @@ export function RuleBranchActionEditor({
                   )}
                   <span className={styles.blockLabel}>{t("knowledgeNetwork.ruleActionLabel")}</span>
                   {actions.length > 1 && (
-                    <Typography.Text type="secondary">{t("knowledgeNetwork.ruleActionOrderHint")}</Typography.Text>
+                    <Typography.Text type="secondary">
+                      {t("knowledgeNetwork.ruleActionOrderHint")}
+                    </Typography.Text>
                   )}
                   {actions.map((value, position) => (
                     <div key={position} style={{ minWidth: 0, paddingBlock: 6 }}>
                       {actions.length > 1 && (
                         <Space>
                           <Tag>#{position + 1}</Tag>
-                          <Button type="text" size="small" icon={<ArrowUpOutlined />}
+                          <Button
+                            type="text"
+                            size="small"
+                            icon={<ArrowUpOutlined />}
                             aria-label={t("knowledgeNetwork.ruleBranchMoveUp")}
-                            disabled={disabled || position === 0} onClick={() => moveAction(position, position - 1)} />
-                          <Button type="text" size="small" icon={<ArrowDownOutlined />}
+                            disabled={disabled || position === 0}
+                            onClick={() => moveAction(position, position - 1)}
+                          />
+                          <Button
+                            type="text"
+                            size="small"
+                            icon={<ArrowDownOutlined />}
                             aria-label={t("knowledgeNetwork.ruleBranchMoveDown")}
-                            disabled={disabled || position === actions.length - 1} onClick={() => moveAction(position, position + 1)} />
-                          <Button danger type="text" size="small" icon={<DeleteOutlined />}
-                            aria-label={t("knowledgeNetwork.ruleRemoveAction")} disabled={disabled}
-                            onClick={() => setActions(actions.filter((_, i) => i !== position))} />
+                            disabled={disabled || position === actions.length - 1}
+                            onClick={() => moveAction(position, position + 1)}
+                          />
+                          <Button
+                            danger
+                            type="text"
+                            size="small"
+                            icon={<DeleteOutlined />}
+                            aria-label={t("knowledgeNetwork.ruleRemoveAction")}
+                            disabled={disabled}
+                            onClick={() => setActions(actions.filter((_, i) => i !== position))}
+                          />
                         </Space>
                       )}
                       <RuleActionEditor
@@ -278,14 +307,30 @@ export function RuleBranchActionEditor({
                         disabled={disabled}
                         subjectId={subjectId}
                         objectTypes={objectTypes}
-                        onChange={(action) => setActions(actions.map((item, i) => i === position ? action : item))}
+                        onChange={(action) =>
+                          setActions(actions.map((item, i) => (i === position ? action : item)))
+                        }
                         value={value}
                       />
                     </div>
                   ))}
-                  <Button type="dashed" icon={<PlusOutlined />} disabled={disabled || actions.some((item) =>
-                    !item || (item.kind === "execute_operation" && !item.actionTypeId))}
-                    onClick={() => setActions([...actions, { kind: "execute_operation", targetType: "action_type", parameters: [] }])}>
+                  <Button
+                    type="dashed"
+                    icon={<PlusOutlined />}
+                    disabled={
+                      disabled ||
+                      actions.some(
+                        (item) =>
+                          !item || (item.kind === "execute_operation" && !item.actionTypeId),
+                      )
+                    }
+                    onClick={() =>
+                      setActions([
+                        ...actions,
+                        { kind: "execute_operation", targetType: "action_type", parameters: [] },
+                      ])
+                    }
+                  >
                     {t("knowledgeNetwork.ruleAddAction")}
                   </Button>
                 </div>

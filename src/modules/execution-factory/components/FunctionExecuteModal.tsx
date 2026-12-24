@@ -12,7 +12,10 @@ import { useTranslation } from "react-i18next";
 import { AppButton } from "@/framework/ui/common/AppButton";
 import { extractRequestErrorMessage } from "@/framework/request/error-message";
 import { FunctionAiGenerateModal } from "@/modules/execution-factory/components/FunctionAiGenerateModal";
-import { executeFunction, executeFunctionInSandbox } from "@/modules/execution-factory/services/function.service";
+import {
+  executeFunction,
+  executeFunctionInSandbox,
+} from "@/modules/execution-factory/services/function.service";
 import type { FunctionExecuteResult } from "@/modules/execution-factory/types/function";
 
 type FunctionExecuteModalProps = {
@@ -100,11 +103,22 @@ export function FunctionExecuteModal({
         void handleExecute();
       }}
       open={open}
-      title={t(sandbox ? "knowledgeNetwork.functionDraftSandbox" : "executionFactory.functionExecuteTitle")}
+      title={t(
+        sandbox ? "knowledgeNetwork.functionDraftSandbox" : "executionFactory.functionExecuteTitle",
+      )}
       width={760}
     >
-      {sandbox && <Alert type="info" showIcon message={t("knowledgeNetwork.functionDraftWarning")} />}
-      <Form form={form} layout="vertical" onValuesChange={() => { setResult(null); setError(null); }}>
+      {sandbox && (
+        <Alert type="info" showIcon message={t("knowledgeNetwork.functionDraftWarning")} />
+      )}
+      <Form
+        form={form}
+        layout="vertical"
+        onValuesChange={() => {
+          setResult(null);
+          setError(null);
+        }}
+      >
         <Form.Item label={t("executionFactory.functionCode")} name="code">
           <Input.TextArea rows={8} />
         </Form.Item>

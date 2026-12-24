@@ -34,10 +34,15 @@ const schema: RuleAiSchema = {
   relations: [
     { id: "buyer", sourceObjectTypeId: "order", targetObjectTypeId: "customer", type: "direct" },
   ],
-  actionTypes: [{
-    value: "builtin:delete_instance:order", label: "Delete", objectTypeId: "order",
-    parameters: ["orderId"], inputs: [{ name: "orderId", type: "string", required: true, primary_key: true }],
-  }],
+  actionTypes: [
+    {
+      value: "builtin:delete_instance:order",
+      label: "Delete",
+      objectTypeId: "order",
+      parameters: ["orderId"],
+      inputs: [{ name: "orderId", type: "string", required: true, primary_key: true }],
+    },
+  ],
   functions: [],
 };
 
@@ -49,8 +54,12 @@ function response(field: string) {
       objectTypeId: "order",
       condition: { object_type_id: "order", field, operation: ">=", value },
       action: {
-        kind: "execute_operation", targetType: "action_type", actionTypeId: "builtin:delete_instance:order",
-        parameters: [{ name: "orderId", value: { kind: "instance_property", property: "orderId" } }],
+        kind: "execute_operation",
+        targetType: "action_type",
+        actionTypeId: "builtin:delete_instance:order",
+        parameters: [
+          { name: "orderId", value: { kind: "instance_property", property: "orderId" } },
+        ],
       },
     })),
   };
@@ -83,31 +92,58 @@ const current: RuleFormValues = {
 };
 
 it("rejects a text substitute or an unavailable action", () => {
-  const operation = { objectTypeId: "order", kind: "execute_operation", targetId: schema.actionTypes[0].value };
+  const operation = {
+    objectTypeId: "order",
+    kind: "execute_operation",
+    targetId: schema.actionTypes[0].value,
+  };
   const plan = planRuleActions([operation], schema, current, t);
   expect(applyRuleActionPlan({ branches: current.branches }, plan, current)).toBeUndefined();
   for (const targetId of ["custom", "builtin:delete_instance:missing"]) {
-    expect(() => planRuleActions([{ ...operation, targetId }], schema, current, t))
-      .toThrow("knowledgeNetwork.ruleAiActionMissing");
+    expect(() => planRuleActions([{ ...operation, targetId }], schema, current, t)).toThrow(
+      "knowledgeNetwork.ruleAiActionMissing",
+    );
   }
 });
 
 it("retains ordered actions, mappings and transition settings when editing conditions", () => {
   const { action, condition } = response("amount").branches[0];
-  const first = { ...action, parameters: [{ name: "orderId", value: { kind: "const", value: "another" } }] };
+  const first = {
+    ...action,
+    parameters: [{ name: "orderId", value: { kind: "const", value: "another" } }],
+  };
   const branch = { objectTypeId: "order", condition, actions: [first, action], onlyOnEnter: true };
-  const { draft } = parseRuleAiDraft({ name: "Review", comment: "", branches: [branch] }, schema, t);
+  const { draft } = parseRuleAiDraft(
+    { name: "Review", comment: "", branches: [branch] },
+    schema,
+    t,
+  );
   expect(draft.branches[0].additionalActions).toEqual([action]);
   const plan = planRuleActions([{ objectTypeId: "order", keepActionFrom: 1 }], schema, draft, t);
-  const edited = applyRuleActionPlan({ branches: [{ objectTypeId: "order", condition }] }, plan, draft);
+  const edited = applyRuleActionPlan(
+    { branches: [{ objectTypeId: "order", condition }] },
+    plan,
+    draft,
+  );
   expect(edited?.branches).toMatchObject([branch]);
 });
 
 it("rejects a missing step or an unknown target in a later action", () => {
   const row = response("amount").branches[0];
   const target = row.action.actionTypeId;
-  const plan = planRuleActions([{ objectTypeId: "order", targetIds: [target, target] }], schema, current, t);
+  const plan = planRuleActions(
+    [{ objectTypeId: "order", targetIds: [target, target] }],
+    schema,
+    current,
+    t,
+  );
   expect(applyRuleActionPlan({ branches: [row] }, plan, current)).toBeUndefined();
-  expect(() => planRuleActions([{ objectTypeId: "order", targetIds: [target, "missing"] }], schema, current, t))
-    .toThrow("knowledgeNetwork.ruleAiActionMissing");
+  expect(() =>
+    planRuleActions(
+      [{ objectTypeId: "order", targetIds: [target, "missing"] }],
+      schema,
+      current,
+      t,
+    ),
+  ).toThrow("knowledgeNetwork.ruleAiActionMissing");
 });

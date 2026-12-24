@@ -9,6 +9,7 @@ import {
   AimOutlined,
   CloseOutlined,
   DeleteOutlined,
+  DownloadOutlined,
   DownOutlined,
   EditOutlined,
   NodeIndexOutlined,
@@ -66,6 +67,7 @@ import {
 } from "@/modules/knowledge-network/services/instance-graph.projection";
 import { extractInstanceEvidence } from "@/modules/knowledge-network/services/instance-evidence";
 import { instancePaletteFor } from "@/modules/knowledge-network/components/copilot/ontology-graph.palette";
+import { downloadInstanceData } from "@/modules/knowledge-network/services/instance-data-export.service";
 
 import styles from "./InstanceGraphSection.module.css";
 import { InstanceEditorModal } from "./InstanceEditorModal";
@@ -147,6 +149,7 @@ export function InstanceGraphSection({ networkId }: Props) {
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [selectedEdgeId, setSelectedEdgeId] = useState<string | null>(null);
   const [batchEvidenceOpen, setBatchEvidenceOpen] = useState(false);
+  const [exportingData, setExportingData] = useState(false);
   const [evidenceRefreshKey, setEvidenceRefreshKey] = useState(0);
   const [focusOnly, setFocusOnly] = useState(false);
   const [query, setQuery] = useState("");
@@ -285,6 +288,28 @@ export function InstanceGraphSection({ networkId }: Props) {
   const data = state.status === "ready" ? state.data : null;
 
   const rawMerged = useMemo(() => (data ? mergeGraph(data, extra) : null), [data, extra]);
+  const handleExportData = useCallback(async () => {
+    if (!rawMerged || exportingData) return;
+    setExportingData(true);
+    setNotice(null);
+    try {
+      const result = await downloadInstanceData(networkId, rawMerged);
+      setNotice(
+        t("knowledgeNetwork.instanceExportDataDone", {
+          objects: result.objectCount,
+          relations: result.relationshipCount,
+        }),
+      );
+    } catch (error) {
+      setNotice(
+        error instanceof Error && error.message
+          ? error.message
+          : t("knowledgeNetwork.instanceExportDataFailed"),
+      );
+    } finally {
+      setExportingData(false);
+    }
+  }, [exportingData, networkId, rawMerged, t]);
   const projection = useMemo(
     () => (rawMerged ? projectEventTimelineGraph(rawMerged) : null),
     [rawMerged],
@@ -922,6 +947,15 @@ export function InstanceGraphSection({ networkId }: Props) {
           </p>
         </div>
         <div className={styles.headerActions}>
+          <AppButton
+            disabled={!rawMerged}
+            icon={<DownloadOutlined />}
+            loading={exportingData}
+            onClick={() => void handleExportData()}
+            size="small"
+          >
+            {t("knowledgeNetwork.instanceExportData")}
+          </AppButton>
           <AppButton
             icon={<PictureOutlined />}
             onClick={() => setBatchEvidenceOpen(true)}

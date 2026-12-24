@@ -55,9 +55,7 @@ describe("table record editor", () => {
           },
         ],
       }),
-    ).toBe(
-      "created_at: created_at 必须是日期时间格式；order_amount: type_conversion_failed",
-    );
+    ).toBe("created_at: created_at 必须是日期时间格式；order_amount: type_conversion_failed");
   });
 
   it("builds business-only fields and rows", () => {

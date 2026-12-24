@@ -19,6 +19,7 @@ import {
   importKnowledgeNetworkArchive,
   KnowledgeNetworkImportConflictError,
 } from "@/modules/knowledge-network/services/knowledge-network.service";
+import { validateKnowledgeNetworkImportJson } from "@/modules/knowledge-network/lib/knowledge-network-import-json";
 import {
   readFileReaderText,
   stringFromUnknown,
@@ -137,6 +138,15 @@ export function KnowledgeNetworkImportButton({
     reader.onload = (event) => {
       try {
         const payload = JSON.parse(readFileReaderText(event.target?.result)) as ImportPayload;
+        const validation = validateKnowledgeNetworkImportJson(payload);
+        if (!validation.ok) {
+          void message.error(
+            validation.reason === "evidence"
+              ? t("knowledgeNetwork.importEvidenceJsonNotModel")
+              : t("knowledgeNetwork.importInvalidKnowledgeNetworkJson"),
+          );
+          return;
+        }
         setPendingPayload(payload);
         setBindingPolicy("preserve");
         setBindingError(null);
@@ -241,7 +251,9 @@ export function KnowledgeNetworkImportButton({
         title={t("knowledgeNetwork.importTitle")}
       >
         {archive && <Typography.Paragraph>{archive.name}</Typography.Paragraph>}
-        {(archive || Array.isArray(pendingPayload?.rules) || Array.isArray(pendingPayload?.functions)) && (
+        {(archive ||
+          Array.isArray(pendingPayload?.rules) ||
+          Array.isArray(pendingPayload?.functions)) && (
           <Alert type="warning" showIcon description={t("knowledgeNetwork.importAutomationHint")} />
         )}
         <Typography.Paragraph>
@@ -300,7 +312,9 @@ export function KnowledgeNetworkImportButton({
             <Alert description={conflictMessage} showIcon type="error" />
             {!archive && (
               <>
-                <Typography.Paragraph>{t("knowledgeNetwork.importConflictTip")}</Typography.Paragraph>
+                <Typography.Paragraph>
+                  {t("knowledgeNetwork.importConflictTip")}
+                </Typography.Paragraph>
                 <Form form={form} layout="vertical">
                   <Form.Item
                     label={t("knowledgeNetwork.name")}

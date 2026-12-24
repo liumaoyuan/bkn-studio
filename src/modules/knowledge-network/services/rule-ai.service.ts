@@ -118,7 +118,11 @@ async function selectResources(input: RuleAiRequest) {
   const selection = await askModel(input, SELECT_RESOURCES, {
     catalog: {
       objectTypes,
-      actionTypes: actionTypes.map(({ value, label, objectTypeId }) => ({ value, label, objectTypeId })),
+      actionTypes: actionTypes.map(({ value, label, objectTypeId }) => ({
+        value,
+        label,
+        objectTypeId,
+      })),
       relations: catalog.relations,
     },
     current,
@@ -144,9 +148,7 @@ async function selectResources(input: RuleAiRequest) {
     relations: relations.filter(
       (item) => objects.has(item.sourceObjectTypeId) && objects.has(item.targetObjectTypeId),
     ),
-    actionTypes: actionTypes.filter((item) =>
-      operations.has(item.value),
-    ),
+    actionTypes: actionTypes.filter((item) => operations.has(item.value)),
   };
 }
 
@@ -193,7 +195,11 @@ async function repairTemplates(
 }
 
 // This is a local advisory lookup. Never send other rules or their values to the model.
-async function relatedRuleWarnings(input: RuleAiRequest, draft: RuleAiProposal["draft"], warnings: Set<string>) {
+async function relatedRuleWarnings(
+  input: RuleAiRequest,
+  draft: RuleAiProposal["draft"],
+  warnings: Set<string>,
+) {
   const targets = new Set<string>();
   for (const action of draft.branches.flatMap(ruleBranchActions)) {
     if (action.kind !== "execute_operation" || !action.actionTypeId) continue;
@@ -206,18 +212,27 @@ async function relatedRuleWarnings(input: RuleAiRequest, draft: RuleAiProposal["
   try {
     for (let page = 1; ; page++) {
       input.signal.throwIfAborted();
-      const { entries, totalCount } = await listKnowledgeNetworkRules(input.networkId,
-        { status: "enabled", page, pageSize }, { skipErrorToast: true });
+      const { entries, totalCount } = await listKnowledgeNetworkRules(
+        input.networkId,
+        { status: "enabled", page, pageSize },
+        { skipErrorToast: true },
+      );
       for (const rule of entries) {
         if (rule.id === input.ruleId) continue;
-        if (rule.branches.some((branch) => targets.has(`${branch.triggerEvent ?? "change"}:${branch.objectTypeId}`))) {
+        if (
+          rule.branches.some((branch) =>
+            targets.has(`${branch.triggerEvent ?? "change"}:${branch.objectTypeId}`),
+          )
+        ) {
           related.add(rule.name);
         }
       }
       if (!entries.length || page * pageSize >= totalCount) break;
     }
     if (related.size) {
-      warnings.add(input.t("knowledgeNetwork.ruleAiRelatedRules", { names: [...related].join(", ") }));
+      warnings.add(
+        input.t("knowledgeNetwork.ruleAiRelatedRules", { names: [...related].join(", ") }),
+      );
     }
   } catch {
     input.signal.throwIfAborted();
@@ -246,7 +261,8 @@ export async function generateRuleDraft(input: RuleAiRequest): Promise<RuleAiPro
       return { ...item, properties };
     }),
     actionTypes: selected.actionTypes.map((item) => ({
-      ...item, parameters: item.inputs?.map((param) => param.name) ?? [],
+      ...item,
+      parameters: item.inputs?.map((param) => param.name) ?? [],
     })),
     functions: [],
   };
@@ -268,7 +284,9 @@ export async function generateRuleDraft(input: RuleAiRequest): Promise<RuleAiPro
   } catch (error) {
     signal.throwIfAborted();
     const reason = error instanceof Error ? error.message : t("knowledgeNetwork.ruleAiInvalid");
-    response = await draftWithPlan(`${task}\nRepair the following validation error, preserving the plan and requested effects: ${JSON.stringify(reason)}`);
+    response = await draftWithPlan(
+      `${task}\nRepair the following validation error, preserving the plan and requested effects: ${JSON.stringify(reason)}`,
+    );
     parsed = parse(response);
   }
   if (!response) throw new Error(t("knowledgeNetwork.ruleAiActionMismatch"));
@@ -280,10 +298,17 @@ export async function generateRuleDraft(input: RuleAiRequest): Promise<RuleAiPro
     const seen = new Set<string>();
     for (const action of actions) {
       if (action.kind !== "execute_operation") continue;
-      if (action.actionTypeId?.startsWith("builtin:delete_instance:")) warnings.add(t("knowledgeNetwork.fixedDeleteInfo"));
-      if (action.actionTypeId?.startsWith("builtin:update_instance:") ||
-          action.actionTypeId?.startsWith("builtin:create_instance:")) warnings.add(t("knowledgeNetwork.ruleAiCascadeHint"));
-      const key = JSON.stringify([action.actionTypeId, [...action.parameters].sort((a, b) => a.name.localeCompare(b.name))]);
+      if (action.actionTypeId?.startsWith("builtin:delete_instance:"))
+        warnings.add(t("knowledgeNetwork.fixedDeleteInfo"));
+      if (
+        action.actionTypeId?.startsWith("builtin:update_instance:") ||
+        action.actionTypeId?.startsWith("builtin:create_instance:")
+      )
+        warnings.add(t("knowledgeNetwork.ruleAiCascadeHint"));
+      const key = JSON.stringify([
+        action.actionTypeId,
+        [...action.parameters].sort((a, b) => a.name.localeCompare(b.name)),
+      ]);
       if (seen.has(key)) warnings.add(t("knowledgeNetwork.ruleAiRepeatHint"));
       seen.add(key);
     }

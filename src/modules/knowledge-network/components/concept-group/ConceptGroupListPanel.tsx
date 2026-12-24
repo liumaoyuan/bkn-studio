@@ -127,15 +127,7 @@ export function ConceptGroupListPanel({
     return () => {
       cancelled = true;
     };
-  }, [
-    debouncedKeyword,
-    networkId,
-    page,
-    pageSize,
-    refreshVersion,
-    sortBy,
-    sortDirection,
-  ]);
+  }, [debouncedKeyword, networkId, page, pageSize, refreshVersion, sortBy, sortDirection]);
 
   const hasActiveFilter = Boolean(keyword.trim());
 

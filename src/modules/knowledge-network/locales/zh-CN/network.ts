@@ -130,6 +130,10 @@ export const networkPart = {
   networkIdOrNameExists: "知识网络 ID 或名称已存在。",
   importIgnore: "忽略",
   importInvalidJson: "导入文件不是有效的 JSON。",
+  importEvidenceJsonNotModel:
+    "这是智能构建导出的证据文件（evidence.json），不是知识网络模型文件，不能导入知识网络。请改选本体定义 JSON，或直接上传本体定义包 .zip。",
+  importInvalidKnowledgeNetworkJson:
+    "该 JSON 不是知识网络模型文件（缺少 id/name/object_types/relation_types 等字段），请确认选择的是本体定义文件。",
   importFileTooLarge: "导入文件超过网关 {{maxSizeMB}} MB 的大小限制。",
   importOverwrite: "覆盖",
   importPending: "导入流程会在后续切片中按旧 Vega 体验继续补齐。",
@@ -278,6 +282,9 @@ export const networkPart = {
   instanceGraphSubtitle:
     "只读视图：仅展示已绑定数据源的对象类，按关系映射的属性值在本地 join 出实例边。",
   instanceGraphRefresh: "刷新",
+  instanceExportData: "导出本体数据",
+  instanceExportDataDone: "已导出 {{objects}} 条对象数据、{{relations}} 条关系数据",
+  instanceExportDataFailed: "导出本体数据失败",
   instanceGraphResetLayout: "重置布局",
   instanceGraphSearch: "搜索实例名称 / ID / 字段值",
   instanceGraphTypeFilter: "按对象类筛选",

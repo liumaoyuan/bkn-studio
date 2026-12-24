@@ -8,7 +8,8 @@
 export const capabilityPart = {
   functionTest: "测试运行",
   functionDraftSandbox: "草稿沙箱测试",
-  functionDraftWarning: "仅运行当前草稿，不携带 BKN 令牌或会话。此处修改不会保存，请使用测试数据，代码发出的外部请求仍可能生效。",
+  functionDraftWarning:
+    "仅运行当前草稿，不携带 BKN 令牌或会话。此处修改不会保存，请使用测试数据，代码发出的外部请求仍可能生效。",
   functionAiPurpose: "函数用途",
   functionAiGeneral: "通用函数",
   functionAiLogic: "计算逻辑属性",
@@ -16,17 +17,21 @@ export const capabilityPart = {
   functionAiFields: "输入属性",
   functionAiAutoFields: "由 AI 从当前对象的数据属性中选择",
   functionAiGeneralHint: "可选。选择后，AI 会参考这些对象类的字段、主键和相互关系。",
-  functionAiLogicHint: "选择一个对象类，以单条实例的数据属性为输入，返回一个计算结果。保存函数后可在对象类中配置逻辑属性。",
+  functionAiLogicHint:
+    "选择一个对象类，以单条实例的数据属性为输入，返回一个计算结果。保存函数后可在对象类中配置逻辑属性。",
   functionAiNoSchema: "无法读取可用字段，请检查对象类和访问权限或重新选择。",
-  functionAiInvalidLogic: "推导的参数无法映射。请使用所选对象的字段名作为输入，返回一个带名称的标量结果后重新生成。",
-  functionAiReplaceParameters: "应用时会同步替换草稿的输入、输出参数，并保留已填写的函数名称和说明。",
+  functionAiInvalidLogic:
+    "推导的参数无法映射。请使用所选对象的字段名作为输入，返回一个带名称的标量结果后重新生成。",
+  functionAiReplaceParameters:
+    "应用时会同步替换草稿的输入、输出参数，并保留已填写的函数名称和说明。",
   functionAiMapping: "建议的属性映射与结果路径",
   functionRunTitle: "沙箱测试 · {{name}}",
   functionRunDenied: "需要该知识网络的执行权限",
   functionRunUnavailable: "请先绑定并启用函数",
   functionRunStart: "在沙箱中运行",
   functionRunClose: "关闭",
-  functionRunWarning: "沙箱运行已保存的函数代码，无 BKN 访问令牌和会话。请使用测试数据，代码自行发出的外部请求仍可能生效。",
+  functionRunWarning:
+    "沙箱运行已保存的函数代码，无 BKN 访问令牌和会话。请使用测试数据，代码自行发出的外部请求仍可能生效。",
   functionSandboxDenied: "沙箱测试需要执行工厂的函数调试权限（function/adhoc）。",
   functionRunNoCode: "未获取到可运行的函数代码，请检查函数内容及查看权限。",
   functionRunMissing: "请填写必填参数 {{names}}",
@@ -46,7 +51,8 @@ export const capabilityPart = {
   capabilitySkillsDescription: "挂载已发布的 SKILL 包。只有挂载过的 SKILL 才会被本知识网络召回。",
   capabilityManageInFactory: "去执行工厂管理",
   capabilityUsageTipLabel: "使用说明",
-  capabilityUsageTipFunctions: "新建函数会自动绑定到当前知识网络，网络内的 Agent 和 SKILL 可按名称调用已启用的函数。",
+  capabilityUsageTipFunctions:
+    "新建函数会自动绑定到当前知识网络，网络内的 Agent 和 SKILL 可按名称调用已启用的函数。",
   capabilityUsageTipMcpTools:
     "挂载后，本网络的 Agent 与 SKILL 可调用这些 MCP 工具，调用经 MCP 代理下发。MCP 服务的注册与发布仍在执行工厂。",
   capabilityUsageTipApis:
@@ -68,7 +74,8 @@ export const capabilityPart = {
   capabilityFunctionBindRetrySuccess: "函数已绑定到当前知识网络",
   capabilityFunctionBindFailedTitle: "函数已创建，但绑定知识网络失败",
   capabilityFunctionBindFailedContent: "函数「{{name}}」未能绑定到当前知识网络。{{message}}",
-  capabilityFunctionBindFailedCloseHint: "请重试绑定，无需重新创建。关闭窗口后，未绑定的函数不会出现在当前列表中。",
+  capabilityFunctionBindFailedCloseHint:
+    "请重试绑定，无需重新创建。关闭窗口后，未绑定的函数不会出现在当前列表中。",
   capabilityFunctionRetryBind: "重试绑定",
   capabilityMountApis: "挂载 API",
   capabilityMountMcpTools: "挂载 MCP 工具",
@@ -92,7 +99,8 @@ export const capabilityPart = {
   capabilityDetachKeptByReference: "已取消手动挂载；该能力仍被对象类或动作引用，继续留在列表中。",
   capabilityDeleteFunction: "删除",
   capabilityDeleteFunctionConfirmTitle: "确认删除函数「{{name}}」？",
-  capabilityDeleteFunctionConfirmContent: "此操作会永久删除函数并清理当前知识网络的绑定。其他使用该函数的知识网络或规则也将无法调用它。",
+  capabilityDeleteFunctionConfirmContent:
+    "此操作会永久删除函数并清理当前知识网络的绑定。其他使用该函数的知识网络或规则也将无法调用它。",
   capabilityDeleteFunctionSuccess: "已删除",
   capabilityDeleteFunctionBlockedHint: "该函数仍被对象类或动作引用，请先移除引用。",
   capabilityFunctionMetadataUnavailable: "暂时无法获取函数信息，请稍后刷新。",
