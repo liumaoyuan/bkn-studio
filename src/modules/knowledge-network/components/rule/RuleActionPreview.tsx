@@ -88,7 +88,9 @@ export function RuleActionPreview({ action }: { action: RuleActionPreviewValue }
           {(action.parameters ?? []).map((entry) => (
             <div className={styles.row} key={entry.name}>
               <span className={styles.label}>
-                {action.actionTypeId === CREATE_RELATION_INSTANCE ? t("knowledgeNetwork.fixedInput_" + entry.name) : entry.name}
+                {action.actionTypeId === CREATE_RELATION_INSTANCE
+                  ? t("knowledgeNetwork.fixedInput_" + entry.name)
+                  : entry.name}
               </span>
               <span>{formatValue(entry.value)}</span>
             </div>

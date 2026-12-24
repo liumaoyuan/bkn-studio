@@ -5,6 +5,7 @@
  * Conditions. See LICENSE for the full text.
  */
 
+import { managedRoot } from "./managed-storage";
 import { http } from "@/framework/request/http";
 import { unwrapSingleEntryResponse, type SingleEntryResponse } from "@/framework/request/normalize";
 import { ensureKnowledgeNetworkChildOperations } from "@/modules/knowledge-network/services/child-resource-operations.service";
@@ -276,6 +277,7 @@ export async function getKnowledgeNetworkRelationTypeDetail(
 export async function createKnowledgeNetworkRelationType(
   networkId: string,
   input: KnowledgeNetworkRelationTypeMutationPayload,
+  requestId?: string,
 ) {
   if (useMock) {
     const sourceObject = (mockObjectTypes[networkId] ?? []).find(
@@ -308,9 +310,15 @@ export async function createKnowledgeNetworkRelationType(
 
   const response = await http.post<
     SingleEntryResponse<BackendRelationType> | Array<{ id?: string }>
-  >(`/bkn-backend/v1/knowledge-networks/${networkId}/relation-types`, {
-    entries: [toBackendRelationTypeCreateEntry(input)],
-  });
+  >(
+    requestId
+      ? `${managedRoot}/networks/${networkId}/relation-types?request_id=${requestId}`
+      : `/bkn-backend/v1/knowledge-networks/${networkId}/relation-types`,
+    {
+      entries: [toBackendRelationTypeCreateEntry(input)],
+    },
+    { skipErrorToast: Boolean(requestId) },
+  );
 
   const record = unwrapSingleEntryResponse(response.data);
   if (isBackendRelationTypeRecord(record)) {

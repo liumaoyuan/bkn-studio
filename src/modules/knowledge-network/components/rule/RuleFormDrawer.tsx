@@ -130,12 +130,14 @@ export function RuleFormDrawer({
         const relationRecords = links.status === "fulfilled" ? links.value : [];
         setObjectTypes(objectTypeRecords.map((entry) => ({ label: entry.name, value: entry.id })));
         if (actions.status === "fulfilled" && actions.value.length) {
-          setActionTypes(actions.value.map((entry) => ({
-            label: fixedActionLabel(entry.id, t, entry.object_type_name),
-            value: entry.id,
-            objectTypeId: entry.object_type_id,
-            inputs: entry.parameters,
-          })));
+          setActionTypes(
+            actions.value.map((entry) => ({
+              label: fixedActionLabel(entry.id, t, entry.object_type_name),
+              value: entry.id,
+              objectTypeId: entry.object_type_id,
+              inputs: entry.parameters,
+            })),
+          );
         } else {
           setFormError(t("knowledgeNetwork.fixedLoadError"));
         }
@@ -209,7 +211,8 @@ export function RuleFormDrawer({
     const branchDrafts = values.branches ?? [];
     const translate = (key: string, options?: Record<string, unknown>) => t(key, options);
     const validationError = validateRuleBranches(branchDrafts, {
-      actionTypes, relations,
+      actionTypes,
+      relations,
       propertiesOf: (objectTypeId) => propertiesByObjectType[objectTypeId] ?? [],
       t: translate,
     });

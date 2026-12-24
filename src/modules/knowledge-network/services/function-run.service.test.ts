@@ -39,7 +39,8 @@ describe("function test run", () => {
 
   it("requires declared inputs and keeps false, zero and empty argument objects", () => {
     expect(parseFunctionArguments('{"kn_id":"kn","value":null}', record)).toEqual({
-      error: "missing", names: "value",
+      error: "missing",
+      names: "value",
     });
     for (const value of [0, false]) {
       const args = { kn_id: "kn", value };

@@ -74,15 +74,18 @@ function DraftPreview({ catalog, draft }: { catalog: RuleAiCatalog; draft: RuleA
             <Tag>{t("knowledgeNetwork.ruleBranchLabel", { index: index + 1 })}</Tag>
             <strong>{objectTypeName(branch.objectTypeId)}</strong>
             {branch.onlyOnEnter && <Tag color="blue">{t("knowledgeNetwork.ruleOnlyOnEnter")}</Tag>}
-            {branch.triggerEvent === "delete" && <Tag color="orange">{t("knowledgeNetwork.ruleRunLogTriggerDelete")}</Tag>}
+            {branch.triggerEvent === "delete" && (
+              <Tag color="orange">{t("knowledgeNetwork.ruleRunLogTriggerDelete")}</Tag>
+            )}
           </div>
           <code>{ruleConditionToText(branch.condition, { relationName })}</code>
           {ruleBranchActions(branch).map((action, position) => {
             const summary =
               action.kind === "execute_operation" && action.targetType === "action_type"
                 ? t("knowledgeNetwork.ruleActionSummaryExecuteActionType", {
-                    actionType: catalog.actionTypes.find((item) => item.value === action.actionTypeId)
-                      ?.label,
+                    actionType: catalog.actionTypes.find(
+                      (item) => item.value === action.actionTypeId,
+                    )?.label,
                   })
                 : ruleActionSummary(action, (key, options) => t(key, options), { objectTypeName });
             const mappings =

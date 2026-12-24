@@ -40,6 +40,7 @@ import type {
 } from "@/modules/knowledge-network/contracts/scenes";
 import { KnowledgeNetworkFormModal } from "@/modules/knowledge-network/components/network/KnowledgeNetworkFormModal";
 import { KNOWLEDGE_NETWORK_FEATURE_VISIBILITY } from "@/modules/knowledge-network/feature-visibility";
+import { StorageProgress } from "../components/shared/ManagedStorage";
 import { useWorkspaceData } from "@/modules/knowledge-network/scenes/workspace/useWorkspaceData";
 import { ExperienceScene } from "@/modules/knowledge-network/scenes/ExperienceScene";
 import { InstanceGraphSection } from "@/modules/knowledge-network/scenes/workspace/InstanceGraphSection";
@@ -199,6 +200,9 @@ export function KnowledgeNetworkWorkspaceScene({
     ];
 
     return items.filter((item) => {
+      if (item.key === "experience-cypher") {
+        return KNOWLEDGE_NETWORK_FEATURE_VISIBILITY.cypherQuery;
+      }
       if (item.key === "concept-groups") {
         return KNOWLEDGE_NETWORK_FEATURE_VISIBILITY.conceptGroups;
       }
@@ -389,6 +393,12 @@ export function KnowledgeNetworkWorkspaceScene({
               type="warning"
             />
           ) : null}
+          {canModify &&
+            (section === "overview" ||
+              section === "object-types" ||
+              section === "relation-types") && (
+              <StorageProgress key={location.key} id={activeNetworkId} canRetry={canModify} />
+            )}
           {section === "overview" ? (
             renderSectionContent()
           ) : (

@@ -503,6 +503,7 @@ export const dataCatalogEnUS = {
       goDiscoverToDiscover: "Discover resources",
       emptyResourcesPhysical:
         "No resources yet. Run discovery from Data Connection to discover resources from the source.",
+      emptyResourcesSchema: "No visible resources in “{{schema}}”.",
       emptyResourcesLogical: "No resources yet",
     },
     resource: {

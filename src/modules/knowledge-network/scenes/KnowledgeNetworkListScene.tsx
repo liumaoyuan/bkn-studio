@@ -12,6 +12,8 @@ import {
   SortAscendingOutlined,
 } from "@ant-design/icons";
 import { Alert, Dropdown, Empty, Input, Modal, Spin } from "antd";
+import { StorageSettings } from "../components/shared/ManagedStorage";
+import { newStorageRequest, storageError } from "../services/managed-storage";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useLocation, useNavigate } from "react-router-dom";
@@ -136,7 +138,9 @@ export function KnowledgeNetworkListScene({ onOpenWorkspace }: KnowledgeNetworkL
     void loadListData();
   }, [loadListData]);
 
+  const [managedRequest, setManagedRequest] = useState("");
   const openCreate = () => {
+    setManagedRequest(newStorageRequest());
     setModalMode("create");
     setEditingRecord(null);
     setFormOpen(true);
@@ -197,7 +201,12 @@ export function KnowledgeNetworkListScene({ onOpenWorkspace }: KnowledgeNetworkL
 
   const submitForm = async (values: KnowledgeNetworkMutationPayload) => {
     if (modalMode === "create") {
-      const nextRecord = await createKnowledgeNetwork(values);
+      const nextRecord = await createKnowledgeNetwork(values, managedRequest).catch(
+        (error: unknown) => {
+          void message.error(storageError(error));
+          throw error;
+        },
+      );
       setFormOpen(false);
       void message.success(t("common.success"));
 
@@ -250,6 +259,7 @@ export function KnowledgeNetworkListScene({ onOpenWorkspace }: KnowledgeNetworkL
       {/* 页面标题与顶栏面包屑「领域业务知识网络」重复，去掉避免冗余 */}
       <div className={styles.toolbar}>
         <div className={styles.toolbarLeft}>
+          <StorageSettings />
           <PermissionGate permissions="knowledge-network:create">
             <AppButton
               className={styles.toolbarButton}

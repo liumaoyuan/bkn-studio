@@ -74,9 +74,11 @@ function ActionDetail({ action }: { action: RuleActionExecution }) {
               <div className={styles.updateCard} key={`${update.instanceId}-${index}`}>
                 <div className={styles.updateHeader}>
                   <Tag color={update.targetKind === "subject" ? "blue" : "purple"}>
-                    {update.targetKind === "instance" ? update.objectTypeId : update.targetKind === "subject"
-                      ? t("knowledgeNetwork.ruleActionPreviewUpdateSubject")
-                      : t("knowledgeNetwork.ruleActionPreviewUpdateRelated")}
+                    {update.targetKind === "instance"
+                      ? update.objectTypeId
+                      : update.targetKind === "subject"
+                        ? t("knowledgeNetwork.ruleActionPreviewUpdateSubject")
+                        : t("knowledgeNetwork.ruleActionPreviewUpdateRelated")}
                   </Tag>
                   <span className={styles.updateInstance}>
                     {update.instanceDisplay || update.instanceId}
@@ -111,7 +113,8 @@ function ActionDetail({ action }: { action: RuleActionExecution }) {
         <div className={styles.row}>
           <span className={styles.label}>{t("knowledgeNetwork.ruleExecuteCreatedInstance")}</span>
           <span>
-            {action.created.objectTypeId} / {action.created.instanceId || formatValue(action.created.primaryKeyValues)}
+            {action.created.objectTypeId} /{" "}
+            {action.created.instanceId || formatValue(action.created.primaryKeyValues)}
           </span>
         </div>
       ) : null}
@@ -126,8 +129,13 @@ function ActionDetail({ action }: { action: RuleActionExecution }) {
       {action.warnings && action.warnings.length > 0 ? (
         <Alert
           message={t("knowledgeNetwork.ruleExecuteWarnings", {
-            warnings: action.warnings.map((warning) => warning === "previous_action_failed"
-              ? t("knowledgeNetwork.rulePreviousActionFailed") : warning).join(", "),
+            warnings: action.warnings
+              .map((warning) =>
+                warning === "previous_action_failed"
+                  ? t("knowledgeNetwork.rulePreviousActionFailed")
+                  : warning,
+              )
+              .join(", "),
           })}
           showIcon
           type="warning"
@@ -210,7 +218,9 @@ export function RuleExecutionResult({ result }: { result: RuleExecuteResult }) {
                       ? fixedActionLabel(record.action.actionTypeId, t)
                       : t(`knowledgeNetwork.${RULE_ACTION_KIND_LABEL_KEY[record.action.kind]}`)}
                   </>
-                ) : t("knowledgeNetwork.ruleRunNoAction"),
+                ) : (
+                  t("knowledgeNetwork.ruleRunNoAction")
+                ),
             },
             {
               key: "status",
@@ -221,7 +231,9 @@ export function RuleExecutionResult({ result }: { result: RuleExecuteResult }) {
             },
           ]}
           dataSource={result.results.flatMap((record) =>
-            record.actions?.length ? record.actions.map((action, i) => ({ ...record, action, step: i + 1 })) : [record],
+            record.actions?.length
+              ? record.actions.map((action, i) => ({ ...record, action, step: i + 1 }))
+              : [record],
           )}
           expandable={{
             expandedRowRender: (record) =>

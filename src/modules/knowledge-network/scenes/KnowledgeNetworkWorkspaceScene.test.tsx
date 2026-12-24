@@ -28,6 +28,7 @@ vi.mock("react-i18next", async (importOriginal) => {
           "common.entitlement.editions.professional": "专业版",
           "common.entitlement.editionsShort.professional": "专业版",
           "knowledgeNetwork.workspaceConceptGroups": "概念分组",
+          "knowledgeNetwork.workspaceExperienceCypher": "数据查询",
           "knowledgeNetwork.workspaceMetrics": "对象指标",
         })[key] ?? key,
     }),
@@ -114,9 +115,10 @@ describe("KnowledgeNetworkWorkspaceScene feature visibility", () => {
     mocks.navigate.mockReset();
   });
 
-  it("hides concept groups and object metrics from the sidebar", () => {
+  it("hides data query, concept groups and object metrics from the sidebar", () => {
     renderScene(entitlement());
 
+    expect(screen.queryByRole("button", { name: /数据查询/ })).toBeNull();
     expect(screen.queryByRole("button", { name: /概念分组/ })).toBeNull();
     expect(screen.queryByRole("button", { name: /对象指标/ })).toBeNull();
   });

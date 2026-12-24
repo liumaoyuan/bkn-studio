@@ -196,15 +196,7 @@ export function ObjectTypeListPanel({
     return () => {
       cancelled = true;
     };
-  }, [
-    debouncedKeyword,
-    networkId,
-    page,
-    pageSize,
-    refreshVersion,
-    sortBy,
-    sortDirection,
-  ]);
+  }, [debouncedKeyword, networkId, page, pageSize, refreshVersion, sortBy, sortDirection]);
   useEffect(() => {
     policyRequestabilityCache.current.clear();
   }, [networkId, refreshVersion]);

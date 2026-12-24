@@ -287,9 +287,15 @@ describe("deleteKnowledgeNetworkFunction", () => {
 
   it("only retries binding cleanup once the deleted target is missing", async () => {
     detachMock.mockRejectedValueOnce(new Error("unavailable"));
-    await expect(deleteKnowledgeNetworkFunction(NETWORK_ID, target)).resolves.toBe("cleanup_failed");
+    await expect(deleteKnowledgeNetworkFunction(NETWORK_ID, target)).resolves.toBe(
+      "cleanup_failed",
+    );
     await expect(
-      deleteKnowledgeNetworkFunction(NETWORK_ID, { ...target, metadataType: "", status: "missing" }),
+      deleteKnowledgeNetworkFunction(NETWORK_ID, {
+        ...target,
+        metadataType: "",
+        status: "missing",
+      }),
     ).resolves.toBe("deleted");
     expect(deleteToolsMock).toHaveBeenCalledTimes(1);
     expect(detachMock).toHaveBeenCalledTimes(2);

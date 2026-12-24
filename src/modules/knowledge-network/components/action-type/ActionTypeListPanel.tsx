@@ -6,15 +6,22 @@
  */
 
 import { GlobalOutlined, SearchOutlined } from "@ant-design/icons";
-import { Alert, Button, Descriptions, Drawer, Empty, Input, Space, Table, Tag, Typography } from "antd";
+import {
+  Alert,
+  Button,
+  Descriptions,
+  Drawer,
+  Empty,
+  Input,
+  Space,
+  Table,
+  Tag,
+  Typography,
+} from "antd";
 import { useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 
-import {
-  fixedInputLabel,
-  type FixedAction,
-  type FixedParameter,
-} from "../../lib/fixed-action";
+import { fixedInputLabel, type FixedAction, type FixedParameter } from "../../lib/fixed-action";
 import { listFixedActionTypes } from "../../services/action-type.service";
 import { listKnowledgeNetworkObjectTypes } from "../../services/object-type.service";
 import type { KnowledgeNetworkObjectTypeRecord } from "../../types/knowledge-network";
@@ -44,7 +51,8 @@ export function FixedActionTable({
   const [runningAction, setRunningAction] = useState<FixedAction>();
   const [detailId, setDetailId] = useState<string>();
   const detail = actions.find((action) => action.id === detailId);
-  const actionName = (item: FixedAction) => t(`knowledgeNetwork.fixedAction_${item.id.split(":")[1]}`);
+  const actionName = (item: FixedAction) =>
+    t(`knowledgeNetwork.fixedAction_${item.id.split(":")[1]}`);
   const scopeName = (item: FixedAction) =>
     item.object_type_name || item.object_type_id || t("knowledgeNetwork.fixedGlobal");
 
@@ -66,9 +74,8 @@ export function FixedActionTable({
           {
             title: t("knowledgeNetwork.fixedScope"),
             width: 180,
-            render: (_, item) => item.object_type_id
-              ? scopeName(item)
-              : <Tag color="blue">{scopeName(item)}</Tag>,
+            render: (_, item) =>
+              item.object_type_id ? scopeName(item) : <Tag color="blue">{scopeName(item)}</Tag>,
           },
           {
             title: t("knowledgeNetwork.fixedInputs"),
@@ -128,7 +135,9 @@ export function FixedActionTable({
                 {scopeName(detail)}
               </Descriptions.Item>
               <Descriptions.Item label="ID">
-                <Typography.Text code copyable>{detail.id}</Typography.Text>
+                <Typography.Text code copyable>
+                  {detail.id}
+                </Typography.Text>
               </Descriptions.Item>
             </Descriptions>
             <Typography.Title level={5}>
@@ -155,9 +164,12 @@ export function FixedActionTable({
                 {
                   title: t("knowledgeNetwork.fixedRequiredTag"),
                   width: 96,
-                  render: (_, p) => t(
-                    p.required ? "knowledgeNetwork.fixedRequiredTag" : "knowledgeNetwork.fixedOptionalTag",
-                  ),
+                  render: (_, p) =>
+                    t(
+                      p.required
+                        ? "knowledgeNetwork.fixedRequiredTag"
+                        : "knowledgeNetwork.fixedOptionalTag",
+                    ),
                 },
               ]}
             />
@@ -168,7 +180,10 @@ export function FixedActionTable({
   );
 }
 
-export function ActionTypeListPanel({ networkId, canModify = false }: {
+export function ActionTypeListPanel({
+  networkId,
+  canModify = false,
+}: {
   networkId: string;
   canModify?: boolean;
 }) {
@@ -202,10 +217,18 @@ export function ActionTypeListPanel({ networkId, canModify = false }: {
         if (!cancelled) setAppearances(new Map());
       });
     void listFixedActionTypes(networkId)
-      .then((items) => { if (!cancelled) setActions(items); })
-      .catch(() => { if (!cancelled) setActions([]); })
-      .finally(() => { if (!cancelled) setLoading(false); });
-    return () => { cancelled = true; };
+      .then((items) => {
+        if (!cancelled) setActions(items);
+      })
+      .catch(() => {
+        if (!cancelled) setActions([]);
+      })
+      .finally(() => {
+        if (!cancelled) setLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
   }, [networkId]);
 
   const { objects, counts, groups } = useMemo(() => {
@@ -226,8 +249,9 @@ export function ActionTypeListPanel({ networkId, canModify = false }: {
   }, [actions]);
 
   const objectFilter = objectKeyword.trim().toLowerCase();
-  const filtered = objects.filter(({ name, id }) =>
-    name.toLowerCase().includes(objectFilter) || id.toLowerCase().includes(objectFilter),
+  const filtered = objects.filter(
+    ({ name, id }) =>
+      name.toLowerCase().includes(objectFilter) || id.toLowerCase().includes(objectFilter),
   );
   const offset = (page - 1) * OBJECT_PAGE_SIZE;
   const globalName = t("knowledgeNetwork.fixedGlobal");
@@ -249,7 +273,9 @@ export function ActionTypeListPanel({ networkId, canModify = false }: {
 
   const failed = !loading && actions.length === 0;
   return (
-    <section className={`${listStyles.page} ${listStyles.objectTypePage} ${graphStyles.panelPage} ${styles.page}`}>
+    <section
+      className={`${listStyles.page} ${listStyles.objectTypePage} ${graphStyles.panelPage} ${styles.page}`}
+    >
       {failed && <Alert type="error" showIcon message={t("knowledgeNetwork.fixedLoadError")} />}
       <div className={`${graphStyles.graphLayout} ${styles.layout}`}>
         <ObjectTypeGraphSidebar

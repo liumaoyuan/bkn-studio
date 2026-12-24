@@ -40,9 +40,12 @@ export function FixedActionRunModal({ action, networkId, onClose }: Props) {
     kind: "execute_operation",
     targetType: "action_type",
     actionTypeId: action.id,
-    parameters: action.parameters.filter((p) => p.required).map(({ name }) => ({
-      name, value: { kind: "const", value: "" },
-    })),
+    parameters: action.parameters
+      .filter((p) => p.required)
+      .map(({ name }) => ({
+        name,
+        value: { kind: "const", value: "" },
+      })),
   }));
   const [review, setReview] = useState<Record<string, unknown>>();
   const [error, setError] = useState("");
@@ -58,16 +61,21 @@ export function FixedActionRunModal({ action, networkId, onClose }: Props) {
     void Promise.all([
       listKnowledgeNetworkObjectTypes(networkId, { allPages: true }),
       link ? listKnowledgeNetworkRelationTypes(networkId) : Promise.resolve([]),
-    ]).then(([types, links]) => {
-      if (!active) return;
-      setObjects(types.map(({ id, name }) => ({ label: name + " · " + id, value: id })));
-      setRelations(links);
-    }).catch((reason: unknown) => {
-      if (active) setLoadError(extractRequestErrorMessage(reason));
-    }).finally(() => {
-      if (active) setLoading(false);
-    });
-    return () => { active = false; };
+    ])
+      .then(([types, links]) => {
+        if (!active) return;
+        setObjects(types.map(({ id, name }) => ({ label: name + " · " + id, value: id })));
+        setRelations(links);
+      })
+      .catch((reason: unknown) => {
+        if (active) setLoadError(extractRequestErrorMessage(reason));
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+    return () => {
+      active = false;
+    };
   }, [networkId, needsObjects, link]);
 
   function prepare() {
@@ -95,8 +103,10 @@ export function FixedActionRunModal({ action, networkId, onClose }: Props) {
         inputs.set(p.name, raw);
       }
     }
-    if (action.id.startsWith("builtin:update_instance:") &&
-        !action.parameters.some((p) => !p.primary_key && inputs.has(p.name))) {
+    if (
+      action.id.startsWith("builtin:update_instance:") &&
+      !action.parameters.some((p) => !p.primary_key && inputs.has(p.name))
+    ) {
       setError(t("knowledgeNetwork.fixedUpdateRequired"));
       return;
     }
@@ -125,7 +135,8 @@ export function FixedActionRunModal({ action, networkId, onClose }: Props) {
 
   const feedback = result?.rule_feedback;
   const differences = feedback?.differing_fields ?? [];
-  const pending = feedback && (!feedback.final_properties || ["unknown", "pending"].includes(feedback.status));
+  const pending =
+    feedback && (!feedback.final_properties || ["unknown", "pending"].includes(feedback.status));
   return (
     <Modal
       open
@@ -135,48 +146,103 @@ export function FixedActionRunModal({ action, networkId, onClose }: Props) {
       closable={!busy}
       keyboard={!busy}
       maskClosable={false}
-      onCancel={() => { if (!busy) onClose(); }}
-      footer={done ? <Button onClick={onClose}>{t("knowledgeNetwork.fixedClose")}</Button> : (
-        <Space>
-          <Button disabled={busy} onClick={review ? () => setReview(undefined) : onClose}>
-            {t(review ? "knowledgeNetwork.fixedBack" : "common.cancel")}
-          </Button>
-          <Button type="primary" danger={deleting} loading={busy} disabled={loading || !!loadError}
-            onClick={review ? () => void submit() : prepare}>
-            {t(review ? "knowledgeNetwork.fixedConfirm" : "knowledgeNetwork.fixedReview")}
-          </Button>
-        </Space>
-      )}
+      onCancel={() => {
+        if (!busy) onClose();
+      }}
+      footer={
+        done ? (
+          <Button onClick={onClose}>{t("knowledgeNetwork.fixedClose")}</Button>
+        ) : (
+          <Space>
+            <Button disabled={busy} onClick={review ? () => setReview(undefined) : onClose}>
+              {t(review ? "knowledgeNetwork.fixedBack" : "common.cancel")}
+            </Button>
+            <Button
+              type="primary"
+              danger={deleting}
+              loading={busy}
+              disabled={loading || !!loadError}
+              onClick={review ? () => void submit() : prepare}
+            >
+              {t(review ? "knowledgeNetwork.fixedConfirm" : "knowledgeNetwork.fixedReview")}
+            </Button>
+          </Space>
+        )
+      }
     >
       <Space direction="vertical" size="middle" style={{ width: "100%" }}>
-        <Typography.Text code copyable>{action.id}</Typography.Text>
+        <Typography.Text code copyable>
+          {action.id}
+        </Typography.Text>
         {loadError && <Alert type="error" showIcon message={loadError} />}
         {!done && !loadError && (
-          <Alert type={deleting ? "error" : "warning"} showIcon
-            message={t(deleting ? "knowledgeNetwork.fixedDeleteWarning" : "knowledgeNetwork.fixedRunWarning")} />
+          <Alert
+            type={deleting ? "error" : "warning"}
+            showIcon
+            message={t(
+              deleting ? "knowledgeNetwork.fixedDeleteWarning" : "knowledgeNetwork.fixedRunWarning",
+            )}
+          />
         )}
         {!review && !loadError && (
           <RuleActionEditor
-            manual networkId={networkId} disabled={loading}
-            actionTypes={[{ label, value: action.id, inputs: action.parameters, objectTypeId: action.object_type_id }]}
-            objectTypes={objects} relations={relations} subjectId="" branchProperties={[]}
-            value={draft} onChange={(value) => { setError(""); setDraft(value); }}
+            manual
+            networkId={networkId}
+            disabled={loading}
+            actionTypes={[
+              {
+                label,
+                value: action.id,
+                inputs: action.parameters,
+                objectTypeId: action.object_type_id,
+              },
+            ]}
+            objectTypes={objects}
+            relations={relations}
+            subjectId=""
+            branchProperties={[]}
+            value={draft}
+            onChange={(value) => {
+              setError("");
+              setDraft(value);
+            }}
           />
         )}
-        {review && !done && <Typography.Paragraph><pre>{JSON.stringify(review, null, 2)}</pre></Typography.Paragraph>}
-        {(failed || error) && <Alert showIcon type="error"
-          message={failed ? t("knowledgeNetwork.fixedRunFailed") : error}
-          description={failed ? error : undefined} />}
+        {review && !done && (
+          <Typography.Paragraph>
+            <pre>{JSON.stringify(review, null, 2)}</pre>
+          </Typography.Paragraph>
+        )}
+        {(failed || error) && (
+          <Alert
+            showIcon
+            type="error"
+            message={failed ? t("knowledgeNetwork.fixedRunFailed") : error}
+            description={failed ? error : undefined}
+          />
+        )}
         {result && (
           <>
-            <Alert showIcon type={differences.length || pending || result.warnings?.length ? "warning" : "success"}
+            <Alert
+              showIcon
+              type={
+                differences.length || pending || result.warnings?.length ? "warning" : "success"
+              }
               message={t("knowledgeNetwork.fixedRunSuccess")}
-              description={differences.length
-                ? t("knowledgeNetwork.fixedChanged", { fields: differences.join(", ") })
-                : pending ? t("knowledgeNetwork.fixedPending") : undefined}
+              description={
+                differences.length
+                  ? t("knowledgeNetwork.fixedChanged", { fields: differences.join(", ") })
+                  : pending
+                    ? t("knowledgeNetwork.fixedPending")
+                    : undefined
+              }
             />
-            {result.warnings?.map((text, index) => <Alert key={index} type="warning" message={text} />)}
-            <Typography.Paragraph><pre>{JSON.stringify(result, null, 2)}</pre></Typography.Paragraph>
+            {result.warnings?.map((text, index) => (
+              <Alert key={index} type="warning" message={text} />
+            ))}
+            <Typography.Paragraph>
+              <pre>{JSON.stringify(result, null, 2)}</pre>
+            </Typography.Paragraph>
           </>
         )}
       </Space>

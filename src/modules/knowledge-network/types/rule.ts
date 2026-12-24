@@ -52,11 +52,13 @@ export type RuleActionScope = {
   relation_direction: RuleRelationDirection;
 };
 
-export type RuleInstanceScope = RuleActionScope | {
-  object_type_id: string;
-  relation_type_id?: undefined;
-  relation_direction?: undefined;
-};
+export type RuleInstanceScope =
+  | RuleActionScope
+  | {
+      object_type_id: string;
+      relation_type_id?: undefined;
+      relation_direction?: undefined;
+    };
 
 export type RuleActionValueSource =
   | { kind: "branch_instance"; scope: RuleInstanceScope }

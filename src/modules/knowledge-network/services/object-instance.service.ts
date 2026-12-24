@@ -33,6 +33,7 @@ type SchemaDTO = {
     display_name: string;
     type: string;
     primary_key: boolean;
+    auto_generated?: boolean;
     required: boolean;
     editable: boolean;
   }>;
@@ -112,7 +113,7 @@ export async function getInstanceSchema(
       displayName: field.display_name || field.name,
       type: field.type,
       primaryKey: field.primary_key,
-      required: field.required || field.primary_key,
+      required: field.required || (field.primary_key && !field.auto_generated),
       editable: field.editable && !field.primary_key,
     };
   });

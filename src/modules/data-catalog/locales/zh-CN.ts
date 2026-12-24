@@ -476,6 +476,7 @@ export const dataCatalogZhCN = {
       goScan: "探查任务",
       goDiscoverToDiscover: "去探查发现资源",
       emptyResourcesPhysical: "暂无资源。请先在数据连接中执行探查，从数据源发现资源。",
+      emptyResourcesSchema: "“{{schema}}”中暂无可见资源。",
       emptyResourcesLogical: "暂无资源",
     },
     resource: {

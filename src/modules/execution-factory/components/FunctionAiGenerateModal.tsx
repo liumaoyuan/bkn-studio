@@ -210,12 +210,21 @@ export function FunctionAiGenerateModal({
           controller.signal,
         );
         if (reviewMetadata) {
-          const code = parseFunctionAiContent(values.type, generateResult.content ?? generateResult);
+          const code = parseFunctionAiContent(
+            values.type,
+            generateResult.content ?? generateResult,
+          );
           if (code?.type === "code") {
             setReasoningOpen(false);
-            const result = await generateFunction({ code: code.code, type: "metadata_param_generator" });
+            const result = await generateFunction({
+              code: code.code,
+              type: "metadata_param_generator",
+            });
             controller.signal.throwIfAborted();
-            const metadata = parseFunctionAiContent("metadata_param_generator", result.content ?? result);
+            const metadata = parseFunctionAiContent(
+              "metadata_param_generator",
+              result.content ?? result,
+            );
             if (metadata?.type === "metadata") setInferred(metadata);
           }
         }
@@ -310,7 +319,8 @@ export function FunctionAiGenerateModal({
             }))}
           />
         </Form.Item>
-        {generateType === "python_function_generator" && generationControls?.(submitting || applying)}
+        {generateType === "python_function_generator" &&
+          generationControls?.(submitting || applying)}
         {generateType === "python_function_generator" ? (
           <Form.Item
             label={t(`${modalKey}Query`)}
@@ -399,7 +409,9 @@ export function FunctionAiGenerateModal({
         </div>
       ) : null}
       {review?.preview}
-      {review?.error && <Alert type="error" showIcon message={review.error} style={{ marginBottom: 16 }} />}
+      {review?.error && (
+        <Alert type="error" showIcon message={review.error} style={{ marginBottom: 16 }} />
+      )}
       {outcome && !applyResult ? (
         <Alert
           message={t("executionFactory.functionAiGenerateUnusable")}
@@ -421,7 +433,11 @@ export function FunctionAiGenerateModal({
           {t("common.cancel")}
         </AppButton>
         <AppButton
-          disabled={applying || missingCode || (generateType === "python_function_generator" && generationBlocked)}
+          disabled={
+            applying ||
+            missingCode ||
+            (generateType === "python_function_generator" && generationBlocked)
+          }
           loading={submitting}
           onClick={() => {
             void handleGenerate();

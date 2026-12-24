@@ -9,10 +9,7 @@ import { fireEvent, render, screen, waitFor, within } from "@testing-library/rea
 import type { ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import {
-  KnowledgeNetworkImportBindingError,
-  KnowledgeNetworkImportConflictError,
-} from "@/modules/knowledge-network/services/shared/runtime";
+import { KnowledgeNetworkImportConflictError } from "@/modules/knowledge-network/services/shared/runtime";
 
 const mocks = vi.hoisted(() => ({
   form: {
@@ -20,9 +17,10 @@ const mocks = vi.hoisted(() => ({
     setFieldsValue: vi.fn(),
     validateFields: vi.fn(),
   },
-  importKnowledgeNetwork: vi.fn(),
+  importManagedNetwork: vi.fn(),
   messageError: vi.fn(),
   messageSuccess: vi.fn(),
+  filename: "orders.json",
   uploadFileSize: 2,
 }));
 
@@ -44,33 +42,8 @@ vi.mock("antd", () => {
   );
   Form.useForm = () => [mocks.form];
 
-  const Radio = ({ children, value }: { children?: ReactNode; value?: string }) => (
-    <label>
-      <input type="radio" value={value} />
-      {children}
-    </label>
-  );
-  Radio.Group = ({
-    children,
-    onChange,
-    value,
-  }: {
-    children?: ReactNode;
-    onChange?: (event: { target: { value: string } }) => void;
-    value?: string;
-  }) => (
-    <div
-      data-value={value}
-      onChange={(event) =>
-        onChange?.({ target: { value: (event.target as HTMLInputElement).value } })
-      }
-    >
-      {children}
-    </div>
-  );
-
   return {
-    Alert: ({ description }: { description?: ReactNode }) => <div>{description}</div>,
+    Alert: ({ message }: { message?: ReactNode }) => <div>{message}</div>,
     Form,
     Input: () => <input />,
     Modal: ({
@@ -99,12 +72,6 @@ vi.mock("antd", () => {
           )}
         </div>
       ) : null,
-    Radio,
-    Space: ({ children }: { children?: ReactNode }) => <div>{children}</div>,
-    Typography: {
-      Paragraph: ({ children }: { children?: ReactNode }) => <p>{children}</p>,
-      Text: ({ children }: { children?: ReactNode }) => <span>{children}</span>,
-    },
     Upload: ({
       beforeUpload,
       children,
@@ -116,7 +83,7 @@ vi.mock("antd", () => {
         <button
           onClick={() =>
             beforeUpload({
-              name: "knowledge-network.json",
+              name: mocks.filename,
               size: mocks.uploadFileSize,
             } as File)
           }
@@ -168,7 +135,7 @@ vi.mock(
     ...(await importOriginal<
       typeof import("@/modules/knowledge-network/services/knowledge-network.service")
     >()),
-    importKnowledgeNetwork: mocks.importKnowledgeNetwork,
+    importManagedNetwork: mocks.importManagedNetwork,
   }),
 );
 
@@ -178,11 +145,13 @@ describe("KnowledgeNetworkImportButton", () => {
   beforeEach(() => {
     mocks.form.resetFields.mockReset();
     mocks.form.setFieldsValue.mockReset();
-    mocks.importKnowledgeNetwork.mockReset();
+    mocks.importManagedNetwork.mockReset();
     mocks.messageError.mockReset();
     mocks.messageSuccess.mockReset();
+    mocks.filename = "orders.json";
+    mocks.form.validateFields.mockReset();
     mocks.uploadFileSize = 2;
-    mocks.importKnowledgeNetwork.mockRejectedValue(
+    mocks.importManagedNetwork.mockRejectedValue(
       new KnowledgeNetworkImportConflictError("Knowledge network ID already exists."),
     );
     vi.stubGlobal(
@@ -225,126 +194,53 @@ describe("KnowledgeNetworkImportButton", () => {
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
   });
 
-  it("keeps the binding selection and ID/name conflict resolution in one dialog", async () => {
-    render(<KnowledgeNetworkImportButton onImported={vi.fn()} />);
+  function confirm() {
+    fireEvent.click(
+      within(screen.getByRole("dialog")).getByRole("button", {
+        name: "knowledgeNetwork.importButton",
+      }),
+    );
+  }
 
-    fireEvent.click(screen.getByRole("button", { name: "upload-file" }));
-
-    const dialog = await screen.findByRole("dialog");
-    expect(
-      within(dialog).getByText("knowledgeNetwork.importBindingPolicyDescription"),
-    ).toBeInTheDocument();
-    fireEvent.click(screen.getByDisplayValue("detach"));
-    fireEvent.click(within(dialog).getByRole("button", { name: "knowledgeNetwork.importButton" }));
-
-    await screen.findByText("Knowledge network ID already exists.");
-
-    expect(screen.getAllByRole("dialog")).toHaveLength(1);
-    expect(screen.getByText("knowledgeNetwork.name")).toBeInTheDocument();
-    expect(screen.getByText("knowledgeNetwork.identifier")).toBeInTheDocument();
-    expect(screen.queryByText("knowledgeNetwork.importIgnore")).not.toBeInTheDocument();
-    await waitFor(() => {
-      expect(mocks.importKnowledgeNetwork).toHaveBeenCalledWith(
-        { id: "orders", name: "Orders" },
-        undefined,
-        "detach",
-      );
-    });
+  it("creates an independent copy on conflict and never offers overwrite", async () => {
+    const onImported = vi.fn();
+    render(<KnowledgeNetworkImportButton onImported={onImported} />);
+    fireEvent.click(screen.getByText("upload-file"));
+    expect(screen.queryByRole("radio")).toBeNull();
+    expect(screen.getByText("knowledgeNetwork.storageImport")).toBeInTheDocument();
+    confirm();
+    await waitFor(() => expect(mocks.form.setFieldsValue).toHaveBeenCalledOnce());
+    expect(onImported).not.toHaveBeenCalled();
+    const target = { identifier: "orders_copy", name: "Orders copy" };
+    mocks.form.validateFields.mockResolvedValue(target);
+    mocks.importManagedNetwork.mockResolvedValue(0);
+    confirm();
+    await waitFor(() => expect(onImported).toHaveBeenCalledOnce());
+    expect(mocks.importManagedNetwork).toHaveBeenLastCalledWith(
+      { id: "orders", name: "Orders" },
+      null,
+      expect.any(String),
+      target,
+    );
+    expect(mocks.importManagedNetwork.mock.calls[0]?.[2]).not.toBe(
+      mocks.importManagedNetwork.mock.calls[1]?.[2],
+    );
   });
 
-  it("shows loading only on the conflict action being submitted", async () => {
-    render(<KnowledgeNetworkImportButton onImported={vi.fn()} />);
-    fireEvent.click(screen.getByRole("button", { name: "upload-file" }));
-
-    const dialog = await screen.findByRole("dialog");
-    fireEvent.click(within(dialog).getByRole("button", { name: "knowledgeNetwork.importButton" }));
-    await screen.findByText("Knowledge network ID already exists.");
-
-    let resolveRequest: (() => void) | undefined;
-    mocks.importKnowledgeNetwork.mockImplementationOnce(
-      () =>
-        new Promise<void>((resolve) => {
-          resolveRequest = resolve;
-        }),
+  it("keeps the same request when retrying an archive", async () => {
+    mocks.filename = "orders.tar.gz";
+    mocks.importManagedNetwork.mockRejectedValueOnce(new Error("offline")).mockResolvedValue(0);
+    const onImported = vi.fn();
+    render(<KnowledgeNetworkImportButton onImported={onImported} />);
+    fireEvent.click(screen.getByText("upload-file"));
+    confirm();
+    await screen.findByRole("button", { name: "upload-file" });
+    await waitFor(() => expect(mocks.importManagedNetwork).toHaveBeenCalledTimes(1));
+    confirm();
+    await waitFor(() => expect(onImported).toHaveBeenCalledOnce());
+    expect(mocks.importManagedNetwork.mock.calls[0]).toEqual(
+      mocks.importManagedNetwork.mock.calls[1],
     );
-
-    fireEvent.click(screen.getByRole("button", { name: "knowledgeNetwork.importOverwrite" }));
-
-    await waitFor(() => {
-      expect(
-        screen.getByRole("button", { name: "knowledgeNetwork.importOverwrite" }),
-      ).toHaveAttribute("data-loading", "true");
-    });
-    expect(screen.getByRole("button", { name: "common.create" })).toHaveAttribute(
-      "data-loading",
-      "false",
-    );
-    expect(screen.getByRole("button", { name: "common.create" })).toBeDisabled();
-    expect(screen.getByRole("button", { name: "common.cancel" })).toBeDisabled();
-
-    resolveRequest?.();
-  });
-
-  it("keeps an incomplete binding error in the import dialog without a toast", async () => {
-    mocks.importKnowledgeNetwork.mockRejectedValueOnce(
-      new KnowledgeNetworkImportBindingError(
-        "Import bindings are incomplete",
-        "toolbox orders-api is missing bound tools: get-order",
-        "Import with detached bindings to continue.",
-      ),
-    );
-    render(<KnowledgeNetworkImportButton onImported={vi.fn()} />);
-    fireEvent.click(screen.getByRole("button", { name: "upload-file" }));
-
-    const dialog = await screen.findByRole("dialog");
-    fireEvent.click(within(dialog).getByRole("button", { name: "knowledgeNetwork.importButton" }));
-
-    await screen.findByText("Import bindings are incomplete");
-    expect(
-      screen.getByText("toolbox orders-api is missing bound tools: get-order"),
-    ).toBeInTheDocument();
-    expect(mocks.messageError).not.toHaveBeenCalled();
-    expect(screen.getAllByRole("dialog")).toHaveLength(1);
-  });
-
-  it("replaces a binding error with a later import conflict", async () => {
-    mocks.importKnowledgeNetwork.mockRejectedValueOnce(
-      new KnowledgeNetworkImportBindingError(
-        "Import bindings are incomplete",
-        "toolbox orders-api is missing bound tools: get-order",
-      ),
-    );
-    render(<KnowledgeNetworkImportButton onImported={vi.fn()} />);
-    fireEvent.click(screen.getByRole("button", { name: "upload-file" }));
-
-    const dialog = await screen.findByRole("dialog");
-    fireEvent.click(within(dialog).getByRole("button", { name: "knowledgeNetwork.importButton" }));
-    await screen.findByText("Import bindings are incomplete");
-
-    fireEvent.click(within(dialog).getByRole("button", { name: "knowledgeNetwork.importButton" }));
-    await screen.findByText("Knowledge network ID already exists.");
-
-    expect(screen.queryByText("Import bindings are incomplete")).not.toBeInTheDocument();
-    expect(
-      screen.queryByText("toolbox orders-api is missing bound tools: get-order"),
-    ).not.toBeInTheDocument();
-  });
-
-  it("keeps a conflict form when a conflict action finds incomplete bindings", async () => {
-    render(<KnowledgeNetworkImportButton onImported={vi.fn()} />);
-    fireEvent.click(screen.getByRole("button", { name: "upload-file" }));
-
-    const dialog = await screen.findByRole("dialog");
-    fireEvent.click(within(dialog).getByRole("button", { name: "knowledgeNetwork.importButton" }));
-    await screen.findByText("Knowledge network ID already exists.");
-    mocks.importKnowledgeNetwork.mockRejectedValueOnce(
-      new KnowledgeNetworkImportBindingError("Import bindings are incomplete"),
-    );
-
-    fireEvent.click(screen.getByRole("button", { name: "knowledgeNetwork.importOverwrite" }));
-    await screen.findByText("Import bindings are incomplete");
-
-    expect(screen.getByText("Knowledge network ID already exists.")).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "common.create" })).toBeInTheDocument();
+    expect(mocks.importManagedNetwork.mock.calls[0]?.[1]).toMatchObject({ name: "orders.tar.gz" });
   });
 });

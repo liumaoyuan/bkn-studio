@@ -26,7 +26,12 @@ vi.mock("@/modules/knowledge-network/services/rule.service", () => ({
         branches: [
           {
             objectTypeId: "shipment",
-            condition: { object_type_id: "shipment", field: "status", operation: "==", value: "异常" },
+            condition: {
+              object_type_id: "shipment",
+              field: "status",
+              operation: "==",
+              value: "异常",
+            },
             action: {
               kind: "execute_operation",
               targetType: "action_type",
@@ -41,7 +46,8 @@ vi.mock("@/modules/knowledge-network/services/rule.service", () => ({
 }));
 vi.mock("react-i18next", () => ({
   useTranslation: () => ({
-    t: (key: string) => key === "knowledgeNetwork.fixedAction_create_instance" ? "创建对象实例" : key,
+    t: (key: string) =>
+      key === "knowledgeNetwork.fixedAction_create_instance" ? "创建对象实例" : key,
   }),
 }));
 vi.mock("@/framework/context/use-app-services", () => {

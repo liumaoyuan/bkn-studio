@@ -15,7 +15,11 @@ import { useAppServices } from "@/framework/context/use-app-services";
 import { extractRequestErrorMessage } from "@/framework/request/error-message";
 import { AppButton } from "@/framework/ui/common/AppButton";
 import { BusinessTree, BusinessTreePanel } from "@/framework/ui/common/BusinessTreePanel";
-import type { CatalogConnectorTypeStat, CatalogRecord } from "@/shared/catalog";
+import {
+  hasCatalogOperation,
+  type CatalogConnectorTypeStat,
+  type CatalogRecord,
+} from "@/shared/catalog";
 
 import styles from "./CatalogTreePanel.module.css";
 
@@ -32,8 +36,7 @@ type CatalogTreePanelProps = {
   onLoadCatalogsByConnectorType?: (connectorType: string, offset?: number) => Promise<void>;
   onSearch?: () => void;
   onSearchChange?: (keyword: string) => void;
-  onSelectCatalog: (catalogId: string) => void;
-  onSelectScope?: (scope: { schema: string } | null) => void;
+  onSelectCatalog: (catalogId: string, schema?: string) => void;
   onToggleCollapsed?: () => void;
   resourceCount: number;
   discoveringCatalogIds: string[];
@@ -98,7 +101,6 @@ export function CatalogTreePanel({
   onSearch,
   onSearchChange = () => {},
   onSelectCatalog,
-  onSelectScope,
   onToggleCollapsed,
   resourceCount,
   discoveringCatalogIds,
@@ -195,8 +197,10 @@ export function CatalogTreePanel({
     const requiredExpanded = new Set<string>([PHYSICAL_GROUP_KEY]);
 
     const attachCatalogChildren = (catalog: CatalogRecord): DataNode[] | undefined => {
+      // A configured database can be empty before its first table is created.
+      const canViewDetail = hasCatalogOperation(catalog, "view_detail");
       const schemas = catalogSchemas(catalog.schemas ?? [], sortLocale).filter(
-        (schema) => schemaCounts[catalog.id]?.[schema] !== 0,
+        (schema) => canViewDetail || schemaCounts[catalog.id]?.[schema] !== 0,
       );
       if (schemas.length === 0) {
         return undefined;
@@ -489,13 +493,11 @@ export function CatalogTreePanel({
               setExpandedKeys(nextKeys);
               expandedKeysRef.current = nextKeys;
             }
-            onSelectScope?.(null);
             onSelectCatalog(meta.catalogId);
             return;
           }
           if (meta.type === "schema") {
-            onSelectCatalog(meta.catalogId);
-            onSelectScope?.({ schema: meta.schema });
+            onSelectCatalog(meta.catalogId, meta.schema);
           }
         }}
         selectedKeys={selectedKey ? [selectedKey] : []}

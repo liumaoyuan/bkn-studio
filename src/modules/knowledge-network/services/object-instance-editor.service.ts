@@ -53,6 +53,13 @@ export function prepareEditor(schema: InstanceSchema, target: ObjectInstanceEdit
   const fields: EditorField[] = [];
   for (const field of schema.fields) {
     if (target.mode === "delete" && !field.primaryKey) continue;
+    if (
+      target.mode === "create" &&
+      field.primaryKey &&
+      !field.required &&
+      !Object.hasOwn(original, field.name)
+    )
+      continue;
     const value = Object.hasOwn(original, field.name) ? original[field.name] : undefined;
     if (target.mode !== "create" && field.primaryKey) {
       if (!scalar(value) || value === null || !String(value).trim()) {

@@ -556,15 +556,25 @@ export function ObjectTypeResourceGraph({
               if (!active) return;
               const bound = items.filter((item) => item.object_type_id === objectType.id);
               setFixedActions(bound);
-              setActions(bound.map((item): KnowledgeNetworkActionTypeRecord => ({
-                id: item.id,
-                name: t(`knowledgeNetwork.fixedAction_${item.id.split(":")[1]}`),
-                actionKind: item.id.startsWith("builtin:create_instance:") ? "create"
-                  : item.id.startsWith("builtin:delete_instance:") ? "delete" : "update",
-                objectTypeId: objectType.id,
-                objectTypeName: item.object_type_name || "",
-                color: "#29469d", description: "", operations: [], tags: [], updateTime: "", updaterName: "",
-              })));
+              setActions(
+                bound.map((item): KnowledgeNetworkActionTypeRecord => ({
+                  id: item.id,
+                  name: t(`knowledgeNetwork.fixedAction_${item.id.split(":")[1]}`),
+                  actionKind: item.id.startsWith("builtin:create_instance:")
+                    ? "create"
+                    : item.id.startsWith("builtin:delete_instance:")
+                      ? "delete"
+                      : "update",
+                  objectTypeId: objectType.id,
+                  objectTypeName: item.object_type_name || "",
+                  color: "#29469d",
+                  description: "",
+                  operations: [],
+                  tags: [],
+                  updateTime: "",
+                  updaterName: "",
+                })),
+              );
               setTotals((current) => ({ ...current, actions: bound.length }));
             })
             .catch((error: unknown) => {
@@ -605,7 +615,15 @@ export function ObjectTypeResourceGraph({
     return () => {
       active = false;
     };
-  }, [metricsAvailable, networkId, objectType.id, refreshVersion, reloadVersion, resourceScope, i18n?.language]);
+  }, [
+    metricsAvailable,
+    networkId,
+    objectType.id,
+    refreshVersion,
+    reloadVersion,
+    resourceScope,
+    i18n?.language,
+  ]);
 
   useEffect(() => {
     if (resourceScope !== "all" && section !== resourceScope) {
@@ -2190,13 +2208,22 @@ export function ObjectTypeResourceGraph({
         </div>
       </div>
 
-      <Modal open={!!viewAction} onCancel={() => setViewAction(undefined)} footer={null}
-        title={viewAction && t(`knowledgeNetwork.fixedAction_${viewAction.id.split(":")[1]}`)}>
+      <Modal
+        open={!!viewAction}
+        onCancel={() => setViewAction(undefined)}
+        footer={null}
+        title={viewAction && t(`knowledgeNetwork.fixedAction_${viewAction.id.split(":")[1]}`)}
+      >
         <Typography.Paragraph>{t("knowledgeNetwork.fixedInfo")}</Typography.Paragraph>
         <Descriptions column={1} bordered size="small">
           {viewAction?.parameters.map((item) => (
             <Descriptions.Item key={item.name} label={fixedInputLabel(item, false, t)}>
-              {item.name} · {item.type} · {t(item.required ? "knowledgeNetwork.fixedRequiredTag" : "knowledgeNetwork.fixedOptionalTag")}
+              {item.name} · {item.type} ·{" "}
+              {t(
+                item.required
+                  ? "knowledgeNetwork.fixedRequiredTag"
+                  : "knowledgeNetwork.fixedOptionalTag",
+              )}
             </Descriptions.Item>
           ))}
         </Descriptions>

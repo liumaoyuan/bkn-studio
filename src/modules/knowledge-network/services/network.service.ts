@@ -10,6 +10,7 @@ import {
   triggerBrowserDownload,
 } from "@/framework/download/file-download";
 import { http } from "@/framework/request/http";
+import { managedRoot } from "./managed-storage";
 import i18n from "@/app/locales/i18n";
 import { unwrapSingleEntryResponse, type SingleEntryResponse } from "@/framework/request/normalize";
 import type {
@@ -190,7 +191,10 @@ export async function getKnowledgeNetworkStatistics(
   return record ? mapKnowledgeNetwork(record).statistics : null;
 }
 
-export async function createKnowledgeNetwork(input: KnowledgeNetworkMutationPayload) {
+export async function createKnowledgeNetwork(
+  input: KnowledgeNetworkMutationPayload,
+  managedRequest?: string,
+) {
   if (useMock) {
     const nextRecord: KnowledgeNetworkRecord = {
       id: crypto.randomUUID(),
@@ -220,9 +224,12 @@ export async function createKnowledgeNetwork(input: KnowledgeNetworkMutationPayl
   }
 
   const response = await http.post<{ id: string }>(
-    "/bkn-backend/v1/knowledge-networks",
+    managedRequest
+      ? `${managedRoot}/networks?request_id=${managedRequest}`
+      : "/bkn-backend/v1/knowledge-networks",
     toBackendKnowledgeNetworkCreatePayload(input),
     {
+      skipErrorToast: Boolean(managedRequest),
       params: {
         validate_dependency: false,
       },
@@ -427,19 +434,44 @@ export async function importKnowledgeNetworkArchive(
   return submitNetworkImport(form, importMode, bindingPolicy);
 }
 
+export async function importManagedNetwork(
+  payload: Record<string, unknown>,
+  archive: File | null,
+  requestId: string,
+  target?: { name: string; identifier: string },
+) {
+  const body = target
+    ? { ...payload, id: target.identifier, code: target.identifier, name: target.name }
+    : payload;
+  if (useMock) return importKnowledgeNetwork(body, undefined, "detach");
+  const form = new FormData();
+  if (archive) form.append("file", archive);
+  return submitNetworkImport(archive ? form : body, undefined, "detach", { requestId, target });
+}
+
 async function submitNetworkImport(
   body: Record<string, unknown> | FormData,
   importMode: KnowledgeNetworkImportMode | undefined,
   bindingPolicy: KnowledgeNetworkBindingPolicy,
+  managed?: { requestId: string; target?: { name: string; identifier: string } },
 ) {
   const archive = body instanceof FormData;
   try {
     // Archive uploads default to overwrite on the server. Always ask for a conflict first.
     const response = await http.post<{ capabilities?: { skipped?: unknown[] } }>(
-      archive ? "/bkn-backend/v1/bkns" : "/bkn-backend/v1/knowledge-networks",
+      managed
+        ? managedRoot + (archive ? "/archives" : "/networks")
+        : archive
+          ? "/bkn-backend/v1/bkns"
+          : "/bkn-backend/v1/knowledge-networks",
       body,
       {
         params: {
+          ...(managed && {
+            request_id: managed.requestId,
+            target_id: managed.target?.identifier,
+            target_name: managed.target?.name,
+          }),
           binding_policy: bindingPolicy,
           import_mode: archive ? (importMode ?? "normal") : importMode,
           validate_dependency: false,
@@ -456,6 +488,7 @@ async function submitNetworkImport(
         response?: {
           data?: {
             error_code?: string;
+            code?: string;
             description?: string;
             error_details?: string;
             solution?: string;
@@ -463,7 +496,12 @@ async function submitNetworkImport(
         };
       }
     ).response?.data;
-    const { description, error_code: errorCode, error_details: details, solution } = response ?? {};
+    const {
+      description,
+      error_code: errorCode = response?.code,
+      error_details: details,
+      solution,
+    } = response ?? {};
 
     if (KNOWLEDGE_NETWORK_IMPORT_CONFLICT_ERROR_CODES.has(errorCode ?? "")) {
       throwImportConflict(description ?? i18n.t("knowledgeNetwork.importConflictTitle"));

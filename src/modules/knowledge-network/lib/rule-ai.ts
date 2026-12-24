@@ -61,7 +61,11 @@ export type RuleAiCatalog = {
 export type RuleAiSchema = {
   objectTypes: (Option & { properties: RulePropertyOption[] })[];
   relations: RuleRelationScopeSource[];
-  actionTypes: (Option & { parameters: string[]; inputs?: FixedParameter[]; objectTypeId?: string })[];
+  actionTypes: (Option & {
+    parameters: string[];
+    inputs?: FixedParameter[];
+    objectTypeId?: string;
+  })[];
   functions: (RuleAiCatalog["functions"][number] & { parameters: string[] })[];
 };
 
@@ -141,18 +145,26 @@ export function planRuleActions(
     }
     const targets: unknown = original
       ? ruleBranchActions(original).map((action) =>
-          action.kind === "execute_operation" && action.targetType === "action_type" ? action.actionTypeId : undefined)
-      : row.targetIds ?? (row.kind === "execute_operation" && !row.boxId ? [row.targetId] : []);
+          action.kind === "execute_operation" && action.targetType === "action_type"
+            ? action.actionTypeId
+            : undefined,
+        )
+      : (row.targetIds ?? (row.kind === "execute_operation" && !row.boxId ? [row.targetId] : []));
     if (!Array.isArray(targets) || !targets.length) throw problem();
     const targetIds = targets.map((id: unknown) => {
-      if (typeof id !== "string" || !id.startsWith("builtin:") ||
-          !catalog.actionTypes.some((item) => item.value === id)) throw problem();
+      if (
+        typeof id !== "string" ||
+        !id.startsWith("builtin:") ||
+        !catalog.actionTypes.some((item) => item.value === id)
+      )
+        throw problem();
       return id;
     });
     const prior = original ?? current.branches[index];
     const triggerEvent = row.triggerEvent ?? current.branches[0]?.triggerEvent ?? "change";
     if (triggerEvent !== "delete" && triggerEvent !== "change") throw problem();
-    const onlyOnEnter = row.onlyOnEnter ?? (prior?.objectTypeId === objectTypeId ? prior.onlyOnEnter : undefined);
+    const onlyOnEnter =
+      row.onlyOnEnter ?? (prior?.objectTypeId === objectTypeId ? prior.onlyOnEnter : undefined);
     if (onlyOnEnter !== undefined && typeof onlyOnEnter !== "boolean") throw problem();
     if (triggerEvent === "delete" && onlyOnEnter) throw problem();
     return { objectTypeId, targetIds, keepActionFrom, triggerEvent, onlyOnEnter };
@@ -170,17 +182,26 @@ export function applyRuleActionPlan(
   for (const [index, expected] of plan.entries()) {
     const branch: unknown = result.branches[index];
     if (!isObject(branch) || branch.objectTypeId !== expected.objectTypeId) return undefined;
-    const actions = expected.keepActionFrom !== undefined
-      ? ruleBranchActions(current.branches[expected.keepActionFrom - 1])
-      : branch.actions ?? [branch.action];
+    const actions =
+      expected.keepActionFrom !== undefined
+        ? ruleBranchActions(current.branches[expected.keepActionFrom - 1])
+        : (branch.actions ?? [branch.action]);
     if (!Array.isArray(actions) || actions.length !== expected.targetIds.length) return undefined;
     for (const [i, action] of actions.entries()) {
-      if (!isObject(action) || action.kind !== "execute_operation" || action.targetType !== "action_type" ||
-          actionTarget(action).targetId !== expected.targetIds[i]) return undefined;
+      if (
+        !isObject(action) ||
+        action.kind !== "execute_operation" ||
+        action.targetType !== "action_type" ||
+        actionTarget(action).targetId !== expected.targetIds[i]
+      )
+        return undefined;
     }
     branches.push({
-      objectTypeId: branch.objectTypeId, condition: branch.condition, actions,
-      triggerEvent: expected.triggerEvent, onlyOnEnter: expected.onlyOnEnter ?? branch.onlyOnEnter,
+      objectTypeId: branch.objectTypeId,
+      condition: branch.condition,
+      actions,
+      triggerEvent: expected.triggerEvent,
+      onlyOnEnter: expected.onlyOnEnter ?? branch.onlyOnEnter,
     });
   }
   return { ...result, branches };
@@ -315,16 +336,32 @@ export function parseRuleAiDraft(result: JsonObject, schema: RuleAiSchema, t: Ru
   }
 
   function source(
-    value: unknown, subjectId: string, targetId?: string, scopes: RuleScopeOption[] = [],
+    value: unknown,
+    subjectId: string,
+    targetId?: string,
+    scopes: RuleScopeOption[] = [],
   ): RuleActionValueSource {
     if (!isObject(value)) invalid();
     if (value.kind === "branch_instance") {
       if (!isObject(value.scope)) invalid();
       const path = value.scope;
-      const owner = scopeOf(scopes, path.object_type_id, path.relation_type_id, path.relation_direction);
-      return { kind: value.kind, scope: owner.relationTypeId && owner.relationDirection ? {
-        object_type_id: owner.objectTypeId, relation_type_id: owner.relationTypeId, relation_direction: owner.relationDirection,
-      } : { object_type_id: owner.objectTypeId } };
+      const owner = scopeOf(
+        scopes,
+        path.object_type_id,
+        path.relation_type_id,
+        path.relation_direction,
+      );
+      return {
+        kind: value.kind,
+        scope:
+          owner.relationTypeId && owner.relationDirection
+            ? {
+                object_type_id: owner.objectTypeId,
+                relation_type_id: owner.relationTypeId,
+                relation_direction: owner.relationDirection,
+              }
+            : { object_type_id: owner.objectTypeId },
+      };
     }
     if (value.kind === "const" && scalar(value.value)) return { kind: "const", value: value.value };
     if (
@@ -334,12 +371,18 @@ export function parseRuleAiDraft(result: JsonObject, schema: RuleAiSchema, t: Ru
       if (value.kind === "instance_property" && value.scope !== undefined) {
         if (!isObject(value.scope)) invalid();
         const path = value.scope;
-        const owner = scopeOf(scopes, path.object_type_id, path.relation_type_id, path.relation_direction);
+        const owner = scopeOf(
+          scopes,
+          path.object_type_id,
+          path.relation_type_id,
+          path.relation_direction,
+        );
         if (!owner.relationTypeId || !owner.relationDirection) invalid();
         const field = resolveProperty(propertiesOf(owner.objectTypeId), value.property);
         if (!field) unknownReference(value.property);
         return {
-          kind: "instance_property", property: field.name,
+          kind: "instance_property",
+          property: field.name,
           scope: {
             object_type_id: owner.objectTypeId,
             relation_type_id: owner.relationTypeId,
@@ -469,7 +512,11 @@ export function parseRuleAiDraft(result: JsonObject, schema: RuleAiSchema, t: Ru
     const { objectTypeId } = branch;
     if (typeof objectTypeId !== "string" || !isObject(branch.condition)) invalid();
     if (branch.onlyOnEnter !== undefined && typeof branch.onlyOnEnter !== "boolean") invalid();
-    if (branch.triggerEvent !== undefined && !["change", "delete"].includes(String(branch.triggerEvent))) invalid();
+    if (
+      branch.triggerEvent !== undefined &&
+      !["change", "delete"].includes(String(branch.triggerEvent))
+    )
+      invalid();
     const scopes = buildRuleScopeOptions(objectTypeId, schema.relations);
     const steps = rows(branch.actions ?? [branch.action]);
     if (!steps.length || (branch.actions !== undefined && branch.action !== undefined)) invalid();
@@ -485,7 +532,8 @@ export function parseRuleAiDraft(result: JsonObject, schema: RuleAiSchema, t: Ru
   });
   const error = validateRuleBranches(branches, {
     relations: schema.relations,
-    propertiesOf, t,
+    propertiesOf,
+    t,
     actionTypes: schema.actionTypes.map((item) => ({ ...item, inputs: item.inputs ?? [] })),
   });
   if (error) throw new Error(error);

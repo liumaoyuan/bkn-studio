@@ -2448,9 +2448,7 @@ describe("OntologyCopilotDrawer", () => {
     fireEvent.click(screen.getByText(i18n.t("knowledgeNetwork.copilotGenerate")));
 
     await waitFor(() => expect(screen.getByText("2 条关系")).toBeInTheDocument());
-    fireEvent.click(
-      screen.getByLabelText(`${i18n.t("knowledgeNetwork.copilotDelete")} 关联`),
-    );
+    fireEvent.click(screen.getByLabelText(`${i18n.t("knowledgeNetwork.copilotDelete")} 关联`));
 
     await waitFor(() => expect(screen.getByText("1 条关系")).toBeInTheDocument());
   });

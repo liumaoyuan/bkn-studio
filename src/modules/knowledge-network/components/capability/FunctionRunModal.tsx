@@ -121,7 +121,9 @@ export function FunctionRunModal({ networkId, record, onClose }: FunctionRunModa
         {invalid && <Alert type="error" showIcon message={invalid} />}
         <Typography.Text
           type="secondary"
-          copyable={{ text: JSON.stringify(functionToolCall(record, networkId, template), null, 2) }}
+          copyable={{
+            text: JSON.stringify(functionToolCall(record, networkId, template), null, 2),
+          }}
         >
           {t("knowledgeNetwork.functionRunCopy")}
         </Typography.Text>
@@ -130,11 +132,24 @@ export function FunctionRunModal({ networkId, record, onClose }: FunctionRunModa
             showIcon
             type={result.ok ? "success" : "error"}
             message={
-              t(result.ok ? "knowledgeNetwork.functionRunSuccess" : "knowledgeNetwork.functionRunFailed") +
-              " (" + result.ms + " ms)"
+              t(
+                result.ok
+                  ? "knowledgeNetwork.functionRunSuccess"
+                  : "knowledgeNetwork.functionRunFailed",
+              ) +
+              " (" +
+              result.ms +
+              " ms)"
             }
             description={
-              <pre style={{ maxHeight: 260, overflow: "auto", whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}>
+              <pre
+                style={{
+                  maxHeight: 260,
+                  overflow: "auto",
+                  whiteSpace: "pre-wrap",
+                  overflowWrap: "anywhere",
+                }}
+              >
                 {result.output}
               </pre>
             }

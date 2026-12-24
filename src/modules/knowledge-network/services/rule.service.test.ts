@@ -36,12 +36,21 @@ describe("rule.service · request payloads", () => {
   });
 
   it("round-trips all actions and keeps their order through list and edit", async () => {
-    const { listKnowledgeNetworkRules, updateKnowledgeNetworkRule } = await import("./rule.service");
-    const actions = ["builtin:update_instance:order", "builtin:create_instance:alert"].map((id) => ({
-      kind: "execute_operation", target_type: "action_type", action_type_id: id,
-      parameters: [{ name: "id", value: { kind: "instance_property", property: "id" } }],
-    }));
-    const branch = { object_type_id: "order", condition: { field: "id", operation: "exist" }, actions };
+    const { listKnowledgeNetworkRules, updateKnowledgeNetworkRule } =
+      await import("./rule.service");
+    const actions = ["builtin:update_instance:order", "builtin:create_instance:alert"].map(
+      (id) => ({
+        kind: "execute_operation",
+        target_type: "action_type",
+        action_type_id: id,
+        parameters: [{ name: "id", value: { kind: "instance_property", property: "id" } }],
+      }),
+    );
+    const branch = {
+      object_type_id: "order",
+      condition: { field: "id", operation: "exist" },
+      actions,
+    };
     getMock.mockResolvedValueOnce({ data: { entries: [{ id: "r", branches: [branch] }] } });
     const { entries } = await listKnowledgeNetworkRules("kn");
     expect(entries[0].branches[0].additionalActions).toHaveLength(1);

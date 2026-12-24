@@ -105,17 +105,27 @@ describe("RuleRunLogsPanel", () => {
   it("switches to a whole chain and explains a suppressed repeat", async () => {
     const root = { ...LOGS[0], chainId: "root", depth: 1 };
     const child = {
-      ...root, id: "log-3", ruleId: "rule-2", ruleName: "Related rule", depth: 2,
-      parentRunId: root.id, status: "skipped", skipReason: "duplicate_rule_instance",
+      ...root,
+      id: "log-3",
+      ruleId: "rule-2",
+      ruleName: "Related rule",
+      depth: 2,
+      parentRunId: root.id,
+      status: "skipped",
+      skipReason: "duplicate_rule_instance",
     };
-    listRunLogsMock.mockResolvedValueOnce({ entries: [root], totalCount: 1 })
+    listRunLogsMock
+      .mockResolvedValueOnce({ entries: [root], totalCount: 1 })
       .mockResolvedValue({ entries: [root, child], totalCount: 2 });
     render(<RuleRunLogsPanel networkId="kn-1" ruleId="rule-1" />);
     fireEvent.click(await screen.findByRole("button", { name: /knowledgeNetwork.chainView/ }));
     expect(await screen.findByText(/Related rule/)).toBeTruthy();
     expect(screen.getByText("knowledgeNetwork.chainSkip_duplicate_rule_instance")).toBeTruthy();
     expect(listRunLogsMock).toHaveBeenLastCalledWith(
-      "kn-1", "rule-1", expect.objectContaining({ chainId: "root", page: 1 }), { skipErrorToast: true },
+      "kn-1",
+      "rule-1",
+      expect.objectContaining({ chainId: "root", page: 1 }),
+      { skipErrorToast: true },
     );
   });
 

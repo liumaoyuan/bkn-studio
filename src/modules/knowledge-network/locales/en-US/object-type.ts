@@ -183,8 +183,7 @@ export const objecttypePart = {
   objectTypeDetailTabRelated: "Related",
   objectTypeListView: "List",
   objectTypeGraphView: "Graph",
-  objectTypeGraphSummary:
-    "{{relations}} relations · {{metrics}} metrics · {{actions}} actions",
+  objectTypeGraphSummary: "{{relations}} relations · {{metrics}} metrics · {{actions}} actions",
   objectTypeGraphAll: "All",
   objectTypeGraphRelations: "Relation types",
   objectTypeGraphMetrics: "Metrics",
@@ -228,8 +227,7 @@ export const objecttypePart = {
   objectTypeGraphActionExecution: "Execute · {{type}}",
   objectTypeGraphActionImpact: "Impact · {{object}}",
   objectTypeGraphActionNoCondition: "No additional condition",
-  objectTypeGraphActionDetailLoadError:
-    'Failed to load details for action "{{name}}": {{message}}',
+  objectTypeGraphActionDetailLoadError: 'Failed to load details for action "{{name}}": {{message}}',
   objectTypeGraphActionDetailUnavailable: "The action detail API returned no data",
   objectTypeGraphActionNoAffectedObject: "Not declared",
   objectTypeGraphActionNoAffectDescription: "No impact details",

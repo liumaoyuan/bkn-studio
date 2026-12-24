@@ -41,7 +41,9 @@ export function applyFunctionAiMetadata(
     if (!path || value === undefined) {
       return;
     }
-    const reviewed = result.fillMode === "reviewed-parameters" && (path === paths.inputs || path === paths.outputs);
+    const reviewed =
+      result.fillMode === "reviewed-parameters" &&
+      (path === paths.inputs || path === paths.outputs);
     if (result.fillMode && !reviewed && !isBlankFormValue(form.getFieldValue(path))) {
       return;
     }

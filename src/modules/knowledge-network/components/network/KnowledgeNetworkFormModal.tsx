@@ -6,7 +6,7 @@
  */
 
 import { Form, Input, Modal } from "antd";
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import type {
@@ -41,6 +41,7 @@ export function KnowledgeNetworkFormModal({
 }: KnowledgeNetworkFormModalProps) {
   const { t } = useTranslation();
   const [form] = Form.useForm<FormValues>();
+  const [submitting, setSubmitting] = useState(false);
 
   useEffect(() => {
     if (!open) {
@@ -71,12 +72,12 @@ export function KnowledgeNetworkFormModal({
       destroyOnHidden
       okText={mode === "create" ? t("common.create") : t("common.save")}
       onCancel={handleCancel}
-      onOk={() => {
-        void form.validateFields().then(async (values) => {
-          await onSubmit(buildPayload(values));
-          form.resetFields();
-        });
-      }}
+      onOk={() => form.submit()}
+      confirmLoading={submitting}
+      closable={!submitting}
+      maskClosable={!submitting}
+      keyboard={!submitting}
+      cancelButtonProps={{ disabled: submitting }}
       open={open}
       rootClassName={styles.businessModal}
       title={
@@ -88,11 +89,17 @@ export function KnowledgeNetworkFormModal({
         className={styles.form}
         form={form}
         layout="vertical"
-        onFinish={(values) => {
-          void (async () => {
+        onFinish={async (values) => {
+          if (submitting) return;
+          setSubmitting(true);
+          try {
             await onSubmit(buildPayload(values));
             form.resetFields();
-          })();
+          } catch {
+            // The caller displays the service error. Keep input for retry.
+          } finally {
+            setSubmitting(false);
+          }
         }}
       >
         <Form.Item

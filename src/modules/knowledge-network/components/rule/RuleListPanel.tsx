@@ -186,14 +186,16 @@ export function RuleListPanel({ networkId, networkName, onRulesChanged }: RuleLi
         title: t("knowledgeNetwork.ruleActionKindColumnLabel"),
         width: 200,
         render: (_value, record) => {
-          const actions = new Map((record.branches ?? []).flatMap(ruleBranchActions).flatMap((action) => {
-            if (!action) return [];
-            const id = action.kind === "execute_operation" ? action.actionTypeId : undefined;
-            const label = id?.startsWith("builtin:")
-              ? fixedActionLabel(id, t, objectTypeNames[id.split(":")[2]])
-              : t(RULE_ACTION_KIND_LABEL_KEYS[action.kind]);
-            return [[label, action.kind] as const];
-          }));
+          const actions = new Map(
+            (record.branches ?? []).flatMap(ruleBranchActions).flatMap((action) => {
+              if (!action) return [];
+              const id = action.kind === "execute_operation" ? action.actionTypeId : undefined;
+              const label = id?.startsWith("builtin:")
+                ? fixedActionLabel(id, t, objectTypeNames[id.split(":")[2]])
+                : t(RULE_ACTION_KIND_LABEL_KEYS[action.kind]);
+              return [[label, action.kind] as const];
+            }),
+          );
           if (!actions.size) return "--";
           return (
             <Space size={[0, 4]} wrap>

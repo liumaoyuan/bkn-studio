@@ -37,16 +37,25 @@ vi.mock("../../services/action-type.service", () => ({
         type: "string",
       })),
     },
-    { id: "builtin:delete_instance:orders", object_type_id: "orders", object_type_name: "Orders",
-      parameters: [{ name: "order_id", required: true, primary_key: true, type: "string" }] },
+    {
+      id: "builtin:delete_instance:orders",
+      object_type_id: "orders",
+      object_type_name: "Orders",
+      parameters: [{ name: "order_id", required: true, primary_key: true, type: "string" }],
+    },
   ]),
 }));
 
 beforeAll(() => {
   Object.defineProperty(window, "matchMedia", {
     configurable: true,
-    value: () => ({ matches: false, addListener: vi.fn(), removeListener: vi.fn(),
-      addEventListener: vi.fn(), removeEventListener: vi.fn() }),
+    value: () => ({
+      matches: false,
+      addListener: vi.fn(),
+      removeListener: vi.fn(),
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+    }),
   });
 });
 
@@ -86,7 +95,9 @@ it("pins global actions and switches the table to one object type at a time", as
 it("shows every input and required marker without opening the drawer", async () => {
   render(<ActionTypeListPanel networkId="network-1" />);
   fireEvent.click(await screen.findByRole("button", { name: /Orders/ }));
-  const row = within(screen.getByText("knowledgeNetwork.fixedAction_create_instance").closest("tr")!);
+  const row = within(
+    screen.getByText("knowledgeNetwork.fixedAction_create_instance").closest("tr")!,
+  );
   for (const label of ["amount", "status", "customer", "address", "owner *", "notes"]) {
     expect(row.getByText(label)).toBeTruthy();
   }

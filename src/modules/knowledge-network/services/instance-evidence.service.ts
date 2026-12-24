@@ -116,8 +116,7 @@ async function findIngestedRecord(
       result.items.find((record) => record.run_id === runId) ??
       result.items.find(
         (record) =>
-          payloadText(record, "filename") === fileName ||
-          record.source_object === fileName,
+          payloadText(record, "filename") === fileName || record.source_object === fileName,
       );
     if (match) return match;
     if (result.items.length === 0 || page * RECORD_PAGE_SIZE >= result.total) {
@@ -165,17 +164,11 @@ export async function uploadInstanceEvidenceImages(
       templateCode: "media_standard",
     });
     const run = await waitForRun(space.id, queued.id, wait);
-    const record = await findIngestedRecord(
-      space.id,
-      dataset.id,
-      run.id,
-      file.name,
-    );
+    const record = await findIngestedRecord(space.id, dataset.id, run.id, file.name);
     if (!record) {
       throw new Error(`图片已入库，但未找到记录：${file.name}`);
     }
-    const title =
-      payloadText(record, "filename") || record.source_object || file.name;
+    const title = payloadText(record, "filename") || record.source_object || file.name;
     const mount = await instanceMountService.create({
       source_space_id: space.id,
       source_space_name: space.name,
@@ -206,4 +199,3 @@ export async function uploadInstanceEvidenceImages(
   }
   return created;
 }
-

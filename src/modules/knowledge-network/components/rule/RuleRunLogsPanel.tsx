@@ -83,7 +83,11 @@ function RunLogDetail({ log }: { log: RuleRunLog }) {
         {
           key: "parent",
           label: t("knowledgeNetwork.chainParent"),
-          children: log.parentRunId ? <Typography.Text copyable>{log.parentRunId}</Typography.Text> : "--",
+          children: log.parentRunId ? (
+            <Typography.Text copyable>{log.parentRunId}</Typography.Text>
+          ) : (
+            "--"
+          ),
         },
         {
           key: "triggerId",
@@ -123,11 +127,14 @@ function RunLogDetail({ log }: { log: RuleRunLog }) {
             <>
               {log.actionResults?.map((step, index) => (
                 <div key={index} style={{ marginBottom: 6 }}>
-                  <StatusTag status={step.status} />
-                  #{index + 1} · {fixedActionLabel(step.actionTypeId, t)}
+                  <StatusTag status={step.status} />#{index + 1} ·{" "}
+                  {fixedActionLabel(step.actionTypeId, t)}
                   {step.error && <Typography.Text type="danger"> · {step.error}</Typography.Text>}
                   {step.warnings?.includes("previous_action_failed") && (
-                    <Typography.Text type="secondary"> · {t("knowledgeNetwork.rulePreviousActionFailed")}</Typography.Text>
+                    <Typography.Text type="secondary">
+                      {" "}
+                      · {t("knowledgeNetwork.rulePreviousActionFailed")}
+                    </Typography.Text>
                   )}
                 </div>
               ))}
@@ -172,7 +179,9 @@ export function RuleRunLogsPanel({ networkId, ruleId }: RuleRunLogsPanelProps) {
     setTotal(0);
   }, []);
 
-  useEffect(() => { viewChain(); }, [networkId, ruleId, viewChain]);
+  useEffect(() => {
+    viewChain();
+  }, [networkId, ruleId, viewChain]);
 
   useEffect(() => {
     if (!networkId || !ruleId) {
@@ -214,18 +223,31 @@ export function RuleRunLogsPanel({ networkId, ruleId }: RuleRunLogsPanelProps) {
         width: 220,
         render: (_, record) => (
           <div>
-            {chainId && <div>{record.ruleName || record.ruleId} · {record.objectTypeId}</div>}
+            {chainId && (
+              <div>
+                {record.ruleName || record.ruleId} · {record.objectTypeId}
+              </div>
+            )}
             {chainId ? (
               <Tag>{t("knowledgeNetwork.chainLevel", { depth: record.depth ?? 1 })}</Tag>
             ) : record.chainId ? (
-              <Button type="link" size="small" onClick={() => viewChain(record.chainId)} title={record.chainId}>
-                {t("knowledgeNetwork.chainLevel", { depth: record.depth ?? 1 })} · {t("knowledgeNetwork.chainView")}
+              <Button
+                type="link"
+                size="small"
+                onClick={() => viewChain(record.chainId)}
+                title={record.chainId}
+              >
+                {t("knowledgeNetwork.chainLevel", { depth: record.depth ?? 1 })} ·{" "}
+                {t("knowledgeNetwork.chainView")}
               </Button>
-            ) : "--"}
+            ) : (
+              "--"
+            )}
             {chainId && (
               <div>
                 <Typography.Text type="secondary">
-                  {record.parentRunId && record.parentRunId.slice(-8) + " → "}{record.id.slice(-8)}
+                  {record.parentRunId && record.parentRunId.slice(-8) + " → "}
+                  {record.id.slice(-8)}
                 </Typography.Text>
               </div>
             )}
@@ -246,11 +268,13 @@ export function RuleRunLogsPanel({ networkId, ruleId }: RuleRunLogsPanelProps) {
         width: 110,
         render: (value: RuleRunLog["triggerEvent"]) => (
           <Tag color={value === "delete" ? "red" : value === "create" ? "blue" : "purple"}>
-            {value === "manual" ? t("knowledgeNetwork.chainManual") : value === "delete"
-              ? t("knowledgeNetwork.ruleRunLogTriggerDelete")
-              : value === "create"
-              ? t("knowledgeNetwork.ruleRunLogTriggerCreate")
-              : t("knowledgeNetwork.ruleRunLogTriggerUpdate")}
+            {value === "manual"
+              ? t("knowledgeNetwork.chainManual")
+              : value === "delete"
+                ? t("knowledgeNetwork.ruleRunLogTriggerDelete")
+                : value === "create"
+                  ? t("knowledgeNetwork.ruleRunLogTriggerCreate")
+                  : t("knowledgeNetwork.ruleRunLogTriggerUpdate")}
           </Tag>
         ),
       },
@@ -273,7 +297,11 @@ export function RuleRunLogsPanel({ networkId, ruleId }: RuleRunLogsPanelProps) {
           <>
             <StatusTag status={value} />
             {record.skipReason && (
-              <div>{t("knowledgeNetwork.chainSkip_" + record.skipReason, { defaultValue: record.skipReason })}</div>
+              <div>
+                {t("knowledgeNetwork.chainSkip_" + record.skipReason, {
+                  defaultValue: record.skipReason,
+                })}
+              </div>
             )}
           </>
         ),
@@ -310,7 +338,11 @@ export function RuleRunLogsPanel({ networkId, ruleId }: RuleRunLogsPanelProps) {
         <Alert
           type="info"
           message={<Typography.Text copyable>{chainId}</Typography.Text>}
-          action={<Button size="small" onClick={() => viewChain()}>{t("knowledgeNetwork.chainBack")}</Button>}
+          action={
+            <Button size="small" onClick={() => viewChain()}>
+              {t("knowledgeNetwork.chainBack")}
+            </Button>
+          }
         />
       )}
       {error ? (

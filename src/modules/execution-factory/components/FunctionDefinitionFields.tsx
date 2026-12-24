@@ -46,11 +46,23 @@ export function FunctionDefinitionFields({
   const { message } = useAppServices();
   const form = Form.useFormInstance();
 
-  const sandboxTemplate = sandboxNetworkId ? () => {
-    const inputs: { name?: string; required?: boolean }[] = form.getFieldValue(inputsNamePath) ?? [];
-    return JSON.stringify(Object.fromEntries(inputs.filter((input) => input?.name && (input.name === "kn_id" || input.required !== false))
-      .map(({ name }) => [name, name === "kn_id" ? sandboxNetworkId : null])), null, 2);
-  } : undefined;
+  const sandboxTemplate = sandboxNetworkId
+    ? () => {
+        const inputs: { name?: string; required?: boolean }[] =
+          form.getFieldValue(inputsNamePath) ?? [];
+        return JSON.stringify(
+          Object.fromEntries(
+            inputs
+              .filter(
+                (input) => input?.name && (input.name === "kn_id" || input.required !== false),
+              )
+              .map(({ name }) => [name, name === "kn_id" ? sandboxNetworkId : null]),
+          ),
+          null,
+          2,
+        );
+      }
+    : undefined;
 
   const applyMetadata = (result: Extract<FunctionAiApplyResult, { type: "metadata" }>) => {
     const applied = applyFunctionAiMetadata(form, result, {

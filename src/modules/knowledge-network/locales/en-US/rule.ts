@@ -23,7 +23,8 @@ export const rulePart = {
   fixedReview: "Review inputs",
   fixedConfirm: "Confirm and run",
   fixedRunWarning: "This will write data. Instance changes may trigger enabled rules.",
-  fixedDeleteWarning: "This permanently deletes the instance identified by the supplied keys and may trigger rules.",
+  fixedDeleteWarning:
+    "This permanently deletes the instance identified by the supplied keys and may trigger rules.",
   fixedRunSuccess: "Action executed",
   fixedChanged: "Values changed after the write. Check final values for {{fields}}.",
   fixedPending: "Final values are unconfirmed. Query the instance later before writing again.",
@@ -52,8 +53,10 @@ export const rulePart = {
   linkWriteSide: "Check the write side for this direct relation",
   linkWriteSource: "Update source properties from target",
   linkWriteTarget: "Update target properties from source",
-  linkDirect: "Direct links replace mapped properties on the selected side. Primary keys are protected. Choose a side if both values are populated and writable.",
-  linkIndirect: "Insert mapped values from both endpoints into the backing resource. Skip an existing matching row.",
+  linkDirect:
+    "Direct links replace mapped properties on the selected side. Primary keys are protected. Choose a side if both values are populated and writable.",
+  linkIndirect:
+    "Insert mapped values from both endpoints into the backing resource. Skip an existing matching row.",
   fixedInput_id: "ID",
   fixedInput_name: "Name",
   fixedInput_data_source: "Data source",
@@ -76,7 +79,8 @@ export const rulePart = {
   fixedUnavailable: "Retired action",
   fixedUpdateFields: "Select one or more properties to update",
   fixedSubjectKey: "Current instance key",
-  fixedBranchFieldInvalid: "Select a field from this branch. {{property}} is no longer in its conditions.",
+  fixedBranchFieldInvalid:
+    "Select a field from this branch. {{property}} is no longer in its conditions.",
   fixedOptional: "Optional inputs",
   fixedSearch: "Search actions",
   fixedObjectSearch: "Search object types by name or ID",
@@ -94,7 +98,8 @@ export const rulePart = {
   ruleAiModel: "Model",
   ruleAiRequest: "Rule requirements",
   ruleAiChanges: "Requested changes",
-  ruleAiNetworkHint: "{{count}} object types available. AI can map inputs to multiple ordered actions per branch.",
+  ruleAiNetworkHint:
+    "{{count}} object types available. AI can map inputs to multiple ordered actions per branch.",
   ruleAiGeneratePlaceholder:
     "Describe when the rule should match “{{name}}” and what should happen in each branch.",
   ruleAiEditPlaceholder:
@@ -108,11 +113,16 @@ export const rulePart = {
     "“{{subject}}” cannot directly reference “{{fields}}”. Review the adjusted message before applying.",
   ruleAiUnavailableValue: "(property unavailable)",
   ruleAiWorking: "Drafting a rule from the current network and form…",
-  ruleAiRelatedRules: "Enabled rules that may run if their conditions match the written object and event include {{names}}.",
-  ruleAiRelatedUnavailable: "Could not load existing rules. Review possible cascades before saving.",
-  ruleAiCascadeHint: "Instance changes may trigger other rules. Check the conditions and written fields.",
-  ruleAiRepeatHint: "A branch repeats an action with identical inputs. Check whether it should run twice.",
-  ruleDeleteConditionInvalid: "All branches need the same event. Delete triggers support only comparisons, existence and null checks on the subject.",
+  ruleAiRelatedRules:
+    "Enabled rules that may run if their conditions match the written object and event include {{names}}.",
+  ruleAiRelatedUnavailable:
+    "Could not load existing rules. Review possible cascades before saving.",
+  ruleAiCascadeHint:
+    "Instance changes may trigger other rules. Check the conditions and written fields.",
+  ruleAiRepeatHint:
+    "A branch repeats an action with identical inputs. Check whether it should run twice.",
+  ruleDeleteConditionInvalid:
+    "All branches need the same event. Delete triggers support only comparisons, existence and null checks on the subject.",
   ruleAiReview:
     "Applying replaces the form’s name, description and all branches. Review branch order and actions before saving.",
   ruleAiRetry: "Regenerate",
@@ -126,8 +136,7 @@ export const rulePart = {
     "The model returned an incomplete or invalid rule. Clarify the conditions and actions and try again.",
   ruleAiUnknown: "Could not verify “{{value}}” in this network. Check the reference and try again.",
   workspaceRules: "Rules",
-  ruleListDescription:
-    "Actions run in order for the first matching branch.",
+  ruleListDescription: "Actions run in order for the first matching branch.",
   ruleUsageTipLabel: "How this is used",
   ruleCreateAction: "New rule",
   ruleCreateSubmit: "Create",
@@ -138,8 +147,10 @@ export const rulePart = {
   ruleBranchesLabel: "Branches (top to bottom; the first match runs its action)",
   ruleBranchesRequired: "Add at least one branch",
   ruleOnlyOnEnter: "Trigger only when the condition becomes true",
-  ruleOnlyOnEnterHint: "Matching new instances still trigger the action. Updates that keep the condition true do not repeat it. Manual execution is unaffected.",
-  ruleTransitionUnsupported: "This option supports equality, inequality, numeric comparisons, existence and null checks on the current object only.",
+  ruleOnlyOnEnterHint:
+    "Matching new instances still trigger the action. Updates that keep the condition true do not repeat it. Manual execution is unaffected.",
+  ruleTransitionUnsupported:
+    "This option supports equality, inequality, numeric comparisons, existence and null checks on the current object only.",
   ruleBranchLabel: "Branch {{index}}",
   ruleBranchAdd: "Add branch",
   ruleBranchRemove: "Remove branch",
@@ -159,7 +170,8 @@ export const rulePart = {
   ruleBranchSubjectChangeConfirm: "Continue",
   ruleAddAction: "Add action",
   ruleRemoveAction: "Remove action",
-  ruleActionOrderHint: "Actions run in order using values from the original match. Failure skips later actions without rolling back earlier writes.",
+  ruleActionOrderHint:
+    "Actions run in order using values from the original match. Failure skips later actions without rolling back earlier writes.",
   rulePreviousActionFailed: "Skipped because a previous action failed",
   ruleActionLabel: "Action",
   ruleActionRequired: "Configure the branch action",

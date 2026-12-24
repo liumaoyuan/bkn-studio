@@ -144,7 +144,7 @@ services/
 | 对象类   | `ObjectTypeFormScene` / `ObjectTypeDetailScene`      | `.../object-types/create`            |
 | 概念分组 | `ConceptGroupFormScene` / `ConceptGroupDetailScene`  | `.../concept-groups/create`          |
 | 关系类   | `RelationTypeFormScene` / `RelationTypeMappingScene` | `.../relation-types/create`          |
-| 行动类   | `ActionTypeListPanel` / `RuleActionEditor`   | `.../action-types`            |
+| 行动类   | `ActionTypeListPanel` / `RuleActionEditor`           | `.../action-types`                   |
 | 对象指标 | `ObjectMetricFormScene` / `ObjectMetricDetailScene`  | `.../metrics/create`                 |
 
 ## 开发 Mock

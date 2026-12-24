@@ -105,6 +105,7 @@ type ObjectTypeDataAttributeEditorProps = {
   basicValue: ObjectTypeBasicInfo;
   catalogId?: string;
   catalogs: ObjectResourceCatalog[];
+  managedStorage?: boolean;
   checkingSource: boolean;
   dataProperties: ObjectTypeDataProperty[];
   dataSource?: ObjectTypeDataSource;
@@ -250,6 +251,7 @@ export const ObjectTypeDataAttributeEditor = forwardRef<
     catalogId,
     catalogs,
     checkingSource,
+    managedStorage,
     dataProperties,
     dataSource,
     logicPropertyNames = [],
@@ -303,7 +305,7 @@ export const ObjectTypeDataAttributeEditor = forwardRef<
 
   const logicNameSet = useMemo(() => new Set(logicPropertyNames), [logicPropertyNames]);
 
-  const selectedResource = dataSource;
+  const selectedResource = managedStorage ? undefined : dataSource;
   const resourceSchema = selectedResource?.schema || viewSchema;
   const schemas = catalogs.find((catalog) => catalog.id === catalogId)?.schemas ?? [];
 
@@ -590,7 +592,33 @@ export const ObjectTypeDataAttributeEditor = forwardRef<
             reject(new Error("Import in progress"));
             return;
           }
-          const result = validateObjectTypeDataProperties(dataProperties);
+          let properties = dataProperties;
+          if (
+            managedStorage &&
+            !dataSource &&
+            properties.some((p) => p.name.trim() && p.displayName.trim())
+          ) {
+            if (!properties.some((p) => p.primaryKey)) {
+              let name = "bkn_instance_id";
+              while (properties.some((p) => p.name === name)) name += "_";
+              properties = [
+                ...properties,
+                {
+                  name,
+                  displayName: t("knowledgeNetwork.storageAutoKey"),
+                  type: "string",
+                  primaryKey: true,
+                  displayKey: false,
+                  incrementalKey: false,
+                },
+              ];
+            }
+            if (!properties.some((p) => p.displayKey)) {
+              const first = properties.find((p) => p.primaryKey);
+              properties = properties.map((p) => ({ ...p, displayKey: p === first }));
+            }
+          }
+          const result = validateObjectTypeDataProperties(properties);
           if (!result.valid) {
             setAlertMessage(t(`knowledgeNetwork.${result.messageKey}`));
             reject(new Error(result.messageKey));
@@ -604,7 +632,7 @@ export const ObjectTypeDataAttributeEditor = forwardRef<
           });
         }),
     }),
-    [dataProperties, dataSource, importing, t],
+    [dataProperties, dataSource, importing, managedStorage, t],
   );
 
   const handleSelectResource = async (view: ObjectTypeDataSource) => {
@@ -1106,67 +1134,71 @@ export const ObjectTypeDataAttributeEditor = forwardRef<
         </div>
       </div>
 
-      <div className={styles.mappingToolbar}>
-        <Button
-          disabled={checkingSource}
-          icon={<TableOutlined />}
-          loading={importing}
-          onClick={() => setResourceModalOpen(true)}
-        >
-          {t("knowledgeNetwork.objectTypeCreateFromResource")}
-        </Button>
-        {selectedResource && syncStatus && (
-          <span className={styles.mappingSummary}>{syncStatus}</span>
-        )}
-        {selectedResource ? (
-          <span className={styles.mappingSummary} title={selectedResource.id}>
-            {resourceSchema && `${resourceSchema} / `}
-            {selectedResource.name || selectedResource.id} · {selectedResource.id}
-          </span>
-        ) : checkingSource ? (
-          <span className={styles.mappingSummary}>
-            {t("knowledgeNetwork.objectTypeCheckingResource")}
-          </span>
-        ) : sourceError || !catalogs.length ? (
-          <span className={styles.resourceError}>
-            {sourceError || t("knowledgeNetwork.objectTypeNoTargetCatalog")}
-            <Button type="link" onClick={onRetrySource}>
-              {t("common.retry")}
-            </Button>
-          </span>
-        ) : (
-          <>
-            <span className={styles.mappingSummary}>
-              {t("knowledgeNetwork.objectTypePendingResource", {
-                name: basicValue.name,
-                id: basicValue.id,
-              })}
+      {managedStorage ? (
+        <div className={styles.mappingToolbar}>{t("knowledgeNetwork.storageHint")}</div>
+      ) : (
+        <div className={styles.mappingToolbar}>
+          <Button
+            disabled={checkingSource}
+            icon={<TableOutlined />}
+            loading={importing}
+            onClick={() => setResourceModalOpen(true)}
+          >
+            {t("knowledgeNetwork.objectTypeCreateFromResource")}
+          </Button>
+          {selectedResource && syncStatus && (
+            <span className={styles.mappingSummary}>{syncStatus}</span>
+          )}
+          {selectedResource ? (
+            <span className={styles.mappingSummary} title={selectedResource.id}>
+              {resourceSchema && `${resourceSchema} / `}
+              {selectedResource.name || selectedResource.id} · {selectedResource.id}
             </span>
-            <Select
-              aria-label={t("knowledgeNetwork.objectTypeSelectTargetCatalog")}
-              className={styles.catalogSelect}
-              onChange={onCatalogChange}
-              options={catalogs.map((item) => ({ label: item.name, value: item.id }))}
-              optionFilterProp="label"
-              placeholder={t("knowledgeNetwork.objectTypeSelectTargetCatalog")}
-              showSearch
-              value={catalogId}
-            />
-            {schemas.length > 0 && (
+          ) : checkingSource ? (
+            <span className={styles.mappingSummary}>
+              {t("knowledgeNetwork.objectTypeCheckingResource")}
+            </span>
+          ) : sourceError || !catalogs.length ? (
+            <span className={styles.resourceError}>
+              {sourceError || t("knowledgeNetwork.objectTypeNoTargetCatalog")}
+              <Button type="link" onClick={onRetrySource}>
+                {t("common.retry")}
+              </Button>
+            </span>
+          ) : (
+            <>
+              <span className={styles.mappingSummary}>
+                {t("knowledgeNetwork.objectTypePendingResource", {
+                  name: basicValue.name,
+                  id: basicValue.id,
+                })}
+              </span>
               <Select
-                aria-label={t("knowledgeNetwork.objectTypeSelectTargetDatabase")}
+                aria-label={t("knowledgeNetwork.objectTypeSelectTargetCatalog")}
                 className={styles.catalogSelect}
-                onChange={onSchemaChange}
-                options={schemas.map((name) => ({ label: name, value: name }))}
+                onChange={onCatalogChange}
+                options={catalogs.map((item) => ({ label: item.name, value: item.id }))}
                 optionFilterProp="label"
-                placeholder={t("knowledgeNetwork.objectTypeSelectTargetDatabase")}
+                placeholder={t("knowledgeNetwork.objectTypeSelectTargetCatalog")}
                 showSearch
-                value={schema}
+                value={catalogId}
               />
-            )}
-          </>
-        )}
-      </div>
+              {schemas.length > 0 && (
+                <Select
+                  aria-label={t("knowledgeNetwork.objectTypeSelectTargetDatabase")}
+                  className={styles.catalogSelect}
+                  onChange={onSchemaChange}
+                  options={schemas.map((name) => ({ label: name, value: name }))}
+                  optionFilterProp="label"
+                  placeholder={t("knowledgeNetwork.objectTypeSelectTargetDatabase")}
+                  showSearch
+                  value={schema}
+                />
+              )}
+            </>
+          )}
+        </div>
+      )}
 
       <div className={styles.canvasWrapper}>
         <div
