@@ -149,6 +149,52 @@ describe("data import entity context", () => {
       issues: [],
     });
     expect(mapping.identityMode).toBe("system");
+    expect(mapping.routingMode).toBe("single");
     expect(mapping.objects.map((item) => item.objectTypeId)).toEqual(["weather_data"]);
+  });
+
+  it("keeps every independently matched object in project mode", () => {
+    const mapping = batchContextBaseMapping({
+      dataset: {
+        id: "weather",
+        name: "天气",
+        dataType: "tabular",
+        description: "",
+        recordCount: 50,
+        targetTable: "天气",
+      },
+      mapping: {
+        routingMode: "project",
+        objects: [
+          {
+            objectTypeId: "military_harbor",
+            objectTypeName: "军港",
+            fields: [{ sourceColumn: "id", propertyName: "id", type: "string" }],
+          },
+          {
+            objectTypeId: "weather_data",
+            objectTypeName: "气象数据",
+            fields: [{ sourceColumn: "date", propertyName: "date", type: "datetime" }],
+          },
+        ],
+      },
+      objectTypes,
+      warnings: [],
+      stats: {
+        rows: 50,
+        documents: 100,
+        skipped: 0,
+        issueCount: 0,
+        byObjectType: { military_harbor: 50, weather_data: 50 },
+      },
+      documents: {},
+      issues: [],
+    });
+
+    expect(mapping.routingMode).toBe("project");
+    expect(mapping.objects.map((item) => item.objectTypeId)).toEqual([
+      "military_harbor",
+      "weather_data",
+    ]);
   });
 });

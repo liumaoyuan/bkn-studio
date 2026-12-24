@@ -109,6 +109,13 @@ vi.mock("react-i18next", () => ({
           "将关联到 {{entity}}，写入 {{property}}",
         "knowledgeNetwork.dataImportRelatedEntityLoadError": "读取可关联实体失败：{{error}}",
         "knowledgeNetwork.dataImportRelatedEntityRelationMissing": "关联关系 {{relation}} 不存在",
+        "knowledgeNetwork.dataImportRoutingStrategy": "多对象路由策略",
+        "knowledgeNetwork.dataImportRoutingSingle": "一行写入一个对象类",
+        "knowledgeNetwork.dataImportRoutingProject": "宽表投影到多个对象类",
+        "knowledgeNetwork.dataImportRoutingSingleHint": "单对象路由说明",
+        "knowledgeNetwork.dataImportRoutingProjectHint": "宽表投影说明",
+        "knowledgeNetwork.dataImportProjectMissingObjects":
+          "宽表投影模式下，对象类「{{objects}}」没有满足最低字段证据的数据行。",
         "knowledgeNetwork.dataImportBatchContextTitle": "批量配置工作表关联（可选）",
         "knowledgeNetwork.dataImportBatchContextHint":
           "为每张工作表分别选择归属对象；不选择则不建立关系。确认后一次性导入所有工作表。",
@@ -478,6 +485,151 @@ describe("DataImportWizard multi-dataset selection", () => {
       fixedValue: "PORT_SUAO",
       propertyName: "military_harbor_ref",
     });
+  }, 30_000);
+
+  it("sends the explicit project routing mode for a wide observation sheet", async () => {
+    serviceMocks.listDataImportSpaces.mockResolvedValue([
+      { id: "default", name: "默认空间", databaseLabel: "MariaDB", isDefault: true },
+    ]);
+    serviceMocks.listDataImportDatasets.mockResolvedValue([
+      datasetFor("wide", "综合观测", "wide-table", "左营港综合观测", 50),
+    ]);
+    serviceMocks.listDataImportRelationMappings.mockResolvedValue([]);
+    const widePreview = {
+      ...previewFor("officers"),
+      dataset: {
+        ...previewFor("officers").dataset,
+        id: "wide",
+        name: "综合观测",
+        recordCount: 50,
+        targetTable: "左营港综合观测",
+      },
+      mapping: {
+        identityMode: "system",
+        routingMode: "project",
+        objects: [
+          {
+            objectTypeId: "weather_data",
+            objectTypeName: "气象数据",
+            fields: [
+              { sourceColumn: "日期", propertyName: "date", type: "datetime" },
+              { sourceColumn: "平均气温", propertyName: "avg_temperature", type: "number" },
+              { sourceColumn: "平均风速", propertyName: "avg_wind_speed", type: "number" },
+            ],
+          },
+          {
+            objectTypeId: "sea_state_data",
+            objectTypeName: "海况数据",
+            fields: [
+              { sourceColumn: "日期", propertyName: "date", type: "datetime" },
+              { sourceColumn: "最大浪高", propertyName: "max_wave_height", type: "number" },
+              { sourceColumn: "最大浪周期", propertyName: "max_wave_period", type: "number" },
+            ],
+          },
+        ],
+      },
+      objectTypes: [
+        {
+          id: "weather_data",
+          name: "气象数据",
+          primaryKey: "id",
+          properties: [
+            { name: "date", displayName: "日期", type: "datetime" },
+            { name: "avg_temperature", displayName: "平均气温", type: "number" },
+            { name: "avg_wind_speed", displayName: "平均风速", type: "number" },
+          ],
+        },
+        {
+          id: "sea_state_data",
+          name: "海况数据",
+          primaryKey: "id",
+          properties: [
+            { name: "date", displayName: "日期", type: "datetime" },
+            { name: "max_wave_height", displayName: "最大浪高", type: "number" },
+            { name: "max_wave_period", displayName: "最大浪周期", type: "number" },
+          ],
+        },
+      ],
+      sourceFields: [
+        { name: "日期", type: "datetime", samples: ["2025-08-31"] },
+        { name: "平均气温", type: "number", samples: ["27.9"] },
+        { name: "平均风速", type: "number", samples: ["7.1"] },
+        { name: "最大浪高", type: "number", samples: ["0.6"] },
+        { name: "最大浪周期", type: "number", samples: ["7.5"] },
+      ],
+      stats: {
+        rows: 50,
+        documents: 100,
+        skipped: 0,
+        issueCount: 0,
+        byObjectType: { weather_data: 50, sea_state_data: 50 },
+      },
+      documents: {
+        weather_data: [{ date: "2025-08-31", avg_temperature: 27.9, avg_wind_speed: 7.1 }],
+        sea_state_data: [{ date: "2025-08-31", max_wave_height: 0.6, max_wave_period: 7.5 }],
+      },
+    };
+    serviceMocks.previewDataImport.mockResolvedValue(widePreview);
+    serviceMocks.runDataImport.mockResolvedValue({
+      ok: true,
+      networkId: "wide-network",
+      datasetId: "wide",
+      startedAt: "2026-12-24T00:00:00.000Z",
+      finishedAt: "2026-12-24T00:00:01.000Z",
+      elapsedMs: 1000,
+      objects: [
+        {
+          objectTypeId: "weather_data",
+          objectTypeName: "气象数据",
+          written: 50,
+          failed: 0,
+          bound: true,
+        },
+        {
+          objectTypeId: "sea_state_data",
+          objectTypeName: "海况数据",
+          written: 50,
+          failed: 0,
+          bound: true,
+        },
+      ],
+      issues: [],
+    });
+
+    render(<DataImportWizard networkId="wide-network" onClose={vi.fn()} open />);
+
+    const datasetField = (await screen.findByText("数据集", {}, { timeout: 5000 })).closest(
+      "label",
+    ) as HTMLElement;
+    fireEvent.mouseDown(within(datasetField).getByRole("combobox"));
+    fireEvent.click(
+      await screen.findByText("综合观测（50 条）", {
+        selector: ".ant-select-item-option-content",
+      }),
+    );
+    await waitFor(() => expect(screen.getByRole("button", { name: "下一步" })).not.toBeDisabled());
+    fireEvent.click(screen.getByRole("button", { name: "下一步" }));
+
+    expect(
+      await screen.findByRole(
+        "radio",
+        { name: "宽表投影到多个对象类" },
+        { timeout: 5000 },
+      ),
+    ).toHaveAttribute("checked");
+    const startImportButton = await screen.findByRole("button", { name: "开始导入" });
+    await waitFor(() => expect(startImportButton).toBeEnabled(), { timeout: 5000 });
+    fireEvent.click(startImportButton);
+
+    await waitFor(() => expect(serviceMocks.runDataImport).toHaveBeenCalled());
+    const importCall = serviceMocks.runDataImport.mock.calls.at(-1)?.[0] as {
+      mapping?: { routingMode?: string; objects?: Array<{ objectTypeId: string }> };
+    };
+    expect(importCall.mapping?.routingMode).toBe("project");
+    expect(importCall.mapping?.objects?.map((item) => item.objectTypeId)).toEqual([
+      "weather_data",
+      "sea_state_data",
+    ]);
   }, 30_000);
 
   it("configures a different related entity for each worksheet in a batch import", async () => {

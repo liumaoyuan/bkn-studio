@@ -687,6 +687,15 @@ export const networkPart = {
     "检测到数据行分派到 {{count}} 个对象类，已自动勾选；如需调整可取消勾选。",
   dataImportRoutedHint_other:
     "检测到数据行分派到 {{count}} 个对象类，已自动勾选；如需调整可取消勾选。",
+  dataImportRoutingStrategy: "多对象路由策略",
+  dataImportRoutingSingle: "一行写入一个对象类",
+  dataImportRoutingProject: "宽表投影到多个对象类",
+  dataImportRoutingSingleHint:
+    "每行只在候选对象类中选择匹配度最高的一个，适合订单、人员等按行分类的数据。",
+  dataImportRoutingProjectHint:
+    "同一行可分别写入多个字段结构独立的对象类；每类必须满足最低有效字段条件，字段完全相同的歧义映射会被阻止。",
+  dataImportProjectMissingObjects:
+    "宽表投影模式下，对象类「{{objects}}」没有满足最低字段证据的数据行。请调整映射、取消该对象类，或改用单对象路由。",
   dataImportWideUnderrouted:
     "该数据集匹配多个对象类，但当前数据行只会写入一个对象类，容易产生大量孤立实例；请返回检查目标对象和字段映射后再导入。",
   dataImportRoutingSummary:

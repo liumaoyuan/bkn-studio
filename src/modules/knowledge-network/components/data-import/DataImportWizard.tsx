@@ -55,6 +55,7 @@ import {
   type DataImportRelationMapping,
   type DataImportRelationReport,
   type DataImportReport,
+  type DataImportRoutingMode,
   type DataImportSourceField,
   type DataImportSpace,
   type DataImportWriteMode,
@@ -64,6 +65,7 @@ import {
 import {
   availableSourceFields,
   buildDataImportMapping,
+  suggestImportPropertyName,
   trustedDataImportMapping,
 } from "@/modules/knowledge-network/components/data-import/data-import-mapping";
 import {
@@ -238,7 +240,7 @@ export function DataImportWizard({
   const [error, setError] = useState("");
   const [preview, setPreview] = useState<DataImportPreview | null>(null);
   const [excluded, setExcluded] = useState<Record<string, boolean>>({});
-  const [routedTypeCount, setRoutedTypeCount] = useState(0);
+  const [routingMode, setRoutingMode] = useState<DataImportRoutingMode>("single");
   const [propertyNames, setPropertyNames] = useState<Record<string, Record<string, string>>>({});
   const [report, setReport] = useState<DataImportReport | null>(null);
   const [mappingPreview, setMappingPreview] = useState<MappingPreviewState | null>(null);
@@ -338,7 +340,7 @@ export function DataImportWizard({
     setBatchContextDrafts({});
     setBatchContextOptions({});
     setBatchContextLoadingKeys({});
-    setRoutedTypeCount(0);
+    setRoutingMode("single");
     setPropertyNames({});
     setWriteMode("replace");
     setWatermarkField("");
@@ -501,16 +503,18 @@ export function DataImportWizard({
     setMappingPreviewError("");
     const nextExcluded: Record<string, boolean> = {};
     const nextPropertyNames: Record<string, Record<string, string>> = {};
-    // 多对象类映射时，按行分派由后端行内打分决定：只默认勾选实际能分派到数据行的对象类。
+    // 后端已根据显式路由模式完成分派；只勾选实际建议且能生成文档的对象类。
     const counts = source.stats.byObjectType ?? {};
-    const useRowRouting = source.mapping.objects.length > 1;
+    const suggestedMappings = source.mapping.objects.filter(
+      (objectMapping) => objectMapping.fields.length > 0,
+    );
     const matchedTypes = source.mapping.objects.filter(
       (objectMapping) =>
         objectMapping.fields.length > 0 &&
         (Object.keys(counts).length === 0 || (counts[objectMapping.objectTypeId] ?? 0) > 0),
     );
     const preferredIds = new Set(
-      (useRowRouting ? matchedTypes : source.mapping.objects).map(
+      (matchedTypes.length > 0 ? matchedTypes : suggestedMappings).map(
         (objectMapping) => objectMapping.objectTypeId,
       ),
     );
@@ -520,9 +524,6 @@ export function DataImportWizard({
     ) {
       preferredIds.clear();
       preferredIds.add(initialObjectTypeId);
-    }
-    if (preferredIds.size === 0 && source.objectTypes.length > 0) {
-      preferredIds.add(source.objectTypes[0].id);
     }
     const sourceFields = availableSourceFields(source);
     for (const objectType of source.objectTypes) {
@@ -538,13 +539,7 @@ export function DataImportWizard({
         const suggested =
           objectMapping?.fields.find((field) => field.sourceColumn === sourceField.name)
             ?.propertyName ??
-          objectType.properties.find(
-            (property) =>
-              !usedProperties.has(property.name) &&
-              (property.name.toLowerCase() === sourceField.name.toLowerCase() ||
-                property.displayName.toLowerCase() === sourceField.name.toLowerCase()),
-          )?.name ??
-          "";
+          suggestImportPropertyName(objectType, sourceField.name, usedProperties);
         if (suggested) usedProperties.add(suggested);
         fieldNames[sourceField.name] = suggested;
       }
@@ -552,7 +547,7 @@ export function DataImportWizard({
     }
     setExcluded(nextExcluded);
     setPropertyNames(nextPropertyNames);
-    setRoutedTypeCount(useRowRouting && matchedTypes.length > 1 ? matchedTypes.length : 0);
+    setRoutingMode(source.mapping.routingMode ?? "single");
     setStep(1);
   };
 
@@ -809,7 +804,7 @@ export function DataImportWizard({
 
   const buildMapping = (source: DataImportPreview): DataImportMapping => {
     return applyEntityContextMappings(
-      buildDataImportMapping(source, excluded, propertyNames, identityMode),
+      buildDataImportMapping(source, excluded, propertyNames, identityMode, routingMode),
       entityContexts,
     );
   };
@@ -819,7 +814,7 @@ export function DataImportWizard({
       return undefined;
     }
     const mapping = applyEntityContextMappings(
-      buildDataImportMapping(preview, excluded, propertyNames, identityMode),
+      buildDataImportMapping(preview, excluded, propertyNames, identityMode, routingMode),
       entityContexts,
     );
     if (mapping.objects.length === 0 || mapping.objects.every((item) => item.fields.length === 0)) {
@@ -904,6 +899,7 @@ export function DataImportWizard({
     networkId,
     preview,
     propertyNames,
+    routingMode,
     sheetName,
     sourceMode,
     spaceId,
@@ -917,8 +913,31 @@ export function DataImportWizard({
       return;
     }
     const mapping = buildMapping(preview);
-    if (isWideMappingUnderrouted(mapping.objects.length, routedTypeCount)) {
+    const routedCounts = mappingPreview?.stats.byObjectType ?? {};
+    const routedTypeIds = new Set(
+      Object.entries(routedCounts)
+        .filter(([, count]) => count > 0)
+        .map(([objectTypeId]) => objectTypeId),
+    );
+    if (
+      routingMode === "project" &&
+      isWideMappingUnderrouted(mapping.objects.length, routedTypeIds.size)
+    ) {
       setError(t("knowledgeNetwork.dataImportWideUnderrouted"));
+      return;
+    }
+    const missingProjectedObjects =
+      routingMode === "project"
+        ? mapping.objects
+            .filter((item) => !routedTypeIds.has(item.objectTypeId))
+            .map((item) => item.objectTypeName)
+        : [];
+    if (missingProjectedObjects.length > 0) {
+      setError(
+        t("knowledgeNetwork.dataImportProjectMissingObjects", {
+          objects: missingProjectedObjects.join("、"),
+        }),
+      );
       return;
     }
     if (sourceMode === "dataset" && (!spaceId || !datasetId)) {
@@ -2166,6 +2185,9 @@ export function DataImportWizard({
   ];
 
   const stats = preview?.stats;
+  const routedTypeCount = Object.values(
+    mappingPreview?.stats.byObjectType ?? stats?.byObjectType ?? {},
+  ).filter((count) => count > 0).length;
 
   const preflightWide = preflightRows.find((row) => row.objects.length >= 2) ?? null;
   const preflightWideId = preflightWide?.id ?? "";
@@ -2550,13 +2572,43 @@ export function DataImportWizard({
               type="warning"
             />
           ) : null}
-          {routedTypeCount > 1 ? (
+          {routingMode === "project" && routedTypeCount > 1 ? (
             <Alert
               className={styles.alert}
               message={t("knowledgeNetwork.dataImportRoutedHint", { count: routedTypeCount })}
               showIcon
               type="info"
             />
+          ) : null}
+          {selectedObjectTypes.length > 1 ? (
+            <div style={{ marginBottom: 12 }}>
+              <div style={{ marginBottom: 6 }}>
+                {t("knowledgeNetwork.dataImportRoutingStrategy")}
+              </div>
+              <Radio.Group
+                onChange={(event) =>
+                  setRoutingMode(event.target.value as DataImportRoutingMode)
+                }
+                options={[
+                  {
+                    label: t("knowledgeNetwork.dataImportRoutingSingle"),
+                    value: "single",
+                  },
+                  {
+                    label: t("knowledgeNetwork.dataImportRoutingProject"),
+                    value: "project",
+                  },
+                ]}
+                value={routingMode}
+              />
+              <div style={{ color: "#8c8c8c", fontSize: 12, marginTop: 6 }}>
+                {t(
+                  routingMode === "project"
+                    ? "knowledgeNetwork.dataImportRoutingProjectHint"
+                    : "knowledgeNetwork.dataImportRoutingSingleHint",
+                )}
+              </div>
+            </div>
           ) : null}
           <div style={{ marginBottom: 12 }}>
             <div style={{ marginBottom: 6 }}>{t("knowledgeNetwork.dataImportWriteMode")}</div>

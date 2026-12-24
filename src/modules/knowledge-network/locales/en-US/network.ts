@@ -724,6 +724,15 @@ export const networkPart = {
     "Rows were routed to 1 object type and are selected automatically; uncheck to adjust.",
   dataImportRoutedHint_other:
     "Rows were routed to {{count}} object types and are selected automatically; uncheck to adjust.",
+  dataImportRoutingStrategy: "Multi-object routing",
+  dataImportRoutingSingle: "One object type per row",
+  dataImportRoutingProject: "Project a wide row to multiple object types",
+  dataImportRoutingSingleHint:
+    "Each row is assigned only to the best matching candidate, suitable for row-classified data such as orders or people.",
+  dataImportRoutingProjectHint:
+    "One row can produce instances in multiple object types with independent field structures. Each type must meet the minimum field evidence, and ambiguous identical mappings are blocked.",
+  dataImportProjectMissingObjects:
+    "In wide-row projection mode, object type \"{{objects}}\" has no rows meeting the minimum field evidence. Adjust the mapping, remove the object type, or switch to single-object routing.",
   dataImportWideUnderrouted:
     "This dataset matches multiple object types, but the rows would be written to only one. Return and review the target objects and field mappings before importing.",
   dataImportRoutingSummary:

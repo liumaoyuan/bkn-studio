@@ -11,6 +11,7 @@ import type {
   DataImportObjectMapping,
   DataImportObjectType,
   DataImportPreview,
+  DataImportRoutingMode,
   DataImportSourceField,
 } from "@/modules/knowledge-network/services/data-import.service";
 
@@ -55,9 +56,35 @@ export function targetFieldType(type?: string): DataImportFieldType {
   return "string";
 }
 
+export function normalizedImportFieldName(value: string): string {
+  return value
+    .toLowerCase()
+    .replace(/[()（）]/g, " ")
+    .replace(/\s+(?:℃|°c|°|%|mm|cm|km\/h|hpa|knots?|m\/s|m|s|节)\s*$/i, "")
+    .replace(/[\s_\-:：]/g, "");
+}
+
+export function suggestImportPropertyName(
+  objectType: Pick<DataImportObjectType, "properties">,
+  sourceFieldName: string,
+  usedProperties: ReadonlySet<string>,
+): string {
+  const target = normalizedImportFieldName(sourceFieldName);
+  if (!target) return "";
+  return (
+    objectType.properties.find(
+      (property) =>
+        !usedProperties.has(property.name) &&
+        (normalizedImportFieldName(property.name) === target ||
+          normalizedImportFieldName(property.displayName) === target),
+    )?.name ?? ""
+  );
+}
+
 /**
- * 后端会按列名做宽松建议；预检只接受有业务主键证据的映射，
- * 避免“状态说明、类型代码”这类通用列把无关数据集误判为可写入对象。
+ * 后端会按列名做宽松建议；预检要求主键证据或足够密集的字段映射。
+ * 这样既支持没有业务主键、使用系统编号的宽表，也避免单个通用列把
+ * 无关数据集误判为可写入对象。
  */
 export function trustedDataImportMapping(
   source: Pick<DataImportPreview, "mapping" | "objectTypes">,
@@ -75,7 +102,10 @@ export function trustedDataImportMapping(
       if (!objectType?.primaryKey) {
         return item.fields.length >= 2;
       }
-      return item.fields.some((field) => field.propertyName === objectType.primaryKey);
+      return (
+        item.fields.some((field) => field.propertyName === objectType.primaryKey) ||
+        item.fields.length >= 3
+      );
     }),
   };
 }
@@ -85,6 +115,7 @@ export function buildDataImportMapping(
   excluded: Record<string, boolean>,
   propertyNames: Record<string, Record<string, string>>,
   identityMode: "system" | "business" = "business",
+  routingMode: DataImportRoutingMode = "single",
 ): DataImportMapping {
   const rawSourceFields = availableSourceFields(source);
   const splitNames =
@@ -155,5 +186,5 @@ export function buildDataImportMapping(
         fields,
       };
     });
-  return { identityMode, objects };
+  return { identityMode, routingMode, objects };
 }
