@@ -207,6 +207,47 @@ describe("InstanceGraphSection search", () => {
     expect(await screen.findByLabelText("节点：马公军港")).toBeInTheDocument();
   });
 
+  it("keeps manual creation available when no object type has a data source", async () => {
+    loadInstanceGraphMock.mockResolvedValue({
+      nodes: [],
+      edges: [],
+      objectTypes: [
+        {
+          bound: false,
+          id: "battle_group",
+          instanceCount: 0,
+          loaded: false,
+          name: "战队",
+        },
+      ],
+      relations: [],
+      stats: {
+        boundObjectTypes: 0,
+        connectableRelations: 0,
+        droppedKeys: 0,
+        edges: 0,
+        emptyRelations: 0,
+        instances: 0,
+        objectTypes: 1,
+        relations: 0,
+        truncated: false,
+        truncatedEdges: false,
+        truncatedInstances: false,
+      },
+    });
+
+    render(
+      <MemoryRouter>
+        <InstanceGraphSection networkId="navy" networkName="海军组织与舰艇本体" />
+      </MemoryRouter>,
+    );
+
+    await waitFor(() => expect(loadInstanceGraphMock).toHaveBeenCalledWith("navy"));
+    const create = await screen.findByRole("button", { name: /新增实例/ });
+    fireEvent.mouseEnter(create);
+    expect(await screen.findByRole("menuitem", { name: "战队" })).toBeInTheDocument();
+  });
+
   it("disables time filtering when no relation carries a validity range", async () => {
     render(
       <MemoryRouter>

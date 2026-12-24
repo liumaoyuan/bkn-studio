@@ -22,6 +22,8 @@ export const objecttypePart = {
   objectTypeBoundResource: "Bound resource",
   objectTypeDataSource: "Data source",
   objectTypeDataSourceEmpty: "No resource bound yet.",
+  objectTypeManualInstanceEmptyHint:
+    "No resource is bound yet. You can still create instances manually.",
   objectTypeClearAllProperties: "Clear all",
   objectTypeClearAllPropertiesDescription: "Clear all data properties?",
   objectTypeClearAllPropertiesTitle: "Clear data properties",

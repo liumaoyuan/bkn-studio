@@ -2570,12 +2570,14 @@ export function DataImportWizard({
             <span className={styles.spacer} />
             <AppButton
               onClick={() => {
-                setStep(1);
+                setStep(preview ? 1 : 0);
               }}
               size="small"
               type="text"
             >
-              {t("knowledgeNetwork.dataImportBackToMapping")}
+              {preview
+                ? t("knowledgeNetwork.dataImportBackToMapping")
+                : t("knowledgeNetwork.dataImportBackToSource")}
             </AppButton>
             <AppButton onClick={onClose} size="small" type="primary">
               {t("knowledgeNetwork.dataImportDone")}

@@ -422,6 +422,8 @@ export const networkPart = {
   instanceGraphNoBound: "No object type in this network is bound to a data source yet",
   instanceGraphNoBoundHint:
     'Connect a database or import data under "Object types" first, then come back to the instance graph.',
+  instanceGraphNoObjectTypes: "This network has no object types yet",
+  instanceGraphNoObjectTypesHint: "Create an object model in Object types first.",
   instanceGraphGoBind: "Go to object types",
   instanceGraphRelations: "Relation details",
   instanceGraphRelationDetails: "Relation details",
@@ -622,6 +624,7 @@ export const networkPart = {
   dataImportReportOk: "Import finished in {{seconds}}s.",
   dataImportReportFail: "Import did not fully succeed; see details below.",
   dataImportBackToMapping: "Back to mapping",
+  dataImportBackToSource: "Back to source selection",
   copilotStepsLast: "Last build steps",
   dataProvenanceTitle: "Data provenance",
   dataProvenanceSubtitle:
@@ -750,7 +753,7 @@ export const networkPart = {
   instanceEditorEditTitle: "Edit instance",
   instanceEditorDeleteTitle: "Delete instance",
   instanceEditorDeleteConfirm: 'Delete instance "{{name}}"? This cannot be undone.',
-  instanceEditorUnsupported: "Check that the object type is bound to a writable table or dataset.",
+  instanceEditorUnsupported: "Check that the object type has primary keys and writable properties.",
   instanceEditorMapping: "No resource field matches {{field}}. Check the property mapping.",
   instanceEditorDuplicateMapping:
     "Multiple properties map to the same resource field. Check the mappings.",

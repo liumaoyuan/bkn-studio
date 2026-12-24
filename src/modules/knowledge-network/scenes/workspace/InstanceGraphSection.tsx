@@ -858,6 +858,7 @@ export function InstanceGraphSection({ networkId }: Props) {
   const hasSidePanel = Boolean(selected || selectedEdge);
 
   const stats = merged?.stats;
+  const creatableObjectTypes = data?.objectTypes ?? merged?.objectTypes ?? [];
 
   const handleDeleteManualEdge = async (edgeId: string) => {
     const id = edgeId.startsWith("manual:") ? edgeId.slice("manual:".length) : edgeId;
@@ -1046,12 +1047,12 @@ export function InstanceGraphSection({ networkId }: Props) {
           showIcon
           type="error"
         />
-      ) : !stats ? null : stats.boundObjectTypes === 0 ? (
+      ) : !stats ? null : stats.objectTypes === 0 ? (
         <Empty
           description={
             <div className={styles.emptyCopy}>
-              <strong>{t("knowledgeNetwork.instanceGraphNoBound")}</strong>
-              <span>{t("knowledgeNetwork.instanceGraphNoBoundHint")}</span>
+              <strong>{t("knowledgeNetwork.instanceGraphNoObjectTypes")}</strong>
+              <span>{t("knowledgeNetwork.instanceGraphNoObjectTypesHint")}</span>
             </div>
           }
         >
@@ -1202,11 +1203,9 @@ export function InstanceGraphSection({ networkId }: Props) {
             </span>
             <Dropdown
               menu={{
-                items: merged.objectTypes
-                  .filter((item) => item.loaded)
-                  .map((item) => ({ key: item.id, label: item.name })),
+                items: creatableObjectTypes.map((item) => ({ key: item.id, label: item.name })),
                 onClick: ({ key }) => {
-                  const target = merged.objectTypes.find((item) => item.id === key);
+                  const target = creatableObjectTypes.find((item) => item.id === key);
                   if (target) {
                     setEditor({
                       mode: "create",

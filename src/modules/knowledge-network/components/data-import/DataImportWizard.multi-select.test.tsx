@@ -49,6 +49,7 @@ vi.mock("react-i18next", () => ({
         "knowledgeNetwork.dataImportBatchDatasets": "批量导入全部数据集（{{count}} 个）",
         "knowledgeNetwork.dataImportBatchProgress":
           "正在导入第 {{current}}/{{total}} 张表：{{name}}",
+        "knowledgeNetwork.dataImportBackToSource": "返回重新选择",
         "knowledgeNetwork.dataImportCancel": "取消",
         "knowledgeNetwork.dataImportDataset": "数据集",
         "knowledgeNetwork.dataImportDatasetPlaceholder": "请选择要导入的数据集",
@@ -763,6 +764,98 @@ describe("DataImportWizard multi-dataset selection", () => {
     expect(
       await screen.findByRole("button", { name: /完\s*成/ }, { timeout: 5000 }),
     ).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "返回重新选择" }));
+    expect(await screen.findByText("数据来源")).toBeInTheDocument();
+  }, 30_000);
+
+  it("returns to source selection after a failed batch import instead of opening an empty mapping step", async () => {
+    const baseTable = datasetFor("orders", "订单业务", "orders-table", "订单", 30).tables[0];
+    serviceMocks.listDataImportSpaces.mockResolvedValue([
+      { id: "default", name: "默认空间", databaseLabel: "MariaDB", isDefault: true },
+    ]);
+    serviceMocks.listDataImportDatasets.mockResolvedValue([
+      {
+        ...datasetFor("orders", "订单业务", "orders-table", "订单", 35),
+        tables: [
+          baseTable,
+          {
+            ...baseTable,
+            id: "customers-table",
+            slug: "customers-table",
+            displayName: "客户",
+            isDefault: false,
+            recordCount: 5,
+          },
+        ],
+      },
+    ]);
+    serviceMocks.listDataImportSheets.mockResolvedValue([]);
+    serviceMocks.listDataImportRelationMappings.mockResolvedValue([]);
+    serviceMocks.fetchSheetLinks.mockResolvedValue([]);
+    serviceMocks.previewDataImport.mockImplementation(({ tableId }: { tableId?: string }) =>
+      Promise.resolve(
+        tableId === "customers-table"
+          ? {
+              ...previewFor("officers"),
+              mapping: { identityMode: "system", objects: [] },
+              objectTypes: [],
+            }
+          : previewFor("officers"),
+      ),
+    );
+    serviceMocks.runDataImport.mockResolvedValue({
+      ok: true,
+      networkId: "orders",
+      datasetId: "orders",
+      startedAt: "2026-12-24T00:00:00.000Z",
+      finishedAt: "2026-12-24T00:00:01.000Z",
+      elapsedMs: 1000,
+      objects: [
+        {
+          objectTypeId: "officer",
+          objectTypeName: "订单",
+          written: 30,
+          failed: 0,
+          bound: true,
+        },
+      ],
+      issues: [],
+    });
+
+    render(<DataImportWizard networkId="orders" onClose={vi.fn()} open />);
+
+    const datasetField = (await screen.findByText("数据集", {}, { timeout: 5000 })).closest(
+      "label",
+    ) as HTMLElement;
+    fireEvent.mouseDown(within(datasetField).getByRole("combobox"));
+    fireEvent.click(
+      await screen.findByText("订单业务（35 条）", {
+        selector: ".ant-select-item-option-content",
+      }),
+    );
+    await waitFor(() => expect(screen.getByText("已选 1 / 2 张工作表")).toBeInTheDocument());
+
+    const sheetField = screen.getByText("工作表").closest("label") as HTMLElement;
+    fireEvent.mouseDown(within(sheetField).getByRole("combobox"));
+    const dropdown = await waitFor(() => {
+      const result = document.querySelector(
+        ".ant-select-dropdown:not(.ant-select-dropdown-hidden)",
+      );
+      expect(result).not.toBeNull();
+      return result as HTMLElement;
+    });
+    fireEvent.click(within(dropdown).getByText("客户（5 条）"));
+    await waitFor(() => expect(screen.getByText("已选 2 / 2 张工作表")).toBeInTheDocument());
+
+    fireEvent.click(screen.getByRole("button", { name: "批量导入 2 个工作表" }));
+
+    expect(
+      await screen.findByText("导入完成，但存在失败数据", {}, { timeout: 5000 }),
+    ).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "返回重新选择" }));
+
+    expect(await screen.findByText("数据来源")).toBeInTheDocument();
+    expect(screen.getByText("数据集")).toBeInTheDocument();
   }, 30_000);
 
   it("opens the selected dataset and worksheet when using the recommended wide table", async () => {
