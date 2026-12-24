@@ -609,6 +609,11 @@ export const networkPart = {
   dataImportRelatedEntitySelected: "Will link to {{entity}} and write {{property}}",
   dataImportRelatedEntityLoadError: "Failed to load selectable entities: {{error}}",
   dataImportRelatedEntityRelationMissing: "Relation {{relation}} does not exist",
+  dataImportBatchContextTitle: "Configure batch worksheet links (optional)",
+  dataImportBatchContextHint:
+    "Choose a parent entity for each worksheet separately. Leave it empty to import without a relation. Confirm to import all worksheets.",
+  dataImportBatchContextImport: "Import {{count}} worksheets",
+  dataImportBatchContextEmpty: "No worksheets available to import",
   dataImportIdentityStrategy: "Instance identity",
   dataImportIdentitySystemOption: "System-generated ID (recommended)",
   dataImportIdentityBusinessOption: "Use a business key",

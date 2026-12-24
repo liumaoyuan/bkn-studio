@@ -9,6 +9,7 @@ import { describe, expect, it } from "vitest";
 
 import {
   applyEntityContextMappings,
+  batchContextBaseMapping,
   entityContextRelationMapping,
   listContextRelationCandidates,
   type DataImportEntityContext,
@@ -109,5 +110,45 @@ describe("data import entity context", () => {
       sourceProperty: "military_harbor_ref",
       targetProperty: "id",
     });
+  });
+
+  it("keeps the routed object type for batch imports without requiring a business primary key", () => {
+    const mapping = batchContextBaseMapping({
+      dataset: {
+        id: "weather",
+        name: "天气",
+        dataType: "tabular",
+        description: "",
+        recordCount: 50,
+        targetTable: "天气",
+      },
+      mapping: {
+        objects: [
+          {
+            objectTypeId: "weather_data",
+            objectTypeName: "气象数据",
+            fields: [{ sourceColumn: "日期", propertyName: "date", type: "datetime" }],
+          },
+          {
+            objectTypeId: "sea_state_data",
+            objectTypeName: "海况数据",
+            fields: [{ sourceColumn: "最大浪高", propertyName: "max_wave_height", type: "number" }],
+          },
+        ],
+      },
+      objectTypes,
+      warnings: [],
+      stats: {
+        rows: 50,
+        documents: 50,
+        skipped: 0,
+        issueCount: 0,
+        byObjectType: { weather_data: 50, sea_state_data: 0 },
+      },
+      documents: {},
+      issues: [],
+    });
+    expect(mapping.identityMode).toBe("system");
+    expect(mapping.objects.map((item) => item.objectTypeId)).toEqual(["weather_data"]);
   });
 });

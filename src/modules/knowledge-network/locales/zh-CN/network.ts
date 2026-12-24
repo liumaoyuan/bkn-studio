@@ -577,6 +577,11 @@ export const networkPart = {
   dataImportRelatedEntitySelected: "将关联到 {{entity}}，写入 {{property}}",
   dataImportRelatedEntityLoadError: "读取可关联实体失败：{{error}}",
   dataImportRelatedEntityRelationMissing: "关联关系 {{relation}} 不存在",
+  dataImportBatchContextTitle: "批量配置工作表关联（可选）",
+  dataImportBatchContextHint:
+    "为每张工作表分别选择归属对象；不选择则不建立关系。确认后一次性导入所有工作表。",
+  dataImportBatchContextImport: "导入 {{count}} 张工作表",
+  dataImportBatchContextEmpty: "没有可导入的工作表",
   dataImportIdentityStrategy: "实例身份策略",
   dataImportIdentitySystemOption: "系统自动编号（推荐）",
   dataImportIdentityBusinessOption: "使用业务主键",

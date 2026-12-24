@@ -8,6 +8,7 @@
 import type {
   DataImportMapping,
   DataImportObjectType,
+  DataImportPreview,
   DataImportRelationMapping,
 } from "@/modules/knowledge-network/services/data-import.service";
 
@@ -163,4 +164,19 @@ export function entityInstanceLabel(
     if (text) return text;
   }
   return primaryKey;
+}
+
+export function batchContextBaseMapping(preview: DataImportPreview): DataImportMapping {
+  const fields = preview.mapping.objects
+    .filter((item) => item.fields.length > 0)
+    .map((item) => ({
+      ...item,
+      fields: item.fields.map((field) => ({ ...field })),
+    }));
+  const counts = preview.stats.byObjectType ?? {};
+  const routed = fields.filter((item) => (counts[item.objectTypeId] ?? 0) > 0);
+  return {
+    identityMode: "system",
+    objects: routed.length > 0 ? routed : fields.slice(0, 1),
+  };
 }

@@ -68,6 +68,7 @@ import {
 } from "@/modules/knowledge-network/components/data-import/data-import-mapping";
 import {
   applyEntityContextMappings,
+  batchContextBaseMapping,
   entityContextRelationMapping,
   entityInstanceLabel,
   listContextRelationCandidates,
@@ -124,8 +125,20 @@ type EntityInstanceOption = {
   value: string;
 };
 
+type BatchContextItem = {
+  error?: string;
+  mapping: DataImportMapping;
+  preview: DataImportPreview;
+  table: DataImportDatasetTable;
+  targetObjectTypeIds: string[];
+};
+
 function entityContextRelationKey(relationId: string, parentObjectTypeId: string) {
   return `${relationId}::${parentObjectTypeId}`;
+}
+
+function batchEntityContextKey(tableId: string, objectTypeId: string) {
+  return `${tableId}::${objectTypeId}`;
 }
 
 function displayPreviewValue(value: unknown) {
@@ -196,6 +209,18 @@ export function DataImportWizard({
   const [batchImporting, setBatchImporting] = useState(false);
   const [batchProgress, setBatchProgress] = useState("");
   const [batchResults, setBatchResults] = useState<BatchImportResult[]>([]);
+  const [batchContextOpen, setBatchContextOpen] = useState(false);
+  const [batchContextLoading, setBatchContextLoading] = useState(false);
+  const [batchContextItems, setBatchContextItems] = useState<BatchContextItem[]>([]);
+  const [batchContextDrafts, setBatchContextDrafts] = useState<Record<string, EntityContextDraft>>(
+    {},
+  );
+  const [batchContextOptions, setBatchContextOptions] = useState<
+    Record<string, EntityInstanceOption[]>
+  >({});
+  const [batchContextLoadingKeys, setBatchContextLoadingKeys] = useState<Record<string, boolean>>(
+    {},
+  );
   const [sheetName, setSheetName] = useState("");
   const [sourceMode, setSourceMode] = useState<"dataset" | "file" | "connection">("dataset");
   const [file, setFile] = useState<File | null>(null);
@@ -307,6 +332,12 @@ export function DataImportWizard({
     setPreflightLoading(false);
     setShowIncompatiblePreflight(false);
     setBatchProgress("");
+    setBatchContextOpen(false);
+    setBatchContextLoading(false);
+    setBatchContextItems([]);
+    setBatchContextDrafts({});
+    setBatchContextOptions({});
+    setBatchContextLoadingKeys({});
     setRoutedTypeCount(0);
     setPropertyNames({});
     setWriteMode("replace");
@@ -664,38 +695,48 @@ export function DataImportWizard({
       }),
     [entityContextDrafts, selectedObjectTypes],
   );
+  const hasIncompleteBatchContext = useMemo(
+    () =>
+      batchContextItems.some((item) =>
+        item.targetObjectTypeIds.some((objectTypeId) => {
+          const draft = batchContextDrafts[batchEntityContextKey(item.table.id, objectTypeId)];
+          return Boolean(draft?.relationKey && !draft.parentInstanceKey);
+        }),
+      ),
+    [batchContextDrafts, batchContextItems],
+  );
+
+  async function fetchEntityInstanceOptions(
+    candidate: DataImportContextRelationCandidate,
+    objectTypes: DataImportPreview["objectTypes"],
+  ) {
+    const result = await listObjectTypeInstancesForMount(networkId, candidate.parentObjectTypeId, {
+      limit: 100,
+    });
+    const parentObjectType = objectTypes.find((item) => item.id === candidate.parentObjectTypeId);
+    if (!parentObjectType) return [];
+    const seen = new Set<string>();
+    return result.rows.flatMap((row) => {
+      const raw = row[candidate.parentPrimaryKey];
+      if (raw === null || raw === undefined || String(raw).trim() === "") return [];
+      const value = String(raw).trim();
+      if (seen.has(value)) return [];
+      seen.add(value);
+      const label = entityInstanceLabel(row, parentObjectType, candidate.parentPrimaryKey);
+      return [
+        {
+          label: label === value ? value : `${label}（${value}）`,
+          value,
+        },
+      ];
+    });
+  }
 
   async function loadEntityInstances(candidate: DataImportContextRelationCandidate) {
     const optionKey = entityContextRelationKey(candidate.relationId, candidate.parentObjectTypeId);
     setEntityInstanceLoading((current) => ({ ...current, [optionKey]: true }));
     try {
-      const result = await listObjectTypeInstancesForMount(
-        networkId,
-        candidate.parentObjectTypeId,
-        { limit: 100 },
-      );
-      const parentObjectType = preview?.objectTypes.find(
-        (item) => item.id === candidate.parentObjectTypeId,
-      );
-      if (!parentObjectType) {
-        setEntityInstanceOptions((current) => ({ ...current, [optionKey]: [] }));
-        return;
-      }
-      const seen = new Set<string>();
-      const options = result.rows.flatMap((row) => {
-        const raw = row[candidate.parentPrimaryKey];
-        if (raw === null || raw === undefined || String(raw).trim() === "") return [];
-        const value = String(raw).trim();
-        if (seen.has(value)) return [];
-        seen.add(value);
-        const label = entityInstanceLabel(row, parentObjectType, candidate.parentPrimaryKey);
-        return [
-          {
-            label: label === value ? value : `${label}（${value}）`,
-            value,
-          },
-        ];
-      });
+      const options = await fetchEntityInstanceOptions(candidate, preview?.objectTypes ?? []);
       setEntityInstanceOptions((current) => ({ ...current, [optionKey]: options }));
     } catch (loadError) {
       setEntityInstanceOptions((current) => ({ ...current, [optionKey]: [] }));
@@ -1401,76 +1442,219 @@ export function DataImportWizard({
     }
   };
 
-  const handleBatchImport = async (tableIds: string[] = datasetTableIds) => {
+  async function loadBatchEntityInstances(
+    candidate: DataImportContextRelationCandidate,
+    objectTypes: DataImportPreview["objectTypes"],
+  ) {
+    const optionKey = entityContextRelationKey(candidate.relationId, candidate.parentObjectTypeId);
+    setBatchContextLoadingKeys((current) => ({ ...current, [optionKey]: true }));
+    try {
+      const options = await fetchEntityInstanceOptions(candidate, objectTypes);
+      setBatchContextOptions((current) => ({ ...current, [optionKey]: options }));
+    } catch (loadError) {
+      setError(
+        t("knowledgeNetwork.dataImportRelatedEntityLoadError", {
+          error: loadError instanceof Error ? loadError.message : String(loadError),
+        }),
+      );
+    } finally {
+      setBatchContextLoadingKeys((current) => ({ ...current, [optionKey]: false }));
+    }
+  }
+
+  function selectBatchContextRelation(
+    tableId: string,
+    objectTypeId: string,
+    candidate: DataImportContextRelationCandidate | undefined,
+    objectTypes: DataImportPreview["objectTypes"],
+  ) {
+    const rowKey = batchEntityContextKey(tableId, objectTypeId);
+    if (!candidate) {
+      setBatchContextDrafts((current) => {
+        const next = { ...current };
+        delete next[rowKey];
+        return next;
+      });
+      return;
+    }
+    const relationKey = entityContextRelationKey(
+      candidate.relationId,
+      candidate.parentObjectTypeId,
+    );
+    setBatchContextDrafts((current) => ({
+      ...current,
+      [rowKey]: {
+        parentInstanceKey: "",
+        relationKey,
+      },
+    }));
+    if (!batchContextOptions[relationKey] && !batchContextLoadingKeys[relationKey]) {
+      void loadBatchEntityInstances(candidate, objectTypes);
+    }
+  }
+
+  const openBatchContextImport = async (tableIds: string[] = datasetTableIds) => {
     const selectedTables = datasetTables.filter((table) => tableIds.includes(table.id));
-    if (!spaceId || !datasetId || selectedTables.length === 0) {
+    if (!spaceId || !datasetId || selectedTables.length === 0) return;
+    setBatchContextOpen(true);
+    setBatchContextLoading(true);
+    setBatchContextItems([]);
+    setBatchContextDrafts({});
+    setBatchContextOptions({});
+    setBatchContextLoadingKeys({});
+    setBatchResults([]);
+    setError("");
+    try {
+      const liveRelations = await listDataImportRelationMappings(networkId).catch(
+        () => relationMappings,
+      );
+      setRelationMappings(liveRelations);
+      const items: BatchContextItem[] = [];
+      for (const table of selectedTables) {
+        const sheetPreview = await previewDataImport({
+          allowFallback: false,
+          spaceId,
+          datasetId,
+          tableId: table.id,
+          networkId,
+          sheetName: sheetName || undefined,
+        });
+        const mapping = batchContextBaseMapping(sheetPreview);
+        items.push({
+          ...(mapping.objects.length === 0
+            ? { error: t("knowledgeNetwork.dataImportBatchManualMappingError") }
+            : {}),
+          mapping,
+          preview: sheetPreview,
+          table,
+          targetObjectTypeIds: mapping.objects.map((item) => item.objectTypeId),
+        });
+      }
+      setBatchContextItems(items);
+    } catch (previewError) {
+      setBatchContextOpen(false);
+      setError(previewError instanceof Error ? previewError.message : String(previewError));
+    } finally {
+      setBatchContextLoading(false);
+    }
+  };
+
+  const handleConfiguredBatchImport = async () => {
+    if (!spaceId || !datasetId || batchContextItems.length === 0) return;
+    if (hasIncompleteBatchContext) {
+      setError(t("knowledgeNetwork.dataImportRelatedEntityIncomplete"));
       return;
     }
     setBatchImporting(true);
     setBatchProgress("");
-    setBatchResults([]);
     setError("");
     const startedAtMs = Date.now();
     const results: BatchImportResult[] = [];
     try {
-      for (const [tableIndex, table] of selectedTables.entries()) {
+      const prepared = batchContextItems.map((item) => {
+        const contexts: Record<string, DataImportEntityContext> = {};
+        for (const objectTypeId of item.targetObjectTypeIds) {
+          const rowKey = batchEntityContextKey(item.table.id, objectTypeId);
+          const draft = batchContextDrafts[rowKey];
+          if (!draft?.relationKey || !draft.parentInstanceKey) continue;
+          const candidates = listContextRelationCandidates(
+            relationMappings,
+            item.preview.objectTypes,
+            objectTypeId,
+          );
+          const candidate = candidates.find(
+            (entry) =>
+              entityContextRelationKey(entry.relationId, entry.parentObjectTypeId) ===
+              draft.relationKey,
+          );
+          const option = batchContextOptions[draft.relationKey]?.find(
+            (entry) => entry.value === draft.parentInstanceKey,
+          );
+          if (!candidate || !option) continue;
+          contexts[objectTypeId] = {
+            ...candidate,
+            parentInstanceKey: option.value,
+            parentInstanceLabel: option.label,
+          };
+        }
+        return { contexts, item };
+      });
+
+      const savedRelations = new Set<string>();
+      for (const { contexts } of prepared) {
+        for (const context of Object.values(contexts)) {
+          const relation = relationMappings.find((item) => item.id === context.relationId);
+          if (!relation) {
+            throw new Error(
+              t("knowledgeNetwork.dataImportRelatedEntityRelationMissing", {
+                relation: context.relationId,
+              }),
+            );
+          }
+          const update = entityContextRelationMapping(context, relation);
+          const saveKey = `${relation.id}:${update.sourceProperty}:${update.targetProperty}`;
+          if (savedRelations.has(saveKey)) continue;
+          const saved = await saveDataImportRelationMapping({
+            networkId,
+            relationTypeId: relation.id,
+            sourceProperty: update.sourceProperty,
+            targetProperty: update.targetProperty,
+            autoCreate: true,
+            validFromProperty: relation.validFromProperty ?? "",
+            validToProperty: relation.validToProperty ?? "",
+          });
+          savedRelations.add(saveKey);
+          setRelationMappings((current) =>
+            current.map((entry) => (entry.id === saved.item.id ? saved.item : entry)),
+          );
+        }
+      }
+
+      for (const [index, { contexts, item }] of prepared.entries()) {
         setBatchProgress(
           t("knowledgeNetwork.dataImportBatchProgress", {
-            current: tableIndex + 1,
-            total: selectedTables.length,
-            name: table.displayName,
+            current: index + 1,
+            total: prepared.length,
+            name: `${selectedDataset?.name ?? datasetId} / ${item.table.displayName}`,
           }),
         );
-        try {
-          const sheetPreview = await previewDataImport({
-            allowFallback: false,
-            spaceId,
-            datasetId,
-            tableId: table.id,
-            networkId,
-          });
-          const mapping = trustedDataImportMapping(sheetPreview);
-          const mapped = mapping.objects.filter((item) => item.fields.length > 0);
-          if (mapped.length === 0) {
-            results.push({
-              sheet: table.displayName,
-              written: 0,
-              failed: table.recordCount,
-              objects: [],
-              error: t("knowledgeNetwork.dataImportBatchManualMappingError"),
-            });
-          } else {
-            const report = await runDataImport({
-              spaceId,
-              datasetId,
-              tableId: table.id,
-              networkId,
-              mapping: { ...mapping, objects: mapped },
-              options: { writeMode },
-            });
-            results.push({
-              sheet: table.displayName,
-              written: report.objects.reduce((sum, item) => sum + item.written, 0),
-              failed: report.objects.reduce((sum, item) => sum + item.failed, 0),
-              objects: report.objects.map((item) => item.objectTypeName),
-            });
-          }
-        } catch (batchError) {
+        if (item.error) {
           results.push({
-            sheet: table.displayName,
+            sheet: item.table.displayName,
             written: 0,
-            failed: 0,
+            failed: item.table.recordCount,
             objects: [],
-            error: batchError instanceof Error ? batchError.message : String(batchError),
+            error: item.error,
           });
+          setBatchResults([...results]);
+          continue;
         }
+        const report = await runDataImport({
+          spaceId,
+          datasetId,
+          tableId: item.table.id,
+          networkId,
+          mapping: applyEntityContextMappings(item.mapping, contexts),
+          options: { writeMode },
+        });
+        results.push({
+          sheet: item.table.displayName,
+          written: report.objects.reduce((sum, entry) => sum + entry.written, 0),
+          failed: report.objects.reduce((sum, entry) => sum + entry.failed, 0),
+          objects: report.objects.map((entry) => entry.objectTypeName),
+          ...(report.error ? { error: report.error } : {}),
+        });
         setBatchResults([...results]);
       }
+
       const importReport = createBatchImportReport(networkId, startedAtMs, results);
       setBatchResults([...results]);
       setReport(importReport);
+      setBatchContextOpen(false);
       onImported?.(importReport);
       setStep(2);
+    } catch (batchError) {
+      setError(batchError instanceof Error ? batchError.message : String(batchError));
     } finally {
       setBatchImporting(false);
       setBatchProgress("");
@@ -2297,7 +2481,7 @@ export function DataImportWizard({
               <AppButton
                 disabled={!datasetId || datasetTableIds.length === 0 || batchImporting}
                 loading={batchImporting}
-                onClick={() => void handleBatchImport(datasetTableIds)}
+                onClick={() => void openBatchContextImport(datasetTableIds)}
                 size="small"
               >
                 {batchImporting
@@ -3127,6 +3311,197 @@ export function DataImportWizard({
               {t("knowledgeNetwork.dataImportPreflightUseWide")}
             </AppButton>
           ) : null}
+        </div>
+      </Modal>
+
+      <Modal
+        footer={null}
+        onCancel={() => setBatchContextOpen(false)}
+        open={batchContextOpen}
+        title={t("knowledgeNetwork.dataImportBatchContextTitle")}
+        width={860}
+      >
+        <p className={styles.metaText}>{t("knowledgeNetwork.dataImportBatchContextHint")}</p>
+        {error ? (
+          <Alert
+            className={styles.alert}
+            message={error}
+            showIcon
+            style={{ marginBottom: 12 }}
+            type="error"
+          />
+        ) : null}
+        {batchImporting && batchProgress ? (
+          <Alert
+            className={styles.alert}
+            message={batchProgress}
+            showIcon
+            style={{ marginBottom: 12 }}
+            type="info"
+          />
+        ) : null}
+        {batchContextLoading ? (
+          <div className={styles.preflightLoading}>
+            <Spin />
+          </div>
+        ) : batchContextItems.length === 0 ? (
+          <Empty
+            description={t("knowledgeNetwork.dataImportBatchContextEmpty")}
+            image={Empty.PRESENTED_IMAGE_SIMPLE}
+          />
+        ) : (
+          <div style={{ maxHeight: "55vh", overflow: "auto" }}>
+            {batchContextItems.map((item) => (
+              <div
+                key={item.table.id}
+                style={{
+                  borderBottom: "1px solid #f0f0f0",
+                  padding: "12px 0",
+                }}
+              >
+                <div style={{ fontWeight: 600, marginBottom: 8 }}>{item.table.displayName}</div>
+                {item.error ? (
+                  <Alert message={item.error} showIcon style={{ marginBottom: 8 }} type="error" />
+                ) : null}
+                {item.targetObjectTypeIds.map((objectTypeId) => {
+                  const objectType = item.preview.objectTypes.find(
+                    (entry) => entry.id === objectTypeId,
+                  );
+                  const candidates = listContextRelationCandidates(
+                    relationMappings,
+                    item.preview.objectTypes,
+                    objectTypeId,
+                  );
+                  if (candidates.length === 0) return null;
+                  const rowKey = batchEntityContextKey(item.table.id, objectTypeId);
+                  const draft = batchContextDrafts[rowKey];
+                  const relationKey = draft?.relationKey ?? "";
+                  const candidate = candidates.find(
+                    (entry) =>
+                      entityContextRelationKey(entry.relationId, entry.parentObjectTypeId) ===
+                      relationKey,
+                  );
+                  const instanceOptions = batchContextOptions[relationKey] ?? [];
+                  const selectedOption = instanceOptions.find(
+                    (entry) => entry.value === draft?.parentInstanceKey,
+                  );
+                  return (
+                    <div
+                      key={objectTypeId}
+                      style={{
+                        alignItems: "center",
+                        display: "flex",
+                        flexWrap: "wrap",
+                        gap: 8,
+                      }}
+                    >
+                      <span style={{ minWidth: 100 }}>{objectType?.name ?? objectTypeId}</span>
+                      <Select
+                        allowClear
+                        onChange={(value?: string) =>
+                          selectBatchContextRelation(
+                            item.table.id,
+                            objectTypeId,
+                            candidates.find(
+                              (entry) =>
+                                entityContextRelationKey(
+                                  entry.relationId,
+                                  entry.parentObjectTypeId,
+                                ) === value,
+                            ),
+                            item.preview.objectTypes,
+                          )
+                        }
+                        optionFilterProp="label"
+                        options={candidates.map((entry) => ({
+                          label: `${entry.relationName} · ${entry.parentObjectTypeName}`,
+                          value: entityContextRelationKey(
+                            entry.relationId,
+                            entry.parentObjectTypeId,
+                          ),
+                        }))}
+                        placeholder={t(
+                          "knowledgeNetwork.dataImportRelatedEntityRelationPlaceholder",
+                        )}
+                        showSearch
+                        style={{ width: 260 }}
+                        value={candidate ? relationKey : undefined}
+                      />
+                      {candidate ? (
+                        <Select
+                          allowClear
+                          loading={Boolean(batchContextLoadingKeys[relationKey])}
+                          notFoundContent={
+                            batchContextLoadingKeys[relationKey] ? (
+                              <Spin size="small" />
+                            ) : (
+                              <Empty
+                                description={t(
+                                  "knowledgeNetwork.dataImportRelatedEntityInstanceEmpty",
+                                )}
+                                image={Empty.PRESENTED_IMAGE_SIMPLE}
+                              />
+                            )
+                          }
+                          onChange={(value?: string) =>
+                            setBatchContextDrafts((current) => ({
+                              ...current,
+                              [rowKey]: {
+                                parentInstanceKey: value ?? "",
+                                relationKey,
+                              },
+                            }))
+                          }
+                          optionFilterProp="label"
+                          options={instanceOptions}
+                          placeholder={t(
+                            "knowledgeNetwork.dataImportRelatedEntityInstancePlaceholder",
+                          )}
+                          showSearch
+                          style={{ width: 300 }}
+                          value={draft?.parentInstanceKey || undefined}
+                        />
+                      ) : null}
+                      {selectedOption ? (
+                        <span className={styles.metaText}>
+                          {t("knowledgeNetwork.dataImportRelatedEntitySelected", {
+                            entity: selectedOption.label,
+                            property: `${objectType?.name ?? objectTypeId}.${candidate?.childPropertyName ?? ""}`,
+                          })}
+                        </span>
+                      ) : candidate ? (
+                        <span style={{ color: "#d46b08", fontSize: 12 }}>
+                          {t("knowledgeNetwork.dataImportRelatedEntityIncomplete")}
+                        </span>
+                      ) : null}
+                    </div>
+                  );
+                })}
+              </div>
+            ))}
+          </div>
+        )}
+        <div className={styles.actions}>
+          <span className={styles.spacer} />
+          <AppButton onClick={() => setBatchContextOpen(false)} size="small" type="text">
+            {t("knowledgeNetwork.dataImportCancel")}
+          </AppButton>
+          <AppButton
+            disabled={
+              batchContextLoading ||
+              batchImporting ||
+              batchContextItems.length === 0 ||
+              hasIncompleteBatchContext
+            }
+            loading={batchImporting}
+            onClick={() => void handleConfiguredBatchImport()}
+            size="small"
+            type="primary"
+          >
+            {t("knowledgeNetwork.dataImportBatchContextImport", {
+              count: batchContextItems.length,
+            })}
+          </AppButton>
         </div>
       </Modal>
 
