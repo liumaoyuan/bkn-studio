@@ -45,6 +45,7 @@ const {
   findCopilotSynonyms,
   mergeCopilotSynonyms,
   mergeCopilotMaterial,
+  reconcileCopilotImportedNetwork,
 } = vi.hoisted(() => ({
   streamCopilotChat: vi.fn<
     (options: {
@@ -91,6 +92,7 @@ const {
   findCopilotSynonyms: vi.fn(),
   mergeCopilotSynonyms: vi.fn(),
   mergeCopilotMaterial: vi.fn(),
+  reconcileCopilotImportedNetwork: vi.fn(),
 }));
 
 vi.mock("@/modules/knowledge-network/services/ontology-copilot.service", () => ({
@@ -128,6 +130,9 @@ vi.mock("@/modules/knowledge-network/services/copilot-ingestion.service", () => 
 
 vi.mock("@/modules/knowledge-network/services/network.service", () => ({
   importKnowledgeNetwork,
+}));
+vi.mock("@/modules/knowledge-network/services/copilot-network-reconcile.service", () => ({
+  reconcileCopilotImportedNetwork,
 }));
 
 vi.mock("@/modules/knowledge-network/services/copilot-base.service", () => ({
@@ -1488,6 +1493,11 @@ describe("OntologyCopilotDrawer", () => {
         i18n.t("knowledgeNetwork.copilotImportOverwriteOk", { name: baseIr.networkName }),
       ),
     ).toBeInTheDocument();
+    expect(reconcileCopilotImportedNetwork).toHaveBeenCalledWith(
+      baseIr.networkId,
+      ["risk_order"],
+      [],
+    );
   }, 30000);
 
   it("saves the incremental draft as a new network", async () => {

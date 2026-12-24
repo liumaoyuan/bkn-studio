@@ -102,6 +102,7 @@ import {
   listCopilotIngestionDatasets,
 } from "@/modules/knowledge-network/services/copilot-ingestion.service";
 import { importKnowledgeNetwork } from "@/modules/knowledge-network/services/network.service";
+import { reconcileCopilotImportedNetwork } from "@/modules/knowledge-network/services/copilot-network-reconcile.service";
 import type { CopilotSessionSnapshot } from "@/modules/knowledge-network/services/copilot-session.store";
 import {
   listCopilotBaseNetworks,
@@ -2411,6 +2412,13 @@ export const OntologyCopilotDrawer = forwardRef<
             importKnowledgeNetwork(payload, baseNetwork ? "overwrite" : undefined, "detach");
           try {
             await sendImport(compiled.payload);
+            if (baseNetwork) {
+              await reconcileCopilotImportedNetwork(
+                repairedDraft.networkId,
+                repairedDraft.objectTypes.map((item) => item.id),
+                repairedDraft.relations.map((item) => item.id),
+              );
+            }
             appliedNetworkId = repairedDraft.networkId;
             setImportedId(repairedDraft.networkId);
             setImportedName(repairedDraft.networkName);
