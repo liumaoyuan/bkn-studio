@@ -708,7 +708,8 @@ export function DataImportWizard({
     if (!preview) {
       return;
     }
-    if (isWideMappingUnderrouted(preview.mapping.objects.length, routedTypeCount)) {
+    const mapping = buildMapping(preview);
+    if (isWideMappingUnderrouted(mapping.objects.length, routedTypeCount)) {
       setError(t("knowledgeNetwork.dataImportWideUnderrouted"));
       return;
     }
@@ -721,7 +722,6 @@ export function DataImportWizard({
     if (sourceMode === "connection" && (!connectionId || !tableId)) {
       return;
     }
-    const mapping = buildMapping(preview);
     if (mapping.objects.length === 0) {
       setError(t("knowledgeNetwork.dataImportNothingSelected"));
       return;

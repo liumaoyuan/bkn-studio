@@ -92,6 +92,9 @@ vi.mock("react-i18next", () => ({
         "knowledgeNetwork.dataImportPreviewTitle": "预览",
         "knowledgeNetwork.dataImportPreflightNoObjects": "无可写入对象类",
         "knowledgeNetwork.dataImportPreflightRows": "{{rows}} 行",
+        "knowledgeNetwork.dataImportStart": "开始导入",
+        "knowledgeNetwork.dataImportWideUnderrouted":
+          "该数据集匹配多个对象类，但当前数据行只会写入一个对象类，容易产生大量孤立实例；请返回检查目标对象和字段映射后再导入。",
       };
       return (labels[key] ?? key).replace(/\{\{(\w+)\}\}/g, (_match, name: string) => {
         const value = values[name];
@@ -226,6 +229,135 @@ describe("DataImportWizard multi-dataset selection", () => {
     serviceMocks.runMergedDataImport.mockReset();
     serviceMocks.saveDataImportRelationMapping.mockReset();
   });
+
+  it("imports the selected object type even when preview suggested an unmatched second type", async () => {
+    serviceMocks.listDataImportSpaces.mockResolvedValue([
+      { id: "default", name: "默认空间", databaseLabel: "MariaDB", isDefault: true },
+    ]);
+    const dataset = datasetFor("weather", "天气数据集", "weather-table", "天气工作表", 50);
+    serviceMocks.listDataImportDatasets.mockResolvedValue([dataset]);
+    serviceMocks.listDataImportRelationMappings.mockResolvedValue([]);
+    serviceMocks.previewDataImport.mockResolvedValue({
+      ...previewFor("officers"),
+      dataset: {
+        ...previewFor("officers").dataset,
+        id: "weather",
+        name: "天气数据集",
+        recordCount: 50,
+        targetTable: "天气工作表",
+      },
+      mapping: {
+        identityMode: "system",
+        objects: [
+          {
+            objectTypeId: "weather_data",
+            objectTypeName: "气象数据",
+            fields: [
+              { sourceColumn: "日期", propertyName: "date", type: "datetime" },
+              {
+                sourceColumn: "平均气温",
+                propertyName: "avg_temperature",
+                type: "number",
+              },
+            ],
+          },
+          {
+            objectTypeId: "sea_state_data",
+            objectTypeName: "海况数据",
+            fields: [
+              { sourceColumn: "日期", propertyName: "date", type: "datetime" },
+              { sourceColumn: "最大浪高", propertyName: "max_wave_height", type: "number" },
+            ],
+          },
+        ],
+      },
+      objectTypes: [
+        {
+          id: "weather_data",
+          name: "气象数据",
+          primaryKey: "date",
+          properties: [
+            { name: "date", displayName: "日期", type: "datetime" },
+            { name: "avg_temperature", displayName: "平均气温", type: "number" },
+          ],
+        },
+        {
+          id: "sea_state_data",
+          name: "海况数据",
+          primaryKey: "date",
+          properties: [
+            { name: "date", displayName: "日期", type: "datetime" },
+            { name: "max_wave_height", displayName: "最大浪高", type: "number" },
+          ],
+        },
+      ],
+      sourceFields: [
+        { name: "日期", type: "datetime", samples: ["2025-08-31"] },
+        { name: "平均气温", type: "number", samples: ["27.9"] },
+        { name: "最大浪高", type: "number", samples: ["0.6"] },
+      ],
+      stats: {
+        rows: 50,
+        documents: 50,
+        skipped: 0,
+        issueCount: 0,
+        byObjectType: { weather_data: 50, sea_state_data: 0 },
+      },
+      documents: {
+        weather_data: [{ date: "2025-08-31", avg_temperature: 27.9 }],
+        sea_state_data: [],
+      },
+    });
+    serviceMocks.runDataImport.mockResolvedValue({
+      ok: true,
+      networkId: "weather-network",
+      datasetId: "weather",
+      startedAt: "2026-12-24T00:00:00.000Z",
+      finishedAt: "2026-12-24T00:00:01.000Z",
+      elapsedMs: 1000,
+      objects: [
+        {
+          objectTypeId: "weather_data",
+          objectTypeName: "气象数据",
+          written: 50,
+          failed: 0,
+          bound: true,
+        },
+      ],
+      issues: [],
+    });
+
+    render(
+      <DataImportWizard
+        initialObjectTypeId="weather_data"
+        networkId="weather-network"
+        onClose={vi.fn()}
+        open
+      />,
+    );
+
+    const datasetField = (await screen.findByText("数据集", {}, { timeout: 5000 })).closest(
+      "label",
+    ) as HTMLElement;
+    fireEvent.mouseDown(within(datasetField).getByRole("combobox"));
+    fireEvent.click(
+      await screen.findByText("天气数据集（50 条）", {
+        selector: ".ant-select-item-option-content",
+      }),
+    );
+    await waitFor(() => expect(screen.getByRole("button", { name: "下一步" })).not.toBeDisabled());
+    fireEvent.click(screen.getByRole("button", { name: "下一步" }));
+    const startImportButton = await screen.findByRole("button", { name: "开始导入" });
+    await waitFor(() => expect(startImportButton).toBeEnabled());
+    fireEvent.click(startImportButton);
+
+    await waitFor(() => expect(serviceMocks.runDataImport).toHaveBeenCalled());
+    const importCall = serviceMocks.runDataImport.mock.calls.at(-1)?.[0] as
+      { mapping?: { objects?: Array<{ objectTypeId: string }> } } | undefined;
+    expect(importCall?.mapping?.objects?.map((item) => item.objectTypeId)).toEqual([
+      "weather_data",
+    ]);
+  }, 30_000);
 
   it("lets the user choose datasets and applies detected sheet relation mappings", async () => {
     serviceMocks.listDataImportSpaces.mockResolvedValue([
