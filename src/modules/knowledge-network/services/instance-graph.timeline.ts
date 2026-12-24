@@ -23,6 +23,7 @@ const CREATION_EVENT_TOKENS = new Set([
   "occur",
   "happened",
   "happen",
+  "event",
   "submitted",
   "submit",
   "applied",

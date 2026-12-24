@@ -151,7 +151,7 @@ const DEFAULTS = {
   maxInstancesPerType: 100,
   maxEdges: 600,
   maxEdgesPerRelation: 200,
-  maxObjectTypes: 8,
+  maxObjectTypes: 12,
 };
 
 function cellToKey(value: unknown): string {

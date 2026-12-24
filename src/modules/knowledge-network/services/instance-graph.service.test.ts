@@ -500,6 +500,34 @@ describe("instance-graph.service - expandInstanceNeighbors", () => {
 });
 
 describe("instance-graph.service - 截断标记", () => {
+  it("默认加载完整的九个对象类，不遗漏客户等后置对象", async () => {
+    const objectTypes = Array.from({ length: 9 }, (_, index) => ({
+      id: `object_${index + 1}`,
+      name: `对象${index + 1}`,
+      dataSource: { id: `res-${index + 1}`, type: "resource" },
+    }));
+    listObjectTypesMock.mockResolvedValue(objectTypes);
+    listRelationsMock.mockResolvedValue([]);
+    listInstancesMock.mockImplementation((_networkId: string, objectTypeId: string) =>
+      Promise.resolve({
+        rows: [{ _instance_id: `${objectTypeId}_1`, _display: objectTypeId }],
+        total: 1,
+      }),
+    );
+
+    const { loadInstanceGraph } =
+      await import("@/modules/knowledge-network/services/instance-graph.service");
+    const data = await loadInstanceGraph("kn-1");
+
+    expect(data.stats.objectTypes).toBe(9);
+    expect(data.stats.boundObjectTypes).toBe(9);
+    expect(data.stats.instances).toBe(9);
+    expect(data.stats.truncated).toBe(false);
+    expect(data.nodes.map((node) => node.objectTypeId).sort()).toEqual(
+      objectTypes.map((item) => item.id).sort(),
+    );
+  });
+
   it("单类实例总数超过返回行数时标记 truncatedInstances", async () => {
     listObjectTypesMock.mockResolvedValue([
       { id: "fleet", name: "舰队", dataSource: { id: "res-1", type: "resource" } },
