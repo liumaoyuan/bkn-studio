@@ -10,6 +10,7 @@ import { describe, expect, it } from "vitest";
 import {
   assessRelationValidity,
   resolveRelationValidity,
+  resolveRelationValidityForPair,
   suggestRelationValidity,
 } from "./relation-validity";
 
@@ -84,6 +85,34 @@ describe("relation validity", () => {
     ).toEqual({
       validFromProperty: "发生时间",
       validToProperty: "发生时间",
+    });
+  });
+
+  it("uses target-side date fields when the source instance has no timeline field", () => {
+    const config = suggestRelationValidity(
+      [{ id: "harbor-1", name: "左营军港" }],
+      [
+        { id: "weather-1", date: "2025-08-31T00:00:00.000Z", cloud_cover: 80 },
+        { id: "weather-2", date: "2025-09-01T00:00:00.000Z", cloud_cover: 20 },
+      ],
+    );
+
+    expect(config).toEqual({
+      validFromProperty: "date",
+      validToProperty: "date",
+    });
+  });
+
+  it("treats a calendar-day snapshot as valid for that full day", () => {
+    expect(
+      resolveRelationValidityForPair(
+        { id: "harbor-1", name: "左营军港" },
+        { id: "weather-1", date: "2025-08-31T00:00:00.000Z" },
+        { validFromProperty: "date", validToProperty: "date" },
+      ),
+    ).toEqual({
+      validFrom: "2025-08-31T00:00:00.000Z",
+      validTo: "2025-09-01T00:00:00.000Z",
     });
   });
 

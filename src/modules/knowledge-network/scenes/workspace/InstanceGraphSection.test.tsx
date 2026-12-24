@@ -36,6 +36,12 @@ const expandInstanceNeighborsMock = vi.hoisted(() => vi.fn());
 
 vi.mock("@/modules/knowledge-network/services/instance-graph.service", () => ({
   expandInstanceNeighbors: expandInstanceNeighborsMock,
+  INSTANCE_GRAPH_LIMITS: {
+    maxInstancesPerType: 2000,
+    maxEdges: 5000,
+    maxEdgesPerRelation: 2000,
+    maxObjectTypes: 12,
+  },
   filterInstanceNodes: (
     nodes: InstanceGraphNode[],
     options: { objectTypeIds?: string[]; query?: string },
@@ -497,19 +503,135 @@ describe("InstanceGraphSection search", () => {
 
     await waitFor(() => expect(loadInstanceGraphMock).toHaveBeenCalledWith("orders"));
     const timeToggle = screen.getByRole("checkbox", { name: "按时间回放关系" });
-    fireEvent.click(timeToggle);
     expect(timeToggle).toBeChecked();
     expect(await screen.findByLabelText("节点：SO20261211001")).toBeInTheDocument();
+    expect(screen.getByLabelText("节点：李四")).toBeInTheDocument();
+    expect(screen.getByLabelText("节点：星云手机 X1")).toBeInTheDocument();
+    expect(document.querySelectorAll("path[data-kind]")).toHaveLength(2);
+    expect(screen.getAllByText(/第 2\/2 帧/).length).toBeGreaterThan(0);
+
+    fireEvent.click(screen.getByRole("button", { name: "上一帧" }));
+    await waitFor(() => {
+      expect(screen.getAllByText(/第 1\/2 帧/).length).toBeGreaterThan(0);
+    });
     expect(screen.getByLabelText("节点：李四")).toBeInTheDocument();
     expect(screen.queryByLabelText("节点：星云手机 X1")).not.toBeInTheDocument();
     expect(document.querySelectorAll("path[data-kind]")).toHaveLength(1);
     expect(document.querySelector("path[data-kind]")).toHaveAttribute("data-validity", "open");
+  }, 30_000);
 
-    fireEvent.click(screen.getByRole("button", { name: "下一帧" }));
-    await waitFor(() => {
-      expect(screen.getAllByText(/第 2\/2 帧/).length).toBeGreaterThan(0);
+  it("defaults daily weather snapshots to the latest day and only shows that day's instance", async () => {
+    loadInstanceGraphMock.mockResolvedValue({
+      nodes: [
+        {
+          id: "harbor-1",
+          label: "左营军港",
+          objectTypeId: "military_harbor",
+          objectTypeName: "军港",
+          row: { id: "harbor-1", name: "左营军港" },
+        },
+        {
+          id: "weather-1",
+          label: "2025-08-31 多云",
+          objectTypeId: "weather_data",
+          objectTypeName: "气象数据",
+          row: { id: "weather-1", date: "2025-08-31T00:00:00.000Z" },
+        },
+        {
+          id: "weather-2",
+          label: "2025-09-01 晴",
+          objectTypeId: "weather_data",
+          objectTypeName: "气象数据",
+          row: { id: "weather-2", date: "2025-09-01T00:00:00.000Z" },
+        },
+      ],
+      edges: [
+        {
+          id: "weather-edge-1",
+          name: "拥有",
+          relationTypeId: "has_weather_data",
+          source: "harbor-1",
+          target: "weather-1",
+          validFrom: "2025-08-31T00:00:00.000Z",
+          validTo: "2025-09-01T00:00:00.000Z",
+        },
+        {
+          id: "weather-edge-2",
+          name: "拥有",
+          relationTypeId: "has_weather_data",
+          source: "harbor-1",
+          target: "weather-2",
+          validFrom: "2025-09-01T00:00:00.000Z",
+          validTo: "2025-09-02T00:00:00.000Z",
+        },
+      ],
+      objectTypes: [
+        {
+          bound: true,
+          id: "military_harbor",
+          instanceCount: 1,
+          loaded: true,
+          name: "军港",
+        },
+        {
+          bound: true,
+          id: "weather_data",
+          instanceCount: 2,
+          loaded: true,
+          name: "气象数据",
+        },
+      ],
+      relations: [
+        {
+          droppedKeys: 0,
+          edges: 2,
+          id: "has_weather_data",
+          loaded: true,
+          name: "拥有",
+          sourceObjectTypeId: "military_harbor",
+          sourceObjectTypeName: "军港",
+          targetObjectTypeId: "weather_data",
+          targetObjectTypeName: "气象数据",
+        },
+      ],
+      stats: {
+        boundObjectTypes: 2,
+        connectableRelations: 1,
+        droppedKeys: 0,
+        edges: 2,
+        emptyRelations: 0,
+        instances: 3,
+        objectTypes: 2,
+        relations: 1,
+        truncated: false,
+        truncatedEdges: false,
+        truncatedInstances: false,
+      },
     });
-    expect(screen.getByLabelText("节点：星云手机 X1")).toBeInTheDocument();
-    expect(document.querySelectorAll("path[data-kind]")).toHaveLength(2);
+
+    render(
+      <MemoryRouter>
+        <InstanceGraphSection networkId="weather" networkName="台湾海军知识网络" />
+      </MemoryRouter>,
+    );
+
+    await waitFor(() => expect(loadInstanceGraphMock).toHaveBeenCalledWith("weather"));
+    const timeToggle = screen.getByRole("checkbox", { name: "按时间回放关系" });
+    expect(timeToggle).toBeChecked();
+    expect(await screen.findByLabelText("节点：左营军港")).toBeInTheDocument();
+    expect(screen.getByLabelText("节点：2025-09-01 晴")).toBeInTheDocument();
+    expect(screen.queryByLabelText("节点：2025-08-31 多云")).not.toBeInTheDocument();
+    expect(screen.getAllByText(/第 2\/2 帧/).length).toBeGreaterThan(0);
+    expect(document.querySelectorAll("path[data-kind]")).toHaveLength(1);
+    expect(document.querySelector("path[data-kind]")).toHaveAttribute("data-validity", "active");
+
+    const search = screen.getByPlaceholderText("搜索实例名称 / ID / 字段值");
+    fireEvent.change(search, { target: { value: "2025-08-31 多云" } });
+    fireEvent.click(await screen.findByRole("option", { name: /2025-08-31 多云/ }));
+    await waitFor(() => {
+      expect(screen.getAllByText(/第 1\/2 帧/).length).toBeGreaterThan(0);
+    });
+    expect(screen.getByLabelText("节点：2025-08-31 多云")).toBeInTheDocument();
+    expect(screen.queryByLabelText("节点：2025-09-01 晴")).not.toBeInTheDocument();
   }, 30_000);
 });

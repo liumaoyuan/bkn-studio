@@ -258,4 +258,23 @@ describe("instance graph timeline", () => {
     ]);
     expect(nodes.filter((node) => nodeVisibleAt(visibility, node.id, thirdDay))).toHaveLength(4);
   });
+
+  it("recognizes daily observation dates as snapshot appearance times", () => {
+    const nodes: Array<Pick<InstanceGraphNode, "id" | "row">> = [
+      { id: "harbor-1", row: { id: "harbor-1", name: "左营军港" } },
+      { id: "weather-1", row: { id: "weather-1", date: "2025-08-31T00:00:00.000Z" } },
+      { id: "weather-2", row: { id: "weather-2", date: "2025-09-01T00:00:00.000Z" } },
+    ];
+    const visibility = buildNodeVisibility(nodes, []);
+
+    expect(nodes.filter((node) => nodeVisibleAt(visibility, node.id, at("2025-08-31")))).toEqual([
+      nodes[0],
+      nodes[1],
+    ]);
+    expect(nodes.filter((node) => nodeVisibleAt(visibility, node.id, at("2025-09-01")))).toEqual([
+      nodes[0],
+      nodes[1],
+      nodes[2],
+    ]);
+  });
 });

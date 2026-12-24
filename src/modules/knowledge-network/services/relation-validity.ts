@@ -23,6 +23,7 @@ export type RelationValidityAssessment = {
 
 type DateBoundary = "start" | "end";
 
+const DAY_MS = 24 * 3600 * 1000;
 const DATE_TOKEN = /(?:\d{4})(?:\s*[年./-]\s*\d{1,2})?(?:\s*[月./-]\s*\d{1,2}\s*日?)?/g;
 const EXACT_DATE_TIME =
   /^\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}(?::\d{2}(?:\.\d{1,3})?)?(?:Z|[+-]\d{2}:?\d{2})?$/;
@@ -38,6 +39,8 @@ const GENERIC_DATE_NAME =
   /日期|时间|时刻|date|time|(?:^|_)(?:recorded|observed|occurred|reported|event)_at$/i;
 const AUDIT_TIME_NAME =
   /(?:created|updated|deleted|processed|ingested|imported|exported)_?(?:at|time)|创建时间|更新时间|处理时间|导入时间|导出时间|删除时间/i;
+// 日表/观测表中的单个日期列表示一份“当日快照”，不是永久有效的起点。
+const SNAPSHOT_DATE_NAME = /(?:^|[_\s-])(?:date|day)(?:$|[_\s-])|观测日期|数据日期|天气日期|日期/i;
 
 function textOf(value: unknown): string {
   if (value === null || value === undefined) return "";
@@ -95,9 +98,18 @@ function firstDate(value: unknown, boundary: DateBoundary): string | null {
   return token ? parseDateToken(token, boundary) : null;
 }
 
-function rangeDates(value: unknown): { from: string | null; to: string | null } {
+function rangeDates(
+  value: unknown,
+  singleDateIsDayWindow = false,
+): { from: string | null; to: string | null } {
   const exact = parseExactDateTime(value);
   if (exact) {
+    if (singleDateIsDayWindow) {
+      return {
+        from: exact,
+        to: new Date(Date.parse(exact) + DAY_MS).toISOString(),
+      };
+    }
     return { from: exact, to: null };
   }
   const tokens = dateTokens(value);
@@ -107,11 +119,29 @@ function rangeDates(value: unknown): { from: string | null; to: string | null } 
     : OPEN_END.test(textOf(value))
       ? null
       : null;
+  if (singleDateIsDayWindow && from && !to) {
+    return {
+      from,
+      to: new Date(Date.parse(from) + DAY_MS).toISOString(),
+    };
+  }
   return { from, to };
 }
 
-export function resolveRelationValidity(
-  row: Record<string, unknown>,
+function valueFromPair(
+  sourceRow: Record<string, unknown>,
+  targetRow: Record<string, unknown>,
+  property: string,
+): unknown {
+  if (!property) return undefined;
+  if (textOf(sourceRow[property]) !== "") return sourceRow[property];
+  if (textOf(targetRow[property]) !== "") return targetRow[property];
+  return undefined;
+}
+
+export function resolveRelationValidityForPair(
+  sourceRow: Record<string, unknown>,
+  targetRow: Record<string, unknown>,
   config: RelationValidityConfig,
 ): RelationValidity {
   const fromProperty = config.validFromProperty?.trim() ?? "";
@@ -119,14 +149,26 @@ export function resolveRelationValidity(
   if (!fromProperty && !toProperty) return { validFrom: null, validTo: null };
 
   if (fromProperty && fromProperty === toProperty) {
-    const range = rangeDates(row[fromProperty]);
+    const range = rangeDates(
+      valueFromPair(sourceRow, targetRow, fromProperty),
+      SNAPSHOT_DATE_NAME.test(fromProperty),
+    );
     return { validFrom: range.from, validTo: range.to };
   }
 
   return {
-    validFrom: fromProperty ? firstDate(row[fromProperty], "start") : null,
-    validTo: toProperty ? firstDate(row[toProperty], "end") : null,
+    validFrom: fromProperty
+      ? firstDate(valueFromPair(sourceRow, targetRow, fromProperty), "start")
+      : null,
+    validTo: toProperty ? firstDate(valueFromPair(sourceRow, targetRow, toProperty), "end") : null,
   };
+}
+
+export function resolveRelationValidity(
+  row: Record<string, unknown>,
+  config: RelationValidityConfig,
+): RelationValidity {
+  return resolveRelationValidityForPair(row, {}, config);
 }
 
 export function assessRelationValidity(
@@ -187,7 +229,7 @@ function bestField(
   );
 }
 
-export function suggestRelationValidity(
+function suggestRelationValidityFromRows(
   rows: readonly Record<string, unknown>[],
 ): RelationValidityConfig {
   const sample = rows.slice(0, 30);
@@ -224,4 +266,19 @@ export function suggestRelationValidity(
     validFromProperty,
     validToProperty,
   };
+}
+
+/**
+ * 关系有效期可以在源端实例或目标端实例上。优先采用源端字段；源端没有
+ * 日期信息时再使用目标端字段。实例图 join 后会同时检查两端行。
+ */
+export function suggestRelationValidity(
+  rows: readonly Record<string, unknown>[],
+  fallbackRows: readonly Record<string, unknown>[] = [],
+): RelationValidityConfig {
+  const fromSource = suggestRelationValidityFromRows(rows);
+  if (fromSource.validFromProperty || fromSource.validToProperty) {
+    return fromSource;
+  }
+  return fallbackRows.length > 0 ? suggestRelationValidityFromRows(fallbackRows) : fromSource;
 }

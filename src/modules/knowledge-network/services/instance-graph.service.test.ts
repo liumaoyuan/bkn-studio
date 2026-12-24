@@ -181,6 +181,81 @@ describe("instance-graph.service - loadInstanceGraph", () => {
     });
   });
 
+  it("目标端是逐日快照时按分页加载完整实例，并生成当日有效的天气关系", async () => {
+    const weatherRows = Array.from({ length: 274 }, (_, index) => ({
+      _instance_id: `weather_${index + 1}`,
+      _display: `2025-${String(index + 1).padStart(3, "0")}`,
+      date: new Date(Date.UTC(2025, 0, 1 + index)).toISOString(),
+      military_harbor_ref: "harbor_1",
+    }));
+    listObjectTypesMock.mockResolvedValue([
+      {
+        id: "military_harbor",
+        name: "军港",
+        dataSource: { id: "res-harbor", type: "resource" },
+      },
+      {
+        id: "weather_data",
+        name: "气象数据",
+        dataSource: { id: "res-weather", type: "resource" },
+      },
+    ]);
+    listInstancesMock.mockImplementation(
+      (_networkId: string, objectTypeId: string, options?: { limit?: number; offset?: number }) => {
+        if (objectTypeId === "military_harbor") {
+          return Promise.resolve({
+            rows: [{ _instance_id: "harbor_1", _display: "左营军港", id: "harbor_1" }],
+            total: 1,
+          });
+        }
+        const offset = options?.offset ?? 0;
+        const limit = options?.limit ?? 100;
+        return Promise.resolve({
+          rows: weatherRows.slice(offset, offset + limit),
+          total: weatherRows.length,
+        });
+      },
+    );
+    listRelationsMock.mockResolvedValue([
+      {
+        id: "has_weather_data",
+        name: "拥有",
+        sourceObjectTypeId: "military_harbor",
+        targetObjectTypeId: "weather_data",
+      },
+    ]);
+    getRelationDetailMock.mockResolvedValue({
+      propertyMappings: [{ sourcePropertyName: "id", targetPropertyName: "military_harbor_ref" }],
+    });
+
+    const { loadInstanceGraph } =
+      await import("@/modules/knowledge-network/services/instance-graph.service");
+    const data = await loadInstanceGraph("kn-1");
+
+    expect(listInstancesMock).toHaveBeenCalledWith("kn-1", "weather_data", {
+      limit: 100,
+      offset: 0,
+    });
+    expect(listInstancesMock).toHaveBeenCalledWith("kn-1", "weather_data", {
+      limit: 100,
+      offset: 100,
+    });
+    expect(listInstancesMock).toHaveBeenCalledWith("kn-1", "weather_data", {
+      limit: 100,
+      offset: 200,
+    });
+    expect(data.nodes.filter((node) => node.objectTypeId === "weather_data")).toHaveLength(274);
+    expect(data.edges).toHaveLength(274);
+    expect(data.edges[0]).toMatchObject({
+      source: "harbor_1",
+      target: "weather_1",
+      validFrom: "2025-01-01T00:00:00.000Z",
+      validTo: "2025-01-02T00:00:00.000Z",
+    });
+    expect(data.stats.truncatedInstances).toBe(false);
+    expect(data.stats.truncatedEdges).toBe(false);
+  });
+
   it("关系未配置有效期时，从记录时间推断实例边时间", async () => {
     listObjectTypesMock.mockResolvedValue([
       { id: "order", name: "订单", dataSource: { id: "res-order", type: "resource" } },
@@ -310,6 +385,30 @@ describe("instance-graph.service - loadInstanceGraph", () => {
     const data = await loadInstanceGraph("kn-1");
 
     expect(data.nodes[0].label).toBe("中和级战车登陆舰");
+  });
+
+  it("逐日观测实例没有业务名称时显示本地日期而不是原始时间戳", async () => {
+    listObjectTypesMock.mockResolvedValue([
+      { id: "weather", name: "气象数据", dataSource: { id: "res-weather", type: "resource" } },
+    ]);
+    listInstancesMock.mockResolvedValue({
+      rows: [
+        {
+          _instance_id: "weather-1",
+          _display: "auto_1234567890abcdef",
+          date: "2025-09-01T04:00:00.000Z",
+        },
+      ],
+      total: 1,
+    });
+    listRelationsMock.mockResolvedValue([]);
+
+    const { loadInstanceGraph } =
+      await import("@/modules/knowledge-network/services/instance-graph.service");
+    const data = await loadInstanceGraph("kn-1");
+
+    expect(data.nodes[0]?.label).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+    expect(data.nodes[0]?.label).not.toContain("T");
   });
 
   it("连接字段为空或占位值（-、无、N/A）时跳过 join，并计入 droppedKeys", async () => {

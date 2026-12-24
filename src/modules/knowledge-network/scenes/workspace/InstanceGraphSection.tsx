@@ -42,6 +42,7 @@ import {
 import {
   expandInstanceNeighbors,
   filterInstanceNodes,
+  INSTANCE_GRAPH_LIMITS,
   loadInstanceGraph,
   type InstanceGraphData,
   type InstanceGraphEdge,
@@ -438,6 +439,29 @@ export function InstanceGraphSection({ networkId }: Props) {
     [filteredNodes, query],
   );
   const focusSearchResult = (node: InstanceGraphNode) => {
+    if (timeEnabled) {
+      const current = timeAt ?? timeMin;
+      const incident = (merged?.edges ?? []).filter(
+        (edge) =>
+          (edge.validFrom || edge.validTo) && (edge.source === node.id || edge.target === node.id),
+      );
+      const activeNow = incident.some((edge) => {
+        const start = edge.validFrom ? Date.parse(edge.validFrom) : Number.NEGATIVE_INFINITY;
+        const end = edge.validTo ? Date.parse(edge.validTo) : Number.POSITIVE_INFINITY;
+        return start <= current && end > current;
+      });
+      if (incident.length > 0 && !activeNow) {
+        const starts = incident
+          .map((edge) => (edge.validFrom ? Date.parse(edge.validFrom) : Number.NaN))
+          .filter(Number.isFinite);
+        if (starts.length > 0) {
+          // 搜索到历史实例时跳到它实际有效的帧，避免回放模式下点到节点却看不到。
+          setTimeMode("point");
+          setTimeAt(Math.max(...starts));
+          setTimePlaying(false);
+        }
+      }
+    }
     setViewMode("net");
     setQuery("");
     setTypeFilters([]);
@@ -453,11 +477,12 @@ export function InstanceGraphSection({ networkId }: Props) {
   useEffect(() => {
     if (!projectedGraph || autoTimeInitializedRef.current) return;
     autoTimeInitializedRef.current = true;
-    if (projectedEventCount === 0) return;
     if (!hasTemporalEdges || timeSnapshots.length === 0) return;
     setTimeEnabled(true);
     setTimeMode("point");
-    setTimeAt(timeMin);
+    // 事件态势按第一帧开始回放；普通业务数据（如天气快照）默认展示最新一帧，
+    // 避免打开页面时把全年实例和关系全部铺在同一张图上。
+    setTimeAt(projectedEventCount > 0 ? timeMin : timeMax);
     setTimeFrom(timeBounds.min);
     setTimeTo(timeBounds.max);
   }, [
@@ -465,6 +490,7 @@ export function InstanceGraphSection({ networkId }: Props) {
     projectedGraph,
     timeBounds.max,
     timeBounds.min,
+    timeMax,
     timeMin,
     projectedEventCount,
     timeSnapshots.length,
@@ -708,7 +734,22 @@ export function InstanceGraphSection({ networkId }: Props) {
     let baseNodes = filteredNodes;
     if (timeEnabled) {
       const cutoff = timeMode === "point" ? (timeAt ?? timeMin) : (timeTo ?? timeBounds.max);
-      baseNodes = baseNodes.filter((node) => nodeVisibleAt(nodeVisibleFrom, node.id, cutoff));
+      const activeNodeIds = new Set<string>();
+      for (const edge of timeEdges) {
+        activeNodeIds.add(edge.source);
+        activeNodeIds.add(edge.target);
+      }
+      const temporalNodeIds = new Set<string>();
+      for (const edge of merged.edges) {
+        if (!edge.validFrom && !edge.validTo) continue;
+        temporalNodeIds.add(edge.source);
+        temporalNodeIds.add(edge.target);
+      }
+      baseNodes = baseNodes.filter(
+        (node) =>
+          nodeVisibleAt(nodeVisibleFrom, node.id, cutoff) &&
+          (!temporalNodeIds.has(node.id) || activeNodeIds.has(node.id)),
+      );
     }
     const visibleNodeIds = new Set(baseNodes.map((node) => node.id));
     if (focusOnly && selectedId) {
@@ -729,14 +770,14 @@ export function InstanceGraphSection({ networkId }: Props) {
     timeAt,
     timeBounds.max,
     timeEnabled,
+    timeEdges,
     timeMin,
     timeMode,
     timeTo,
   ]);
 
-  // 回放时布局仍以完整（按搜索/对象类筛选后的）拓扑计算一次，
-  // 新增节点直接出现在预定位置，避免每帧重排导致节点乱跳。
-  const layoutSourceNodes = timeEnabled && !focusOnly ? filteredNodes : visibleNodes;
+  // 回放只对当前帧实际出现的节点布局，避免 274 天的天气实例同时参与布局。
+  const layoutSourceNodes = timeEnabled || focusOnly ? visibleNodes : filteredNodes;
   const layoutEdges = useMemo(() => {
     const visibleNodeIds = new Set(layoutSourceNodes.map((node) => node.id));
     return (merged?.edges ?? []).filter(
@@ -1101,12 +1142,16 @@ export function InstanceGraphSection({ networkId }: Props) {
             ) : null}
             {stats.truncatedInstances ? (
               <Tag color="orange">
-                {t("knowledgeNetwork.instanceGraphTruncatedInstances", { per: 100 })}
+                {t("knowledgeNetwork.instanceGraphTruncatedInstances", {
+                  per: INSTANCE_GRAPH_LIMITS.maxInstancesPerType,
+                })}
               </Tag>
             ) : null}
             {stats.truncatedEdges ? (
               <Tag color="orange">
-                {t("knowledgeNetwork.instanceGraphTruncatedEdges", { max: 600 })}
+                {t("knowledgeNetwork.instanceGraphTruncatedEdges", {
+                  max: INSTANCE_GRAPH_LIMITS.maxEdges,
+                })}
               </Tag>
             ) : null}
           </div>
@@ -1506,9 +1551,8 @@ export function InstanceGraphSection({ networkId }: Props) {
                 ) : (
                   <InstanceGraphCanvas
                     defaultShowIsolatedNodes={
-                      timeEnabled ||
-                      projectedEventCount > 0 ||
-                      visibleCanvasGraph.edges.length === 0
+                      !timeEnabled &&
+                      (projectedEventCount > 0 || visibleCanvasGraph.edges.length === 0)
                     }
                     emphasizedNodeIds={emphasizedNodeIds}
                     edges={visibleCanvasGraph.edges}
@@ -1561,8 +1605,14 @@ export function InstanceGraphSection({ networkId }: Props) {
               ) : null}
               <p className={styles.limitNote}>
                 {stats.truncatedInstances || stats.truncatedEdges
-                  ? t("knowledgeNetwork.instanceGraphLimitNoteTruncated", { per: 100, total: 600 })
-                  : t("knowledgeNetwork.instanceGraphLimitNote", { per: 100, total: 600 })}
+                  ? t("knowledgeNetwork.instanceGraphLimitNoteTruncated", {
+                      per: INSTANCE_GRAPH_LIMITS.maxInstancesPerType,
+                      total: INSTANCE_GRAPH_LIMITS.maxEdges,
+                    })
+                  : t("knowledgeNetwork.instanceGraphLimitNote", {
+                      per: INSTANCE_GRAPH_LIMITS.maxInstancesPerType,
+                      total: INSTANCE_GRAPH_LIMITS.maxEdges,
+                    })}
               </p>
               {selected ? (
                 <div className={styles.selectionPanel}>
