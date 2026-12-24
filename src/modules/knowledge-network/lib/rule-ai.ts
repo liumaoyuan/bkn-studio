@@ -514,7 +514,8 @@ export function parseRuleAiDraft(result: JsonObject, schema: RuleAiSchema, t: Ru
     if (branch.onlyOnEnter !== undefined && typeof branch.onlyOnEnter !== "boolean") invalid();
     if (
       branch.triggerEvent !== undefined &&
-      !["change", "delete"].includes(String(branch.triggerEvent))
+      (typeof branch.triggerEvent !== "string" ||
+        !["change", "delete"].includes(branch.triggerEvent))
     )
       invalid();
     const scopes = buildRuleScopeOptions(objectTypeId, schema.relations);

@@ -176,6 +176,10 @@ export const networkPart = {
   networkIdOrNameExists: "知识网络 ID 或名称已存在。",
   importIgnore: "忽略",
   importInvalidJson: "导入文件不是有效的 JSON。",
+  importEvidenceJsonNotModel:
+    "这是智能构建导出的证据文件（evidence.json），不是知识网络模型文件，不能导入知识网络。请改选本体定义 JSON，或直接上传本体定义包 .zip。",
+  importInvalidKnowledgeNetworkJson:
+    "该 JSON 不是知识网络模型文件（缺少 id/name/object_types/relation_types 等字段），请确认选择的是本体定义文件。",
   importFileTooLarge: "导入文件超过网关 {{maxSizeMB}} MB 的大小限制。",
   importOverwrite: "覆盖",
   importPending: "导入流程会在后续切片中按旧 Vega 体验继续补齐。",
@@ -324,6 +328,9 @@ export const networkPart = {
   instanceGraphSubtitle:
     "只读视图：仅展示已绑定数据源的对象类，按关系映射的属性值在本地 join 出实例边。",
   instanceGraphRefresh: "刷新",
+  instanceExportData: "导出本体数据",
+  instanceExportDataDone: "已导出 {{objects}} 条对象数据、{{relations}} 条关系数据",
+  instanceExportDataFailed: "导出本体数据失败",
   instanceGraphResetLayout: "重置布局",
   instanceGraphSearch: "搜索实例名称 / ID / 字段值",
   instanceGraphTypeFilter: "按对象类筛选",
@@ -437,6 +444,8 @@ export const networkPart = {
   instanceGraphTruncated: "对象类较多，仅展示前 {{count}} 个",
   instanceGraphNoBound: "当前网络还没有绑定数据源的对象类",
   instanceGraphNoBoundHint: "先在「对象类」里连接数据库或导入数据，再回来查看实例图谱。",
+  instanceGraphNoObjectTypes: "当前网络还没有对象类",
+  instanceGraphNoObjectTypesHint: "请先在「对象类」中创建对象模型。",
   instanceGraphGoBind: "去对象类绑定",
   instanceGraphRelations: "关系可连明细",
   instanceGraphRelationDetails: "关系详情",
@@ -562,7 +571,11 @@ export const networkPart = {
   dataImportBatchProcessed: "已处理 {{count}} 张表",
   dataImportBatchProgress: "正在导入第 {{current}}/{{total}} 张表：{{name}}",
   dataImportBatchItem: "写入 {{written}} 行，失败 {{failed}} 行",
+  dataImportBatchManualMappingError:
+    "无法自动匹配字段（列名与本体的属性名不一致），请只选这一张工作表并调整字段映射后导入",
   dataImportSheetAll: "全部工作表（按行分派）",
+  dataImportSheetMultiPlaceholder: "选择工作表（可多选，共 {{count}} 张）",
+  dataImportSheetMultiHint: "已选 {{selected}} / {{total}} 张工作表",
   dataImportDatasetPlaceholder: "请选择要导入的数据集",
   dataImportDatasetMeta_one: "共 {{count}} 条记录 · 目标表 {{table}}",
   dataImportDatasetMeta_other: "共 {{count}} 条记录 · 目标表 {{table}}",
@@ -600,6 +613,21 @@ export const networkPart = {
   dataImportTargetObjectTypes: "导入到对象类",
   dataImportTargetObjectTypesPlaceholder: "选择要导入的对象类",
   dataImportMappingHelp: "可手动选择每个数据列对应的本体属性；同一对象类内一个属性只能映射一次。",
+  dataImportRelatedEntity: "关联已有实体（可选）",
+  dataImportRelatedEntityHint:
+    "整张工作表的数据都属于同一个已有实体时，可在这里选择；不选择则不建立关系。",
+  dataImportRelatedEntityRelationPlaceholder: "选择上级对象与关系（可选）",
+  dataImportRelatedEntityInstancePlaceholder: "选择要关联的具体实体",
+  dataImportRelatedEntityInstanceEmpty: "暂无可选实体",
+  dataImportRelatedEntityIncomplete: "请选择具体实体，或清除上面的关联关系。",
+  dataImportRelatedEntitySelected: "将关联到 {{entity}}，写入 {{property}}",
+  dataImportRelatedEntityLoadError: "读取可关联实体失败：{{error}}",
+  dataImportRelatedEntityRelationMissing: "关联关系 {{relation}} 不存在",
+  dataImportBatchContextTitle: "批量配置工作表关联（可选）",
+  dataImportBatchContextHint:
+    "为每张工作表分别选择归属对象；不选择则不建立关系。确认后一次性导入所有工作表。",
+  dataImportBatchContextImport: "导入 {{count}} 张工作表",
+  dataImportBatchContextEmpty: "没有可导入的工作表",
   dataImportIdentityStrategy: "实例身份策略",
   dataImportIdentitySystemOption: "系统自动编号（推荐）",
   dataImportIdentityBusinessOption: "使用业务主键",
@@ -624,6 +652,7 @@ export const networkPart = {
   dataImportReportOk: "导入完成，用时 {{seconds}} 秒。",
   dataImportReportFail: "导入未完全成功，请查看下方明细。",
   dataImportBackToMapping: "返回映射",
+  dataImportBackToSource: "返回重新选择",
   copilotStepsLast: "上次构建过程",
   dataProvenanceTitle: "数据溯源",
   dataProvenanceSubtitle: "查看当前知识网络每个对象类的数据来源、字段映射与导入批次。",
@@ -704,6 +733,15 @@ export const networkPart = {
     "检测到数据行分派到 {{count}} 个对象类，已自动勾选；如需调整可取消勾选。",
   dataImportRoutedHint_other:
     "检测到数据行分派到 {{count}} 个对象类，已自动勾选；如需调整可取消勾选。",
+  dataImportRoutingStrategy: "多对象路由策略",
+  dataImportRoutingSingle: "一行写入一个对象类",
+  dataImportRoutingProject: "宽表投影到多个对象类",
+  dataImportRoutingSingleHint:
+    "每行只在候选对象类中选择匹配度最高的一个，适合订单、人员等按行分类的数据。",
+  dataImportRoutingProjectHint:
+    "同一行可分别写入多个字段结构独立的对象类；每类必须满足最低有效字段条件，字段完全相同的歧义映射会被阻止。",
+  dataImportProjectMissingObjects:
+    "宽表投影模式下，对象类「{{objects}}」没有满足最低字段证据的数据行。请调整映射、取消该对象类，或改用单对象路由。",
   dataImportWideUnderrouted:
     "该数据集匹配多个对象类，但当前数据行只会写入一个对象类，容易产生大量孤立实例；请返回检查目标对象和字段映射后再导入。",
   dataImportRoutingSummary:
@@ -748,7 +786,7 @@ export const networkPart = {
   instanceEditorEditTitle: "编辑实例",
   instanceEditorDeleteTitle: "删除实例",
   instanceEditorDeleteConfirm: "确定删除实例「{{name}}」？删除后不可恢复。",
-  instanceEditorUnsupported: "请确认对象类已绑定可写的数据表或数据集。",
+  instanceEditorUnsupported: "请确认对象类已配置主键和可写属性。",
   instanceEditorMapping: "找不到属性「{{field}}」对应的资源字段，请检查字段映射。",
   instanceEditorDuplicateMapping: "多个属性映射到了同一资源字段，请检查字段映射。",
   instanceEditorInvalidValue: "请检查「{{field}}」的值是否符合字段类型。",

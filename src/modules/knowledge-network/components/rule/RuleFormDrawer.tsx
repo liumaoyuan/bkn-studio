@@ -158,7 +158,7 @@ export function RuleFormDrawer({
     return () => {
       cancelled = true;
     };
-  }, [networkId, open, i18n?.language]);
+  }, [networkId, open, i18n?.language, t]);
 
   useEffect(() => {
     if (!open) {

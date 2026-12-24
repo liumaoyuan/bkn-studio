@@ -18,6 +18,7 @@ import {
   RecordPayloadCell,
 } from "@/modules/data-ingestion/components/RecordDisplayCells";
 import { TableRecordGridEditor } from "@/modules/data-ingestion/components/TableRecordGridEditor";
+import { recordValueText } from "@/modules/data-ingestion/lib/record-preview";
 import {
   documentGroupRecordKeys,
   hasPartialDocumentSelection,
@@ -170,7 +171,7 @@ function ReplacementPreviewPanel({
               {preview.rejected_preview.slice(0, 8).map((item, index) => (
                 <Text key={index}>
                   {t("dataIngestion.versions.recordsManager.preview.rowReason", {
-                    row: String(item.row ?? item.row_number ?? index + 1),
+                    row: recordValueText(item.row ?? item.row_number ?? index + 1),
                     reason: replacementRejectedReason(item),
                   })}
                 </Text>
@@ -198,10 +199,10 @@ function ReplacementPreviewPanel({
 
 function textPayload(mode: RecordEditMode, record: DataIngestionDatasetRecord) {
   if (mode === "document") {
-    return String(record.payload?.content ?? record.payload?.recognized_text ?? "");
+    return recordValueText(record.payload?.content ?? record.payload?.recognized_text);
   }
   if (mode === "ocr") {
-    return String(record.payload?.recognized_text ?? record.payload?.text ?? "");
+    return recordValueText(record.payload?.recognized_text ?? record.payload?.text);
   }
   return "";
 }
@@ -827,12 +828,12 @@ export function VersionRecordsManager({
                     {editMode === "document" ? (
                       <Tag>
                         {t("dataIngestion.versions.recordsManager.grid.chunkIndex")}:{" "}
-                        {String(record.payload?.chunkIndex ?? "-")}
+                        {recordValueText(record.payload?.chunkIndex) || "-"}
                       </Tag>
                     ) : (
                       <Tag>
                         {t("dataIngestion.versions.recordsManager.grid.pageNumber")}:{" "}
-                        {String(record.payload?.page_number ?? "-")}
+                        {recordValueText(record.payload?.page_number) || "-"}
                       </Tag>
                     )}
                   </Space>

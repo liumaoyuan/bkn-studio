@@ -92,6 +92,7 @@ export type DataImportFieldMapping = {
   sourceColumn: string;
   propertyName: string;
   type: DataImportFieldType;
+  fixedValue?: string;
 };
 
 export type DataImportSourceField = {
@@ -109,8 +110,11 @@ export type DataImportObjectMapping = {
   fields: DataImportFieldMapping[];
 };
 
+export type DataImportRoutingMode = "single" | "project";
+
 export type DataImportMapping = {
   identityMode?: "system" | "business";
+  routingMode?: DataImportRoutingMode;
   objects: DataImportObjectMapping[];
 };
 
@@ -206,6 +210,7 @@ export type DataImportReport = {
   writeMode?: DataImportWriteMode;
   watermark?: { field: string; value?: string };
   sourceLabel?: string;
+  routingMode?: DataImportRoutingMode;
   routing?: {
     total: number;
     assigned: number;

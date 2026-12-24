@@ -13,6 +13,7 @@ import { updateKnowledgeNetworkRule } from "@/modules/knowledge-network/services
 import type { KnowledgeNetworkRule } from "@/modules/knowledge-network/types/rule";
 
 vi.mock("react-i18next", () => ({
+  initReactI18next: { type: "3rdParty", init: vi.fn() },
   useTranslation: () => ({ t: (key: string) => key }),
 }));
 
@@ -31,14 +32,16 @@ vi.mock("@/modules/execution-factory/services/tool.service", () => ({
 }));
 
 vi.mock("@/modules/knowledge-network/services/action-type.service", () => ({
-  listFixedActionTypes: vi.fn(async () => [
-    {
-      id: "builtin:delete_instance:ot1",
-      object_type_id: "ot1",
-      object_type_name: "Order",
-      parameters: [{ name: "id", type: "string", required: true, primary_key: true }],
-    },
-  ]),
+  listFixedActionTypes: vi.fn(() =>
+    Promise.resolve([
+      {
+        id: "builtin:delete_instance:ot1",
+        object_type_id: "ot1",
+        object_type_name: "Order",
+        parameters: [{ name: "id", type: "string", required: true, primary_key: true }],
+      },
+    ]),
+  ),
 }));
 
 vi.mock("@/modules/knowledge-network/services/capability-binding.service", () => ({

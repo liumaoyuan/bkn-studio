@@ -14,6 +14,11 @@ export const copilotPart = {
     "Describe the ontology to build, e.g. model equipment, faults and work orders as objects and relations…",
   copilotSend: "Send",
   copilotSending: "Sending…",
+  copilotModelChecking: "Checking model connection…",
+  copilotModelCheckTimeout: "Connection timed out after {{seconds}}s",
+  copilotModelCheckFailed: "Model connection failed",
+  copilotModelNotReady:
+    "Model connection unavailable: {{error}}. Please test the connection under Model connection before building.",
   copilotFileHint: "Word / PDF / Excel / PPT / CSV / SQL / JSON / Markdown / TXT",
   copilotUpload: "Upload file",
   copilotUploadReport: "Import design report",
@@ -187,6 +192,20 @@ export const copilotPart = {
   copilotQuestionOptionAdjust: "Needs adjustment",
   copilotQuestionOptionUseCurrent: "Use the current identification",
   copilotQuestionOptionAutoId: "Keep automatic system IDs",
+  copilotChatDecisionTitle: "{{count}} decisions need your confirmation",
+  copilotChatDecisionHint:
+    "Your choices will be used to continue updating the draft. You can also add your own requirements.",
+  copilotChatDecisionRecommended: "AI recommended",
+  copilotChatDecisionNoteLabel: "Additional notes (optional)",
+  copilotChatDecisionNotePlaceholder: "None of these fit? Add your requirement",
+  copilotChatDecisionNoteToggle: "Add notes",
+  copilotChatDecisionNoteHide: "Hide notes",
+  copilotChatDecisionSubmit: "Continue with selections",
+  copilotChatDecisionSkip: "Skip for now",
+  copilotChatDecisionAnswer: 'For "{{question}}", I choose "{{option}}"',
+  copilotChatDecisionNote: "\nAdditional note: {{note}}",
+  copilotChatDecisionReply:
+    "My decisions are:\n{{answers}}{{note}}\nContinue updating the draft with these choices.",
   copilotBindingTitle:
     "Inferred {{primaryKeys}} primary keys and {{relations}} relation key mappings",
   copilotBindingKit: "Data access kit",
@@ -313,9 +332,14 @@ export const copilotPart = {
   copilotIngestionOpen: "Pick from data ingestion",
   copilotIngestionTitle: "Pick data ingestion datasets (multi-select)",
   copilotIngestionHint:
-    "Pick one or more datasets already ingested in data ingestion as ontology extraction input (first 200 records of each dataset are sampled).",
+    "Pick one or more ingested datasets; multi-table datasets can then select multiple tables. All selected tables are sent together for ontology extraction (up to 200 records sampled per table).",
   copilotIngestionSpace: "Data space: {{name}}",
   copilotIngestionSelect: "Select datasets (multi-select)",
+  copilotIngestionSummary: "{{datasets}} datasets · {{tables}} tables selected",
+  copilotIngestionSelectAll: "Select all",
+  copilotIngestionClearAll: "Clear",
+  copilotIngestionTableMultiHint: "multi-select",
+  copilotIngestionTablesSelected: "{{selected}} of {{total}} tables selected",
   copilotIngestionEmpty: 'No datasets yet. Finish an ingestion run in "Data ingestion" first.',
   copilotIngestionPrompt:
     'Dataset "{{name}}" from data ingestion; infer the ontology from its data.',

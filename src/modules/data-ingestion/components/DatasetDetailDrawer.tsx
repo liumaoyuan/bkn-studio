@@ -622,15 +622,13 @@ export function DatasetDetailDrawer({
         width: 190,
         render: (value: string) => <EllipsisCodeCell value={value} />,
       },
-      ...Array.from(keys)
-        .slice(0, 8)
-        .map((key) => ({
-          title: key,
-          key,
-          ellipsis: true,
-          render: (_: unknown, record: DataIngestionDatasetRecord) =>
-            formatScalar(record.payload?.[key]),
-        })),
+      ...Array.from(keys).map((key) => ({
+        title: key,
+        key,
+        ellipsis: true,
+        render: (_: unknown, record: DataIngestionDatasetRecord) =>
+          formatScalar(record.payload?.[key]),
+      })),
       {
         title: t("dataIngestion.runs.createdAt"),
         dataIndex: "created_at",

@@ -742,7 +742,7 @@ export function BatchImageEvidenceModal({
           <div className={styles.modeRow}>
             <Radio.Group
               buttonStyle="solid"
-              onChange={(event) => setMatchMode(event.target.value)}
+              onChange={(event) => setMatchMode(event.target.value as "filename" | "mapping")}
               optionType="button"
               options={[
                 {

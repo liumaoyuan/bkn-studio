@@ -5,7 +5,12 @@
  * Conditions. See LICENSE for the full text.
  */
 
-import { ArrowRightOutlined, DeleteOutlined, ReloadOutlined } from "@ant-design/icons";
+import {
+  ArrowRightOutlined,
+  DeleteOutlined,
+  PlusOutlined,
+  ReloadOutlined,
+} from "@ant-design/icons";
 import {
   Alert,
   Button,
@@ -64,6 +69,7 @@ import { KNOWLEDGE_NETWORK_FEATURE_VISIBILITY } from "@/modules/knowledge-networ
 import { InstanceRelatedDataDrawer } from "@/modules/knowledge-network/components/instance-mount/InstanceRelatedDataDrawer";
 import { MediaEvidencePreview } from "@/modules/knowledge-network/components/instance-mount/MediaEvidencePreview";
 import { DataImportWizard } from "@/modules/knowledge-network/components/data-import/DataImportWizard";
+import { ObjectInstanceEditorModal } from "./ObjectInstanceEditorModal";
 import {
   buildInstanceIdentityFromSampleRow,
   buildSampleRowKey,
@@ -280,6 +286,7 @@ export function ObjectTypeDetailScene() {
   const [relatedDataInstance, setRelatedDataInstance] = useState<RelatedDataInstance | null>(null);
   const [objectTypeRelatedDataOpen, setObjectTypeRelatedDataOpen] = useState(false);
   const [dataImportOpen, setDataImportOpen] = useState(false);
+  const [instanceEditorOpen, setInstanceEditorOpen] = useState(false);
   const [relatedRelations, setRelatedRelations] = useState<RelatedRelationRow[]>([]);
   const [relatedRelationsTotalCount, setRelatedRelationsTotalCount] = useState(0);
   const [relatedRelationsLoading, setRelatedRelationsLoading] = useState(false);
@@ -1969,6 +1976,15 @@ export function ObjectTypeDetailScene() {
             {dataSection === "instance" ? (
               <>
                 <Button
+                  disabled={!canModifyNetwork}
+                  icon={<PlusOutlined />}
+                  onClick={() => setInstanceEditorOpen(true)}
+                  size="small"
+                  type="primary"
+                >
+                  {t("knowledgeNetwork.instanceEditorCreate")}
+                </Button>
+                <Button
                   disabled={!boundDataView || !canQueryData || previewLoading}
                   icon={<ReloadOutlined />}
                   loading={previewLoading}
@@ -2036,7 +2052,16 @@ export function ObjectTypeDetailScene() {
         {dataSection === "instance" ? (
           <>
             {!boundDataView ? (
-              <Empty description={t("knowledgeNetwork.objectTypeDataSourceEmpty")} />
+              <Empty description={t("knowledgeNetwork.objectTypeManualInstanceEmptyHint")}>
+                <Button
+                  disabled={!canModifyNetwork}
+                  icon={<PlusOutlined />}
+                  onClick={() => setInstanceEditorOpen(true)}
+                  type="primary"
+                >
+                  {t("knowledgeNetwork.instanceEditorCreate")}
+                </Button>
+              </Empty>
             ) : !canQueryData ? (
               <Alert
                 description={t("knowledgeNetwork.objectTypeProxyReadForbiddenDescription")}
@@ -2486,6 +2511,16 @@ export function ObjectTypeDetailScene() {
           void loadData();
         }}
         open={dataImportOpen}
+      />
+      <ObjectInstanceEditorModal
+        networkId={networkId}
+        onClose={() => setInstanceEditorOpen(false)}
+        onSaved={() => {
+          setInstanceEditorOpen(false);
+          setPreviewReloadToken((current) => current + 1);
+          void loadData();
+        }}
+        target={instanceEditorOpen ? { mode: "create", objectTypeId } : null}
       />
     </>
   );

@@ -9,6 +9,7 @@ import { describe, expect, it } from "vitest";
 
 import {
   buildDataImportMapping,
+  suggestImportPropertyName,
   trustedDataImportMapping,
 } from "@/modules/knowledge-network/components/data-import/data-import-mapping";
 import type { DataImportPreview } from "@/modules/knowledge-network/services/data-import.service";
@@ -72,6 +73,21 @@ function preview(): DataImportPreview {
 }
 
 describe("buildDataImportMapping", () => {
+  it("matches display names independently of units and punctuation", () => {
+    expect(
+      suggestImportPropertyName(
+        {
+          properties: [
+            { name: "tide_range", displayName: "潮差", type: "float" },
+            { name: "max_wave_height", displayName: "最大浪高", type: "float" },
+          ],
+        },
+        "潮差 (m)",
+        new Set(),
+      ),
+    ).toBe("tide_range");
+  });
+
   it("maps arbitrary source columns to selected ontology properties", () => {
     const mapping = buildDataImportMapping(
       preview(),
@@ -86,6 +102,7 @@ describe("buildDataImportMapping", () => {
     );
 
     expect(mapping.identityMode).toBe("business");
+    expect(mapping.routingMode).toBe("single");
     expect(mapping.objects).toEqual([
       {
         objectTypeId: "device",
@@ -147,6 +164,23 @@ describe("buildDataImportMapping", () => {
 
     expect(mapping.identityMode).toBe("system");
     expect(mapping.objects[0].primaryKeyColumn).toBeUndefined();
+  });
+
+  it("preserves an explicit wide-row projection strategy", () => {
+    const mapping = buildDataImportMapping(
+      preview(),
+      { device: false, ignored: true },
+      {
+        device: {
+          设备编号: "device_code",
+          设备名称: "device_name",
+        },
+      },
+      "system",
+      "project",
+    );
+
+    expect(mapping.routingMode).toBe("project");
   });
 
   it("keeps the backend suggested objects when no manual mapping is provided", () => {

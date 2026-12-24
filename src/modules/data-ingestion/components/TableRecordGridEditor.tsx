@@ -31,6 +31,7 @@ import {
   type EditableTableField,
   type EditableTableRow,
 } from "@/modules/data-ingestion/lib/table-record-editor";
+import { recordValueText } from "@/modules/data-ingestion/lib/record-preview";
 
 const { Text } = Typography;
 
@@ -65,7 +66,7 @@ function cellText(field: EditableTableField, value: unknown) {
       return "";
     }
   }
-  return String(value);
+  return recordValueText(value);
 }
 
 export function TableRecordGridEditor({
@@ -134,7 +135,7 @@ export function TableRecordGridEditor({
   function updateAdvancedJson(value: string) {
     setAdvancedText(value);
     try {
-      const parsed = JSON.parse(value);
+      const parsed: unknown = JSON.parse(value);
       if (
         !Array.isArray(parsed) ||
         parsed.length !== rows.length ||

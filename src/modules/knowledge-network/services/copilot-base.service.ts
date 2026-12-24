@@ -55,7 +55,65 @@ function readSingleEntry(data: unknown): Record<string, unknown> | null {
     return entry as Record<string, unknown>;
   }
 
+  const entries = record.entries;
+
+  if (
+    Array.isArray(entries) &&
+    entries.length > 0 &&
+    typeof entries[0] === "object" &&
+    entries[0] !== null
+  ) {
+    return entries[0] as Record<string, unknown>;
+  }
+
   return record;
+}
+
+function recordId(value: unknown): string {
+  const record =
+    typeof value === "object" && value !== null ? (value as Record<string, unknown>) : null;
+  return typeof record?.id === "string" ? record.id : "";
+}
+
+function hasDataProperties(value: unknown): boolean {
+  const record =
+    typeof value === "object" && value !== null ? (value as Record<string, unknown>) : null;
+  return Array.isArray(record?.data_properties) || Array.isArray(record?.dataProperties);
+}
+
+function hasMappingRules(value: unknown): boolean {
+  const record =
+    typeof value === "object" && value !== null ? (value as Record<string, unknown>) : null;
+  const rules = record?.mapping_rules ?? record?.mappingRules;
+  return Array.isArray(rules) && rules.length > 0;
+}
+
+async function loadDetailedEntries(
+  base: string,
+  collection: "object-types" | "relation-types",
+  entries: unknown[],
+  isComplete: (value: unknown) => boolean,
+): Promise<unknown[]> {
+  return Promise.all(
+    entries.map(async (entry) => {
+      if (isComplete(entry)) {
+        return entry;
+      }
+      const id = recordId(entry);
+      if (!id) {
+        return entry;
+      }
+      try {
+        const response = await http.get<unknown>(
+          `${base}/${collection}/${encodeURIComponent(id)}`,
+          { skipErrorToast: true },
+        );
+        return readSingleEntry(response.data) ?? entry;
+      } catch {
+        return entry;
+      }
+    }),
+  );
 }
 
 function toBaseNetwork(raw: unknown): CopilotBaseNetwork | null {
@@ -160,12 +218,19 @@ export async function loadCopilotBaseDraft(networkId: string): Promise<CopilotBa
     throw new Error("未能读取该知识网络的信息");
   }
 
+  // 列表接口不返回 data_properties / mapping_rules，必须按对象/关系逐个取详情，
+  // 否则“从已有网络开始”载入的草案里所有对象都会变成 0 个属性。
+  const [detailedObjectTypes, detailedRelationTypes] = await Promise.all([
+    loadDetailedEntries(base, "object-types", objectTypes, hasDataProperties),
+    loadDetailedEntries(base, "relation-types", relationTypes, hasMappingRules),
+  ]);
+
   return {
     network,
     ir: knToCopilotIr({
       network,
-      objectTypes,
-      relationTypes,
+      objectTypes: detailedObjectTypes,
+      relationTypes: detailedRelationTypes,
       actionTypes,
       riskTypes,
       conceptGroups,

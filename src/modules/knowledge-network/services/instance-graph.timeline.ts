@@ -23,6 +23,7 @@ const CREATION_EVENT_TOKENS = new Set([
   "occur",
   "happened",
   "happen",
+  "event",
   "submitted",
   "submit",
   "applied",
@@ -37,6 +38,8 @@ const CREATION_EVENT_TOKENS = new Set([
 ]);
 const TIME_NOUNS = new Set(["at", "time", "date", "timestamp"]);
 const CREATION_TIME_ZH = /创建|下单|开始|起始|发生|申请|提交|发起|生效|启航|出发|开单|报单/;
+const SNAPSHOT_DATE_ZH = /^(?:日期|观测日期|数据日期|天气日期)$/;
+const SNAPSHOT_DATE_EN = /^(?:date|day|data_date|observation_date|observed_date)$/;
 
 function normalizeFieldKey(key: string): string {
   return key
@@ -47,7 +50,10 @@ function normalizeFieldKey(key: string): string {
 
 function isCreationTimeField(key: string): boolean {
   if (CREATION_TIME_ZH.test(key)) return true;
-  const parts = normalizeFieldKey(key).split("_").filter(Boolean);
+  if (SNAPSHOT_DATE_ZH.test(key)) return true;
+  const normalized = normalizeFieldKey(key);
+  if (SNAPSHOT_DATE_EN.test(normalized)) return true;
+  const parts = normalized.split("_").filter(Boolean);
   if (parts.length === 0) return false;
   const first = parts[0] ?? "";
   if (

@@ -55,7 +55,11 @@ describe("rule.service · request payloads", () => {
     const { entries } = await listKnowledgeNetworkRules("kn");
     expect(entries[0].branches[0].additionalActions).toHaveLength(1);
     await updateKnowledgeNetworkRule("kn", "r", entries[0]);
-    const saved = putMock.mock.calls[0][1].branches[0];
+    const [, payload] = putMock.mock.calls[0] as [
+      string,
+      { branches: Array<{ action?: unknown; actions?: unknown }> },
+    ];
+    const saved = payload.branches[0];
     expect(saved).not.toHaveProperty("action");
     expect(saved.actions).toMatchObject(actions);
   });

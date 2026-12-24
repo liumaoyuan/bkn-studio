@@ -234,15 +234,47 @@ describe("instance graph timeline", () => {
           updatedAt: "2025-03-10T08:00:00+08:00",
         },
       },
+      {
+        id: "event-1",
+        row: {
+          eventTime: "2025-03-03T08:00:00+08:00",
+          recorded_at: "2025-03-03T08:00:05+08:00",
+        },
+      },
     ];
     const visibility = buildNodeVisibility(nodes, []);
     const firstDay = new Date("2025-03-01T08:00:00+08:00").getTime();
     const secondDay = new Date("2025-03-02T08:00:00+08:00").getTime();
+    const thirdDay = new Date("2025-03-03T08:00:00+08:00").getTime();
 
     expect(nodes.filter((node) => nodeVisibleAt(visibility, node.id, firstDay))).toEqual([
       nodes[0],
       nodes[2],
     ]);
-    expect(nodes.filter((node) => nodeVisibleAt(visibility, node.id, secondDay))).toHaveLength(3);
+    expect(nodes.filter((node) => nodeVisibleAt(visibility, node.id, secondDay))).toEqual([
+      nodes[0],
+      nodes[1],
+      nodes[2],
+    ]);
+    expect(nodes.filter((node) => nodeVisibleAt(visibility, node.id, thirdDay))).toHaveLength(4);
+  });
+
+  it("recognizes daily observation dates as snapshot appearance times", () => {
+    const nodes: Array<Pick<InstanceGraphNode, "id" | "row">> = [
+      { id: "harbor-1", row: { id: "harbor-1", name: "左营军港" } },
+      { id: "weather-1", row: { id: "weather-1", date: "2025-08-31T00:00:00.000Z" } },
+      { id: "weather-2", row: { id: "weather-2", date: "2025-09-01T00:00:00.000Z" } },
+    ];
+    const visibility = buildNodeVisibility(nodes, []);
+
+    expect(nodes.filter((node) => nodeVisibleAt(visibility, node.id, at("2025-08-31")))).toEqual([
+      nodes[0],
+      nodes[1],
+    ]);
+    expect(nodes.filter((node) => nodeVisibleAt(visibility, node.id, at("2025-09-01")))).toEqual([
+      nodes[0],
+      nodes[1],
+      nodes[2],
+    ]);
   });
 });

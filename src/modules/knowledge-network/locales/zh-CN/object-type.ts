@@ -19,6 +19,7 @@ export const objecttypePart = {
   objectTypeBoundResource: "已绑定资源",
   objectTypeDataSource: "数据来源",
   objectTypeDataSourceEmpty: "当前对象类暂未绑定资源。",
+  objectTypeManualInstanceEmptyHint: "当前对象类暂未绑定资源，仍可直接手动新增实例。",
   objectTypeClearAllProperties: "清空全部",
   objectTypeClearAllPropertiesDescription: "确认清空全部数据属性吗？",
   objectTypeClearAllPropertiesTitle: "清空数据属性",

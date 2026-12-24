@@ -23,10 +23,30 @@ export type CopilotChatMessage = {
   content: string;
 };
 
+export type CopilotClarificationOption = {
+  label: string;
+  description?: string;
+  recommended?: boolean;
+};
+
+export type CopilotClarification = {
+  id?: string;
+  question: string;
+  description?: string;
+  options: CopilotClarificationOption[];
+};
+
 export type CopilotStreamEvent =
   | { type: "status"; stage?: string; text?: string }
   | { type: "delta"; text: string }
-  | { type: "done"; ir?: CopilotIr; warnings?: string[]; applied?: string[]; note?: string }
+  | {
+      type: "done";
+      ir?: CopilotIr;
+      warnings?: string[];
+      applied?: string[];
+      note?: string;
+      clarifications?: CopilotClarification[];
+    }
   | { type: "error"; message?: string };
 
 export type StreamCopilotChatOptions = {

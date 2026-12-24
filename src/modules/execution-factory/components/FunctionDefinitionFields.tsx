@@ -48,8 +48,10 @@ export function FunctionDefinitionFields({
 
   const sandboxTemplate = sandboxNetworkId
     ? () => {
-        const inputs: { name?: string; required?: boolean }[] =
-          form.getFieldValue(inputsNamePath) ?? [];
+        const inputs = (form.getFieldValue(inputsNamePath) ?? []) as {
+          name?: string;
+          required?: boolean;
+        }[];
         return JSON.stringify(
           Object.fromEntries(
             inputs

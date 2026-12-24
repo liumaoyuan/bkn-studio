@@ -23,8 +23,11 @@ import type { PointerEvent as ReactPointerEvent } from "react";
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
-import { listFixedActionTypes } from "../../services/action-type.service";
-import { type FixedAction, fixedInputLabel } from "../../lib/fixed-action";
+import {
+  listFixedActionTypes,
+  listKnowledgeNetworkActionTypePage,
+} from "@/modules/knowledge-network/services/action-type.service";
+import { type FixedAction, fixedInputLabel } from "@/modules/knowledge-network/lib/fixed-action";
 import { extractRequestErrorMessage } from "@/framework/request/error-message";
 import { MediaEvidencePreview } from "@/modules/knowledge-network/components/instance-mount/MediaEvidencePreview";
 import { ObjectMetricGraphDetailDrawer } from "@/modules/knowledge-network/components/object-metric/ObjectMetricGraphDetailDrawer";
@@ -551,13 +554,23 @@ export function ObjectTypeResourceGraph({
     const actionRequest =
       resourceScope === "relations"
         ? Promise.resolve()
-        : listFixedActionTypes(networkId)
-            .then((items) => {
+        : Promise.all([
+            listKnowledgeNetworkActionTypePage(networkId, {
+              direction: "asc",
+              limit: PAGE_SIZE,
+              objectTypeId: objectType.id,
+              offset: 0,
+              sort: "name",
+            }),
+            listFixedActionTypes(networkId).catch(() => [] as FixedAction[]),
+          ])
+            .then(([result, items]) => {
               if (!active) return;
               const bound = items.filter((item) => item.object_type_id === objectType.id);
               setFixedActions(bound);
-              setActions(
-                bound.map((item): KnowledgeNetworkActionTypeRecord => ({
+              const customActions = new Map(result.entries.map((item) => [item.id, item] as const));
+              const fixedActions = bound
+                .map((item): KnowledgeNetworkActionTypeRecord => ({
                   id: item.id,
                   name: t(`knowledgeNetwork.fixedAction_${item.id.split(":")[1]}`),
                   actionKind: item.id.startsWith("builtin:create_instance:")
@@ -573,9 +586,13 @@ export function ObjectTypeResourceGraph({
                   tags: [],
                   updateTime: "",
                   updaterName: "",
-                })),
-              );
-              setTotals((current) => ({ ...current, actions: bound.length }));
+                }))
+                .filter((item) => !customActions.has(item.id));
+              setActions([...customActions.values(), ...fixedActions]);
+              setTotals((current) => ({
+                ...current,
+                actions: result.totalCount + fixedActions.length,
+              }));
             })
             .catch((error: unknown) => {
               if (!active) return;
@@ -622,6 +639,7 @@ export function ObjectTypeResourceGraph({
     refreshVersion,
     reloadVersion,
     resourceScope,
+    t,
     i18n?.language,
   ]);
 
@@ -817,7 +835,16 @@ export function ObjectTypeResourceGraph({
       if (section === "all") setExpandedGroup("metrics");
       setSelected({ kind: "metric", value: metric });
     }
-  }, [actions, initialSelectedResource, loading, metrics, objectType, relations, section]);
+  }, [
+    actions,
+    fixedActions,
+    initialSelectedResource,
+    loading,
+    metrics,
+    objectType,
+    relations,
+    section,
+  ]);
   const showRelations = section === "all" || section === "relations";
   const showMetrics = metricsAvailable && (section === "all" || section === "metrics");
   const showActions = section === "all" || section === "actions";

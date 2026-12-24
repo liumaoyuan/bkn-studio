@@ -17,6 +17,7 @@ import { validateRuleBranches } from "@/modules/knowledge-network/lib/rule-actio
 import type { RuleBranch, RuleBranchDraft } from "@/modules/knowledge-network/types/rule";
 
 vi.mock("react-i18next", () => ({
+  initReactI18next: { type: "3rdParty", init: vi.fn() },
   useTranslation: () => ({ t: (key: string) => key }),
 }));
 
@@ -141,7 +142,9 @@ describe("RuleBranchActionEditor", () => {
     );
     expect(screen.getByText("knowledgeNetwork.fixedDeleteInfo")).toBeTruthy();
     fireEvent.change(screen.getByDisplayValue("o1"), { target: { value: "o2" } });
-    expect(onChange.mock.calls.at(-1)?.[0][0].action.parameters).toEqual([
+    const lastChange = onChange.mock.calls.at(-1)?.[0] as
+      Array<{ action: { parameters: unknown } }> | undefined;
+    expect(lastChange?.[0].action.parameters).toEqual([
       { name: "id", value: { kind: "const", value: "o2" } },
     ]);
   });
@@ -181,10 +184,13 @@ describe("RuleBranchActionEditor", () => {
       );
     }
     render(<Editor />);
-    fireEvent.mouseDown(screen.getByLabelText("knowledgeNetwork.ruleActionParametersLabel"));
+    fireEvent.mouseDown(
+      screen.getByRole("combobox", { name: "knowledgeNetwork.ruleActionParametersLabel" }),
+    );
     fireEvent.click(await screen.findByText("amount (amount)"));
     fireEvent.click(await screen.findByText("status (status)"));
-    expect(onChange.mock.calls.at(-1)?.[0].parameters).toEqual([
+    const lastAction = onChange.mock.calls.at(-1)?.[0] as { parameters: unknown } | undefined;
+    expect(lastAction?.parameters).toEqual([
       { name: "id", value: { kind: "const", value: "o1" } },
       { name: "amount", value: { kind: "const", value: "" } },
       { name: "status", value: { kind: "const", value: "" } },

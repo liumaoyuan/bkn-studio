@@ -35,8 +35,20 @@ type Props = {
 
 function keyLabel(raw: string) {
   try {
-    return Object.entries(JSON.parse(raw))
-      .map(([key, value]) => key + "=" + value)
+    const parsed: unknown = JSON.parse(raw);
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return raw;
+    return Object.entries(parsed as Record<string, unknown>)
+      .map(
+        ([key, value]) =>
+          `${key}=${
+            typeof value === "string" ||
+            typeof value === "number" ||
+            typeof value === "boolean" ||
+            typeof value === "bigint"
+              ? String(value)
+              : JSON.stringify(value)
+          }`,
+      )
       .join(", ");
   } catch {
     return raw;
@@ -74,46 +86,47 @@ function EndpointSelect({
     setLoading(true);
     setFailed(false);
     setRows([]);
+    const loadOptions = async () => {
+      try {
+        const detail =
+          model.current ?? (await getKnowledgeNetworkObjectTypeDetail(networkId, typeId));
+        if (cancelled) return;
+        if (!detail?.primaryKeys.length) throw new Error("missing instance keys");
+        const names = new Set([detail.displayKey, ...detail.primaryKeys]);
+        const fields = detail.dataProperties.filter(
+          (field) =>
+            names.has(field.name) &&
+            (!keyword || /string|text|char/i.test(field.type) || Number.isFinite(Number(keyword))),
+        );
+        const result = await listObjectTypeInstancesForMount(networkId, typeId, {
+          limit: 100,
+          keyword,
+          searchProperties: fields.map((field) => field.name),
+          searchFieldTypes: Object.fromEntries(fields.map((field) => [field.name, field.type])),
+        });
+        if (cancelled) return;
+        model.current = detail;
+        setRows(
+          result.rows.flatMap((row) => {
+            if (detail.primaryKeys.some((key) => row[key] == null || row[key] === "")) return [];
+            const identity = JSON.stringify(
+              Object.fromEntries(detail.primaryKeys.map((key) => [key, row[key]])),
+            );
+            const display = row[detail.displayKey] ?? row._display;
+            const label = (display ? String(display) + " · " : "") + keyLabel(identity);
+            if (keyword && !fields.length && !label.includes(keyword)) return [];
+            return [{ label, value: identity }];
+          }),
+        );
+      } catch {
+        if (!cancelled) setFailed(true);
+      } finally {
+        if (!cancelled) setLoading(false);
+      }
+    };
     const timer = window.setTimeout(
-      async () => {
-        try {
-          const detail =
-            model.current ?? (await getKnowledgeNetworkObjectTypeDetail(networkId, typeId));
-          if (cancelled) return;
-          if (!detail?.primaryKeys.length) throw new Error("missing instance keys");
-          const names = new Set([detail.displayKey, ...detail.primaryKeys]);
-          const fields = detail.dataProperties.filter(
-            (field) =>
-              names.has(field.name) &&
-              (!keyword ||
-                /string|text|char/i.test(field.type) ||
-                Number.isFinite(Number(keyword))),
-          );
-          const result = await listObjectTypeInstancesForMount(networkId, typeId, {
-            limit: 100,
-            keyword,
-            searchProperties: fields.map((field) => field.name),
-            searchFieldTypes: Object.fromEntries(fields.map((field) => [field.name, field.type])),
-          });
-          if (cancelled) return;
-          model.current = detail;
-          setRows(
-            result.rows.flatMap((row) => {
-              if (detail.primaryKeys.some((key) => row[key] == null || row[key] === "")) return [];
-              const identity = JSON.stringify(
-                Object.fromEntries(detail.primaryKeys.map((key) => [key, row[key]])),
-              );
-              const display = row[detail.displayKey] ?? row._display;
-              const label = (display ? String(display) + " · " : "") + keyLabel(identity);
-              if (keyword && !fields.length && !label.includes(keyword)) return [];
-              return [{ label, value: identity }];
-            }),
-          );
-        } catch {
-          if (!cancelled) setFailed(true);
-        } finally {
-          if (!cancelled) setLoading(false);
-        }
+      () => {
+        void loadOptions();
       },
       keyword ? 300 : 0,
     );

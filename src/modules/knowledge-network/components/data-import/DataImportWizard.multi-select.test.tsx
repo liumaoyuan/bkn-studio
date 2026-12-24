@@ -18,6 +18,7 @@ const serviceMocks = vi.hoisted(() => ({
   runDataImport: vi.fn(),
   runMergedDataImport: vi.fn(),
   saveDataImportRelationMapping: vi.fn(),
+  listObjectTypeInstancesForMount: vi.fn(),
 }));
 
 vi.mock("@/modules/knowledge-network/services/data-import.service", async (importOriginal) => {
@@ -39,11 +40,21 @@ vi.mock("@/modules/knowledge-network/services/data-import.service", async (impor
   };
 });
 
+vi.mock("@/modules/knowledge-network/services/object-type.service", () => ({
+  listObjectTypeInstancesForMount: serviceMocks.listObjectTypeInstancesForMount,
+}));
+
 vi.mock("react-i18next", () => ({
   useTranslation: () => ({
     t: (key: string, values: Record<string, unknown> = {}) => {
       const labels: Record<string, string> = {
+        "knowledgeNetwork.dataImportBatchAll": "批量导入 {{count}} 个工作表",
+        "knowledgeNetwork.dataImportBatchDone": "已处理 {{count}} 张工作表",
+        "knowledgeNetwork.dataImportBatchItem": "写入 {{written}} 行，失败 {{failed}} 行",
         "knowledgeNetwork.dataImportBatchDatasets": "批量导入全部数据集（{{count}} 个）",
+        "knowledgeNetwork.dataImportBatchProgress":
+          "正在导入第 {{current}}/{{total}} 张表：{{name}}",
+        "knowledgeNetwork.dataImportBackToSource": "返回重新选择",
         "knowledgeNetwork.dataImportCancel": "取消",
         "knowledgeNetwork.dataImportDataset": "数据集",
         "knowledgeNetwork.dataImportDatasetPlaceholder": "请选择要导入的数据集",
@@ -64,6 +75,9 @@ vi.mock("react-i18next", () => ({
         "knowledgeNetwork.dataImportPreflightShowIncompatible": "显示不兼容数据集（{{count}} 个）",
         "knowledgeNetwork.dataImportPreflightHideIncompatible": "隐藏不兼容数据集",
         "knowledgeNetwork.dataImportPreflightTitle": "智能导入预检",
+        "knowledgeNetwork.dataImportSheet": "工作表",
+        "knowledgeNetwork.dataImportSheetMultiHint": "已选 {{selected}} / {{total}} 张工作表",
+        "knowledgeNetwork.dataImportSheetMultiPlaceholder": "选择工作表（可多选，共 {{count}} 张）",
         "knowledgeNetwork.dataImportSheetLink": "Sheet 连接：{{column}} → {{other}}（{{rate}}%）",
         "knowledgeNetwork.dataImportSheetRelationApply": "一键写入关系映射（{{count}} 条）",
         "knowledgeNetwork.dataImportSheetRelationHint":
@@ -83,6 +97,33 @@ vi.mock("react-i18next", () => ({
         "knowledgeNetwork.dataImportPreviewTitle": "预览",
         "knowledgeNetwork.dataImportPreflightNoObjects": "无可写入对象类",
         "knowledgeNetwork.dataImportPreflightRows": "{{rows}} 行",
+        "knowledgeNetwork.dataImportRelatedEntity": "关联已有实体（可选）",
+        "knowledgeNetwork.dataImportRelatedEntityHint":
+          "整张工作表的数据都属于同一个已有实体时，可在这里选择；不选择则不建立关系。",
+        "knowledgeNetwork.dataImportRelatedEntityRelationPlaceholder": "选择上级对象与关系（可选）",
+        "knowledgeNetwork.dataImportRelatedEntityInstancePlaceholder": "选择要关联的具体实体",
+        "knowledgeNetwork.dataImportRelatedEntityInstanceEmpty": "暂无可选实体",
+        "knowledgeNetwork.dataImportRelatedEntityIncomplete":
+          "请选择具体实体，或清除上面的关联关系。",
+        "knowledgeNetwork.dataImportRelatedEntitySelected":
+          "将关联到 {{entity}}，写入 {{property}}",
+        "knowledgeNetwork.dataImportRelatedEntityLoadError": "读取可关联实体失败：{{error}}",
+        "knowledgeNetwork.dataImportRelatedEntityRelationMissing": "关联关系 {{relation}} 不存在",
+        "knowledgeNetwork.dataImportRoutingStrategy": "多对象路由策略",
+        "knowledgeNetwork.dataImportRoutingSingle": "一行写入一个对象类",
+        "knowledgeNetwork.dataImportRoutingProject": "宽表投影到多个对象类",
+        "knowledgeNetwork.dataImportRoutingSingleHint": "单对象路由说明",
+        "knowledgeNetwork.dataImportRoutingProjectHint": "宽表投影说明",
+        "knowledgeNetwork.dataImportProjectMissingObjects":
+          "宽表投影模式下，对象类「{{objects}}」没有满足最低字段证据的数据行。",
+        "knowledgeNetwork.dataImportBatchContextTitle": "批量配置工作表关联（可选）",
+        "knowledgeNetwork.dataImportBatchContextHint":
+          "为每张工作表分别选择归属对象；不选择则不建立关系。确认后一次性导入所有工作表。",
+        "knowledgeNetwork.dataImportBatchContextImport": "导入 {{count}} 张工作表",
+        "knowledgeNetwork.dataImportBatchContextEmpty": "没有可导入的工作表",
+        "knowledgeNetwork.dataImportStart": "开始导入",
+        "knowledgeNetwork.dataImportWideUnderrouted":
+          "该数据集匹配多个对象类，但当前数据行只会写入一个对象类，容易产生大量孤立实例；请返回检查目标对象和字段映射后再导入。",
       };
       return (labels[key] ?? key).replace(/\{\{(\w+)\}\}/g, (_match, name: string) => {
         const value = values[name];
@@ -204,6 +245,7 @@ describe("DataImportWizard multi-dataset selection", () => {
     serviceMocks.runDataImport.mockReset();
     serviceMocks.runMergedDataImport.mockReset();
     serviceMocks.saveDataImportRelationMapping.mockReset();
+    serviceMocks.listObjectTypeInstancesForMount.mockReset();
   });
 
   afterAll(() => {
@@ -216,7 +258,633 @@ describe("DataImportWizard multi-dataset selection", () => {
     serviceMocks.runDataImport.mockReset();
     serviceMocks.runMergedDataImport.mockReset();
     serviceMocks.saveDataImportRelationMapping.mockReset();
+    serviceMocks.listObjectTypeInstancesForMount.mockReset();
   });
+
+  it("imports the selected object type even when preview suggested an unmatched second type", async () => {
+    serviceMocks.listDataImportSpaces.mockResolvedValue([
+      { id: "default", name: "默认空间", databaseLabel: "MariaDB", isDefault: true },
+    ]);
+    const dataset = datasetFor("weather", "天气数据集", "weather-table", "天气工作表", 50);
+    serviceMocks.listDataImportDatasets.mockResolvedValue([dataset]);
+    serviceMocks.listDataImportRelationMappings.mockResolvedValue([
+      {
+        id: "has_weather_data",
+        name: "拥有",
+        sourceObjectTypeId: "military_harbor",
+        targetObjectTypeId: "weather_data",
+        sourceProperty: "id",
+        targetProperty: "id",
+      },
+    ]);
+    serviceMocks.listObjectTypeInstancesForMount.mockResolvedValue({
+      rows: [{ id: "PORT_SUAO", name: "苏澳中正军港" }],
+      total: 1,
+    });
+    serviceMocks.saveDataImportRelationMapping.mockResolvedValue({
+      createdProperties: [
+        {
+          objectTypeId: "weather_data",
+          objectTypeName: "气象数据",
+          propertyName: "military_harbor_ref",
+          side: "target",
+        },
+      ],
+      item: {
+        id: "has_weather_data",
+        name: "拥有",
+        sourceObjectTypeId: "military_harbor",
+        targetObjectTypeId: "weather_data",
+        sourceProperty: "id",
+        targetProperty: "military_harbor_ref",
+      },
+    });
+    serviceMocks.previewDataImport.mockResolvedValue({
+      ...previewFor("officers"),
+      dataset: {
+        ...previewFor("officers").dataset,
+        id: "weather",
+        name: "天气数据集",
+        recordCount: 50,
+        targetTable: "天气工作表",
+      },
+      mapping: {
+        identityMode: "system",
+        objects: [
+          {
+            objectTypeId: "weather_data",
+            objectTypeName: "气象数据",
+            fields: [
+              { sourceColumn: "日期", propertyName: "date", type: "datetime" },
+              {
+                sourceColumn: "平均气温",
+                propertyName: "avg_temperature",
+                type: "number",
+              },
+            ],
+          },
+          {
+            objectTypeId: "sea_state_data",
+            objectTypeName: "海况数据",
+            fields: [
+              { sourceColumn: "日期", propertyName: "date", type: "datetime" },
+              { sourceColumn: "最大浪高", propertyName: "max_wave_height", type: "number" },
+            ],
+          },
+        ],
+      },
+      objectTypes: [
+        {
+          id: "weather_data",
+          name: "气象数据",
+          primaryKey: "date",
+          properties: [
+            { name: "date", displayName: "日期", type: "datetime" },
+            { name: "avg_temperature", displayName: "平均气温", type: "number" },
+          ],
+        },
+        {
+          id: "sea_state_data",
+          name: "海况数据",
+          primaryKey: "date",
+          properties: [
+            { name: "date", displayName: "日期", type: "datetime" },
+            { name: "max_wave_height", displayName: "最大浪高", type: "number" },
+          ],
+        },
+        {
+          id: "military_harbor",
+          name: "军港",
+          primaryKey: "id",
+          properties: [
+            { name: "id", displayName: "ID", type: "string" },
+            { name: "name", displayName: "名称", type: "string" },
+          ],
+        },
+      ],
+      sourceFields: [
+        { name: "日期", type: "datetime", samples: ["2025-08-31"] },
+        { name: "平均气温", type: "number", samples: ["27.9"] },
+        { name: "最大浪高", type: "number", samples: ["0.6"] },
+      ],
+      stats: {
+        rows: 50,
+        documents: 50,
+        skipped: 0,
+        issueCount: 0,
+        byObjectType: { weather_data: 50, sea_state_data: 0 },
+      },
+      documents: {
+        weather_data: [{ date: "2025-08-31", avg_temperature: 27.9 }],
+        sea_state_data: [],
+      },
+    });
+    serviceMocks.runDataImport.mockResolvedValue({
+      ok: true,
+      networkId: "weather-network",
+      datasetId: "weather",
+      startedAt: "2026-12-24T00:00:00.000Z",
+      finishedAt: "2026-12-24T00:00:01.000Z",
+      elapsedMs: 1000,
+      objects: [
+        {
+          objectTypeId: "weather_data",
+          objectTypeName: "气象数据",
+          written: 50,
+          failed: 0,
+          bound: true,
+        },
+      ],
+      issues: [],
+    });
+
+    render(
+      <DataImportWizard
+        initialObjectTypeId="weather_data"
+        networkId="weather-network"
+        onClose={vi.fn()}
+        open
+      />,
+    );
+
+    const datasetField = (await screen.findByText("数据集", {}, { timeout: 5000 })).closest(
+      "label",
+    ) as HTMLElement;
+    fireEvent.mouseDown(within(datasetField).getByRole("combobox"));
+    fireEvent.click(
+      await screen.findByText("天气数据集（50 条）", {
+        selector: ".ant-select-item-option-content",
+      }),
+    );
+    await waitFor(() => expect(screen.getByRole("button", { name: "下一步" })).not.toBeDisabled());
+    fireEvent.click(screen.getByRole("button", { name: "下一步" }));
+
+    const relatedEntityLabel = await screen.findByText("关联已有实体（可选）");
+    const relatedEntityField = relatedEntityLabel.closest("div") as HTMLElement;
+    fireEvent.mouseDown(within(relatedEntityField).getAllByRole("combobox")[0]);
+    fireEvent.click(
+      await screen.findByText("拥有 · 军港", {
+        selector: ".ant-select-item-option-content",
+      }),
+    );
+    await waitFor(() =>
+      expect(serviceMocks.listObjectTypeInstancesForMount).toHaveBeenCalledWith(
+        "weather-network",
+        "military_harbor",
+        { limit: 100 },
+      ),
+    );
+    expect(screen.getByRole("button", { name: "开始导入" })).toBeDisabled();
+    fireEvent.mouseDown(within(relatedEntityField).getAllByRole("combobox")[1]);
+    fireEvent.click(
+      await screen.findByText("苏澳中正军港（PORT_SUAO）", {
+        selector: ".ant-select-item-option-content",
+      }),
+    );
+    expect(
+      await screen.findByText(
+        "将关联到 苏澳中正军港（PORT_SUAO），写入 气象数据.military_harbor_ref",
+      ),
+    ).toBeInTheDocument();
+
+    const startImportButton = await screen.findByRole("button", { name: "开始导入" });
+    await waitFor(() => expect(startImportButton).toBeEnabled());
+    fireEvent.click(startImportButton);
+
+    await waitFor(() => expect(serviceMocks.runDataImport).toHaveBeenCalled());
+    expect(serviceMocks.saveDataImportRelationMapping).toHaveBeenCalledWith({
+      networkId: "weather-network",
+      relationTypeId: "has_weather_data",
+      sourceProperty: "id",
+      targetProperty: "military_harbor_ref",
+      autoCreate: true,
+      validFromProperty: "",
+      validToProperty: "",
+    });
+    const importCall = serviceMocks.runDataImport.mock.calls.at(-1)?.[0] as
+      | {
+          mapping?: {
+            objects?: Array<{
+              fields?: Array<{
+                fixedValue?: string;
+                propertyName: string;
+              }>;
+              objectTypeId: string;
+            }>;
+          };
+        }
+      | undefined;
+    expect(importCall?.mapping?.objects?.map((item) => item.objectTypeId)).toEqual([
+      "weather_data",
+    ]);
+    expect(
+      importCall?.mapping?.objects?.[0]?.fields?.find(
+        (field) => field.propertyName === "military_harbor_ref",
+      ),
+    ).toMatchObject({
+      fixedValue: "PORT_SUAO",
+      propertyName: "military_harbor_ref",
+    });
+  }, 30_000);
+
+  it("sends the explicit project routing mode for a wide observation sheet", async () => {
+    serviceMocks.listDataImportSpaces.mockResolvedValue([
+      { id: "default", name: "默认空间", databaseLabel: "MariaDB", isDefault: true },
+    ]);
+    serviceMocks.listDataImportDatasets.mockResolvedValue([
+      datasetFor("wide", "综合观测", "wide-table", "左营港综合观测", 50),
+    ]);
+    serviceMocks.listDataImportRelationMappings.mockResolvedValue([]);
+    const widePreview = {
+      ...previewFor("officers"),
+      dataset: {
+        ...previewFor("officers").dataset,
+        id: "wide",
+        name: "综合观测",
+        recordCount: 50,
+        targetTable: "左营港综合观测",
+      },
+      mapping: {
+        identityMode: "system",
+        routingMode: "project",
+        objects: [
+          {
+            objectTypeId: "weather_data",
+            objectTypeName: "气象数据",
+            fields: [
+              { sourceColumn: "日期", propertyName: "date", type: "datetime" },
+              { sourceColumn: "平均气温", propertyName: "avg_temperature", type: "number" },
+              { sourceColumn: "平均风速", propertyName: "avg_wind_speed", type: "number" },
+            ],
+          },
+          {
+            objectTypeId: "sea_state_data",
+            objectTypeName: "海况数据",
+            fields: [
+              { sourceColumn: "日期", propertyName: "date", type: "datetime" },
+              { sourceColumn: "最大浪高", propertyName: "max_wave_height", type: "number" },
+              { sourceColumn: "最大浪周期", propertyName: "max_wave_period", type: "number" },
+            ],
+          },
+        ],
+      },
+      objectTypes: [
+        {
+          id: "weather_data",
+          name: "气象数据",
+          primaryKey: "id",
+          properties: [
+            { name: "date", displayName: "日期", type: "datetime" },
+            { name: "avg_temperature", displayName: "平均气温", type: "number" },
+            { name: "avg_wind_speed", displayName: "平均风速", type: "number" },
+          ],
+        },
+        {
+          id: "sea_state_data",
+          name: "海况数据",
+          primaryKey: "id",
+          properties: [
+            { name: "date", displayName: "日期", type: "datetime" },
+            { name: "max_wave_height", displayName: "最大浪高", type: "number" },
+            { name: "max_wave_period", displayName: "最大浪周期", type: "number" },
+          ],
+        },
+      ],
+      sourceFields: [
+        { name: "日期", type: "datetime", samples: ["2025-08-31"] },
+        { name: "平均气温", type: "number", samples: ["27.9"] },
+        { name: "平均风速", type: "number", samples: ["7.1"] },
+        { name: "最大浪高", type: "number", samples: ["0.6"] },
+        { name: "最大浪周期", type: "number", samples: ["7.5"] },
+      ],
+      stats: {
+        rows: 50,
+        documents: 100,
+        skipped: 0,
+        issueCount: 0,
+        byObjectType: { weather_data: 50, sea_state_data: 50 },
+      },
+      documents: {
+        weather_data: [{ date: "2025-08-31", avg_temperature: 27.9, avg_wind_speed: 7.1 }],
+        sea_state_data: [{ date: "2025-08-31", max_wave_height: 0.6, max_wave_period: 7.5 }],
+      },
+    };
+    serviceMocks.previewDataImport.mockResolvedValue(widePreview);
+    serviceMocks.runDataImport.mockResolvedValue({
+      ok: true,
+      networkId: "wide-network",
+      datasetId: "wide",
+      startedAt: "2026-12-24T00:00:00.000Z",
+      finishedAt: "2026-12-24T00:00:01.000Z",
+      elapsedMs: 1000,
+      objects: [
+        {
+          objectTypeId: "weather_data",
+          objectTypeName: "气象数据",
+          written: 50,
+          failed: 0,
+          bound: true,
+        },
+        {
+          objectTypeId: "sea_state_data",
+          objectTypeName: "海况数据",
+          written: 50,
+          failed: 0,
+          bound: true,
+        },
+      ],
+      issues: [],
+    });
+
+    render(<DataImportWizard networkId="wide-network" onClose={vi.fn()} open />);
+
+    const datasetField = (await screen.findByText("数据集", {}, { timeout: 5000 })).closest(
+      "label",
+    ) as HTMLElement;
+    fireEvent.mouseDown(within(datasetField).getByRole("combobox"));
+    fireEvent.click(
+      await screen.findByText("综合观测（50 条）", {
+        selector: ".ant-select-item-option-content",
+      }),
+    );
+    await waitFor(() => expect(screen.getByRole("button", { name: "下一步" })).not.toBeDisabled());
+    fireEvent.click(screen.getByRole("button", { name: "下一步" }));
+
+    expect(
+      await screen.findByRole(
+        "radio",
+        { name: "宽表投影到多个对象类" },
+        { timeout: 5000 },
+      ),
+    ).toHaveAttribute("checked");
+    const startImportButton = await screen.findByRole("button", { name: "开始导入" });
+    await waitFor(() => expect(startImportButton).toBeEnabled(), { timeout: 5000 });
+    fireEvent.click(startImportButton);
+
+    await waitFor(() => expect(serviceMocks.runDataImport).toHaveBeenCalled());
+    const importCall = serviceMocks.runDataImport.mock.calls.at(-1)?.[0] as {
+      mapping?: { routingMode?: string; objects?: Array<{ objectTypeId: string }> };
+    };
+    expect(importCall.mapping?.routingMode).toBe("project");
+    expect(importCall.mapping?.objects?.map((item) => item.objectTypeId)).toEqual([
+      "weather_data",
+      "sea_state_data",
+    ]);
+  }, 30_000);
+
+  it("configures a different related entity for each worksheet in a batch import", async () => {
+    serviceMocks.listDataImportSpaces.mockResolvedValue([
+      { id: "default", name: "默认空间", databaseLabel: "MariaDB", isDefault: true },
+    ]);
+    const baseDataset = datasetFor(
+      "weather-batch",
+      "台湾海军数据",
+      "suao-table",
+      "苏澳中正军港",
+      50,
+    );
+    serviceMocks.listDataImportDatasets.mockResolvedValue([
+      {
+        ...baseDataset,
+        tables: [
+          baseDataset.tables[0],
+          {
+            ...baseDataset.tables[0],
+            id: "zuoying-table",
+            displayName: "左营军港",
+            isDefault: false,
+            slug: "zuoying-table",
+          },
+        ],
+      },
+    ]);
+    serviceMocks.listDataImportRelationMappings.mockResolvedValue([
+      {
+        id: "has_weather_data",
+        name: "拥有",
+        sourceObjectTypeId: "military_harbor",
+        targetObjectTypeId: "weather_data",
+        sourceProperty: "id",
+        targetProperty: "id",
+      },
+    ]);
+    serviceMocks.listObjectTypeInstancesForMount.mockResolvedValue({
+      rows: [
+        { id: "H_SUAO", name: "海军苏澳军港" },
+        { id: "H_ZUOYING", name: "海军左营军港" },
+      ],
+      total: 2,
+    });
+    serviceMocks.saveDataImportRelationMapping.mockResolvedValue({
+      createdProperties: [
+        {
+          objectTypeId: "weather_data",
+          objectTypeName: "气象数据",
+          propertyName: "military_harbor_ref",
+          side: "target",
+        },
+      ],
+      item: {
+        id: "has_weather_data",
+        name: "拥有",
+        sourceObjectTypeId: "military_harbor",
+        targetObjectTypeId: "weather_data",
+        sourceProperty: "id",
+        targetProperty: "military_harbor_ref",
+      },
+    });
+    const weatherPreview = {
+      ...previewFor("officers"),
+      dataset: {
+        ...previewFor("officers").dataset,
+        id: "weather-batch",
+        name: "台湾海军数据",
+        recordCount: 50,
+        targetTable: "苏澳中正军港",
+      },
+      mapping: {
+        identityMode: "system",
+        objects: [
+          {
+            objectTypeId: "weather_data",
+            objectTypeName: "气象数据",
+            fields: [
+              { sourceColumn: "日期", propertyName: "date", type: "datetime" },
+              { sourceColumn: "平均气温", propertyName: "avg_temperature", type: "number" },
+            ],
+          },
+          {
+            objectTypeId: "sea_state_data",
+            objectTypeName: "海况数据",
+            fields: [{ sourceColumn: "最大浪高", propertyName: "max_wave_height", type: "number" }],
+          },
+        ],
+      },
+      objectTypes: [
+        {
+          id: "weather_data",
+          name: "气象数据",
+          primaryKey: "id",
+          properties: [
+            { name: "date", displayName: "日期", type: "datetime" },
+            { name: "avg_temperature", displayName: "平均气温", type: "number" },
+          ],
+        },
+        {
+          id: "sea_state_data",
+          name: "海况数据",
+          primaryKey: "id",
+          properties: [{ name: "max_wave_height", displayName: "最大浪高", type: "number" }],
+        },
+        {
+          id: "military_harbor",
+          name: "军港",
+          primaryKey: "id",
+          properties: [
+            { name: "id", displayName: "ID", type: "string" },
+            { name: "name", displayName: "名称", type: "string" },
+          ],
+        },
+      ],
+      sourceFields: [
+        { name: "日期", type: "datetime", samples: ["2025-08-31"] },
+        { name: "平均气温", type: "number", samples: ["27.9"] },
+        { name: "最大浪高", type: "number", samples: ["0.6"] },
+      ],
+      stats: {
+        rows: 50,
+        documents: 50,
+        skipped: 0,
+        issueCount: 0,
+        byObjectType: { weather_data: 50, sea_state_data: 0 },
+      },
+      documents: {
+        weather_data: [{ date: "2025-08-31", avg_temperature: 27.9 }],
+        sea_state_data: [],
+      },
+    };
+    serviceMocks.previewDataImport.mockResolvedValue(weatherPreview);
+    serviceMocks.runDataImport.mockResolvedValue({
+      ok: true,
+      networkId: "weather-network",
+      datasetId: "weather-batch",
+      startedAt: "2026-12-24T00:00:00.000Z",
+      finishedAt: "2026-12-24T00:00:01.000Z",
+      elapsedMs: 1000,
+      objects: [
+        {
+          objectTypeId: "weather_data",
+          objectTypeName: "气象数据",
+          written: 50,
+          failed: 0,
+          bound: true,
+        },
+      ],
+      issues: [],
+    });
+
+    render(<DataImportWizard networkId="weather-network" onClose={vi.fn()} open />);
+
+    const datasetField = (await screen.findByText("数据集", {}, { timeout: 5000 })).closest(
+      "label",
+    ) as HTMLElement;
+    fireEvent.mouseDown(within(datasetField).getByRole("combobox"));
+    fireEvent.click(
+      await screen.findByText("台湾海军数据（50 条）", {
+        selector: ".ant-select-item-option-content",
+      }),
+    );
+    await waitFor(() => expect(screen.getByText("已选 1 / 2 张工作表")).toBeInTheDocument());
+
+    const sheetField = screen.getByText("工作表").closest("label") as HTMLElement;
+    fireEvent.mouseDown(within(sheetField).getByRole("combobox"));
+    const sheetDropdown = await waitFor(() => {
+      const result = document.querySelector(
+        ".ant-select-dropdown:not(.ant-select-dropdown-hidden)",
+      );
+      expect(result).not.toBeNull();
+      return result as HTMLElement;
+    });
+    fireEvent.click(within(sheetDropdown).getByText("左营军港（50 条）"));
+    await waitFor(() => expect(screen.getByText("已选 2 / 2 张工作表")).toBeInTheDocument());
+
+    fireEvent.click(screen.getByRole("button", { name: "批量导入 2 个工作表" }));
+    const batchTitle = await screen.findByText("批量配置工作表关联（可选）");
+    const batchModal = batchTitle.closest(".ant-modal") as HTMLElement;
+
+    fireEvent.mouseDown(within(batchModal).getAllByRole("combobox")[0]);
+    const relationDropdown = await waitFor(() => {
+      const result = document.querySelector(
+        ".ant-select-dropdown:not(.ant-select-dropdown-hidden)",
+      );
+      expect(result).not.toBeNull();
+      return result as HTMLElement;
+    });
+    fireEvent.click(within(relationDropdown).getByText("拥有 · 军港"));
+    await waitFor(() =>
+      expect(serviceMocks.listObjectTypeInstancesForMount).toHaveBeenCalledWith(
+        "weather-network",
+        "military_harbor",
+        { limit: 100 },
+      ),
+    );
+    fireEvent.mouseDown(within(batchModal).getAllByRole("combobox")[1]);
+    const suaoDropdown = await waitFor(() => {
+      const result = document.querySelector(
+        ".ant-select-dropdown:not(.ant-select-dropdown-hidden)",
+      );
+      expect(result).not.toBeNull();
+      return result as HTMLElement;
+    });
+    fireEvent.click(within(suaoDropdown).getByText("海军苏澳军港（H_SUAO）"));
+
+    fireEvent.mouseDown(within(batchModal).getAllByRole("combobox")[2]);
+    const relationDropdown2 = await waitFor(() => {
+      const result = document.querySelector(
+        ".ant-select-dropdown:not(.ant-select-dropdown-hidden)",
+      );
+      expect(result).not.toBeNull();
+      return result as HTMLElement;
+    });
+    fireEvent.click(within(relationDropdown2).getByText("拥有 · 军港"));
+    fireEvent.mouseDown(within(batchModal).getAllByRole("combobox")[3]);
+    const zuoyingDropdown = await waitFor(() => {
+      const result = document.querySelector(
+        ".ant-select-dropdown:not(.ant-select-dropdown-hidden)",
+      );
+      expect(result).not.toBeNull();
+      return result as HTMLElement;
+    });
+    fireEvent.click(within(zuoyingDropdown).getByText("海军左营军港（H_ZUOYING）"));
+
+    const batchImportButton = within(batchModal).getByRole("button", {
+      name: "导入 2 张工作表",
+    });
+    await waitFor(() => expect(batchImportButton).not.toBeDisabled());
+    fireEvent.click(batchImportButton);
+    await waitFor(() => expect(serviceMocks.runDataImport).toHaveBeenCalledTimes(2));
+
+    const calls = serviceMocks.runDataImport.mock.calls as Array<
+      [
+        {
+          mapping?: {
+            objects?: Array<{
+              fields?: Array<{ fixedValue?: string; propertyName: string }>;
+            }>;
+          };
+        },
+      ]
+    >;
+    expect(
+      calls.map(
+        ([input]) =>
+          input.mapping?.objects?.[0]?.fields?.find(
+            (field) => field.propertyName === "military_harbor_ref",
+          )?.fixedValue,
+      ),
+    ).toEqual(["H_SUAO", "H_ZUOYING"]);
+    expect(serviceMocks.saveDataImportRelationMapping).toHaveBeenCalledTimes(1);
+  }, 30_000);
 
   it("lets the user choose datasets and applies detected sheet relation mappings", async () => {
     serviceMocks.listDataImportSpaces.mockResolvedValue([
@@ -630,6 +1298,233 @@ describe("DataImportWizard multi-dataset selection", () => {
     expect(within(navyRow).getByRole("checkbox")).toBeDisabled();
     expect(screen.getByText("已选 1 / 1 个数据集")).toBeInTheDocument();
     expect(screen.queryByText(/→ 海军/)).not.toBeInTheDocument();
+  }, 30_000);
+
+  it("lets the user select multiple worksheets from one dataset and imports only those worksheets", async () => {
+    const baseTable = datasetFor("orders", "订单业务", "orders-table", "订单", 30).tables[0];
+    serviceMocks.listDataImportSpaces.mockResolvedValue([
+      { id: "default", name: "默认空间", databaseLabel: "MariaDB", isDefault: true },
+    ]);
+    serviceMocks.listDataImportDatasets.mockResolvedValue([
+      {
+        ...datasetFor("orders", "订单业务", "orders-table", "订单", 35),
+        tables: [
+          baseTable,
+          {
+            ...baseTable,
+            id: "customers-table",
+            slug: "customers-table",
+            displayName: "客户",
+            isDefault: false,
+            recordCount: 5,
+          },
+          {
+            ...baseTable,
+            id: "unused-table",
+            slug: "unused-table",
+            displayName: "不导入",
+            isDefault: false,
+            recordCount: 12,
+          },
+        ],
+      },
+    ]);
+    serviceMocks.listDataImportSheets.mockResolvedValue([]);
+    serviceMocks.listDataImportRelationMappings.mockResolvedValue([]);
+    serviceMocks.fetchSheetLinks.mockResolvedValue([]);
+    serviceMocks.previewDataImport.mockImplementation(({ tableId }: { tableId?: string }) => {
+      if (tableId === "customers-table") {
+        return Promise.resolve({
+          ...previewFor("officers"),
+          mapping: {
+            identityMode: "system",
+            objects: [
+              {
+                objectTypeId: "customer",
+                objectTypeName: "客户",
+                fields: [{ sourceColumn: "客户ID", propertyName: "customer_id", type: "string" }],
+              },
+            ],
+          },
+          objectTypes: [
+            {
+              id: "customer",
+              name: "客户",
+              primaryKey: "customer_id",
+              properties: [{ name: "customer_id", displayName: "客户ID", type: "string" }],
+            },
+          ],
+        });
+      }
+      return Promise.resolve(previewFor("officers"));
+    });
+    serviceMocks.runDataImport.mockImplementation(({ tableId }: { tableId?: string }) =>
+      Promise.resolve({
+        ok: true,
+        networkId: "orders",
+        datasetId: "orders",
+        startedAt: "2026-12-24T00:00:00.000Z",
+        finishedAt: "2026-12-24T00:00:01.000Z",
+        elapsedMs: 1000,
+        objects: [
+          {
+            objectTypeId: String(tableId),
+            objectTypeName: tableId === "customers-table" ? "客户" : "订单",
+            written: tableId === "customers-table" ? 5 : 30,
+            failed: 0,
+            bound: true,
+          },
+        ],
+        issues: [],
+      }),
+    );
+
+    render(<DataImportWizard networkId="orders" onClose={vi.fn()} open />);
+
+    const datasetField = (await screen.findByText("数据集", {}, { timeout: 5000 })).closest(
+      "label",
+    ) as HTMLElement;
+    fireEvent.mouseDown(within(datasetField).getByRole("combobox"));
+    fireEvent.click(
+      await screen.findByText("订单业务（35 条）", {
+        selector: ".ant-select-item-option-content",
+      }),
+    );
+
+    await waitFor(() => expect(screen.getByText("已选 1 / 3 张工作表")).toBeInTheDocument());
+    const sheetField = screen.getByText("工作表").closest("label") as HTMLElement;
+    fireEvent.mouseDown(within(sheetField).getByRole("combobox"));
+    const dropdown = await waitFor(() => {
+      const result = document.querySelector(
+        ".ant-select-dropdown:not(.ant-select-dropdown-hidden)",
+      );
+      expect(result).not.toBeNull();
+      return result as HTMLElement;
+    });
+    fireEvent.click(within(dropdown).getByText("客户（5 条）"));
+
+    await waitFor(() => expect(screen.getByText("已选 2 / 3 张工作表")).toBeInTheDocument());
+    expect(screen.getByRole("button", { name: "下一步" })).toBeDisabled();
+    fireEvent.click(screen.getByRole("button", { name: "批量导入 2 个工作表" }));
+    const batchImportButton = await screen.findByRole("button", {
+      name: "导入 2 张工作表",
+    });
+    await waitFor(() => expect(batchImportButton).not.toBeDisabled());
+    fireEvent.click(batchImportButton);
+
+    await waitFor(() => expect(serviceMocks.runDataImport).toHaveBeenCalledTimes(2), {
+      timeout: 5000,
+    });
+    expect(
+      (serviceMocks.previewDataImport.mock.calls as Array<[{ tableId?: string }]>).map(
+        ([input]) => input.tableId,
+      ),
+    ).toEqual(["orders-table", "customers-table"]);
+    expect(
+      (serviceMocks.runDataImport.mock.calls as Array<[{ tableId?: string }]>).map(
+        ([input]) => input.tableId,
+      ),
+    ).toEqual(["orders-table", "customers-table"]);
+    expect(
+      await screen.findByRole("button", { name: /完\s*成/ }, { timeout: 5000 }),
+    ).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "返回重新选择" }));
+    expect(await screen.findByText("数据来源")).toBeInTheDocument();
+  }, 30_000);
+
+  it("returns to source selection after a failed batch import instead of opening an empty mapping step", async () => {
+    const baseTable = datasetFor("orders", "订单业务", "orders-table", "订单", 30).tables[0];
+    serviceMocks.listDataImportSpaces.mockResolvedValue([
+      { id: "default", name: "默认空间", databaseLabel: "MariaDB", isDefault: true },
+    ]);
+    serviceMocks.listDataImportDatasets.mockResolvedValue([
+      {
+        ...datasetFor("orders", "订单业务", "orders-table", "订单", 35),
+        tables: [
+          baseTable,
+          {
+            ...baseTable,
+            id: "customers-table",
+            slug: "customers-table",
+            displayName: "客户",
+            isDefault: false,
+            recordCount: 5,
+          },
+        ],
+      },
+    ]);
+    serviceMocks.listDataImportSheets.mockResolvedValue([]);
+    serviceMocks.listDataImportRelationMappings.mockResolvedValue([]);
+    serviceMocks.fetchSheetLinks.mockResolvedValue([]);
+    serviceMocks.previewDataImport.mockImplementation(({ tableId }: { tableId?: string }) =>
+      Promise.resolve(
+        tableId === "customers-table"
+          ? {
+              ...previewFor("officers"),
+              mapping: { identityMode: "system", objects: [] },
+              objectTypes: [],
+            }
+          : previewFor("officers"),
+      ),
+    );
+    serviceMocks.runDataImport.mockResolvedValue({
+      ok: true,
+      networkId: "orders",
+      datasetId: "orders",
+      startedAt: "2026-12-24T00:00:00.000Z",
+      finishedAt: "2026-12-24T00:00:01.000Z",
+      elapsedMs: 1000,
+      objects: [
+        {
+          objectTypeId: "officer",
+          objectTypeName: "订单",
+          written: 30,
+          failed: 0,
+          bound: true,
+        },
+      ],
+      issues: [],
+    });
+
+    render(<DataImportWizard networkId="orders" onClose={vi.fn()} open />);
+
+    const datasetField = (await screen.findByText("数据集", {}, { timeout: 5000 })).closest(
+      "label",
+    ) as HTMLElement;
+    fireEvent.mouseDown(within(datasetField).getByRole("combobox"));
+    fireEvent.click(
+      await screen.findByText("订单业务（35 条）", {
+        selector: ".ant-select-item-option-content",
+      }),
+    );
+    await waitFor(() => expect(screen.getByText("已选 1 / 2 张工作表")).toBeInTheDocument());
+
+    const sheetField = screen.getByText("工作表").closest("label") as HTMLElement;
+    fireEvent.mouseDown(within(sheetField).getByRole("combobox"));
+    const dropdown = await waitFor(() => {
+      const result = document.querySelector(
+        ".ant-select-dropdown:not(.ant-select-dropdown-hidden)",
+      );
+      expect(result).not.toBeNull();
+      return result as HTMLElement;
+    });
+    fireEvent.click(within(dropdown).getByText("客户（5 条）"));
+    await waitFor(() => expect(screen.getByText("已选 2 / 2 张工作表")).toBeInTheDocument());
+
+    fireEvent.click(screen.getByRole("button", { name: "批量导入 2 个工作表" }));
+    const batchImportButton = await screen.findByRole("button", {
+      name: "导入 2 张工作表",
+    });
+    await waitFor(() => expect(batchImportButton).not.toBeDisabled());
+    fireEvent.click(batchImportButton);
+
+    expect(
+      await screen.findByText("导入完成，但存在失败数据", {}, { timeout: 5000 }),
+    ).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "返回重新选择" }));
+
+    expect(await screen.findByText("数据来源")).toBeInTheDocument();
+    expect(screen.getByText("数据集")).toBeInTheDocument();
   }, 30_000);
 
   it("opens the selected dataset and worksheet when using the recommended wide table", async () => {

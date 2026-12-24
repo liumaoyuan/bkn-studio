@@ -17,7 +17,7 @@ import {
 import { listInstanceRelations } from "@/modules/knowledge-network/services/instance-relations.service";
 import { listDataImportRelationMappings } from "@/modules/knowledge-network/services/data-import.service";
 import {
-  resolveRelationValidity,
+  resolveRelationValidityForPair,
   suggestRelationValidity,
   type RelationValidityConfig,
 } from "@/modules/knowledge-network/services/relation-validity";
@@ -102,11 +102,11 @@ export type InstanceGraphData = {
 };
 
 export type LoadInstanceGraphOptions = {
-  /** 单类最多拉取的实例数（默认 100，与服务端单页上限一致）。 */
+  /** 单类最多拉取的实例数（默认 2000，内部按服务端每页 100 条分页）。 */
   maxInstancesPerType?: number;
-  /** 最多渲染的实例边数，避免大表把图画糊（默认 600）。 */
+  /** 最多渲染的实例边数，避免极端大表拖垮页面（默认 5000）。 */
   maxEdges?: number;
-  /** 单条关系最多生成的实例边数（默认 200）。 */
+  /** 单条关系最多生成的实例边数（默认 2000）。 */
   maxEdgesPerRelation?: number;
   /** 最多加载的对象类数量（默认 8）。 */
   maxObjectTypes?: number;
@@ -147,12 +147,15 @@ export function filterInstanceNodes(
   });
 }
 
-const DEFAULTS = {
-  maxInstancesPerType: 100,
-  maxEdges: 600,
-  maxEdgesPerRelation: 200,
-  maxObjectTypes: 8,
+export const INSTANCE_GRAPH_LIMITS = {
+  maxInstancesPerType: 2000,
+  maxEdges: 5000,
+  maxEdgesPerRelation: 2000,
+  maxObjectTypes: 12,
 };
+
+const INSTANCE_PAGE_SIZE = 100;
+const DEFAULTS = INSTANCE_GRAPH_LIMITS;
 
 function cellToKey(value: unknown): string {
   if (value === null || value === undefined) {
@@ -187,6 +190,8 @@ const PLACEHOLDER_JOIN_KEYS = new Set([
   "暂无",
   "空",
 ]);
+const OBSERVATION_DATE_FIELD = /^(?:date|日期|观测日期|数据日期|天气日期)$/i;
+const ISO_DATE_TEXT = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/;
 
 /** 规范化连接键：去空白，占位值一律返回空串，调用方据此跳过该行。 */
 export function normalizeJoinKey(value: unknown): string {
@@ -195,6 +200,19 @@ export function normalizeJoinKey(value: unknown): string {
     return "";
   }
   return PLACEHOLDER_JOIN_KEYS.has(key.toLowerCase()) ? "" : key;
+}
+
+function observationDateLabel(row: Record<string, string | number>): string {
+  for (const [key, value] of Object.entries(row)) {
+    if (!OBSERVATION_DATE_FIELD.test(key)) continue;
+    const timestamp = Date.parse(cellToKey(value));
+    if (!Number.isFinite(timestamp)) continue;
+    const date = new Date(timestamp);
+    const month = String(date.getMonth() + 1).padStart(2, "0");
+    const day = String(date.getDate()).padStart(2, "0");
+    return `${date.getFullYear()}-${month}-${day}`;
+  }
+  return "";
 }
 
 /**
@@ -347,11 +365,18 @@ function instanceLabelOf(
     }
   }
   // 没有业务名称字段时，使用平台返回的展示值 / displayKey，避免把状态、时间等字段误当成节点标题。
-  if (display) {
+  const observationDate = observationDateLabel(row);
+  if (display && !ISO_DATE_TEXT.test(display)) {
     return display;
   }
   if (keyed) {
     return keyed;
+  }
+  if (observationDate) {
+    return observationDate;
+  }
+  if (display) {
+    return display;
   }
   for (const key of Object.keys(row)) {
     if (/^_/.test(key)) {
@@ -367,6 +392,64 @@ function instanceLabelOf(
 
 export function isBoundObjectType(dataSource?: { id?: string; type?: string } | null): boolean {
   return Boolean(dataSource?.id) && (dataSource?.type ?? "resource") === "resource";
+}
+
+function hasValidityConfig(config?: RelationValidityConfig): boolean {
+  return Boolean(config?.validFromProperty?.trim() || config?.validToProperty?.trim());
+}
+
+function validityConfigForPair(
+  configured: RelationValidityConfig | undefined,
+  sourceRows: readonly Record<string, unknown>[],
+  targetRows: readonly Record<string, unknown>[],
+): RelationValidityConfig {
+  if (hasValidityConfig(configured)) {
+    return configured as RelationValidityConfig;
+  }
+  return suggestRelationValidity(sourceRows, targetRows);
+}
+
+/**
+ * 批量实例接口单页最多返回 100 条。数据实例图不能只取第一页，否则 274 天
+ * 天气会在前 100 天后被静默截断，时间轴也会缺失后续日期。
+ */
+async function loadInstanceRowsForGraph(
+  networkId: string,
+  objectTypeId: string,
+  maxInstances: number,
+): Promise<{ rows: Array<Record<string, string | number>>; total: number }> {
+  const rows: Array<Record<string, string | number>> = [];
+  const seenIds = new Set<string>();
+  let total = 0;
+  let offset = 0;
+
+  while (rows.length < maxInstances) {
+    const pageLimit = Math.min(INSTANCE_PAGE_SIZE, maxInstances - rows.length);
+    const page = await listObjectTypeInstancesForMount(networkId, objectTypeId, {
+      limit: pageLimit,
+      offset,
+    });
+    total = Math.max(total, page.total);
+    if (page.rows.length === 0) break;
+
+    let added = 0;
+    for (const row of page.rows) {
+      const rowId = cellToKey(row._instance_id) || cellToKey(row.id);
+      if (rowId) {
+        if (seenIds.has(rowId)) continue;
+        seenIds.add(rowId);
+      }
+      rows.push(row);
+      added += 1;
+      if (rows.length >= maxInstances) break;
+    }
+
+    // 后端忽略 offset 或返回重复页时及时停止，避免死循环。
+    if (added === 0 || page.rows.length < pageLimit) break;
+    offset += page.rows.length;
+  }
+
+  return { rows, total: Math.max(total, rows.length) };
 }
 
 /**
@@ -401,9 +484,7 @@ export async function loadInstanceGraph(
   await Promise.all(
     selectedTypes.map(async (objectType) => {
       try {
-        const page = await listObjectTypeInstancesForMount(networkId, objectType.id, {
-          limit: maxInstancesPerType,
-        });
+        const page = await loadInstanceRowsForGraph(networkId, objectType.id, maxInstancesPerType);
         rowsByType.set(objectType.id, page.rows);
         totalsByType.set(objectType.id, page.total);
       } catch {
@@ -493,10 +574,7 @@ export async function loadInstanceGraph(
         () => null,
       );
       const configuredValidity = validityByRelation.get(relation.id);
-      const validityConfig =
-        configuredValidity?.validFromProperty || configuredValidity?.validToProperty
-          ? configuredValidity
-          : suggestRelationValidity(sourceRows);
+      const validityConfig = validityConfigForPair(configuredValidity, sourceRows, targetRows);
       const mappings = detail?.propertyMappings ?? [];
       let joinPairs = mappings
         .map((mapping) => [mapping.sourcePropertyName, mapping.targetPropertyName] as const)
@@ -541,6 +619,7 @@ export async function loadInstanceGraph(
         // 最后兜底：源行任意字段文本里包含目标名称即连边（如「海军左营军港」包含「左营」）。
         const targetEntries = targetRows.map((row, index) => ({
           id: instanceIdOf(row, relation.targetObjectTypeId, index),
+          row,
           texts: Object.entries(row)
             .filter(([key]) => !key.startsWith("_"))
             .map(([, value]) => String(value ?? "").trim())
@@ -567,7 +646,7 @@ export async function loadInstanceGraph(
               relationTypeId: relation.id,
               source: sourceId,
               target: target.id,
-              ...resolveRelationValidity(row, validityConfig),
+              ...resolveRelationValidityForPair(row, target.row, validityConfig),
             });
             if (relationEdges >= maxEdgesPerRelation || edges.length >= maxEdges) break;
           }
@@ -586,7 +665,10 @@ export async function loadInstanceGraph(
         if (relationEdges >= maxEdgesPerRelation || edges.length >= maxEdges) {
           break;
         }
-        const targetIndex = new Map<string, string[]>();
+        const targetIndex = new Map<
+          string,
+          Array<{ id: string; row: Record<string, string | number> }>
+        >();
         targetRows.forEach((row, index) => {
           const targetId = instanceIdOf(row, relation.targetObjectTypeId, index);
           // 目标侧多键索引：任一非空属性值都能作为连接键（ref/id/name 不会互相干扰）。
@@ -598,9 +680,11 @@ export async function loadInstanceGraph(
             if (!normalized) continue;
             const matchedIds = targetIndex.get(normalized);
             if (matchedIds) {
-              if (!matchedIds.includes(targetId)) matchedIds.push(targetId);
+              if (!matchedIds.some((item) => item.id === targetId)) {
+                matchedIds.push({ id: targetId, row });
+              }
             } else {
-              targetIndex.set(normalized, [targetId]);
+              targetIndex.set(normalized, [{ id: targetId, row }]);
             }
           }
         });
@@ -614,20 +698,20 @@ export async function loadInstanceGraph(
             relationDroppedKeys += 1;
             continue;
           }
-          const targetIds = targetIndex.get(key) ?? [];
-          if (targetIds.length === 0) {
+          const targetMatches = targetIndex.get(key) ?? [];
+          if (targetMatches.length === 0) {
             continue;
           }
           const sourceId = instanceIdOf(row, relation.sourceObjectTypeId, index);
-          for (const targetId of targetIds) {
+          for (const targetMatch of targetMatches) {
             if (relationEdges >= maxEdgesPerRelation || edges.length >= maxEdges) {
               break;
             }
             // 自反关系（源/目标同一对象类、同一行）会生成自环，图上只会变成噪声，直接跳过。
-            if (sourceId === targetId) {
+            if (sourceId === targetMatch.id) {
               continue;
             }
-            const edgeId = `${relation.id}:${sourceId}->${targetId}`;
+            const edgeId = `${relation.id}:${sourceId}->${targetMatch.id}`;
             if (edgeIds.has(edgeId)) {
               continue;
             }
@@ -638,8 +722,8 @@ export async function loadInstanceGraph(
               name: relation.name,
               relationTypeId: relation.id,
               source: sourceId,
-              target: targetId,
-              ...resolveRelationValidity(row, validityConfig),
+              target: targetMatch.id,
+              ...resolveRelationValidityForPair(row, targetMatch.row, validityConfig),
             });
           }
         }
@@ -852,6 +936,12 @@ async function expandOneHop(
       if (!page) {
         continue;
       }
+      const configuredValidity = validityByRelation.get(relation.id);
+      const validityConfig = validityConfigForPair(
+        configuredValidity,
+        isSource ? [node.row] : page.rows,
+        isSource ? page.rows : [node.row],
+      );
       for (let index = 0; index < page.rows.length; index += 1) {
         if (nodes.length >= maxAdded) {
           break;
@@ -883,9 +973,10 @@ async function expandOneHop(
             relationTypeId: relation.id,
             source: isSource ? node.id : id,
             target: isSource ? id : node.id,
-            ...resolveRelationValidity(
+            ...resolveRelationValidityForPair(
               isSource ? node.row : row,
-              validityByRelation.get(relation.id) ?? {},
+              isSource ? row : node.row,
+              validityConfig,
             ),
           });
         }

@@ -49,9 +49,12 @@ vi.mock("@/modules/knowledge-network/services/action-type-tool.service", () => (
 vi.mock("@/modules/knowledge-network/services/knowledge-network.service", () => ({
   getKnowledgeNetworkActionTypeDetail: mocks.getActionDetail,
   getKnowledgeNetworkObjectTypeDetail: mocks.getObjectType,
-  listKnowledgeNetworkActionTypePage: mocks.listActions,
   listKnowledgeNetworkRelationTypePage: mocks.listRelations,
   listObjectMetricsV1: mocks.listMetrics,
+}));
+vi.mock("@/modules/knowledge-network/services/action-type.service", () => ({
+  listFixedActionTypes: vi.fn(() => Promise.resolve([])),
+  listKnowledgeNetworkActionTypePage: mocks.listActions,
 }));
 vi.mock("@/modules/knowledge-network/services/object-type.service", () => ({
   getObjectTypeSampleData: mocks.getObjectTypeSampleData,

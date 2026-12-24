@@ -7,6 +7,20 @@
 
 const PREVIEW_STRING_PARTS = 28;
 
+export function recordValueText(value: unknown): string {
+  if (value === null || value === undefined) return "";
+  if (typeof value === "string") return value;
+  if (typeof value === "number" || typeof value === "boolean" || typeof value === "bigint") {
+    return String(value);
+  }
+  if (value instanceof Date) return value.toISOString();
+  try {
+    return JSON.stringify(value) ?? "";
+  } catch {
+    return "";
+  }
+}
+
 function compactString(value: string) {
   if (value.length <= PREVIEW_STRING_PARTS) {
     return value;
@@ -16,11 +30,13 @@ function compactString(value: string) {
 
 export function compactRecordPreview(payload: unknown) {
   try {
-    return JSON.stringify(payload ?? {}, (_, value) =>
+    return JSON.stringify(payload ?? {}, (_key: string, value: unknown) =>
       typeof value === "string" ? compactString(value) : value,
     );
   } catch {
-    return String(payload ?? "");
+    return payload && typeof payload === "object" && !Array.isArray(payload)
+      ? "[object Object]"
+      : recordValueText(payload);
   }
 }
 
@@ -28,6 +44,8 @@ export function fullRecordPreview(payload: unknown) {
   try {
     return JSON.stringify(payload ?? {}, null, 2);
   } catch {
-    return String(payload ?? "");
+    return payload && typeof payload === "object" && !Array.isArray(payload)
+      ? "[object Object]"
+      : recordValueText(payload);
   }
 }

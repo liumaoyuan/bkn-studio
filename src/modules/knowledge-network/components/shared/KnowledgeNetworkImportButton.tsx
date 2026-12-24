@@ -17,6 +17,7 @@ import {
   useCreatedResources,
 } from "../../services/managed-storage";
 import { AppButton } from "@/framework/ui/common/AppButton";
+import { validateKnowledgeNetworkImportJson } from "@/modules/knowledge-network/lib/knowledge-network-import-json";
 import {
   importManagedNetwork,
   KnowledgeNetworkImportConflictError,
@@ -109,7 +110,15 @@ export function KnowledgeNetworkImportButton({
     reader.onload = (event) => {
       try {
         const payload = JSON.parse(readFileReaderText(event.target?.result)) as ImportPayload;
-        if (!payload || typeof payload !== "object" || Array.isArray(payload)) throw new Error();
+        const validation = validateKnowledgeNetworkImportJson(payload);
+        if (!validation.ok) {
+          void message.error(
+            validation.reason === "evidence"
+              ? t("knowledgeNetwork.importEvidenceJsonNotModel")
+              : t("knowledgeNetwork.importInvalidKnowledgeNetworkJson"),
+          );
+          return;
+        }
         start(payload, null);
       } catch {
         void message.error(t("knowledgeNetwork.importInvalidJson"));

@@ -344,7 +344,11 @@ function relationActionError(
       typeof v.value === "string" &&
       validFixedInput("object", v.value)
     ) {
-      const keys = JSON.parse(String(v.value));
+      const parsed: unknown = JSON.parse(v.value);
+      if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+        return t("knowledgeNetwork.linkChooseInstance");
+      }
+      const keys = parsed as Record<string, unknown>;
       const names = Object.keys(keys).sort();
       if (!names.length) return t("knowledgeNetwork.linkChooseInstance");
       identities.push(JSON.stringify(names.map((key) => [key, keys[key]])));

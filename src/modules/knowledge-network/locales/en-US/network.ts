@@ -194,6 +194,10 @@ export const networkPart = {
   networkIdOrNameExists: "Knowledge network ID or name already exists.",
   importIgnore: "Ignore",
   importInvalidJson: "The import file is not valid JSON.",
+  importEvidenceJsonNotModel:
+    "This is the evidence.json exported by AI build, not a knowledge network model, so it cannot be imported as a network. Choose the ontology definition JSON or upload the ontology package .zip instead.",
+  importInvalidKnowledgeNetworkJson:
+    "This JSON is not a knowledge network model (missing id/name/object_types/relation_types). Please confirm you selected the ontology definition file.",
   importFileTooLarge: "The import file exceeds the {{maxSizeMB}} MB gateway limit.",
   importOverwrite: "Overwrite",
   importPending:
@@ -349,6 +353,10 @@ export const networkPart = {
   instanceGraphSubtitle:
     "Read-only view: only object types bound to a data source are loaded, and instance edges are joined locally by the properties declared in relation mappings.",
   instanceGraphRefresh: "Refresh",
+  instanceExportData: "Export ontology data",
+  instanceExportDataDone:
+    "Exported {{objects}} object records and {{relations}} relationship records",
+  instanceExportDataFailed: "Failed to export ontology data",
   instanceGraphResetLayout: "Reset layout",
   instanceGraphSearch: "Search name / ID / field value",
   instanceGraphTypeFilter: "Filter by object type",
@@ -467,6 +475,8 @@ export const networkPart = {
   instanceGraphNoBound: "No object type in this network is bound to a data source yet",
   instanceGraphNoBoundHint:
     'Connect a database or import data under "Object types" first, then come back to the instance graph.',
+  instanceGraphNoObjectTypes: "This network has no object types yet",
+  instanceGraphNoObjectTypesHint: "Create an object model in Object types first.",
   instanceGraphGoBind: "Go to object types",
   instanceGraphRelations: "Relation details",
   instanceGraphRelationDetails: "Relation details",
@@ -599,7 +609,11 @@ export const networkPart = {
   dataImportBatchProcessed: "{{count}} sheets processed",
   dataImportBatchProgress: "Importing sheet {{current}} of {{total}}: {{name}}",
   dataImportBatchItem: "{{written}} written, {{failed}} failed",
+  dataImportBatchManualMappingError:
+    "Fields could not be matched automatically. Select only this worksheet, adjust the field mapping, and import it again.",
   dataImportSheetAll: "All worksheets (row routing)",
+  dataImportSheetMultiPlaceholder: "Select worksheets (multi-select, {{count}} available)",
+  dataImportSheetMultiHint: "{{selected}} of {{total}} worksheets selected",
   dataImportDatasetPlaceholder: "Select a dataset to import",
   dataImportDatasetMeta_one: "1 record · target table {{table}}",
   dataImportDatasetMeta_other: "{{count}} records · target table {{table}}",
@@ -638,6 +652,21 @@ export const networkPart = {
   dataImportTargetObjectTypesPlaceholder: "Select object types",
   dataImportMappingHelp:
     "Map each source column to an ontology property. A property can be mapped once per object type.",
+  dataImportRelatedEntity: "Link to an existing entity (optional)",
+  dataImportRelatedEntityHint:
+    "Use this when every row in the current table belongs to the same existing entity. Leave it empty to import without creating a relation.",
+  dataImportRelatedEntityRelationPlaceholder: "Select parent object and relation (optional)",
+  dataImportRelatedEntityInstancePlaceholder: "Select the entity to link",
+  dataImportRelatedEntityInstanceEmpty: "No selectable entities",
+  dataImportRelatedEntityIncomplete: "Select a specific entity, or clear the relation above.",
+  dataImportRelatedEntitySelected: "Will link to {{entity}} and write {{property}}",
+  dataImportRelatedEntityLoadError: "Failed to load selectable entities: {{error}}",
+  dataImportRelatedEntityRelationMissing: "Relation {{relation}} does not exist",
+  dataImportBatchContextTitle: "Configure batch worksheet links (optional)",
+  dataImportBatchContextHint:
+    "Choose a parent entity for each worksheet separately. Leave it empty to import without a relation. Confirm to import all worksheets.",
+  dataImportBatchContextImport: "Import {{count}} worksheets",
+  dataImportBatchContextEmpty: "No worksheets available to import",
   dataImportIdentityStrategy: "Instance identity",
   dataImportIdentitySystemOption: "System-generated ID (recommended)",
   dataImportIdentityBusinessOption: "Use a business key",
@@ -663,6 +692,7 @@ export const networkPart = {
   dataImportReportOk: "Import finished in {{seconds}}s.",
   dataImportReportFail: "Import did not fully succeed; see details below.",
   dataImportBackToMapping: "Back to mapping",
+  dataImportBackToSource: "Back to source selection",
   copilotStepsLast: "Last build steps",
   dataProvenanceTitle: "Data provenance",
   dataProvenanceSubtitle:
@@ -747,6 +777,15 @@ export const networkPart = {
     "Rows were routed to 1 object type and are selected automatically; uncheck to adjust.",
   dataImportRoutedHint_other:
     "Rows were routed to {{count}} object types and are selected automatically; uncheck to adjust.",
+  dataImportRoutingStrategy: "Multi-object routing",
+  dataImportRoutingSingle: "One object type per row",
+  dataImportRoutingProject: "Project a wide row to multiple object types",
+  dataImportRoutingSingleHint:
+    "Each row is assigned only to the best matching candidate, suitable for row-classified data such as orders or people.",
+  dataImportRoutingProjectHint:
+    "One row can produce instances in multiple object types with independent field structures. Each type must meet the minimum field evidence, and ambiguous identical mappings are blocked.",
+  dataImportProjectMissingObjects:
+    "In wide-row projection mode, object type \"{{objects}}\" has no rows meeting the minimum field evidence. Adjust the mapping, remove the object type, or switch to single-object routing.",
   dataImportWideUnderrouted:
     "This dataset matches multiple object types, but the rows would be written to only one. Return and review the target objects and field mappings before importing.",
   dataImportRoutingSummary:
@@ -791,7 +830,7 @@ export const networkPart = {
   instanceEditorEditTitle: "Edit instance",
   instanceEditorDeleteTitle: "Delete instance",
   instanceEditorDeleteConfirm: 'Delete instance "{{name}}"? This cannot be undone.',
-  instanceEditorUnsupported: "Check that the object type is bound to a writable table or dataset.",
+  instanceEditorUnsupported: "Check that the object type has primary keys and writable properties.",
   instanceEditorMapping: "No resource field matches {{field}}. Check the property mapping.",
   instanceEditorDuplicateMapping:
     "Multiple properties map to the same resource field. Check the mappings.",
