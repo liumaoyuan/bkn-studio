@@ -743,6 +743,8 @@ export function InstanceDataMountModal({
                 setRecordPage(1);
                 setRecordQuery("");
                 setSelectedRecordsByKey({});
+                setRecords([]);
+                setRecordTotal(0);
               }}
               optionFilterProp="label"
               options={visibleDatasets.map((item) => ({
@@ -769,6 +771,8 @@ export function InstanceDataMountModal({
                   setRecordPage(1);
                   setRecordQuery("");
                   setSelectedRecordsByKey({});
+                  setRecords([]);
+                  setRecordTotal(0);
                 }}
                 optionFilterProp="label"
                 options={reportGraphs.map((item) => ({
@@ -793,6 +797,8 @@ export function InstanceDataMountModal({
                   setRecordPage(1);
                   setRecordQuery("");
                   setSelectedRecordsByKey({});
+                  setRecords([]);
+                  setRecordTotal(0);
                 }}
                 options={REPORT_GRAPH_RECORD_TYPES.map((value) => ({
                   label: t(REPORT_GRAPH_RECORD_TYPE_LABEL_KEYS[value]),

@@ -1092,7 +1092,8 @@ export const dataIngestionZhCN = {
     structuredProfile: {
       title: "结构化解析 Profile",
       schemaSource: "Schema 来源",
-      fieldCount: "{{count}} 个统一字段",
+      fieldCount_one: "{{count}} 个统一字段",
+      fieldCount_other: "{{count}} 个统一字段",
       selectProfile: "选择已保存的 Profile",
       name: "Profile 名称",
       copy: "另存副本",

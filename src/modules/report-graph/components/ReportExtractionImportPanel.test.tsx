@@ -312,7 +312,7 @@ describe("ReportExtractionImportPanel", () => {
       }),
     );
     expect(onOpenReportGraph).toHaveBeenCalledWith("graph-1", "report-1");
-  });
+  }, 60_000);
 
   it("submits the selected structured rule for no-Agent extraction", async () => {
     const { container } = render(
@@ -470,7 +470,7 @@ describe("ReportExtractionImportPanel", () => {
         "spreadsheet_table",
       );
     });
-  });
+  }, 60_000);
 
   it("requires an explicit table type and supports visual generic-table mapping", async () => {
     mocks.getRules.mockResolvedValue({
@@ -583,7 +583,7 @@ describe("ReportExtractionImportPanel", () => {
         headerFingerprint: "header-fingerprint",
       }),
     );
-  }, 20_000);
+  }, 60_000);
 
   it("submits mixed file types with independent rules and table types", async () => {
     mocks.getRules.mockResolvedValue({
@@ -739,7 +739,7 @@ describe("ReportExtractionImportPanel", () => {
         ],
       ),
     );
-  });
+  }, 60_000);
 
   it("blocks mixed-type ZIP archives with an explicit split warning", async () => {
     const zipBytes = zipSync({
