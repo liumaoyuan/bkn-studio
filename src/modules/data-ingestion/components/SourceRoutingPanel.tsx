@@ -31,6 +31,7 @@ import type {
   DataIngestionSourceRoute,
   DataIngestionSourceRoutePlan,
   DataIngestionSourceRouteSpec,
+  DataIngestionStructuredProfile,
 } from "@/modules/data-ingestion/types/data-ingestion";
 
 const { Paragraph, Text } = Typography;
@@ -53,6 +54,14 @@ const defaultTemplateByType: Record<string, string> = {
   document: "document_standard",
   image: "media_standard",
   video: "media_standard",
+  structured: "structured_standard",
+  xml: "structured_standard",
+  json: "structured_standard",
+  jsonl: "structured_standard",
+  ndjson: "structured_standard",
+  yaml: "structured_standard",
+  yml: "structured_standard",
+  tsv: "structured_standard",
 };
 
 export function SourceRoutingPanel({ canManage, datasets, sources }: SourceRoutingPanelProps) {
@@ -73,6 +82,10 @@ export function SourceRoutingPanel({ canManage, datasets, sources }: SourceRouti
     "schema_match",
   );
   const [templateCode, setTemplateCode] = useState("tabular_standard");
+  const [structuredProfiles, setStructuredProfiles] = useState<DataIngestionStructuredProfile[]>(
+    [],
+  );
+  const [structuredProfileId, setStructuredProfileId] = useState("");
 
   useEffect(() => {
     setSourceId((current) =>
@@ -91,12 +104,14 @@ export function SourceRoutingPanel({ canManage, datasets, sources }: SourceRouti
       }
       setLoading(true);
       try {
-        const [nextRoutes, nextCatalog] = await Promise.all([
+        const [nextRoutes, nextCatalog, nextProfiles] = await Promise.all([
           dataIngestionService.listSourceRoutes(nextSourceId),
           dataIngestionService.getSourceCatalog(nextSourceId).catch(() => null),
+          Promise.resolve(dataIngestionService.listStructuredProfiles?.() ?? []).catch(() => []),
         ]);
         setRoutes(nextRoutes);
         setCatalog(nextCatalog);
+        setStructuredProfiles(nextProfiles);
         setPlan(null);
         setIngestionPlan(null);
       } catch (error) {
@@ -136,6 +151,9 @@ export function SourceRoutingPanel({ canManage, datasets, sources }: SourceRouti
       ...(targetTableId ? { target_table_id: targetTableId } : {}),
       matching_strategy: targetTableId ? "fixed" : matchingStrategy,
       template_code: templateCode,
+      ...(templateCode === "structured_standard" && structuredProfileId
+        ? { structured_profile_id: structuredProfileId }
+        : {}),
       enabled: true,
     };
   }
@@ -360,7 +378,11 @@ export function SourceRoutingPanel({ canManage, datasets, sources }: SourceRouti
                 const value = event.target.value;
                 setMatchValue(value);
                 if (matchField === "file_type") {
-                  setTemplateCode(defaultTemplateByType[value] || "auto");
+                  const nextTemplate = defaultTemplateByType[value] || "auto";
+                  setTemplateCode(nextTemplate);
+                  if (nextTemplate !== "structured_standard") {
+                    setStructuredProfileId("");
+                  }
                 }
               }}
               placeholder={t("dataIngestion.sources.routeValue")}
@@ -415,7 +437,12 @@ export function SourceRoutingPanel({ canManage, datasets, sources }: SourceRouti
             />
             <Select
               disabled={!canManage}
-              onChange={setTemplateCode}
+              onChange={(value) => {
+                setTemplateCode(value);
+                if (value !== "structured_standard") {
+                  setStructuredProfileId("");
+                }
+              }}
               options={[
                 "auto",
                 "tabular_standard",
@@ -426,6 +453,21 @@ export function SourceRoutingPanel({ canManage, datasets, sources }: SourceRouti
               ].map((value) => ({ label: value, value }))}
               value={templateCode}
             />
+            {templateCode === "structured_standard" ? (
+              <Select
+                allowClear
+                disabled={!canManage}
+                onChange={(value) => setStructuredProfileId(String(value || ""))}
+                options={structuredProfiles.map((profile) => ({
+                  label: `${profile.name} · v${profile.active_version}`,
+                  value: profile.id,
+                }))}
+                placeholder={t("dataIngestion.structuredProfile.selectProfile")}
+                showSearch
+                style={{ minWidth: 220 }}
+                value={structuredProfileId || undefined}
+              />
+            ) : null}
             <Button disabled={!canManage} onClick={() => void planNewRoute()}>
               {t("dataIngestion.sources.planRoute")}
             </Button>

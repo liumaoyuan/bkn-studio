@@ -76,6 +76,10 @@ import {
 import { DatasetProvenanceDrawer } from "@/modules/data-ingestion/components/DatasetProvenanceDrawer";
 import { IngestionAgentPanel } from "@/modules/data-ingestion/components/IngestionAgentPanel";
 import { SourceRoutingPanel } from "@/modules/data-ingestion/components/SourceRoutingPanel";
+import {
+  StructuredParseProfilePanel,
+  type AppliedStructuredProfile,
+} from "@/modules/data-ingestion/components/StructuredParseProfilePanel";
 import { VersionManagementHub } from "@/modules/data-ingestion/components/VersionManagementHub";
 import { ReportExtractionImportPanel } from "@/modules/report-graph/components/ReportExtractionImportPanel";
 import { reportGraphService } from "@/modules/report-graph/services/report-graph.service";
@@ -155,7 +159,9 @@ import type {
   DataIngestionSpace,
   DataIngestionStage,
   DataIngestionStorageInfo,
+  DataIngestionStructuredProfile,
   DataIngestionTableMatchPreview,
+  DataIngestionStructuredProfileConfig,
 } from "@/modules/data-ingestion/types/data-ingestion";
 
 import styles from "./DataIngestionWorkbenchScene.module.css";
@@ -197,6 +203,10 @@ interface UploadQueueItem {
   selectedSheetNames?: string[];
   sheetPlans?: DataIngestionSheetParsePlan[];
   headerConfirmed?: boolean;
+  structuredProfile?: DataIngestionStructuredProfileConfig;
+  structuredProfileId?: string;
+  structuredProfileVersion?: number;
+  structuredProfileName?: string;
 }
 
 function formatBytes(value: number) {
@@ -329,6 +339,8 @@ function emptyScanForm() {
     target_table_id: "",
     routing_mode: "single" as "single" | "routes",
     template_code: "auto",
+    structured_profile_id: "",
+    structured_profile_version: 0,
     scan_type: "local",
     path: "",
     recursive: true,
@@ -383,6 +395,8 @@ function scanFormFromJob(job: DataIngestionAutoScanJob) {
     target_table_id: job.target_table_id || "",
     routing_mode: job.routing_mode,
     template_code: job.template_code,
+    structured_profile_id: job.structured_profile_id || "",
+    structured_profile_version: job.structured_profile_version || 0,
     scan_type: job.scan_type,
     path: job.path,
     recursive: job.recursive,
@@ -978,6 +992,7 @@ export function DataIngestionWorkbenchScene({
     }
   }, [selectedDatasetId]);
   const [selectedTemplateCode, setSelectedTemplateCode] = useState("tabular_standard");
+  const [sourceStructuredProfileId, setSourceStructuredProfileId] = useState("");
   const [selectedSourceId, setSelectedSourceId] = useState("");
   const [sourceIngestionSourceId, setSourceIngestionSourceId] = useState("");
   const [ingesting, setIngesting] = useState(false);
@@ -1035,6 +1050,9 @@ export function DataIngestionWorkbenchScene({
   const [scanModalOpen, setScanModalOpen] = useState(false);
   const [editingScanId, setEditingScanId] = useState<string | null>(null);
   const [scanForm, setScanForm] = useState(emptyScanForm);
+  const [structuredProfiles, setStructuredProfiles] = useState<DataIngestionStructuredProfile[]>(
+    [],
+  );
 
   const activeUploadItem = uploadItems.find((item) => item.id === activeUploadId);
   const activeUploadFile = activeUploadItem?.file;
@@ -1517,6 +1535,28 @@ export function DataIngestionWorkbenchScene({
       void loadCore();
     }
   }, [activeSpaceId, loadCore, spacesReady]);
+
+  useEffect(() => {
+    if (
+      (!scanModalOpen &&
+        !(importMode === "source" && selectedTemplateCode === "structured_standard")) ||
+      !activeSpaceId
+    ) {
+      return;
+    }
+    let cancelled = false;
+    dataIngestionService
+      .listStructuredProfiles()
+      .then((items) => {
+        if (!cancelled) {
+          setStructuredProfiles(items);
+        }
+      })
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
+  }, [activeSpaceId, importMode, scanModalOpen, selectedTemplateCode]);
 
   useEffect(() => {
     if (!spacesReady || !activeSpaceId || !datasetsLoaded) {
@@ -2530,6 +2570,10 @@ export function DataIngestionWorkbenchScene({
         inspection: inspectionResult,
         selectedSheetNames,
         sheetPlans,
+        structuredProfile:
+          inspectionResult.file_type === "structured"
+            ? inspectionResult.parse_plan?.structured_profile
+            : undefined,
         status: "ready",
       });
       if (activeUploadId === item.id || !activeUploadId) {
@@ -2597,7 +2641,11 @@ export function DataIngestionWorkbenchScene({
     plans.push({ ...plan, sheet_name: sheetName });
     updateUploadItem(item.id, { headerConfirmed: true, sheetPlans: plans, status: "inspecting" });
     try {
-      const updated = await dataIngestionService.inspectUpload(item.file, plans);
+      const updated = await dataIngestionService.inspectUpload(
+        item.file,
+        plans,
+        item.structuredProfile,
+      );
       updateUploadItem(item.id, {
         error: "",
         headerConfirmed: true,
@@ -2634,6 +2682,18 @@ export function DataIngestionWorkbenchScene({
         setActiveSheetIndex(0);
       }
     }
+  }
+
+  function updateStructuredProfile(item: UploadQueueItem, applied: AppliedStructuredProfile) {
+    updateUploadItem(item.id, {
+      error: "",
+      inspection: applied.inspection,
+      status: "ready",
+      structuredProfile: applied.config,
+      structuredProfileId: applied.profileId,
+      structuredProfileVersion: applied.profileVersion,
+      structuredProfileName: applied.profileName,
+    });
   }
 
   async function waitForBulkBatchCompletion(batchId: string) {
@@ -2741,7 +2801,16 @@ export function DataIngestionWorkbenchScene({
               parse_plan: item.inspection?.parse_plan,
               sheet_names: isExcelSplit ? (item.selectedSheetNames ?? []) : undefined,
               sheet_plans: isExcelSplit ? item.sheetPlans : undefined,
+              structured_profile: item.structuredProfile
+                ? {
+                    profile_id: item.structuredProfileId || "",
+                    profile_version: item.structuredProfileVersion || 0,
+                    config: item.structuredProfile,
+                  }
+                : undefined,
             },
+            structured_profile_id: item.structuredProfileId,
+            structured_profile_version: item.structuredProfileVersion,
           };
         });
         try {
@@ -2941,6 +3010,15 @@ export function DataIngestionWorkbenchScene({
         scanType: scanTypeForSource(selectedIngestionSource),
         sourceId: selectedIngestionSource.id,
         templateCode: databaseSource ? "tabular_standard" : selectedTemplateCode,
+        structuredProfileId:
+          !databaseSource && selectedTemplateCode === "structured_standard"
+            ? sourceStructuredProfileId
+            : undefined,
+        structuredProfileVersion:
+          !databaseSource && selectedTemplateCode === "structured_standard"
+            ? structuredProfiles.find((profile) => profile.id === sourceStructuredProfileId)
+                ?.active_version || 0
+            : 0,
       });
       setSourceIngestionRun(result.run);
       if (result.job.last_error) {
@@ -4564,6 +4642,9 @@ export function DataIngestionWorkbenchScene({
                         return;
                       }
                       setSelectedTemplateCode(templateCode);
+                      if (templateCode !== "structured_standard") {
+                        setSourceStructuredProfileId("");
+                      }
                     }}
                     options={dataIngestionTemplates.map((item) => {
                       const incompatibleWithFiles =
@@ -4633,6 +4714,21 @@ export function DataIngestionWorkbenchScene({
                     style={{ marginBottom: 16 }}
                     type="info"
                   />
+                ) : null}
+                {selectedIngestionSource && selectedTemplateCode === "structured_standard" ? (
+                  <Form.Item label={t("dataIngestion.structuredProfile.selectProfile")}>
+                    <Select
+                      allowClear
+                      onChange={(value) => setSourceStructuredProfileId(String(value || ""))}
+                      options={structuredProfiles.map((profile) => ({
+                        label: `${profile.name} · v${profile.active_version}`,
+                        value: profile.id,
+                      }))}
+                      placeholder={t("dataIngestion.structuredProfile.selectProfile")}
+                      showSearch
+                      value={sourceStructuredProfileId || undefined}
+                    />
+                  </Form.Item>
                 ) : null}
               </>
             ) : null}
@@ -4778,7 +4874,28 @@ export function DataIngestionWorkbenchScene({
                     <Text type="secondary">{t("dataIngestion.import.writeTargetEmpty")}</Text>
                   )}
                 </Card>
-                {inspection.preview_type === "table" && activeSheet && activeUploadItem ? (
+                {inspection.file_type === "structured" && activeUploadItem ? (
+                  <Card
+                    size="small"
+                    style={{ marginBottom: 12 }}
+                    title={t("dataIngestion.structuredProfile.title")}
+                  >
+                    <StructuredParseProfilePanel
+                      config={activeUploadItem.structuredProfile}
+                      file={activeUploadItem.file}
+                      inspection={inspection}
+                      key={activeUploadItem.id}
+                      onApplied={(applied) => updateStructuredProfile(activeUploadItem, applied)}
+                      profileId={activeUploadItem.structuredProfileId}
+                      profileName={activeUploadItem.structuredProfileName}
+                      profileVersion={activeUploadItem.structuredProfileVersion}
+                    />
+                  </Card>
+                ) : null}
+                {inspection.preview_type === "table" &&
+                activeSheet &&
+                activeUploadItem &&
+                inspection.file_type !== "structured" ? (
                   <Card
                     size="small"
                     style={{ marginBottom: 12 }}
@@ -7657,7 +7774,16 @@ export function DataIngestionWorkbenchScene({
           <Form.Item label={t("dataIngestion.autoScan.template")}>
             <Select
               onChange={(template_code) =>
-                setScanForm((current) => ({ ...current, template_code }))
+                setScanForm((current) => ({
+                  ...current,
+                  structured_profile_id:
+                    template_code === "structured_standard" ? current.structured_profile_id : "",
+                  structured_profile_version:
+                    template_code === "structured_standard"
+                      ? current.structured_profile_version
+                      : 0,
+                  template_code,
+                }))
               }
               options={[
                 {
@@ -7672,6 +7798,31 @@ export function DataIngestionWorkbenchScene({
               value={scanForm.template_code}
             />
           </Form.Item>
+          {scanForm.routing_mode === "single" &&
+          scanForm.template_code === "structured_standard" ? (
+            <Form.Item label={t("dataIngestion.structuredProfile.selectProfile")}>
+              <Select
+                allowClear
+                onChange={(profileId) => {
+                  const selected = structuredProfiles.find(
+                    (profile) => profile.id === String(profileId || ""),
+                  );
+                  setScanForm((current) => ({
+                    ...current,
+                    structured_profile_id: selected?.id || "",
+                    structured_profile_version: selected?.active_version || 0,
+                  }));
+                }}
+                options={structuredProfiles.map((profile) => ({
+                  label: `${profile.name} · v${profile.active_version}`,
+                  value: profile.id,
+                }))}
+                placeholder={t("dataIngestion.structuredProfile.selectProfile")}
+                showSearch
+                value={scanForm.structured_profile_id || undefined}
+              />
+            </Form.Item>
+          ) : null}
           {scanForm.schedule_type === "weekly" ? (
             <Form.Item label={t("dataIngestion.autoScan.weekdays")}>
               <Select

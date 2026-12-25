@@ -138,7 +138,18 @@ const IMAGE_ATTACHMENT_SUFFIXES = new Set([
   ".tif",
   ".tiff",
 ]);
-const TABLE_ATTACHMENT_SUFFIXES = new Set([".csv", ".xlsx", ".xlsm"]);
+const TABLE_ATTACHMENT_SUFFIXES = new Set([
+  ".csv",
+  ".xlsx",
+  ".xlsm",
+  ".xml",
+  ".json",
+  ".jsonl",
+  ".ndjson",
+  ".yaml",
+  ".yml",
+  ".tsv",
+]);
 const DOCUMENT_ATTACHMENT_SUFFIXES = new Set([".txt", ".md", ".docx", ".pdf"]);
 
 function attachmentKey(file: File) {
@@ -2144,7 +2155,28 @@ export function IngestionAgentPanel({
                           },
                           {
                             dataIndex: "template_code",
-                            render: (value: string) => <Text code>{value}</Text>,
+                            render: (value: string, group) => {
+                              const structuredProfile =
+                                group.table_intent &&
+                                typeof group.table_intent.structured_profile === "object" &&
+                                group.table_intent.structured_profile !== null
+                                  ? (group.table_intent.structured_profile as Record<
+                                      string,
+                                      unknown
+                                    >)
+                                  : null;
+                              return (
+                                <Space size={[4, 4]} wrap>
+                                  <Text code>{value}</Text>
+                                  {structuredProfile?.profile_id ? (
+                                    <Tag color="blue">
+                                      {t("dataIngestion.structuredProfile.title")} · v
+                                      {safeText(structuredProfile.profile_version)}
+                                    </Tag>
+                                  ) : null}
+                                </Space>
+                              );
+                            },
                             title: t("dataIngestion.agent.pipeline"),
                           },
                           {

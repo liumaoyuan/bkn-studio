@@ -98,6 +98,9 @@ export interface BulkBatchItem {
   target_graph_id: string | null;
   template_code: string;
   rule_profile_id: string;
+  structured_profile_id?: string;
+  structured_profile_version?: number;
+  schema_snapshot?: Record<string, unknown>;
   table_type: string;
   target_report_id: string;
   idempotency_key: string;

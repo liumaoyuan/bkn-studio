@@ -64,6 +64,9 @@ export interface DataIngestionSourceRoute {
   target_table_name?: string;
   matching_strategy?: "fixed" | "schema_match";
   template_code: string;
+  structured_profile_id?: string;
+  structured_profile_version?: number;
+  schema_snapshot?: JsonObject;
   template_name?: string;
   supported_types?: string[];
   compatibility_status?: "compatible" | "incompatible" | "missing" | "disabled" | "unknown";
@@ -82,6 +85,8 @@ export interface DataIngestionSourceRouteSpec {
   target_table_id?: string;
   matching_strategy?: "fixed" | "schema_match";
   template_code?: string;
+  structured_profile_id?: string;
+  structured_profile_version?: number;
   enabled?: boolean;
 }
 
@@ -382,6 +387,9 @@ export interface DataIngestionRun {
   batch_id?: string;
   source_id: string | null;
   template_code: string;
+  structured_profile_id?: string;
+  structured_profile_version?: number;
+  schema_snapshot?: JsonObject | null;
   status: string;
   original_name: string;
   file_type: string;
@@ -639,6 +647,57 @@ export interface DataIngestionSheetParsePlan {
   header_mode: "auto" | "manual" | "none";
   header_row?: number | null;
   data_start_row?: number | null;
+  record_path?: string;
+  structured_profile?: DataIngestionStructuredProfileConfig;
+}
+
+export type DataIngestionStructuredFormat = "auto" | "xml" | "json" | "jsonl" | "yaml" | "tsv";
+
+export interface DataIngestionStructuredProfileConfig {
+  format: DataIngestionStructuredFormat;
+  record_path: string;
+  context_fields: Record<string, string>;
+  expand_paths: string[];
+  object_paths: string[];
+  collection_paths: string[];
+  missing_collection_strategy: "array" | "null";
+  namespace_strategy: "uri_prefix" | "local";
+  type_rules: Record<string, string>;
+  identifier_fields: string[];
+  field_mappings: Record<string, string>;
+  primary_key: string[];
+  schema_evolution_strategy: "union" | "strict" | "new_table";
+  table_match_strategy: "schema" | "explicit";
+  target_table_id: string;
+  encoding: string;
+  header_mode: "auto" | "manual" | "none";
+  header_row: number | null;
+  data_start_row: number | null;
+  timezone: string;
+  document_indices: number[];
+  cleaning_rules: Record<string, unknown>;
+  fixed_schema: Array<Record<string, unknown>>;
+  max_records: number;
+  max_fields: number;
+  max_depth: number;
+  max_line_chars: number;
+  max_staged_bytes: number;
+  version?: number;
+  checksum?: string;
+}
+
+export interface DataIngestionStructuredProfile {
+  id: string;
+  space_id: string;
+  name: string;
+  description: string;
+  active_version: number;
+  created_by: string;
+  created_at: string | null;
+  updated_at: string | null;
+  version?: number;
+  checksum?: string;
+  config?: DataIngestionStructuredProfileConfig;
 }
 
 export interface DataIngestionInspection {
@@ -701,6 +760,9 @@ export interface DataIngestionAutoScanJob {
   target_table_name?: string;
   routing_mode: "single" | "routes";
   template_code: string;
+  structured_profile_id?: string;
+  structured_profile_version?: number;
+  schema_snapshot?: JsonObject;
   scan_type: string;
   path: string;
   recursive: boolean;

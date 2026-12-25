@@ -60,6 +60,8 @@ import type {
   DataIngestionSourceRoutePlan,
   DataIngestionSourceRouteSpec,
   DataIngestionStorageInfo,
+  DataIngestionStructuredProfile,
+  DataIngestionStructuredProfileConfig,
   DataIngestionTableMatchPreview,
   DataIngestionUnifiedTask,
   JsonObject,
@@ -863,14 +865,80 @@ export const dataIngestionService = {
       .get<DataIngestionPipelineTemplate>(`${PREFIX}/templates/${encodeURIComponent(templateCode)}`)
       .then((r) => r.data),
 
+  listStructuredProfiles: (query = "") =>
+    scopedHttp
+      .get<DataIngestionStructuredProfile[]>(`${PREFIX}/structured-parse-profiles`, {
+        params: { q: query || undefined },
+      })
+      .then((r) => r.data),
+
+  getStructuredProfile: (profileId: string, version = 0) =>
+    scopedHttp
+      .get<DataIngestionStructuredProfile>(
+        `${PREFIX}/structured-parse-profiles/${encodeURIComponent(profileId)}`,
+        { params: { version } },
+      )
+      .then((r) => r.data),
+
+  createStructuredProfile: (payload: {
+    name: string;
+    description?: string;
+    config: DataIngestionStructuredProfileConfig;
+  }) =>
+    scopedHttp
+      .post<DataIngestionStructuredProfile>(`${PREFIX}/structured-parse-profiles`, payload)
+      .then((r) => r.data),
+
+  updateStructuredProfile: (
+    profileId: string,
+    payload: {
+      name?: string;
+      description?: string;
+      config?: DataIngestionStructuredProfileConfig;
+    },
+  ) =>
+    scopedHttp
+      .put<DataIngestionStructuredProfile>(
+        `${PREFIX}/structured-parse-profiles/${encodeURIComponent(profileId)}`,
+        payload,
+      )
+      .then((r) => r.data),
+
+  copyStructuredProfile: (
+    profileId: string,
+    payload: { name: string; description?: string; version?: number },
+  ) =>
+    scopedHttp
+      .post<DataIngestionStructuredProfile>(
+        `${PREFIX}/structured-parse-profiles/${encodeURIComponent(profileId)}/copy`,
+        payload,
+      )
+      .then((r) => r.data),
+
+  validateStructuredProfile: (config: DataIngestionStructuredProfileConfig) =>
+    scopedHttp
+      .post<{
+        valid: boolean;
+        checksum: string;
+        normalized_config: DataIngestionStructuredProfileConfig;
+      }>(`${PREFIX}/structured-parse-profiles/validate`, { config })
+      .then((r) => r.data),
+
   getStorageInfo: () =>
     scopedHttp.get<DataIngestionStorageInfo>(`${PREFIX}/storage/info`).then((r) => r.data),
 
-  inspectUpload: (file: File, sheetPlans?: DataIngestionSheetParsePlan[]) => {
+  inspectUpload: (
+    file: File,
+    sheetPlans?: DataIngestionSheetParsePlan[],
+    structuredProfile?: DataIngestionStructuredProfileConfig,
+  ) => {
     const body = new FormData();
     body.append("file", file);
     if (sheetPlans?.length) {
       body.append("sheet_plans", JSON.stringify(sheetPlans));
+    }
+    if (structuredProfile) {
+      body.append("structured_profile", JSON.stringify(structuredProfile));
     }
     return scopedHttp
       .post<DataIngestionInspection>(`${PREFIX}/uploads/inspect`, body)
@@ -885,6 +953,9 @@ export const dataIngestionService = {
     bulkBatchId?: string;
     sourceId?: string;
     parsePlan?: DataIngestionSheetParsePlan;
+    structuredProfile?: DataIngestionStructuredProfileConfig;
+    structuredProfileId?: string;
+    structuredProfileVersion?: number;
     resourceKey?: string;
     memberKey?: string;
   }) => {
@@ -903,6 +974,15 @@ export const dataIngestionService = {
     }
     if (payload.parsePlan) {
       body.append("parse_plan", JSON.stringify(payload.parsePlan));
+    }
+    if (payload.structuredProfile) {
+      body.append("structured_profile", JSON.stringify(payload.structuredProfile));
+    }
+    if (payload.structuredProfileId) {
+      body.append("structured_profile_id", payload.structuredProfileId);
+    }
+    if (payload.structuredProfileVersion) {
+      body.append("structured_profile_version", String(payload.structuredProfileVersion));
     }
     if (payload.resourceKey) {
       body.append("resource_key", payload.resourceKey);
@@ -1780,6 +1860,8 @@ export const dataIngestionService = {
     scanType: string;
     sourceId: string;
     templateCode: string;
+    structuredProfileId?: string;
+    structuredProfileVersion?: number;
   }) => {
     const job = await scopedHttp
       .post<DataIngestionAutoScanJob>(`${PREFIX}/auto-scan/jobs`, {
@@ -1793,6 +1875,12 @@ export const dataIngestionService = {
         scan_type: payload.scanType,
         source_id: payload.sourceId,
         template_code: payload.templateCode,
+        ...(payload.structuredProfileId
+          ? {
+              structured_profile_id: payload.structuredProfileId,
+              structured_profile_version: payload.structuredProfileVersion || 0,
+            }
+          : {}),
       })
       .then((response) => response.data);
     try {

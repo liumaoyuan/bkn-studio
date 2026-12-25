@@ -13,7 +13,18 @@ const MAX_ARCHIVE_TOTAL_BYTES = 256 * 1024 * 1024;
 const MAX_COMPRESSION_RATIO = 500;
 
 const IGNORED_FILES = new Set([".DS_Store", "Thumbs.db"]);
-const TABULAR_SUFFIXES = new Set([".csv", ".xlsx", ".xlsm"]);
+const TABULAR_SUFFIXES = new Set([
+  ".csv",
+  ".xlsx",
+  ".xlsm",
+  ".xml",
+  ".json",
+  ".jsonl",
+  ".ndjson",
+  ".yaml",
+  ".yml",
+  ".tsv",
+]);
 const DOCUMENT_SUFFIXES = new Set([".pdf", ".docx", ".txt", ".md"]);
 const MEDIA_SUFFIXES = new Set([
   ".jpg",
@@ -66,6 +77,13 @@ function contentType(name: string) {
         ".csv": "text/csv",
         ".xlsx": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
         ".xlsm": "application/vnd.ms-excel.sheet.macroEnabled.12",
+        ".xml": "application/xml",
+        ".json": "application/json",
+        ".jsonl": "application/x-ndjson",
+        ".ndjson": "application/x-ndjson",
+        ".yaml": "application/yaml",
+        ".yml": "application/yaml",
+        ".tsv": "text/tab-separated-values",
         ".pdf": "application/pdf",
         ".docx": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
         ".txt": "text/plain",
