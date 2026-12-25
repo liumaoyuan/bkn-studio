@@ -431,6 +431,11 @@ export interface DataIngestionExportTask {
   dataset_id: string;
   table_ids: string[];
   format: "csv" | "xlsx" | "json" | "jsonl" | "zip";
+  profile?: "legacy" | "clean" | "clean_with_provenance" | "archive";
+  business_field_count?: number;
+  includes_metadata?: boolean;
+  provenance_fields?: string[];
+  files?: string[];
   status: "queued" | "running" | "completed" | "failed" | "cancelled" | "expired";
   progress: number;
   total_records: number;

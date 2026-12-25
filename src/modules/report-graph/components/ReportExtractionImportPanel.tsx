@@ -35,6 +35,7 @@ import { useAppServices } from "@/framework/context/use-app-services";
 import { extractRequestErrorMessage } from "@/framework/request/error-message";
 import { REPORT_EXTRACTION_ACCEPTED_FILE_TYPES } from "@/modules/data-ingestion/lib/report-input-types";
 import { dataIngestionService } from "@/modules/data-ingestion/services/data-ingestion.service";
+import { bulkBatchService } from "@/modules/data-ingestion/services/bulk-batch.service";
 import type { DataIngestionInspection } from "@/modules/data-ingestion/types/data-ingestion";
 import { UniformZipError, expandUniformZip } from "@/modules/data-ingestion/lib/uniform-zip";
 import {
@@ -62,7 +63,7 @@ import type {
   ReportSummary,
 } from "@/modules/report-graph/types/report-graph";
 
-const MAX_BATCH_FILES = 20;
+const DEFAULT_REQUEST_FILE_LIMIT = 20;
 const IMAGE_SUFFIXES = new Set([".jpg", ".jpeg", ".png", ".webp", ".bmp", ".tif", ".tiff"]);
 const SHOOTING_SUFFIXES = new Set([".csv", ".xlsx", ".xlsm"]);
 const DOCUMENT_SUFFIXES = new Set([".txt", ".md", ".docx", ".pdf"]);
@@ -376,6 +377,7 @@ export function ReportExtractionImportPanel({
   const [reportOptions, setReportOptions] = useState<ReportSummary[]>([]);
   const [loadingGraphs, setLoadingGraphs] = useState(false);
   const [submitting, setSubmitting] = useState(false);
+  const [requestFileLimit, setRequestFileLimit] = useState(DEFAULT_REQUEST_FILE_LIMIT);
   const [error, setError] = useState("");
   const [result, setResult] = useState<ReportExtractionBatchResult | null>(null);
   const graphRequestIdRef = useRef(0);
@@ -386,6 +388,15 @@ export function ReportExtractionImportPanel({
     spaceIdRef.current = spaceId;
     setResult(null);
   }, [spaceId]);
+
+  useEffect(() => {
+    void bulkBatchService
+      .config()
+      .then((config) => {
+        setRequestFileLimit(Math.max(1, config.request_file_limit));
+      })
+      .catch(() => setRequestFileLimit(DEFAULT_REQUEST_FILE_LIMIT));
+  }, []);
 
   const loadGraphs = useCallback(async () => {
     const requestId = ++graphRequestIdRef.current;
@@ -636,28 +647,101 @@ export function ReportExtractionImportPanel({
           table_type: tableFiles.includes(file) ? tableTypeForFile(file) : "",
         };
       });
-      const firstAssignment = assignments[0];
-      const uniform = assignments.every(
-        (item) =>
-          item.rule_profile_id === firstAssignment.rule_profile_id &&
-          item.table_type === firstAssignment.table_type,
-      );
-      const response = uniform
-        ? await reportExtractionBatchService.submit(
-            files,
-            submittedGraphId,
-            firstAssignment.rule_profile_id,
-            documentOperation === "update" ? targetReportId : "",
-            firstAssignment.table_type,
-          )
-        : await reportExtractionBatchService.submit(
-            files,
-            submittedGraphId,
-            "",
-            documentOperation === "update" ? targetReportId : "",
-            "",
-            assignments,
+      let response: ReportExtractionBatchResult;
+      if (files.length <= requestFileLimit) {
+        const firstAssignment = assignments[0];
+        const uniform = assignments.every(
+          (item) =>
+            item.rule_profile_id === firstAssignment.rule_profile_id &&
+            item.table_type === firstAssignment.table_type,
+        );
+        response = uniform
+          ? await reportExtractionBatchService.submit(
+              files,
+              submittedGraphId,
+              firstAssignment.rule_profile_id,
+              documentOperation === "update" ? targetReportId : "",
+              firstAssignment.table_type,
+            )
+          : await reportExtractionBatchService.submit(
+              files,
+              submittedGraphId,
+              "",
+              documentOperation === "update" ? targetReportId : "",
+              "",
+              assignments,
+            );
+      } else {
+        let bulkBatchId = "";
+        const combinedItems: ReportExtractionBatchResult["items"] = [];
+        let combinedResponse: ReportExtractionBatchResult | null = null;
+        for (let start = 0; start < files.length; start += requestFileLimit) {
+          const chunkFiles = files.slice(start, start + requestFileLimit);
+          const chunkAssignments = assignments
+            .slice(start, start + requestFileLimit)
+            .map((assignment, index) => ({ ...assignment, index: index + 1 }));
+          const firstAssignment = chunkAssignments[0];
+          const uniform = chunkAssignments.every(
+            (item) =>
+              item.rule_profile_id === firstAssignment.rule_profile_id &&
+              item.table_type === firstAssignment.table_type,
           );
+          const chunkResponse = uniform
+            ? await reportExtractionBatchService.submit(
+                chunkFiles,
+                submittedGraphId,
+                firstAssignment.rule_profile_id,
+                documentOperation === "update" ? targetReportId : "",
+                firstAssignment.table_type,
+                [],
+                bulkBatchId,
+                start + requestFileLimit < files.length,
+              )
+            : await reportExtractionBatchService.submit(
+                chunkFiles,
+                submittedGraphId,
+                "",
+                documentOperation === "update" ? targetReportId : "",
+                "",
+                chunkAssignments,
+                bulkBatchId,
+                start + requestFileLimit < files.length,
+              );
+          bulkBatchId = chunkResponse.bulk_batch_id || chunkResponse.batch_id;
+          if (combinedResponse) {
+            combinedResponse = {
+              batch_id: combinedResponse.batch_id,
+              bulk_batch_id: combinedResponse.bulk_batch_id,
+              status:
+                combinedResponse.status === "accepted" && chunkResponse.status === "accepted"
+                  ? "accepted"
+                  : "partial",
+              max_files: combinedResponse.max_files,
+              concurrency: combinedResponse.concurrency,
+              rule: combinedResponse.rule,
+              items: combinedResponse.items,
+            };
+          } else {
+            combinedResponse = chunkResponse;
+          }
+          combinedItems.push(
+            ...chunkResponse.items.map((item) => ({
+              ...item,
+              index: start + item.index,
+            })),
+          );
+        }
+        const baseResponse = combinedResponse as ReportExtractionBatchResult;
+        response = {
+          batch_id: baseResponse.batch_id,
+          bulk_batch_id: baseResponse.bulk_batch_id,
+          status: baseResponse.status,
+          max_files: baseResponse.max_files,
+          concurrency: baseResponse.concurrency,
+          rule: baseResponse.rule,
+          items: combinedItems,
+        };
+      }
       if (spaceIdRef.current !== submittedSpaceId) {
         return;
       }
@@ -1406,7 +1490,6 @@ export function ReportExtractionImportPanel({
                     void inspectSelectedFile(nextFile);
                     setFiles((current) => {
                       if (
-                        current.length >= MAX_BATCH_FILES ||
                         current.some(
                           (item) =>
                             item.name === nextFile.name &&
@@ -1433,7 +1516,7 @@ export function ReportExtractionImportPanel({
                   </p>
                   <p className="ant-upload-hint">
                     {t("dataIngestion.reportExtractionModes.noAgent.batchHint", {
-                      count: MAX_BATCH_FILES,
+                      count: requestFileLimit,
                     })}
                   </p>
                 </Upload.Dragger>

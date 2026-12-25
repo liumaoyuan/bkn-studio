@@ -14,6 +14,7 @@ import { IndexBuildListScene } from "@/modules/data-catalog/scenes/IndexBuildLis
 
 import { IngestionRunTaskPanel } from "../components/IngestionRunTaskPanel";
 import { ReportExtractionTaskPanel } from "../components/ReportExtractionTaskPanel";
+import { BulkBatchTaskPanel } from "../components/BulkBatchTaskPanel";
 import {
   DiscoverTaskListPanel,
   SemanticUnderstandingTaskListPanel,
@@ -21,7 +22,7 @@ import {
 import styles from "./TaskManagementScene.module.css";
 
 type TaskManagementTab = "data-ingestion" | "discover" | "index-build" | "semantic-understanding";
-type DataIngestionTaskKind = "ingestion" | "report_extraction";
+type DataIngestionTaskKind = "ingestion" | "report_extraction" | "bulk";
 
 function resolveTaskManagementTab(value: string | null): TaskManagementTab {
   if (value === "data-ingestion" || value === "index-build" || value === "semantic-understanding") {
@@ -31,6 +32,7 @@ function resolveTaskManagementTab(value: string | null): TaskManagementTab {
 }
 
 function resolveDataIngestionTaskKind(value: string | null): DataIngestionTaskKind {
+  if (value === "bulk") return "bulk";
   return value === "report_extraction" ? "report_extraction" : "ingestion";
 }
 
@@ -82,10 +84,18 @@ export function TaskManagementScene() {
                       label: t("dataCatalog.taskManagement.taskKinds.reportExtraction"),
                       value: "report_extraction",
                     },
+                    {
+                      label: t("dataCatalog.taskManagement.taskKinds.bulk", {
+                        defaultValue: "批量任务",
+                      }),
+                      value: "bulk",
+                    },
                   ]}
                   value={dataIngestionTaskKind}
                 />
-                {dataIngestionTaskKind === "report_extraction" ? (
+                {dataIngestionTaskKind === "bulk" ? (
+                  <BulkBatchTaskPanel />
+                ) : dataIngestionTaskKind === "report_extraction" ? (
                   <ReportExtractionTaskPanel />
                 ) : (
                   <IngestionRunTaskPanel />

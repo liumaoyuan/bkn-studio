@@ -32,6 +32,8 @@ export const reportExtractionBatchService = {
     targetReportId = "",
     tableType: ReportExtractionTableType | "" = "",
     itemAssignments: ReportExtractionBatchItemAssignment[] = [],
+    bulkBatchId = "",
+    bulkBatchOpen = false,
   ) => {
     const body = new FormData();
     files.forEach((file) => body.append("files", file));
@@ -43,6 +45,12 @@ export const reportExtractionBatchService = {
     }
     if (itemAssignments.length) {
       body.append("item_assignments", JSON.stringify(itemAssignments));
+    }
+    if (bulkBatchId) {
+      body.append("bulk_batch_id", bulkBatchId);
+    }
+    if (bulkBatchId || bulkBatchOpen) {
+      body.append("bulk_batch_open", String(bulkBatchOpen));
     }
     return http
       .post<ReportExtractionBatchResult>(`${PREFIX}/report-extraction-batches`, body, {

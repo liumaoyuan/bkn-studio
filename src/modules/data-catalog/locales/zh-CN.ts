@@ -126,6 +126,7 @@ export const dataCatalogZhCN = {
       taskKinds: {
         ingestion: "普通数据入库",
         reportExtraction: "报文抽取",
+        bulk: "批量任务",
       },
       reportExtraction: {
         title: "报文抽取任务",

@@ -488,9 +488,9 @@ export const dataIngestionZhCN = {
           "上传 TXT、MD、DOCX、PDF，或射击公告 CSV/Excel、带框图片；同类型文档、表格或图片也可打包为 ZIP",
         replaceHint: "点击可替换当前文件",
         batchHint_one:
-          "支持多文件与分批提交，单批最多 {{count}} 份；同类型 ZIP 会安全展开并逐文件处理，混合类型 ZIP 暂不支持。",
+          "支持多文件连续提交，单次请求最多 {{count}} 份，更多文件会自动追加到同一批次；同类型 ZIP 会安全展开并逐文件处理。",
         batchHint_other:
-          "支持多文件与分批提交，单批最多 {{count}} 份；同类型 ZIP 会安全展开并逐文件处理，混合类型 ZIP 暂不支持。",
+          "支持多文件连续提交，单次请求最多 {{count}} 份，更多文件会自动追加到同一批次；同类型 ZIP 会安全展开并逐文件处理。",
         ruleNoticeTitle: "无 Agent 规则选择",
         ruleNotice:
           "该方式不会创建 Agent 会话，也不会调用模型。无 Agent 规则与 Agent 规则完全隔离，未选择时只使用当前模式默认规则；用户规则失败时不会跨模式或静默回退。",
@@ -612,7 +612,7 @@ export const dataIngestionZhCN = {
         openResult: "打开报文图谱查看结果",
         loadingGraphs: "正在加载图谱库…",
         queueBoundary:
-          "本批最多 {{files}} 份，后台并发 {{concurrency}} 个抽取任务；超出请拆分批次。",
+          "单次请求最多 {{files}} 份；超出后自动追加到同一批次。后台并发 {{concurrency}} 个抽取任务，批次总数不设上限。",
       },
     },
     assets: {
@@ -958,7 +958,7 @@ export const dataIngestionZhCN = {
       modeSource: "数据源入库",
       uploadHint: "点击或拖拽一个或多个文件到此处",
       uploadFormats:
-        "支持 CSV、XLSX/XLSM、PDF、DOCX、TXT/MD、图片和视频，单文件最大 128 MB；同类型 ZIP 可批量上传。多 Sheet Excel 会拆分为独立数据集，多个文件会逐个预览并串行执行入库管线。",
+        "支持 CSV、XLSX/XLSM、PDF、DOCX、TXT/MD、图片和视频，单文件最大 128 MB；同类型 ZIP 可批量上传。多 Sheet Excel 会按 Sheet 展开为同一批次内的子任务，完成后统一更新父批次。",
       uniformZip: {
         empty: "ZIP 内没有可处理的数据文件。",
         unsafe_path: "ZIP 包含不安全路径：{{detail}}",

@@ -131,6 +131,7 @@ describe("DatasetExportModal", () => {
       expect(createExportMock).toHaveBeenCalledWith("dataset-1", {
         table_ids: ["table-1"],
         export_format: "xlsx",
+        profile: "clean",
         include_history: false,
         include_raw: false,
       });

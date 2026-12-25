@@ -620,9 +620,19 @@ export const dataIngestionService = {
       .get<DataIngestionDataSource>(`${PREFIX}/sources/${encodeURIComponent(sourceId)}`)
       .then((r) => r.data),
 
-  getSourceCatalog: (sourceId: string) =>
+  getSourceCatalog: (
+    sourceId: string,
+    params: { page?: number; pageSize?: number; q?: string; kind?: string } = {},
+  ) =>
     scopedHttp
-      .get<Record<string, unknown>>(`${PREFIX}/sources/${encodeURIComponent(sourceId)}/catalog`)
+      .get<Record<string, unknown>>(`${PREFIX}/sources/${encodeURIComponent(sourceId)}/catalog`, {
+        params: {
+          page: params.page ?? 1,
+          page_size: params.pageSize ?? 200,
+          q: params.q || undefined,
+          kind: params.kind || undefined,
+        },
+      })
       .then((r) => r.data),
 
   listSourceRoutes: (sourceId: string) =>
@@ -872,6 +882,7 @@ export const dataIngestionService = {
     datasetId: string;
     templateCode: string;
     batchId?: string;
+    bulkBatchId?: string;
     sourceId?: string;
     parsePlan?: DataIngestionSheetParsePlan;
     resourceKey?: string;
@@ -882,6 +893,9 @@ export const dataIngestionService = {
     body.append("dataset_id", payload.datasetId);
     if (payload.batchId) {
       body.append("batch_id", payload.batchId);
+    }
+    if (payload.bulkBatchId) {
+      body.append("bulk_batch_id", payload.bulkBatchId);
     }
     body.append("template_code", payload.templateCode);
     if (payload.sourceId) {
@@ -904,6 +918,7 @@ export const dataIngestionService = {
     datasetId: string;
     templateCode: string;
     batchId?: string;
+    bulkBatchId?: string;
     sourceId?: string;
     sheetNames: string[];
     sheetPlans?: DataIngestionSheetParsePlan[];
@@ -915,6 +930,9 @@ export const dataIngestionService = {
     body.append("dataset_id", payload.datasetId);
     if (payload.batchId) {
       body.append("batch_id", payload.batchId);
+    }
+    if (payload.bulkBatchId) {
+      body.append("bulk_batch_id", payload.bulkBatchId);
     }
     body.append("template_code", payload.templateCode);
     body.append("sheet_names", JSON.stringify(payload.sheetNames));
@@ -1607,6 +1625,8 @@ export const dataIngestionService = {
       export_format: "csv" | "xlsx" | "json" | "jsonl" | "zip";
       include_history?: boolean;
       include_raw?: boolean;
+      profile?: "legacy" | "clean" | "clean_with_provenance" | "archive";
+      provenance_fields?: string[];
       filters?: JsonObject;
     },
   ) =>

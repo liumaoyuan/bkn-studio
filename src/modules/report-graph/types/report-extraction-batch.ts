@@ -37,6 +37,7 @@ export type ReportExtractionBatchItemAssignment = {
 
 export type ReportExtractionBatchResult = {
   batch_id: string;
+  bulk_batch_id?: string;
   status: "accepted" | "partial";
   max_files: number;
   concurrency: number;

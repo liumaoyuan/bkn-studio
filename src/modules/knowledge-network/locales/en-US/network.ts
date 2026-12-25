@@ -732,7 +732,7 @@ export const networkPart = {
   dataImportRoutingProjectHint:
     "One row can produce instances in multiple object types with independent field structures. Each type must meet the minimum field evidence, and ambiguous identical mappings are blocked.",
   dataImportProjectMissingObjects:
-    "In wide-row projection mode, object type \"{{objects}}\" has no rows meeting the minimum field evidence. Adjust the mapping, remove the object type, or switch to single-object routing.",
+    'In wide-row projection mode, object type "{{objects}}" has no rows meeting the minimum field evidence. Adjust the mapping, remove the object type, or switch to single-object routing.',
   dataImportWideUnderrouted:
     "This dataset matches multiple object types, but the rows would be written to only one. Return and review the target objects and field mappings before importing.",
   dataImportRoutingSummary:

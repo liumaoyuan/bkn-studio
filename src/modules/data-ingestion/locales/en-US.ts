@@ -507,9 +507,9 @@ export const dataIngestionEnUS = {
           "Upload TXT, MD, DOCX, PDF, a shooting-bulletin CSV/Excel, or an annotated image. Homogeneous document, tabular, or image ZIP archives are also supported.",
         replaceHint: "Click to replace the current file",
         batchHint_one:
-          "Multi-file and batched submission are supported, up to {{count}} file per batch. Homogeneous ZIP archives are safely expanded and processed file by file; mixed-type archives are not yet supported.",
+          "Multi-file submission supports up to {{count}} file per request; additional files are appended to the same durable batch. Homogeneous ZIP archives are safely expanded and processed file by file.",
         batchHint_other:
-          "Multi-file and batched submission are supported, up to {{count}} files per batch. Homogeneous ZIP archives are safely expanded and processed file by file; mixed-type archives are not yet supported.",
+          "Multi-file submission supports up to {{count}} files per request; additional files are appended to the same durable batch. Homogeneous ZIP archives are safely expanded and processed file by file.",
         ruleNoticeTitle: "No-Agent rule selection",
         ruleNotice:
           "This mode creates no Agent session and calls no model. No-Agent and Agent rule libraries are fully isolated. Only the current mode default applies when no rule is selected, and explicit rules never cross modes or fall back silently.",
@@ -636,7 +636,7 @@ export const dataIngestionEnUS = {
         openResult: "Open the report graph to inspect results",
         loadingGraphs: "Loading graph libraries…",
         queueBoundary:
-          "Up to {{files}} files are accepted per batch with {{concurrency}} concurrent extraction workers. Split larger submissions into additional batches.",
+          "Up to {{files}} files are accepted per request; larger submissions are appended continuously to the same batch. {{concurrency}} extraction workers run concurrently, with no batch item limit.",
       },
     },
     assets: {
@@ -995,7 +995,7 @@ export const dataIngestionEnUS = {
       modeSource: "Source Ingestion",
       uploadHint: "Click or drag one or more files here",
       uploadFormats:
-        "CSV, XLSX/XLSM, PDF, DOCX, TXT/MD, images, and video are supported up to 128 MB each. Homogeneous ZIP archives can be uploaded as a batch. Multi-sheet Excel files are split into independent datasets.",
+        "CSV, XLSX/XLSM, PDF, DOCX, TXT/MD, images, and video are supported up to 128 MB each. Homogeneous ZIP archives can be uploaded as a batch. Multi-sheet Excel files expand into child items in the same durable batch.",
       uniformZip: {
         empty: "The ZIP contains no processable data files.",
         unsafe_path: "The ZIP contains an unsafe path: {{detail}}",

@@ -135,6 +135,7 @@ export const dataCatalogEnUS = {
       taskKinds: {
         ingestion: "Data ingestion",
         reportExtraction: "Report extraction",
+        bulk: "Bulk tasks",
       },
       reportExtraction: {
         title: "Report extraction tasks",

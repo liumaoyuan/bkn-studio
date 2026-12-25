@@ -394,8 +394,9 @@ export function VersionManagementPanel({
       const task = await dataIngestionService.createDatasetExport(exportTarget.dataset_id, {
         table_ids: [exportTarget.table_id],
         export_format: exportFormat,
+        profile: "clean",
         include_history: true,
-        include_raw: Boolean(exportTarget.raw_snapshot_path),
+        include_raw: false,
         filters: { run_id: exportTarget.run_id },
       });
       setExportTarget(null);

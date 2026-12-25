@@ -33,6 +33,21 @@ import type {
 const { Text } = Typography;
 
 export type DatasetExportFormat = "csv" | "xlsx" | "json" | "jsonl" | "zip";
+export type DatasetExportProfile = "clean" | "clean_with_provenance" | "archive";
+const PROVENANCE_FIELDS = [
+  "record_id",
+  "stable_record_id",
+  "fingerprint",
+  "record_key",
+  "run_id",
+  "version_number",
+  "is_current",
+  "data_type",
+  "source_id",
+  "source_object",
+  "created_at",
+  "updated_at",
+];
 
 interface DatasetExportModalProps {
   dataset: DataIngestionDataset | null;
@@ -59,6 +74,13 @@ export function DatasetExportModal({
   const { t } = useTranslation();
   const [tableIds, setTableIds] = useState<string[]>([]);
   const [format, setFormat] = useState<DatasetExportFormat>("xlsx");
+  const [profile, setProfile] = useState<DatasetExportProfile>("clean");
+  const [provenanceFields, setProvenanceFields] = useState<string[]>([
+    "run_id",
+    "version_number",
+    "created_at",
+    "source_object",
+  ]);
   const [includeHistory, setIncludeHistory] = useState(false);
   const [includeRaw, setIncludeRaw] = useState(false);
   const [submitting, setSubmitting] = useState(false);
@@ -120,8 +142,10 @@ export function DatasetExportModal({
       const task = await dataIngestionService.createDatasetExport(datasetId, {
         table_ids: tableIds,
         export_format: format,
+        profile,
+        ...(profile === "clean_with_provenance" ? { provenance_fields: provenanceFields } : {}),
         include_history: includeHistory,
-        include_raw: includeRaw,
+        include_raw: profile === "archive" ? true : includeRaw,
       });
       setTasks((current) => [task, ...current.filter((item) => item.id !== task.id)]);
     } catch (submitError) {
@@ -177,6 +201,25 @@ export function DatasetExportModal({
             />
           </Form.Item>
           <Space align="start" size={24} wrap>
+            <Form.Item label="导出范围">
+              <Select
+                onChange={(value) => {
+                  setProfile(value);
+                  if (value === "archive") setIncludeRaw(true);
+                  if (value === "clean") setIncludeRaw(false);
+                }}
+                options={[
+                  { label: "clean · 仅业务字段", value: "clean" },
+                  {
+                    label: "clean_with_provenance · 业务字段与指定溯源",
+                    value: "clean_with_provenance",
+                  },
+                  { label: "archive · 完整原始归档", value: "archive" },
+                ]}
+                style={{ width: 330 }}
+                value={profile}
+              />
+            </Form.Item>
             <Form.Item label={t("dataIngestion.export.format")}>
               <Select
                 onChange={(value) => setFormat(value)}
@@ -201,6 +244,7 @@ export function DatasetExportModal({
                 </Checkbox>
                 <Checkbox
                   checked={includeRaw}
+                  disabled={profile !== "archive"}
                   onChange={(event) => setIncludeRaw(event.target.checked)}
                 >
                   {t("dataIngestion.export.includeRaw")}
@@ -208,6 +252,20 @@ export function DatasetExportModal({
               </Space>
             </Form.Item>
           </Space>
+          {profile === "clean_with_provenance" ? (
+            <Form.Item label="溯源字段（与业务数据分文件存放）">
+              <Select
+                mode="multiple"
+                onChange={(values) => setProvenanceFields(values.map(String))}
+                options={PROVENANCE_FIELDS.map((field) => ({
+                  label: field,
+                  value: field,
+                }))}
+                placeholder="可不选择；业务字段始终只保留清洗结果"
+                value={provenanceFields}
+              />
+            </Form.Item>
+          ) : null}
           <Button loading={submitting} onClick={() => void startExport()} type="primary">
             {t("dataIngestion.export.start")}
           </Button>
@@ -215,6 +273,20 @@ export function DatasetExportModal({
 
         <Table<DataIngestionExportTask>
           columns={[
+            {
+              title: "范围",
+              dataIndex: "profile",
+              key: "profile",
+              width: 180,
+              render: (value: string, task) => (
+                <Space direction="vertical" size={0}>
+                  <Tag>{value || "legacy"}</Tag>
+                  <Text type="secondary">
+                    {`${task.business_field_count || 0} 个业务字段${task.includes_metadata ? " · 含元数据" : ""}`}
+                  </Text>
+                </Space>
+              ),
+            },
             {
               title: t("dataIngestion.export.format"),
               dataIndex: "format",

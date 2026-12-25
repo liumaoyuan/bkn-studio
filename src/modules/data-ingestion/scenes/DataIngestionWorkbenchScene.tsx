@@ -129,6 +129,8 @@ import {
   setDataIngestionGraph,
   setDataIngestionSpace,
 } from "@/modules/data-ingestion/services/data-ingestion.service";
+import { bulkBatchService } from "@/modules/data-ingestion/services/bulk-batch.service";
+import type { BulkBatchItem } from "@/modules/data-ingestion/types/bulk-batch";
 import type {
   DataIngestionAutoScanJob,
   DataIngestionControlDatabaseStatus,
@@ -2634,13 +2636,32 @@ export function DataIngestionWorkbenchScene({
     }
   }
 
-  async function waitForRunCompletion(runId: string) {
-    let current = await dataIngestionService.getRun(runId);
-    while (["queued", "running"].includes(current.status)) {
-      await new Promise((resolve) => window.setTimeout(resolve, 1000));
-      current = await dataIngestionService.getRun(runId);
+  async function waitForBulkBatchCompletion(batchId: string) {
+    let delay = 1000;
+    while (true) {
+      const current = await bulkBatchService.get(batchId);
+      if (["completed", "completed_with_errors", "cancelled"].includes(current.status)) {
+        return current;
+      }
+      await new Promise((resolve) => window.setTimeout(resolve, delay));
+      delay = Math.min(5000, Math.round(delay * 1.25));
     }
-    return current;
+  }
+
+  async function listBulkBatchItems(batchId: string): Promise<BulkBatchItem[]> {
+    const items: BulkBatchItem[] = [];
+    let page = 1;
+    while (true) {
+      const result = await bulkBatchService.items(batchId, {
+        page,
+        pageSize: 500,
+      });
+      items.push(...result.items);
+      if (!result.items.length || items.length >= result.total) {
+        return items;
+      }
+      page += 1;
+    }
   }
 
   async function startFileIngestion() {
@@ -2675,106 +2696,126 @@ export function DataIngestionWorkbenchScene({
     let succeeded = 0;
     let duplicated = 0;
     let failed = 0;
-    let operationBatchId = "";
     const completedUploadItemIds = new Set<string>();
     try {
-      for (const item of uploadItems) {
-        updateUploadItem(item.id, {
-          datasetIds: [],
-          error: "",
-          run: undefined,
-          runs: [],
-          status: "queued",
+      const bulkConfig = await bulkBatchService.config().catch(() => null);
+      const requestFileLimit = Math.max(1, bulkConfig?.request_file_limit ?? 20);
+      const operationBatch = await bulkBatchService.create({
+        type: "file_ingestion",
+        source_type: "upload_operation",
+        target_type: "dataset",
+        target_id: selectedDatasetId,
+        config: {
+          item_kind: "file_ingestion",
+          append_open: true,
+        },
+      });
+      const operationBatchId = operationBatch.id;
+      const trackedUploads: Array<{
+        item: (typeof uploadItems)[number];
+        bulkItemId: string;
+      }> = [];
+      const itemsById = new Map(uploadItems.map((item) => [item.id, item]));
+      for (let start = 0; start < uploadItems.length; start += requestFileLimit) {
+        const chunk = uploadItems.slice(start, start + requestFileLimit);
+        for (const item of chunk) {
+          updateUploadItem(item.id, {
+            datasetIds: [],
+            error: "",
+            run: undefined,
+            runs: [],
+            status: "queued",
+          });
+        }
+        const assignments = chunk.map((item) => {
+          const isExcelSplit = item.inspection?.file_type === "excel";
+          return {
+            kind: isExcelSplit ? "excel_workbook" : "file_ingestion",
+            idempotency_key: `upload:${item.id}`,
+            target_dataset_id: selectedDatasetId,
+            template_code: selectedTemplateCode,
+            source_id: selectedSourceId || undefined,
+            source_kind: "upload",
+            metadata: {
+              source_kind: "file",
+              parse_plan: item.inspection?.parse_plan,
+              sheet_names: isExcelSplit ? (item.selectedSheetNames ?? []) : undefined,
+              sheet_plans: isExcelSplit ? item.sheetPlans : undefined,
+            },
+          };
         });
         try {
-          const isExcelSplit = item.inspection?.file_type === "excel";
-          let queuedRuns: Array<{
-            dataset: DataIngestionDataset | null;
-            duplicate: boolean;
-            run: DataIngestionRun;
-          }>;
-          if (isExcelSplit) {
-            queuedRuns = await dataIngestionService.createExcelSheetRuns({
-              datasetId: selectedDatasetId,
-              file: item.file,
-              batchId: operationBatchId || undefined,
-              sheetNames: item.selectedSheetNames ?? [],
-              sheetPlans: item.sheetPlans,
-              sourceId: selectedSourceId || undefined,
-              templateCode: selectedTemplateCode,
+          const appended = await bulkBatchService.appendFiles(
+            operationBatchId,
+            chunk.map((item) => item.file),
+            assignments,
+            `${operationBatchId}:${start + 1}`,
+          );
+          appended.items.forEach((bulkItem, index) => {
+            const item = chunk[index];
+            if (!item) return;
+            trackedUploads.push({
+              item,
+              bulkItemId: bulkItem.id,
             });
-          } else {
-            const run = await dataIngestionService.createRun({
-              datasetId: selectedDatasetId,
-              file: item.file,
-              batchId: operationBatchId || undefined,
-              parsePlan: item.inspection?.parse_plan,
-              sourceId: selectedSourceId || undefined,
-              templateCode: selectedTemplateCode,
-            });
-            queuedRuns = [
-              {
-                dataset: null,
-                duplicate: run.duplicate === true,
-                run,
-              },
-            ];
-          }
-          if (!queuedRuns.length) {
-            throw new Error(t("dataIngestion.import.noSelectedSheets"));
-          }
-          if (!operationBatchId) {
-            const createdBatchId = queuedRuns.find((queued) => !queued.duplicate)?.run.batch_id;
-            if (createdBatchId) {
-              operationBatchId = createdBatchId;
-            }
-          }
-          updateUploadItem(item.id, {
-            runs: isExcelSplit ? queuedRuns.map((queued) => queued.run) : undefined,
-            run: queuedRuns[0]?.run,
-            status: "running",
+            updateUploadItem(item.id, { status: "queued" });
           });
-          const completedRuns: DataIngestionRun[] = [];
-          let itemFailed = false;
-          let allDuplicate = true;
-          for (const queued of queuedRuns) {
-            const completedRun = queued.duplicate
-              ? queued.run
-              : await waitForRunCompletion(queued.run.id);
-            completedRuns.push(completedRun);
-            if (completedRun.status !== "success") {
-              itemFailed = true;
-            }
-            if (!queued.duplicate) {
-              allDuplicate = false;
-            }
-          }
-          updateUploadItem(item.id, {
-            datasetIds: queuedRuns
-              .map((queued) => queued.dataset?.id || queued.run.dataset_id)
-              .filter(Boolean),
-            error: itemFailed
-              ? completedRuns.find((run) => run.status !== "success")?.error_message || ""
-              : "",
-            run: completedRuns.at(-1),
-            runs: isExcelSplit ? completedRuns : undefined,
-            status: itemFailed ? "failed" : allDuplicate ? "duplicate" : "success",
-          });
-          if (itemFailed) {
-            failed += 1;
-          } else if (allDuplicate) {
-            duplicated += 1;
-            completedUploadItemIds.add(item.id);
-          } else {
-            succeeded += 1;
-            completedUploadItemIds.add(item.id);
-          }
         } catch (error) {
+          for (const item of chunk) {
+            failed += 1;
+            updateUploadItem(item.id, {
+              error: extractRequestErrorMessage(error),
+              status: "failed",
+            });
+          }
+        }
+      }
+      if (!trackedUploads.length) {
+        await bulkBatchService.cancel(operationBatchId, "本次没有新增入库任务");
+      } else {
+        await bulkBatchService.seal(operationBatchId);
+        for (const tracked of trackedUploads) {
+          updateUploadItem(tracked.item.id, { status: "running" });
+        }
+      }
+      if (trackedUploads.length) {
+        await waitForBulkBatchCompletion(operationBatchId);
+      }
+      const completedItems = trackedUploads.length
+        ? await listBulkBatchItems(operationBatchId)
+        : [];
+      const completedById = new Map(completedItems.map((item) => [item.id, item]));
+      for (const tracked of trackedUploads) {
+        const parent = completedById.get(tracked.bulkItemId);
+        const children = completedItems.filter(
+          (item) => item.parent_item_id === tracked.bulkItemId,
+        );
+        const related = children.length ? children : parent ? [parent] : [];
+        const itemFailed =
+          !parent ||
+          parent?.status === "failed" ||
+          parent?.status === "cancelled" ||
+          related.some((item) => item.status === "failed" || item.status === "cancelled");
+        const allDuplicate =
+          related.length > 0 &&
+          related.every((item) => item.metadata?.duplicate === true || item.status === "skipped");
+        const error = related.find(
+          (item) => item.status === "failed" || item.status === "cancelled",
+        )?.error;
+        const item = itemsById.get(tracked.item.id) || tracked.item;
+        updateUploadItem(item.id, {
+          datasetIds: [selectedDatasetId],
+          error: itemFailed ? error || parent?.error || "入库失败" : "",
+          status: itemFailed ? "failed" : allDuplicate ? "duplicate" : "success",
+        });
+        if (itemFailed) {
           failed += 1;
-          updateUploadItem(item.id, {
-            error: extractRequestErrorMessage(error),
-            status: "failed",
-          });
+        } else if (allDuplicate) {
+          duplicated += 1;
+          completedUploadItemIds.add(item.id);
+        } else {
+          succeeded += 1;
+          completedUploadItemIds.add(item.id);
         }
       }
       if (completedUploadItemIds.size > 0) {
