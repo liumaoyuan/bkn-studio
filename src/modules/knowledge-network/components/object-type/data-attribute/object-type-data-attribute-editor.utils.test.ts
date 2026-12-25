@@ -20,6 +20,7 @@ import {
   areConnectionsEqual,
   areDataPropertiesEqual,
   areDataSourcesEqual,
+  areObjectResourceTypesCompatible,
   areStringArraysEqualAsSets,
   buildConnectionId,
   buildDescriptionFillCandidates,
@@ -58,6 +59,51 @@ function createField(
 }
 
 describe("object resource binding", () => {
+  it("treats numeric object and resource types as compatible", () => {
+    expect(areObjectResourceTypesCompatible("integer", "float")).toBe(true);
+    expect(areObjectResourceTypesCompatible("integer", "decimal")).toBe(true);
+    expect(areObjectResourceTypesCompatible("number", "double")).toBe(true);
+    expect(areObjectResourceTypesCompatible("integer", "string")).toBe(false);
+  });
+
+  it("preserves an existing numeric mapping across integer and float types", () => {
+    const fields = [createField({ name: "measured_value", type: "float" })];
+    const mapped = matchObjectResourceFields(
+      [
+        createProperty({
+          mappedField: {
+            displayName: "measured_value",
+            name: "measured_value",
+            type: "float",
+          },
+          name: "measured_value",
+          type: "integer",
+        }),
+      ],
+      fields,
+    );
+
+    expect(mapped[0].mappedField?.name).toBe("measured_value");
+    expect(mapped[0].mappedField?.type).toBe("float");
+  });
+
+  it("auto-matches same-name numeric fields across compatible types", () => {
+    const fields = [
+      createField({ name: "numeric_measure", type: "float" }),
+      createField({ name: "label", type: "string" }),
+    ];
+    const mapped = matchObjectResourceFields(
+      [
+        createProperty({ name: "numeric_measure", type: "integer" }),
+        createProperty({ name: "label", type: "integer" }),
+      ],
+      fields,
+    );
+
+    expect(mapped[0].mappedField?.name).toBe("numeric_measure");
+    expect(mapped[1].mappedField).toBeUndefined();
+  });
+
   it("preserves manual mappings and matches remaining fields by ID and type", () => {
     const fields = [
       createField({ name: "order_id" }),
@@ -118,6 +164,15 @@ describe("requiresFieldRemappingAfterPropertyUpdate", () => {
         type: "string",
       }),
     ).toBe(true);
+  });
+
+  it("keeps a numeric mapping when the property becomes another numeric type", () => {
+    expect(
+      requiresFieldRemappingAfterPropertyUpdate(previous, {
+        ...previous,
+        type: "float",
+      }),
+    ).toBe(false);
   });
 
   it("keeps the mapping when only description changes", () => {

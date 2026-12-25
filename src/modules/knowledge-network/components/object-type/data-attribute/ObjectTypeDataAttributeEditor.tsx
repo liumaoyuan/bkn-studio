@@ -81,6 +81,7 @@ import {
   areConnectionsEqual,
   areDataPropertiesEqual,
   areDataSourcesEqual,
+  areObjectResourceTypesCompatible,
   areStringArraysEqualAsSets,
   buildConnectionId,
   buildDescriptionFillCandidates,
@@ -713,7 +714,7 @@ export const ObjectTypeDataAttributeEditor = forwardRef<
       return;
     }
 
-    if (property.type !== pendingViewField.type) {
+    if (!areObjectResourceTypesCompatible(property.type, pendingViewField.type)) {
       void message.error(t("knowledgeNetwork.objectTypePropertyTypeMismatch"));
       return;
     }

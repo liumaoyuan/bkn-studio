@@ -16,6 +16,32 @@ import { canBeDisplayKey, canBePrimaryKey, DATA_PROPERTY_COMMENT_MAX_LENGTH } fr
 
 export type MappingFilter = "all" | "mapped" | "unmapped";
 
+const NUMERIC_OBJECT_RESOURCE_TYPES = new Set([
+  "bigint",
+  "decimal",
+  "double",
+  "float",
+  "int",
+  "integer",
+  "large_integer",
+  "number",
+  "numeric",
+  "real",
+  "unsigned integer",
+]);
+
+export function areObjectResourceTypesCompatible(
+  propertyType?: string,
+  fieldType?: string,
+): boolean {
+  const left = (propertyType ?? "").trim().toLowerCase();
+  const right = (fieldType ?? "").trim().toLowerCase();
+  if (left === right) {
+    return true;
+  }
+  return NUMERIC_OBJECT_RESOURCE_TYPES.has(left) && NUMERIC_OBJECT_RESOURCE_TYPES.has(right);
+}
+
 function toMappedField(field: ObjectTypeResourceField): ObjectTypeMappedField {
   return { name: field.name, displayName: field.displayName, type: field.type };
 }
@@ -28,7 +54,11 @@ export function matchObjectResourceFields(
   const used = new Set<string>();
   const matched = properties.map((property) => {
     const field = property.mappedField && byName.get(property.mappedField.name);
-    if (!field || field.type !== property.type || used.has(field.name)) {
+    if (
+      !field ||
+      !areObjectResourceTypesCompatible(property.type, field.type) ||
+      used.has(field.name)
+    ) {
       return { ...property, mappedField: undefined };
     }
     used.add(field.name);
@@ -37,7 +67,13 @@ export function matchObjectResourceFields(
   return matched.map((property) => {
     if (property.mappedField) return property;
     const field = byName.get(property.name);
-    if (!field || field.type !== property.type || used.has(field.name)) return property;
+    if (
+      !field ||
+      !areObjectResourceTypesCompatible(property.type, field.type) ||
+      used.has(field.name)
+    ) {
+      return property;
+    }
     used.add(field.name);
     return { ...property, mappedField: toMappedField(field) };
   });
@@ -400,7 +436,10 @@ export function requiresFieldRemappingAfterPropertyUpdate(
   previous: ObjectTypeDataProperty,
   next: ObjectTypeDataProperty,
 ): boolean {
-  return Boolean(previous.mappedField) && previous.type !== next.type;
+  return (
+    Boolean(previous.mappedField) &&
+    !areObjectResourceTypesCompatible(previous.mappedField?.type, next.type)
+  );
 }
 
 export function requiresDataSourceRebindAfterPropertyChange(

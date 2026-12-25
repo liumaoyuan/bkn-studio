@@ -87,4 +87,37 @@ describe("object resource sync", () => {
       ).toBe(true);
     }
   });
+
+  it("keeps compatible numeric mappings without treating them as unmapped", () => {
+    const numericFields = [
+      { name: "numeric_measure", displayName: "Numeric measure", type: "float" },
+    ];
+    const numericProperties: ObjectTypeDataProperty[] = [
+      {
+        name: "numeric_measure",
+        displayName: "Numeric measure",
+        type: "integer",
+        primaryKey: false,
+        displayKey: false,
+        incrementalKey: false,
+        mappedField: numericFields[0],
+      },
+    ];
+    const numericOriginal: ObjectTypeDetail = {
+      ...original,
+      dataProperties: numericProperties,
+      primaryKeys: [],
+      displayKey: "",
+    };
+    const plan = planObjectEdit(
+      numericOriginal,
+      numericOriginal,
+      numericProperties,
+      numericFields,
+      false,
+    );
+
+    expect(plan.blocked).toBe(false);
+    expect(plan.mapped[0].mappedField?.name).toBe("numeric_measure");
+  });
 });
