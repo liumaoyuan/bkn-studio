@@ -29,6 +29,7 @@ export interface CopilotIngestionDataset {
 }
 
 export interface CopilotIngestionDatasetList {
+  spaceId: string;
   spaceName: string;
   datasets: CopilotIngestionDataset[];
 }
@@ -67,6 +68,7 @@ export async function listCopilotIngestionDatasets(): Promise<CopilotIngestionDa
   const space = await readySpace();
   const datasets = await dataIngestionService.listDatasets();
   return {
+    spaceId: space.id,
     spaceName: space.name,
     datasets: datasets
       .map((item) => ({

@@ -101,6 +101,15 @@ import {
   buildCopilotIngestionSample,
   listCopilotIngestionDatasets,
 } from "@/modules/knowledge-network/services/copilot-ingestion.service";
+import {
+  buildReportGraphCopilotSamples,
+  EmptyReportGraphSampleError,
+  listReportGraphSources,
+  REPORT_GRAPH_RECORD_TYPES,
+  REPORT_GRAPH_RECORD_TYPE_LABEL_KEYS,
+  type ReportGraphRecordType,
+} from "@/modules/knowledge-network/services/report-graph-source.service";
+import type { ReportGraphCollection } from "@/modules/report-graph/types/report-graph";
 import { importKnowledgeNetwork } from "@/modules/knowledge-network/services/network.service";
 import { reconcileCopilotImportedNetwork } from "@/modules/knowledge-network/services/copilot-network-reconcile.service";
 import type { CopilotSessionSnapshot } from "@/modules/knowledge-network/services/copilot-session.store";
@@ -153,6 +162,13 @@ function defaultIngestionTableIds(dataset: CopilotIngestionDataset): string[] {
   }
   const onlyTableId = dataset.defaultTableId || tables[0]?.id || "";
   return onlyTableId ? [onlyTableId] : [];
+}
+
+const DEFAULT_REPORT_GRAPH_RECORD_TYPES: ReportGraphRecordType[] = [...REPORT_GRAPH_RECORD_TYPES];
+
+function orderReportGraphSourceIds(sources: ReportGraphCollection[], selectedIds: string[]) {
+  const selected = new Set(selectedIds);
+  return sources.filter((item) => selected.has(item.id)).map((item) => item.id);
 }
 
 function normalizeIngestionTableIds(
@@ -780,10 +796,16 @@ export const OntologyCopilotDrawer = forwardRef<
   const [ingestionLoading, setIngestionLoading] = useState(false);
   const [ingestionBusy, setIngestionBusy] = useState(false);
   const [ingestionError, setIngestionError] = useState<string | null>(null);
+  const [ingestionSpaceId, setIngestionSpaceId] = useState("");
   const [ingestionSpace, setIngestionSpace] = useState("");
   const [ingestionDatasets, setIngestionDatasets] = useState<CopilotIngestionDataset[]>([]);
   const [ingestionDatasetIds, setIngestionDatasetIds] = useState<string[]>([]);
   const [ingestionTableIds, setIngestionTableIds] = useState<Record<string, string[]>>({});
+  const [reportGraphSources, setReportGraphSources] = useState<ReportGraphCollection[]>([]);
+  const [reportGraphSourceIds, setReportGraphSourceIds] = useState<string[]>([]);
+  const [reportGraphRecordTypes, setReportGraphRecordTypes] = useState<
+    Record<string, ReportGraphRecordType[]>
+  >({});
   const [timelineImportOpen, setTimelineImportOpen] = useState(false);
   const [timelineImportDatasetId, setTimelineImportDatasetId] = useState("");
   const [timelineImportTableId, setTimelineImportTableId] = useState("");
@@ -1867,11 +1889,28 @@ export const OntologyCopilotDrawer = forwardRef<
     setIngestionLoading(true);
     try {
       const result = await listCopilotIngestionDatasets();
+      const graphSources = await listReportGraphSources(result.spaceId).catch(() => []);
+      setIngestionSpaceId(result.spaceId);
       setIngestionSpace(result.spaceName);
       setIngestionDatasets(result.datasets);
+      setReportGraphSources(graphSources);
       setIngestionTableIds((current) => normalizeIngestionTableIds(result.datasets, current));
       setIngestionDatasetIds((current) => {
         const available = new Set(result.datasets.map((item) => item.id));
+        return current.filter((id) => available.has(id));
+      });
+      setReportGraphRecordTypes((current) => {
+        const next: Record<string, ReportGraphRecordType[]> = {};
+        for (const source of graphSources) {
+          const existing = current[source.id];
+          if (existing?.length) {
+            next[source.id] = REPORT_GRAPH_RECORD_TYPES.filter((type) => existing.includes(type));
+          }
+        }
+        return next;
+      });
+      setReportGraphSourceIds((current) => {
+        const available = new Set(graphSources.map((item) => item.id));
         return current.filter((id) => available.has(id));
       });
     } catch {
@@ -1903,6 +1942,23 @@ export const OntologyCopilotDrawer = forwardRef<
     [ingestionDatasets],
   );
 
+  const handleReportGraphSourcesChange = useCallback(
+    (values: string[]) => {
+      const nextIds = orderReportGraphSourceIds(reportGraphSources, values);
+      setReportGraphSourceIds(nextIds);
+      setReportGraphRecordTypes((current) => {
+        const next: Record<string, ReportGraphRecordType[]> = {};
+        for (const sourceId of nextIds) {
+          next[sourceId] = current[sourceId]?.length
+            ? current[sourceId]
+            : [...DEFAULT_REPORT_GRAPH_RECORD_TYPES];
+        }
+        return next;
+      });
+    },
+    [reportGraphSources],
+  );
+
   const selectedIngestionTableCount = useMemo(
     () =>
       ingestionDatasetIds.reduce((sum, datasetId) => {
@@ -1917,18 +1973,31 @@ export const OntologyCopilotDrawer = forwardRef<
     [ingestionDatasetIds, ingestionDatasets, ingestionTableIds],
   );
 
+  const selectedReportGraphRecordTypeCount = useMemo(
+    () =>
+      reportGraphSourceIds.reduce(
+        (sum, sourceId) => sum + (reportGraphRecordTypes[sourceId]?.length ?? 0),
+        0,
+      ),
+    [reportGraphRecordTypes, reportGraphSourceIds],
+  );
+
   /** 把数据入库数据集的前 N 条记录转成 CSV，交给既有分析链路生成草案。 */
   const handleIngestionGenerate = useCallback(async () => {
     const selectedDatasets = ingestionDatasets.filter((item) =>
       ingestionDatasetIds.includes(item.id),
     );
+    const selectedReportGraphs = reportGraphSources.filter((item) =>
+      reportGraphSourceIds.includes(item.id),
+    );
     if (
-      selectedDatasets.length === 0 ||
+      (selectedDatasets.length === 0 && selectedReportGraphs.length === 0) ||
       ingestionBusy ||
       selectedDatasets.some(
         (dataset) =>
           (dataset.tables?.length ?? 0) > 1 && (ingestionTableIds[dataset.id]?.length ?? 0) === 0,
-      )
+      ) ||
+      selectedReportGraphs.some((source) => (reportGraphRecordTypes[source.id]?.length ?? 0) === 0)
     ) {
       return;
     }
@@ -1941,7 +2010,7 @@ export const OntologyCopilotDrawer = forwardRef<
       setAnalyzeSteps((prev) => [...prev.filter((item) => item.id !== step.id), step]);
     };
     try {
-      const samples = (
+      const datasetSamples = (
         await Promise.all(
           selectedDatasets.map((dataset) => {
             const tableIds =
@@ -1954,12 +2023,31 @@ export const OntologyCopilotDrawer = forwardRef<
           }),
         )
       ).flat();
+      const reportGraphSamples =
+        selectedReportGraphs.length > 0
+          ? (
+              await Promise.all(
+                selectedReportGraphs.map((source) =>
+                  buildReportGraphCopilotSamples(
+                    ingestionSpaceId,
+                    source,
+                    reportGraphRecordTypes[source.id] ?? DEFAULT_REPORT_GRAPH_RECORD_TYPES,
+                  ),
+                ),
+              )
+            ).flat()
+          : [];
+      const samples = [...datasetSamples, ...reportGraphSamples];
       if (samples.length === 0) {
         return;
       }
+      const sourceNames = [
+        ...selectedDatasets.map((dataset) => dataset.name),
+        ...selectedReportGraphs.map((source) => source.name),
+      ];
       const result = await analyzeCopilotStream({
         text: t("knowledgeNetwork.copilotIngestionPrompt", {
-          name: selectedDatasets.map((dataset) => dataset.name).join("、"),
+          name: sourceNames.join("、"),
         }),
         dataFiles: samples.map((sample) => sample.file),
         networkName: "",
@@ -1973,6 +2061,15 @@ export const OntologyCopilotDrawer = forwardRef<
       applyAnalyzeResult(result);
       setIngestionOpen(false);
     } catch (error) {
+      if (error instanceof EmptyReportGraphSampleError) {
+        setIngestionError(
+          t("knowledgeNetwork.copilotReportGraphEmptyType", {
+            name: error.collectionName,
+            type: t(REPORT_GRAPH_RECORD_TYPE_LABEL_KEYS[error.recordType]),
+          }),
+        );
+        return;
+      }
       setIngestionError(
         error instanceof Error && error.message
           ? error.message
@@ -1986,7 +2083,11 @@ export const OntologyCopilotDrawer = forwardRef<
     ingestionBusy,
     ingestionDatasetIds,
     ingestionDatasets,
+    ingestionSpaceId,
     ingestionTableIds,
+    reportGraphRecordTypes,
+    reportGraphSourceIds,
+    reportGraphSources,
     t,
   ]);
 
@@ -4499,6 +4600,7 @@ export const OntologyCopilotDrawer = forwardRef<
             <div className={styles.introspectRow}>
               <Select
                 allowClear
+                aria-label={t("knowledgeNetwork.copilotIngestionSelect")}
                 loading={ingestionLoading}
                 mode="multiple"
                 onChange={handleIngestionDatasetsChange}
@@ -4512,6 +4614,34 @@ export const OntologyCopilotDrawer = forwardRef<
                 value={orderIngestionDatasetIds(ingestionDatasets, ingestionDatasetIds)}
               />
             </div>
+            <div className={styles.introspectRow}>
+              <Select
+                allowClear
+                aria-label={t("knowledgeNetwork.copilotReportGraphSelect")}
+                loading={ingestionLoading}
+                mode="multiple"
+                onChange={handleReportGraphSourcesChange}
+                optionFilterProp="label"
+                options={reportGraphSources.map((item) => ({
+                  label: t("knowledgeNetwork.copilotReportGraphOption", {
+                    name: item.name,
+                    count: item.report_count,
+                  }),
+                  value: item.id,
+                }))}
+                placeholder={t("knowledgeNetwork.copilotReportGraphSelect")}
+                style={{ width: "100%" }}
+                value={orderReportGraphSourceIds(reportGraphSources, reportGraphSourceIds)}
+              />
+            </div>
+            {reportGraphSourceIds.length > 0 ? (
+              <div className={styles.introspectHint}>
+                {t("knowledgeNetwork.copilotReportGraphSummary", {
+                  graphs: reportGraphSourceIds.length,
+                  types: selectedReportGraphRecordTypeCount,
+                })}
+              </div>
+            ) : null}
             {ingestionDatasetIds.length > 0 ? (
               <div className={styles.introspectHint}>
                 {t("knowledgeNetwork.copilotIngestionSummary", {
@@ -4602,7 +4732,39 @@ export const OntologyCopilotDrawer = forwardRef<
                   />
                 </div>
               ))}
-            {!ingestionLoading && ingestionDatasets.length === 0 ? (
+            {reportGraphSources
+              .filter((source) => reportGraphSourceIds.includes(source.id))
+              .map((source) => (
+                <div
+                  key={source.id}
+                  style={{
+                    display: "flex",
+                    flexDirection: "column",
+                    gap: 6,
+                    marginBottom: 12,
+                  }}
+                >
+                  <span style={{ fontWeight: 600 }}>{source.name}</span>
+                  <Checkbox.Group
+                    options={REPORT_GRAPH_RECORD_TYPES.map((recordType) => ({
+                      label: t(REPORT_GRAPH_RECORD_TYPE_LABEL_KEYS[recordType]),
+                      value: recordType,
+                    }))}
+                    onChange={(values) =>
+                      setReportGraphRecordTypes((current) => ({
+                        ...current,
+                        [source.id]: REPORT_GRAPH_RECORD_TYPES.filter((type) =>
+                          values.includes(type),
+                        ),
+                      }))
+                    }
+                    value={reportGraphRecordTypes[source.id] ?? []}
+                  />
+                </div>
+              ))}
+            {!ingestionLoading &&
+            ingestionDatasets.length === 0 &&
+            reportGraphSources.length === 0 ? (
               <div className={styles.introspectHint}>
                 {t("knowledgeNetwork.copilotIngestionEmpty")}
               </div>
@@ -4614,12 +4776,15 @@ export const OntologyCopilotDrawer = forwardRef<
               </AppButton>
               <AppButton
                 disabled={
-                  ingestionDatasetIds.length === 0 ||
+                  (ingestionDatasetIds.length === 0 && reportGraphSourceIds.length === 0) ||
                   ingestionDatasets.some(
                     (dataset) =>
                       ingestionDatasetIds.includes(dataset.id) &&
                       (dataset.tables?.length ?? 0) > 1 &&
                       (ingestionTableIds[dataset.id]?.length ?? 0) === 0,
+                  ) ||
+                  reportGraphSourceIds.some(
+                    (sourceId) => (reportGraphRecordTypes[sourceId]?.length ?? 0) === 0,
                   )
                 }
                 loading={ingestionBusy}

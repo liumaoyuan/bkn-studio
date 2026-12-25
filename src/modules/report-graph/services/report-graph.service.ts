@@ -70,17 +70,26 @@ function selectedSpaceId() {
   );
 }
 
-function scopedConfig(config: AxiosRequestConfig = {}): AxiosRequestConfig {
-  const spaceId = selectedSpaceId();
+export type ReportGraphRequestScope = {
+  spaceId: string;
+  graphId?: string;
+};
+
+function scopedConfig(
+  config: AxiosRequestConfig = {},
+  scope: ReportGraphRequestScope = { spaceId: selectedSpaceId() },
+): AxiosRequestConfig {
+  const spaceId = scope.spaceId;
   if (!spaceId) {
     throw new Error("Please select a data space.");
   }
+  const graphId = scope.graphId ?? activeGraphId;
   return {
     ...config,
     headers: {
       ...config.headers,
       "x-data-ingestion-space": spaceId,
-      ...(activeGraphId ? { "x-data-ingestion-graph": activeGraphId } : {}),
+      ...(graphId ? { "x-data-ingestion-graph": graphId } : {}),
     },
   };
 }
@@ -94,6 +103,13 @@ const scopedHttp = {
   delete: <T = unknown>(url: string, config?: AxiosRequestConfig) =>
     http.delete<T>(url, scopedConfig(config)),
 };
+
+const scopedHttpFor = (scope: ReportGraphRequestScope) => ({
+  get: <T>(url: string, config?: AxiosRequestConfig) =>
+    http.get<T>(url, scopedConfig(config, scope)),
+  post: <T>(url: string, data?: unknown, config?: AxiosRequestConfig) =>
+    http.post<T>(url, data, scopedConfig(config, scope)),
+});
 
 export type ReportIngestPayload = {
   file: File;
@@ -209,6 +225,25 @@ export const reportGraphService = {
     } = {},
   ) =>
     scopedHttp
+      .get<ReportGraphCollection[]>(
+        `${PREFIX}/graph-collections`,
+        options.includeDeleted
+          ? {
+              params: {
+                include_deleted: true,
+              },
+            }
+          : undefined,
+      )
+      .then((response) => response.data),
+
+  listGraphCollectionsForSpace: (
+    spaceId: string,
+    options: {
+      includeDeleted?: boolean;
+    } = {},
+  ) =>
+    scopedHttpFor({ spaceId })
       .get<ReportGraphCollection[]>(
         `${PREFIX}/graph-collections`,
         options.includeDeleted
@@ -643,6 +678,33 @@ export const reportGraphService = {
       })
       .then((response) => response.data),
 
+  listEntitiesForGraph: (
+    spaceId: string,
+    graphId: string,
+    params: {
+      page?: number;
+      pageSize?: number;
+      q?: string;
+      entityType?: string;
+      status?: string;
+      reportId?: string;
+      excludeAligned?: boolean;
+    },
+  ) =>
+    scopedHttpFor({ spaceId, graphId })
+      .get<PageResult<EntityView>>(`${PREFIX}/entities`, {
+        params: {
+          page: params.page ?? 1,
+          page_size: params.pageSize ?? 20,
+          q: params.q || undefined,
+          entity_type: params.entityType || undefined,
+          status: params.status || undefined,
+          report_id: params.reportId || undefined,
+          exclude_aligned: params.excludeAligned || undefined,
+        },
+      })
+      .then((response) => response.data),
+
   getEntity: (entityId: string) =>
     scopedHttp
       .get<EntityDetail>(`${PREFIX}/entities/${encodeURIComponent(entityId)}`)
@@ -789,6 +851,45 @@ export const reportGraphService = {
       })
       .then((response) => response.data),
 
+  listAssertionsForGraph: (
+    spaceId: string,
+    graphId: string,
+    params: {
+      page?: number;
+      pageSize?: number;
+      predicate?: string;
+      subjectEntityId?: string;
+      objectEntityId?: string;
+      status?: string;
+      q?: string;
+      at?: string;
+      startAt?: string;
+      endAt?: string;
+      asOfSystemTime?: string;
+      includeHistory?: boolean;
+      includeSuperseded?: boolean;
+    },
+  ) =>
+    scopedHttpFor({ spaceId, graphId })
+      .get<PageResult<AssertionView>>(`${PREFIX}/assertions`, {
+        params: {
+          page: params.page ?? 1,
+          page_size: params.pageSize ?? 20,
+          predicate: params.predicate || undefined,
+          subject_entity_id: params.subjectEntityId || undefined,
+          object_entity_id: params.objectEntityId || undefined,
+          status: params.status || undefined,
+          q: params.q || undefined,
+          at: params.at || undefined,
+          start_at: params.startAt || undefined,
+          end_at: params.endAt || undefined,
+          as_of_system_time: params.asOfSystemTime || undefined,
+          include_history: params.includeHistory || undefined,
+          include_superseded: params.includeSuperseded || undefined,
+        },
+      })
+      .then((response) => response.data),
+
   getAssertion: (assertionId: string) =>
     scopedHttp
       .get<AssertionView>(`${PREFIX}/assertions/${encodeURIComponent(assertionId)}`)
@@ -807,6 +908,39 @@ export const reportGraphService = {
     includeSuperseded?: boolean;
   }) =>
     scopedHttp
+      .get<PageResult<EventView>>(`${PREFIX}/events`, {
+        params: {
+          page: params.page ?? 1,
+          page_size: params.pageSize ?? 20,
+          q: params.q || undefined,
+          status: params.status || undefined,
+          at: params.at || undefined,
+          start_at: params.startAt || undefined,
+          end_at: params.endAt || undefined,
+          as_of_system_time: params.asOfSystemTime || undefined,
+          include_history: params.includeHistory || undefined,
+          include_superseded: params.includeSuperseded || undefined,
+        },
+      })
+      .then((response) => response.data),
+
+  listEventsForGraph: (
+    spaceId: string,
+    graphId: string,
+    params: {
+      page?: number;
+      pageSize?: number;
+      q?: string;
+      status?: string;
+      at?: string;
+      startAt?: string;
+      endAt?: string;
+      asOfSystemTime?: string;
+      includeHistory?: boolean;
+      includeSuperseded?: boolean;
+    },
+  ) =>
+    scopedHttpFor({ spaceId, graphId })
       .get<PageResult<EventView>>(`${PREFIX}/events`, {
         params: {
           page: params.page ?? 1,

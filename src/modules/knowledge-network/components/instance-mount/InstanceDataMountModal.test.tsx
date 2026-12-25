@@ -6,7 +6,7 @@
  */
 
 import { App } from "antd";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { DataIngestionDatasetRecord } from "@/modules/data-ingestion/types/data-ingestion";
@@ -21,6 +21,10 @@ const mock = vi.hoisted(() => ({
   instanceMountService: {
     batchCreateAll: vi.fn(),
   },
+  reportGraphSourceService: {
+    listReportGraphSources: vi.fn(),
+    listReportGraphSourceRecords: vi.fn(),
+  },
 }));
 
 vi.mock("@/modules/data-ingestion/services/data-ingestion.service", () => ({
@@ -29,6 +33,17 @@ vi.mock("@/modules/data-ingestion/services/data-ingestion.service", () => ({
 
 vi.mock("@/modules/knowledge-network/services/instance-mount.service", () => ({
   instanceMountService: mock.instanceMountService,
+}));
+
+vi.mock("@/modules/knowledge-network/services/report-graph-source.service", () => ({
+  REPORT_GRAPH_RECORD_TYPES: ["entity", "assertion", "event"],
+  REPORT_GRAPH_RECORD_TYPE_LABEL_KEYS: {
+    assertion: "knowledgeNetwork.reportGraphRecordTypeAssertion",
+    entity: "knowledgeNetwork.reportGraphRecordTypeEntity",
+    event: "knowledgeNetwork.reportGraphRecordTypeEvent",
+  },
+  listReportGraphSources: mock.reportGraphSourceService.listReportGraphSources,
+  listReportGraphSourceRecords: mock.reportGraphSourceService.listReportGraphSourceRecords,
 }));
 
 vi.mock("@/framework/context/use-app-services", () => ({
@@ -73,6 +88,13 @@ describe("InstanceDataMountModal media picker", () => {
       { id: "default", name: "默认空间", status: "ready", is_default: true },
     ]);
     mock.dataIngestionService.listDatasetsForSpace.mockResolvedValue([]);
+    mock.reportGraphSourceService.listReportGraphSources.mockResolvedValue([]);
+    mock.reportGraphSourceService.listReportGraphSourceRecords.mockResolvedValue({
+      items: [],
+      page: 1,
+      pageSize: 20,
+      total: 0,
+    });
     mock.dataIngestionService.listRecordsForSpace.mockResolvedValue({
       items: [],
       page: 1,
@@ -111,6 +133,92 @@ describe("InstanceDataMountModal media picker", () => {
     Object.defineProperty(URL, "revokeObjectURL", {
       configurable: true,
       value: vi.fn(),
+    });
+  });
+
+  it("mounts a canonical report graph record by stable reference", async () => {
+    mock.reportGraphSourceService.listReportGraphSources.mockResolvedValue([
+      {
+        id: "graph-taiwan",
+        name: "台海态势",
+        report_count: 2,
+      },
+    ]);
+    mock.reportGraphSourceService.listReportGraphSourceRecords.mockResolvedValue({
+      items: [
+        {
+          createdAt: "2026-12-22T10:00:00Z",
+          graphId: "graph-taiwan",
+          id: "entity-1",
+          payload: {
+            entity_type: "warship",
+            name: "军舰甲",
+            record_type: "entity",
+          },
+          preview: "warship · hull-001",
+          recordType: "entity",
+          runId: "",
+          title: "军舰甲",
+        },
+      ],
+      page: 1,
+      pageSize: 20,
+      total: 1,
+    });
+    mock.instanceMountService.batchCreateAll.mockResolvedValue([
+      {
+        error: "",
+        index: 0,
+        mount: { id: "report-mount-1", media_sync_status: "not_applicable" },
+      },
+    ]);
+
+    render(
+      <App>
+        <InstanceDataMountModal
+          instanceDisplay="军舰 001"
+          instanceIdentity={{ id: "001" }}
+          networkId="kn_demo"
+          objectTypeId="warship"
+          objectTypeName="军舰"
+          onCancel={vi.fn()}
+          onMounted={vi.fn()}
+          open
+        />
+      </App>,
+    );
+
+    const dialog = await screen.findByRole("dialog");
+    fireEvent.mouseDown(within(dialog).getByRole("combobox", { name: "数据源类型" }));
+    fireEvent.click(await screen.findByText("报文图谱库"));
+    fireEvent.mouseDown(within(dialog).getByRole("combobox", { name: "选择报文图谱库" }));
+    fireEvent.click(await screen.findByText("台海态势（2 份报文）"));
+    await screen.findByText("军舰甲");
+    expect(mock.reportGraphSourceService.listReportGraphSourceRecords).toHaveBeenCalledWith(
+      "default",
+      "graph-taiwan",
+      "entity",
+      {
+        page: 1,
+        pageSize: 20,
+        query: "",
+      },
+    );
+
+    const row = screen.getByText("军舰甲").closest("tr");
+    fireEvent.click(row?.querySelector('input[type="checkbox"]') as HTMLInputElement);
+    fireEvent.click(screen.getByRole("button", { name: /挂载所选/ }));
+
+    await waitFor(() => expect(mock.instanceMountService.batchCreateAll).toHaveBeenCalledTimes(1));
+    const payloads = mock.instanceMountService.batchCreateAll.mock.calls[0][0] as Array<
+      Record<string, unknown>
+    >;
+    expect(payloads[0]).toMatchObject({
+      dataset_id: "graph-taiwan",
+      dataset_name: "台海态势",
+      record_id: "entity-1",
+      source_kind: "report_graph_entity",
+      target_instance_key: { id: "001" },
     });
   });
 

@@ -31,10 +31,19 @@ import type {
 } from "@/modules/data-ingestion/types/data-ingestion";
 import { isImageCapableDataset } from "@/modules/knowledge-network/services/instance-evidence-batch.service";
 import { instanceMountService } from "@/modules/knowledge-network/services/instance-mount.service";
+import {
+  listReportGraphSourceRecords,
+  listReportGraphSources,
+  REPORT_GRAPH_RECORD_TYPES,
+  REPORT_GRAPH_RECORD_TYPE_LABEL_KEYS,
+  type ReportGraphRecordType,
+  type ReportGraphSourceRecord,
+} from "@/modules/knowledge-network/services/report-graph-source.service";
 import type {
   InstanceMount,
   InstanceMountKind,
 } from "@/modules/knowledge-network/types/instance-mount";
+import type { ReportGraphCollection } from "@/modules/report-graph/types/report-graph";
 
 const { Text } = Typography;
 const RECORD_PAGE_SIZE = 20;
@@ -42,6 +51,7 @@ const MEDIA_RECORD_PAGE_SIZE = 100;
 const MAX_MEDIA_RECORD_PAGES = 20;
 const IMAGE_EXTENSION = /\.(?:avif|bmp|gif|jpe?g|png|webp)$/i;
 const EVIDENCE_DATASET_PREFIX = "实例图片证据-";
+type MountSourceMode = "dataset" | "report_graph";
 
 interface InstanceDataMountModalProps {
   instanceDisplay: string;
@@ -95,6 +105,38 @@ function formatTime(value: string) {
   if (!value) return "-";
   const date = new Date(value);
   return Number.isNaN(date.getTime()) ? value : date.toLocaleString();
+}
+
+function reportGraphMountRecord(
+  graphId: string,
+  source: ReportGraphSourceRecord,
+): DataIngestionDatasetRecord {
+  const typeLabel = source.recordType;
+  return {
+    asset_path: "",
+    created_at: source.createdAt,
+    data_type: `report_graph_${source.recordType}`,
+    dataset_id: graphId,
+    id: source.id,
+    payload: {
+      ...source.payload,
+      filename: source.title,
+      media_type: "application/json",
+      text_preview: source.preview || source.title,
+    },
+    run_id: source.runId,
+    source_id: null,
+    source_locator: {
+      graph_id: graphId,
+      record_id: source.id,
+      record_type: source.recordType,
+      source_type: "report_graph",
+    },
+    source_object: `${typeLabel} / ${source.title}`,
+    stable_record_id: source.id,
+    table_id: source.recordType,
+    table_name: typeLabel,
+  };
 }
 
 function IngestedImageThumbnail({
@@ -164,8 +206,12 @@ export function InstanceDataMountModal({
   const { message } = useAppServices();
   const [spaces, setSpaces] = useState<DataIngestionSpace[]>([]);
   const [spaceId, setSpaceId] = useState("");
+  const [sourceMode, setSourceMode] = useState<MountSourceMode>("dataset");
   const [datasets, setDatasets] = useState<DataIngestionDataset[]>([]);
   const [datasetId, setDatasetId] = useState("");
+  const [reportGraphs, setReportGraphs] = useState<ReportGraphCollection[]>([]);
+  const [reportGraphId, setReportGraphId] = useState("");
+  const [reportRecordType, setReportRecordType] = useState<ReportGraphRecordType>("entity");
   const [records, setRecords] = useState<DataIngestionDatasetRecord[]>([]);
   const [recordPage, setRecordPage] = useState(1);
   const [recordTotal, setRecordTotal] = useState(0);
@@ -185,8 +231,12 @@ export function InstanceDataMountModal({
     if (!open) return;
     let active = true;
     setSpaceId("");
+    setSourceMode("dataset");
     setDatasets([]);
     setDatasetId("");
+    setReportGraphs([]);
+    setReportGraphId("");
+    setReportRecordType("entity");
     setRecords([]);
     setRecordPage(1);
     setRecordTotal(0);
@@ -221,23 +271,38 @@ export function InstanceDataMountModal({
     if (!open || !spaceId) {
       setDatasets([]);
       setDatasetId("");
+      setReportGraphs([]);
+      setReportGraphId("");
       setLoadingDatasets(false);
       return;
     }
     let active = true;
     setLoadingDatasets(true);
     setDatasetId("");
+    setReportGraphId("");
     setDatasets([]);
+    setReportGraphs([]);
     setRecords([]);
     setRecordPage(1);
     setRecordTotal(0);
     setSelectedRecordsByKey({});
     setError("");
-    void dataIngestionService
-      .listDatasetsForSpace(spaceId)
-      .then((items) => {
+    void Promise.allSettled([
+      dataIngestionService.listDatasetsForSpace(spaceId),
+      mediaOnly ? Promise.resolve([]) : listReportGraphSources(spaceId),
+    ])
+      .then(([datasetResult, graphResult]) => {
         if (!active) return;
+        const items = datasetResult.status === "fulfilled" ? datasetResult.value : [];
+        const graphSources = graphResult.status === "fulfilled" ? graphResult.value : [];
+        if (
+          (mediaOnly && datasetResult.status === "rejected") ||
+          (datasetResult.status === "rejected" && graphResult.status === "rejected")
+        ) {
+          throw datasetResult.reason;
+        }
         setDatasets(items);
+        setReportGraphs(graphSources);
         if (!mediaOnly) return;
         const mediaDatasets = items.filter(isImageCapableDataset);
         const preferredDataset =
@@ -261,6 +326,9 @@ export function InstanceDataMountModal({
 
   useEffect(() => {
     if (mediaOnly) return;
+    if (sourceMode !== "dataset") {
+      return;
+    }
     if (!open || !spaceId || !datasetId) {
       setRecords([]);
       setRecordTotal(0);
@@ -297,7 +365,57 @@ export function InstanceDataMountModal({
       active = false;
       window.clearTimeout(timer);
     };
-  }, [datasetId, mediaOnly, open, recordPage, recordQuery, spaceId]);
+  }, [datasetId, mediaOnly, open, recordPage, recordQuery, sourceMode, spaceId]);
+
+  useEffect(() => {
+    if (mediaOnly || sourceMode !== "report_graph") return;
+    if (!open || !spaceId || !reportGraphId) {
+      setRecords([]);
+      setRecordTotal(0);
+      setLoadingRecords(false);
+      return;
+    }
+    let active = true;
+    setLoadingRecords(true);
+    setError("");
+    const timer = window.setTimeout(
+      () => {
+        void listReportGraphSourceRecords(spaceId, reportGraphId, reportRecordType, {
+          page: recordPage,
+          pageSize: RECORD_PAGE_SIZE,
+          query: recordQuery,
+        })
+          .then((result) => {
+            if (!active) {
+              return;
+            }
+            setRecords(result.items.map((item) => reportGraphMountRecord(reportGraphId, item)));
+            setRecordTotal(result.total);
+            setRecordPage(result.page);
+          })
+          .catch((loadError) => {
+            if (active) setError(extractRequestErrorMessage(loadError));
+          })
+          .finally(() => {
+            if (active) setLoadingRecords(false);
+          });
+      },
+      recordQuery.trim() ? 250 : 0,
+    );
+    return () => {
+      active = false;
+      window.clearTimeout(timer);
+    };
+  }, [
+    mediaOnly,
+    open,
+    recordPage,
+    recordQuery,
+    reportGraphId,
+    reportRecordType,
+    sourceMode,
+    spaceId,
+  ]);
 
   useEffect(() => {
     if (!mediaOnly) return;
@@ -348,6 +466,10 @@ export function InstanceDataMountModal({
 
   const selectedSpace = spaces.find((item) => item.id === spaceId) ?? null;
   const selectedDataset = datasets.find((item) => item.id === datasetId) ?? null;
+  const selectedReportGraph = reportGraphs.find((item) => item.id === reportGraphId) ?? null;
+  const selectedSourceId = sourceMode === "dataset" ? datasetId : reportGraphId;
+  const selectedSourceName =
+    sourceMode === "dataset" ? (selectedDataset?.name ?? "") : (selectedReportGraph?.name ?? "");
   const selectedRecords = useMemo(
     () => Object.values(selectedRecordsByKey),
     [selectedRecordsByKey],
@@ -414,8 +536,8 @@ export function InstanceDataMountModal({
     if (
       !spaceId ||
       !selectedSpace ||
-      !datasetId ||
-      !selectedDataset ||
+      !selectedSourceId ||
+      !selectedSourceName ||
       selectedRecords.length === 0
     ) {
       return;
@@ -426,8 +548,8 @@ export function InstanceDataMountModal({
     const payloads = selectedRecords.map((record) => ({
       asset_path: record.asset_path,
       content_preview: recordPreview(record),
-      dataset_id: selectedDataset.id,
-      dataset_name: selectedDataset.name,
+      dataset_id: selectedSourceId,
+      dataset_name: selectedSourceName,
       file_size:
         typeof record.payload.size === "number"
           ? record.payload.size
@@ -513,7 +635,7 @@ export function InstanceDataMountModal({
       confirmLoading={submitting}
       destroyOnClose
       okButtonProps={{
-        disabled: !spaceId || !datasetId || selectedRecords.length === 0,
+        disabled: !spaceId || !selectedSourceId || selectedRecords.length === 0,
       }}
       okText={t("knowledgeNetwork.instanceMount.dataSelector.mountSelected", {
         count: selectedRecords.length,
@@ -568,6 +690,7 @@ export function InstanceDataMountModal({
 
         <Space align="start" size={12} style={{ width: "100%" }} wrap>
           <Select
+            aria-label={t("knowledgeNetwork.instanceMount.dataSelector.spacePlaceholder")}
             loading={loadingSpaces}
             onChange={setSpaceId}
             optionFilterProp="label"
@@ -581,31 +704,108 @@ export function InstanceDataMountModal({
             style={{ minWidth: 260 }}
             value={spaceId || undefined}
           />
-          <Select
-            disabled={!spaceId}
-            loading={loadingDatasets}
-            onChange={(value) => {
-              setDatasetId(value);
-              setRecordPage(1);
-              setSelectedRecordsByKey({});
-            }}
-            optionFilterProp="label"
-            options={visibleDatasets.map((item) => ({
-              label: item.name,
-              value: item.id,
-            }))}
-            placeholder={t(
-              mediaOnly
-                ? "knowledgeNetwork.instanceMount.mediaSelector.datasetPlaceholder"
-                : "knowledgeNetwork.instanceMount.dataSelector.datasetPlaceholder",
-            )}
-            showSearch
-            style={{ minWidth: 280 }}
-            value={datasetId || undefined}
-          />
+          {!mediaOnly ? (
+            <Select<MountSourceMode>
+              aria-label={t("knowledgeNetwork.instanceMount.dataSelector.sourceMode")}
+              onChange={(value) => {
+                setSourceMode(value);
+                setRecordPage(1);
+                setRecordQuery("");
+                setSelectedRecordsByKey({});
+                setRecords([]);
+                setRecordTotal(0);
+              }}
+              options={[
+                {
+                  label: t("knowledgeNetwork.instanceMount.dataSelector.sourceDataset"),
+                  value: "dataset",
+                },
+                {
+                  label: t("knowledgeNetwork.instanceMount.dataSelector.sourceReportGraph"),
+                  value: "report_graph",
+                },
+              ]}
+              style={{ minWidth: 160 }}
+              value={sourceMode}
+            />
+          ) : null}
+          {sourceMode === "dataset" || mediaOnly ? (
+            <Select
+              aria-label={t(
+                mediaOnly
+                  ? "knowledgeNetwork.instanceMount.mediaSelector.datasetPlaceholder"
+                  : "knowledgeNetwork.instanceMount.dataSelector.datasetPlaceholder",
+              )}
+              disabled={!spaceId}
+              loading={loadingDatasets}
+              onChange={(value) => {
+                setDatasetId(value);
+                setRecordPage(1);
+                setRecordQuery("");
+                setSelectedRecordsByKey({});
+              }}
+              optionFilterProp="label"
+              options={visibleDatasets.map((item) => ({
+                label: item.name,
+                value: item.id,
+              }))}
+              placeholder={t(
+                mediaOnly
+                  ? "knowledgeNetwork.instanceMount.mediaSelector.datasetPlaceholder"
+                  : "knowledgeNetwork.instanceMount.dataSelector.datasetPlaceholder",
+              )}
+              showSearch
+              style={{ minWidth: 280 }}
+              value={datasetId || undefined}
+            />
+          ) : (
+            <>
+              <Select
+                aria-label={t("knowledgeNetwork.instanceMount.dataSelector.reportGraphPlaceholder")}
+                disabled={!spaceId}
+                loading={loadingDatasets}
+                onChange={(value) => {
+                  setReportGraphId(value);
+                  setRecordPage(1);
+                  setRecordQuery("");
+                  setSelectedRecordsByKey({});
+                }}
+                optionFilterProp="label"
+                options={reportGraphs.map((item) => ({
+                  label: t("knowledgeNetwork.instanceMount.dataSelector.reportGraphOption", {
+                    name: item.name,
+                    count: item.report_count,
+                  }),
+                  value: item.id,
+                }))}
+                placeholder={t(
+                  "knowledgeNetwork.instanceMount.dataSelector.reportGraphPlaceholder",
+                )}
+                showSearch
+                style={{ minWidth: 300 }}
+                value={reportGraphId || undefined}
+              />
+              <Select<ReportGraphRecordType>
+                aria-label={t("knowledgeNetwork.instanceMount.dataSelector.recordTypePlaceholder")}
+                disabled={!reportGraphId}
+                onChange={(value) => {
+                  setReportRecordType(value);
+                  setRecordPage(1);
+                  setRecordQuery("");
+                  setSelectedRecordsByKey({});
+                }}
+                options={REPORT_GRAPH_RECORD_TYPES.map((value) => ({
+                  label: t(REPORT_GRAPH_RECORD_TYPE_LABEL_KEYS[value]),
+                  value,
+                }))}
+                style={{ minWidth: 150 }}
+                value={reportRecordType}
+              />
+            </>
+          )}
           <Input.Search
             allowClear
-            disabled={!datasetId}
+            disabled={!selectedSourceId}
             onChange={(event) => {
               setRecordQuery(event.target.value);
               setRecordPage(1);
@@ -623,7 +823,7 @@ export function InstanceDataMountModal({
           locale={{
             emptyText: t(
               mediaOnly
-                ? !loadingDatasets && !datasetId
+                ? !loadingDatasets && !selectedSourceId
                   ? "knowledgeNetwork.instanceMount.mediaSelector.chooseDataset"
                   : "knowledgeNetwork.instanceMount.mediaSelector.emptyImages"
                 : "knowledgeNetwork.instanceMount.dataSelector.emptyRecords",
@@ -665,7 +865,7 @@ export function InstanceDataMountModal({
           onChange={setRecordPage}
         />
 
-        {selectedRecords.length > 0 && selectedDataset ? (
+        {selectedRecords.length > 0 && selectedSourceName ? (
           <Alert
             description={
               <Space direction="vertical" size={2}>
@@ -677,7 +877,7 @@ export function InstanceDataMountModal({
                 </span>
                 <span>
                   {t("knowledgeNetwork.instanceMount.previewSource")}: {selectedSpace?.name} /{" "}
-                  {selectedDataset.name}
+                  {selectedSourceName}
                 </span>
                 <span>
                   {t("knowledgeNetwork.instanceMount.previewTarget")}:{" "}

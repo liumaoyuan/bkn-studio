@@ -27,6 +27,7 @@ describe("report graph service", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     window.localStorage.clear();
+    reportGraphService.setActiveGraph("");
     mocks.get.mockResolvedValue({ data: { entries: [], total: 0 } });
     mocks.post.mockResolvedValue({ data: {} });
     mocks.put.mockResolvedValue({ data: {} });
@@ -43,6 +44,46 @@ describe("report graph service", () => {
         page: 2,
         page_size: 10,
         q: "东海",
+        status: undefined,
+      },
+    });
+  });
+
+  it("scopes direct knowledge-network sampling without changing active graph state", async () => {
+    reportGraphService.setActiveSpace("space-a");
+    reportGraphService.setActiveGraph("graph-a");
+
+    await reportGraphService.listEntitiesForGraph("space-b", "graph-b", {
+      page: 1,
+      pageSize: 2,
+      q: "舰艇",
+    });
+    expect(mocks.get).toHaveBeenLastCalledWith("/data-ingestion/report-graph/entities", {
+      headers: {
+        "x-data-ingestion-graph": "graph-b",
+        "x-data-ingestion-space": "space-b",
+      },
+      params: {
+        entity_type: undefined,
+        exclude_aligned: undefined,
+        page: 1,
+        page_size: 2,
+        q: "舰艇",
+        report_id: undefined,
+        status: undefined,
+      },
+    });
+
+    await reportGraphService.listReports({ page: 1, pageSize: 10 });
+    expect(mocks.get).toHaveBeenLastCalledWith("/data-ingestion/report-graph/reports", {
+      headers: {
+        "x-data-ingestion-graph": "graph-a",
+        "x-data-ingestion-space": "space-a",
+      },
+      params: {
+        page: 1,
+        page_size: 10,
+        q: undefined,
         status: undefined,
       },
     });

@@ -42,6 +42,8 @@ const {
   listCopilotEmbeddingModels,
   listCopilotIngestionDatasets,
   buildCopilotIngestionSample,
+  listReportGraphSources,
+  buildReportGraphCopilotSamples,
   findCopilotSynonyms,
   mergeCopilotSynonyms,
   mergeCopilotMaterial,
@@ -89,6 +91,8 @@ const {
   listCopilotEmbeddingModels: vi.fn(),
   listCopilotIngestionDatasets: vi.fn(),
   buildCopilotIngestionSample: vi.fn(),
+  listReportGraphSources: vi.fn(),
+  buildReportGraphCopilotSamples: vi.fn(),
   findCopilotSynonyms: vi.fn(),
   mergeCopilotSynonyms: vi.fn(),
   mergeCopilotMaterial: vi.fn(),
@@ -128,6 +132,21 @@ vi.mock("@/modules/knowledge-network/services/copilot-ingestion.service", () => 
   buildCopilotIngestionSample,
 }));
 
+vi.mock("@/modules/knowledge-network/services/report-graph-source.service", () => ({
+  REPORT_GRAPH_RECORD_TYPES: ["entity", "assertion", "event"],
+  REPORT_GRAPH_RECORD_TYPE_LABEL_KEYS: {
+    assertion: "knowledgeNetwork.reportGraphRecordTypeAssertion",
+    entity: "knowledgeNetwork.reportGraphRecordTypeEntity",
+    event: "knowledgeNetwork.reportGraphRecordTypeEvent",
+  },
+  EmptyReportGraphSampleError: class extends Error {
+    collectionName = "";
+    recordType = "entity";
+  },
+  listReportGraphSources,
+  buildReportGraphCopilotSamples,
+}));
+
 vi.mock("@/modules/knowledge-network/services/network.service", () => ({
   importKnowledgeNetwork,
 }));
@@ -164,6 +183,8 @@ describe("OntologyCopilotDrawer", () => {
     });
     testCopilotModelSettings.mockResolvedValue({ ok: true, latencyMs: 15 });
     listCopilotPlatformModels.mockResolvedValue({ ok: true, models: [] });
+    listReportGraphSources.mockResolvedValue([]);
+    buildReportGraphCopilotSamples.mockResolvedValue([]);
     checkCopilotIr.mockImplementation((value: unknown) =>
       Promise.resolve({
         ok: true,
@@ -2073,7 +2094,11 @@ describe("OntologyCopilotDrawer", () => {
     await waitFor(() => expect(listCopilotIngestionDatasets).toHaveBeenCalledTimes(1));
     const title = await screen.findByText(i18n.t("knowledgeNetwork.copilotIngestionTitle"));
     const modal = title.closest(".ant-modal") as HTMLElement;
-    fireEvent.mouseDown(within(modal).getByRole("combobox"));
+    fireEvent.mouseDown(
+      within(modal).getByRole("combobox", {
+        name: i18n.t("knowledgeNetwork.copilotIngestionSelect"),
+      }),
+    );
     fireEvent.click(await screen.findByText("海洋观测（10 条记录）"));
     fireEvent.click(screen.getByText(i18n.t("knowledgeNetwork.copilotIngestionRun")));
 
@@ -2083,6 +2108,61 @@ describe("OntologyCopilotDrawer", () => {
     expect(payload.dataFiles?.map((file) => file.name)).toEqual(["海洋观测.csv"]);
     expect(payload.text).toContain("海洋观测");
     await waitFor(() => expect(screen.getByDisplayValue("设备")).toBeInTheDocument());
+  });
+
+  it("generates a draft directly from selected report graph record types", async () => {
+    const source = {
+      id: "graph-taiwan",
+      name: "台海态势",
+      report_count: 2,
+      updated_at: "2026-12-22T10:00:00Z",
+    };
+    listCopilotIngestionDatasets.mockResolvedValue({
+      spaceId: "default",
+      spaceName: "默认数据空间",
+      datasets: [],
+    });
+    listReportGraphSources.mockResolvedValue([source]);
+    buildReportGraphCopilotSamples.mockResolvedValue([
+      {
+        fileName: "台海态势_entities.csv",
+        file: new File(["entity_id,name\nentity-1,军舰甲"], "台海态势_entities.csv", {
+          type: "text/csv",
+        }),
+        rows: 1,
+        columns: ["entity_id", "name"],
+        recordType: "entity",
+      },
+    ]);
+    analyzeCopilot.mockResolvedValue({ ok: true, ir, mode: "llm", warnings: [] });
+
+    render(
+      <App>
+        <OntologyCopilotDrawer onClose={() => undefined} open />
+      </App>,
+    );
+    fireEvent.click(screen.getByText(i18n.t("knowledgeNetwork.copilotIngestionOpen")));
+    await waitFor(() => expect(listReportGraphSources).toHaveBeenCalledWith("default"));
+    const title = await screen.findByText(i18n.t("knowledgeNetwork.copilotIngestionTitle"));
+    const modal = title.closest(".ant-modal") as HTMLElement;
+    fireEvent.mouseDown(
+      within(modal).getByRole("combobox", {
+        name: i18n.t("knowledgeNetwork.copilotReportGraphSelect"),
+      }),
+    );
+    fireEvent.click(await screen.findByText("台海态势（2 份报文）"));
+    fireEvent.click(screen.getByText(i18n.t("knowledgeNetwork.copilotIngestionRun")));
+
+    await waitFor(() => expect(buildReportGraphCopilotSamples).toHaveBeenCalledTimes(1));
+    expect(buildReportGraphCopilotSamples).toHaveBeenCalledWith("default", source, [
+      "entity",
+      "assertion",
+      "event",
+    ]);
+    await waitFor(() => expect(analyzeCopilot).toHaveBeenCalledTimes(1));
+    const payload = analyzeCopilot.mock.calls[0][0] as { dataFiles?: File[]; text: string };
+    expect(payload.dataFiles?.map((file) => file.name)).toEqual(["台海态势_entities.csv"]);
+    expect(payload.text).toContain("台海态势");
   });
 
   it("generates one draft from multiple selected data ingestion datasets", async () => {
@@ -2132,7 +2212,11 @@ describe("OntologyCopilotDrawer", () => {
     await waitFor(() => expect(listCopilotIngestionDatasets).toHaveBeenCalledTimes(1));
     const title = await screen.findByText(i18n.t("knowledgeNetwork.copilotIngestionTitle"));
     const modal = title.closest(".ant-modal") as HTMLElement;
-    fireEvent.mouseDown(within(modal).getByRole("combobox"));
+    fireEvent.mouseDown(
+      within(modal).getByRole("combobox", {
+        name: i18n.t("knowledgeNetwork.copilotIngestionSelect"),
+      }),
+    );
     fireEvent.click(await screen.findByText("海洋观测（10 条记录）"));
     fireEvent.click(await screen.findByText("商品（5 条记录）"));
     fireEvent.click(screen.getByText(i18n.t("knowledgeNetwork.copilotIngestionRun")));
