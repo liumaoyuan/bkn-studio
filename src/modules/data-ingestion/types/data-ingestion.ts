@@ -329,6 +329,7 @@ export interface DataIngestionPipelineTemplate {
   name: string;
   description: string;
   supported_types: string[];
+  target_dataset_types?: string[];
   steps: Array<{
     key: string;
     name: string;

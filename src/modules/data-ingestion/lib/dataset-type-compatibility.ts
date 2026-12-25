@@ -47,7 +47,10 @@ export function requiredDatasetTypeForInspections(
   return types.size > 1 ? "mixed" : null;
 }
 
-export function datasetSupportsType(dataset: DataIngestionDataset, requiredType: string | null) {
+export function datasetSupportsType(
+  dataset: Pick<DataIngestionDataset, "data_type">,
+  requiredType: string | null,
+) {
   if (!requiredType || requiredType === "mixed" || dataset.data_type === "mixed") {
     return true;
   }
@@ -55,6 +58,70 @@ export function datasetSupportsType(dataset: DataIngestionDataset, requiredType:
     return requiredType === "document" || requiredType === "media";
   }
   return dataset.data_type === requiredType;
+}
+
+export function pipelineTargetDatasetTypes(
+  template: DataIngestionPipelineTemplate | undefined,
+): string[] {
+  if (!template) {
+    return [];
+  }
+  const declared = (template.target_dataset_types ?? []).filter(Boolean);
+  if (declared.length) {
+    return [...new Set(declared)];
+  }
+
+  // Compatibility fallback for an older backend that does not yet return
+  // capability metadata. New backends supply target_dataset_types directly.
+  const inferred = [...new Set(template.supported_types.map(requiredDatasetType))];
+  return inferred.length > 1 ? ["mixed", ...inferred] : inferred;
+}
+
+export function datasetSupportsPipeline(
+  dataset: Pick<DataIngestionDataset, "data_type"> | undefined,
+  template: DataIngestionPipelineTemplate | undefined,
+) {
+  if (!dataset || !template) {
+    return true;
+  }
+  if (!dataset.data_type || dataset.data_type === "mixed") {
+    return true;
+  }
+  const targetTypes = pipelineTargetDatasetTypes(template);
+  return !targetTypes.length || targetTypes.includes(dataset.data_type);
+}
+
+export function datasetSupportsInspection(
+  dataset: Pick<DataIngestionDataset, "data_type">,
+  inspection: Pick<DataIngestionInspection, "file_type">,
+  template?: DataIngestionPipelineTemplate,
+) {
+  if (!datasetSupportsType(dataset, requiredDatasetType(inspection.file_type))) {
+    return false;
+  }
+  if (!template) {
+    return true;
+  }
+  return (
+    template.supported_types.includes(inspection.file_type) &&
+    datasetSupportsPipeline(dataset, template)
+  );
+}
+
+export function datasetSupportsInspections(
+  dataset: Pick<DataIngestionDataset, "data_type"> | undefined,
+  inspections: Array<Pick<DataIngestionInspection, "file_type"> | undefined>,
+  template?: DataIngestionPipelineTemplate,
+) {
+  const available = inspections.filter(
+    (inspection): inspection is Pick<DataIngestionInspection, "file_type"> => Boolean(inspection),
+  );
+  if (!available.length) {
+    return datasetSupportsPipeline(dataset, template);
+  }
+  return available.every((inspection) =>
+    dataset ? datasetSupportsInspection(dataset, inspection, template) : false,
+  );
 }
 
 export function isTemplateCompatibleWithInspections(

@@ -1015,6 +1015,10 @@ export const dataIngestionEnUS = {
         "The selected files require a {{type}} or mixed dataset. Other dataset types are disabled.",
       datasetTypeDisabled: "type incompatible",
       datasetTypeMixed: "mixed",
+      pipelineDatasetIncompatible:
+        "The selected pipeline cannot write to this dataset. Choose a pipeline compatible with the dataset type.",
+      pipelineDatasetDisabled: "dataset type incompatible",
+      pipelineFileTypeDisabled: "file type incompatible",
       publicationPartial:
         "{{count}} dataset publications failed automatically. Retry them from Dataset Management.",
       excelDatasetBasis: "Template dataset",
