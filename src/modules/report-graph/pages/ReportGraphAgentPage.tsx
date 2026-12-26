@@ -268,7 +268,10 @@ export function ReportGraphAgentPage() {
   }
 
   async function createGraphCollection() {
-    const values = await graphCollectionForm.validateFields();
+    const values = await graphCollectionForm.validateFields().catch(() => null);
+    if (!values) {
+      return;
+    }
     try {
       const created = await reportGraphService.createGraphCollection({
         name: values.name,

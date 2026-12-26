@@ -5,6 +5,7 @@
  * Conditions. See LICENSE for the full text.
  */
 
+import i18n from "@/app/locales/i18n";
 import type { DataIngestionDatasetRecord } from "@/modules/data-ingestion/types/data-ingestion";
 import { recordValueText } from "./record-preview";
 
@@ -174,11 +175,17 @@ export function validateEditableFieldNames(fields: EditableTableField[]) {
   fields.forEach((field, index) => {
     const name = field.name.trim();
     if (!name) {
-      errors.push(`第 ${index + 1} 个字段名不能为空`);
+      errors.push(
+        i18n.t("dataIngestion.versions.recordsManager.grid.validation.fieldNameRequired", {
+          index: index + 1,
+        }),
+      );
       return;
     }
     if (name.length > 128) {
-      errors.push(`字段名 ${name} 超过 128 个字符`);
+      errors.push(
+        i18n.t("dataIngestion.versions.recordsManager.grid.validation.fieldNameTooLong", { name }),
+      );
     }
     if (
       Array.from(name).some((character) => {
@@ -186,15 +193,26 @@ export function validateEditableFieldNames(fields: EditableTableField[]) {
         return code < 32 || code === 127;
       })
     ) {
-      errors.push(`字段名 ${name} 包含换行或控制字符`);
+      errors.push(
+        i18n.t("dataIngestion.versions.recordsManager.grid.validation.fieldNameControlChars", {
+          name,
+        }),
+      );
     }
     if (isReservedTableField(name)) {
-      errors.push(`${name} 是系统保留字段名`);
+      errors.push(
+        i18n.t("dataIngestion.versions.recordsManager.grid.validation.fieldNameReserved", { name }),
+      );
     }
     const folded = name.toLocaleLowerCase();
     const previous = seen.get(folded);
     if (previous) {
-      errors.push(`字段名重复：${name} 与 ${previous}`);
+      errors.push(
+        i18n.t("dataIngestion.versions.recordsManager.grid.validation.fieldNameDuplicate", {
+          name,
+          previous,
+        }),
+      );
     } else {
       seen.set(folded, name);
     }
@@ -244,7 +262,11 @@ export function normalizeEditableValue(
 ): EditableValueResult {
   if (isEmpty(rawValue)) {
     if (field.primaryKey || !field.nullable) {
-      return { error: `${field.name} 不能为空` };
+      return {
+        error: i18n.t("dataIngestion.versions.recordsManager.grid.validation.required", {
+          field: field.name,
+        }),
+      };
     }
     return { value: field.dataType === "string" ? "" : null };
   }
@@ -253,33 +275,53 @@ export function normalizeEditableValue(
   if (type === "integer") {
     const text = String(rawValue).trim().replace(/,/g, "");
     if (!/^[+-]?\d+$/.test(text)) {
-      return { error: `${field.name} 必须是整数` };
+      return {
+        error: i18n.t("dataIngestion.versions.recordsManager.grid.validation.integer", {
+          field: field.name,
+        }),
+      };
     }
     value = Number.parseInt(text, 10);
   } else if (type === "number") {
     const text = String(rawValue).trim().replace(/,/g, "");
     const parsed = Number(text);
     if (!text || !Number.isFinite(parsed)) {
-      return { error: `${field.name} 必须是有限数字` };
+      return {
+        error: i18n.t("dataIngestion.versions.recordsManager.grid.validation.finiteNumber", {
+          field: field.name,
+        }),
+      };
     }
     value = parsed;
   } else if (type === "boolean") {
     const parsed = normalizeBoolean(rawValue);
     if (parsed === undefined) {
-      return { error: `${field.name} 必须是布尔值` };
+      return {
+        error: i18n.t("dataIngestion.versions.recordsManager.grid.validation.boolean", {
+          field: field.name,
+        }),
+      };
     }
     value = parsed;
   } else if (type === "date") {
     const text = String(rawValue).trim().replaceAll("/", "-").replaceAll(".", "-");
     if (!validDate(text)) {
-      return { error: `${field.name} 必须是日期格式 YYYY-MM-DD` };
+      return {
+        error: i18n.t("dataIngestion.versions.recordsManager.grid.validation.date", {
+          field: field.name,
+        }),
+      };
     }
     value = text;
   } else if (type === "datetime") {
     const text = String(rawValue);
     const normalized = normalizeDateTime(text);
     if (!normalized) {
-      return { error: `${field.name} 必须是日期时间格式` };
+      return {
+        error: i18n.t("dataIngestion.versions.recordsManager.grid.validation.datetime", {
+          field: field.name,
+        }),
+      };
     }
     value = normalized;
   } else if (["json", "object", "array"].includes(type)) {
@@ -288,19 +330,35 @@ export function normalizeEditableValue(
       try {
         parsed = JSON.parse(rawValue);
       } catch {
-        return { error: `${field.name} 必须是合法 JSON` };
+        return {
+          error: i18n.t("dataIngestion.versions.recordsManager.grid.validation.validJson", {
+            field: field.name,
+          }),
+        };
       }
     }
     if (type === "object" && (!parsed || typeof parsed !== "object" || Array.isArray(parsed))) {
-      return { error: `${field.name} 必须是 JSON 对象` };
+      return {
+        error: i18n.t("dataIngestion.versions.recordsManager.grid.validation.jsonObject", {
+          field: field.name,
+        }),
+      };
     }
     if (type === "array" && !Array.isArray(parsed)) {
-      return { error: `${field.name} 必须是 JSON 数组` };
+      return {
+        error: i18n.t("dataIngestion.versions.recordsManager.grid.validation.jsonArray", {
+          field: field.name,
+        }),
+      };
     }
     value = parsed;
   } else if (type === "string") {
     if (rawValue && typeof rawValue === "object") {
-      return { error: `${field.name} 必须是文本` };
+      return {
+        error: i18n.t("dataIngestion.versions.recordsManager.grid.validation.text", {
+          field: field.name,
+        }),
+      };
     }
     value = String(rawValue);
   }
@@ -310,8 +368,14 @@ export function normalizeEditableValue(
         String(allowed).trim().toLocaleLowerCase() === String(value).trim().toLocaleLowerCase(),
     );
     if (!matched) {
+      const separator = i18n.t(
+        "dataIngestion.versions.recordsManager.grid.validation.enumSeparator",
+      );
       return {
-        error: `${field.name} 只能取允许值：${field.enumValues.join("、")}`,
+        error: i18n.t("dataIngestion.versions.recordsManager.grid.validation.enumValue", {
+          field: field.name,
+          values: field.enumValues.join(separator),
+        }),
       };
     }
   }
@@ -326,7 +390,12 @@ export function validateEditableTableRows(rows: EditableTableRow[], fields: Edit
     for (const field of fields) {
       const result = normalizeEditableValue(field, row.payload[field.name]);
       if (result.error) {
-        errors.push(`记录 ${row.stableRecordId || row.recordId}: ${result.error}`);
+        errors.push(
+          i18n.t("dataIngestion.versions.recordsManager.grid.validation.record", {
+            record: row.stableRecordId || row.recordId,
+            error: result.error,
+          }),
+        );
       } else {
         payload[field.name] = result.value;
       }
@@ -341,12 +410,21 @@ export function validateEditableTableRows(rows: EditableTableRow[], fields: Edit
         .map((field) => recordValueText(row.payload[field.name]).trim())
         .join("\u0000");
       if (!key.replaceAll("\u0000", "")) {
-        errors.push(`记录 ${row.stableRecordId || row.recordId} 的业务主键为空`);
+        errors.push(
+          i18n.t("dataIngestion.versions.recordsManager.grid.validation.primaryKeyEmpty", {
+            record: row.stableRecordId || row.recordId,
+          }),
+        );
         continue;
       }
       const previous = seen.get(key);
       if (previous) {
-        errors.push(`业务主键 ${key.replaceAll("\u0000", ", ")} 与记录 ${previous} 冲突`);
+        errors.push(
+          i18n.t("dataIngestion.versions.recordsManager.grid.validation.primaryKeyConflict", {
+            key: key.replaceAll("\u0000", ", "),
+            record: previous,
+          }),
+        );
       } else {
         seen.set(key, row.stableRecordId || row.recordId);
       }

@@ -31,7 +31,7 @@ vi.mock("react-i18next", () => ({
       };
       return Object.entries(values ?? {}).reduce(
         (text, [name, value]) => text.replace(`{{${name}}}`, String(value)),
-        labels[key] ?? key,
+        labels[key] ?? (typeof values?.defaultValue === "string" ? values.defaultValue : key),
       );
     },
   }),

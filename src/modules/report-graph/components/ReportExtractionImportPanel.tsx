@@ -362,7 +362,9 @@ export function ReportExtractionImportPanel({
   const [rulesDrawerOpen, setRulesDrawerOpen] = useState(false);
   const [mappingOpen, setMappingOpen] = useState(false);
   const [mappingPattern, setMappingPattern] = useState<MappingPattern>("activity_record");
-  const [mappingName, setMappingName] = useState("通用军事表格映射规则");
+  const [mappingName, setMappingName] = useState(() =>
+    t("dataIngestion.reportExtractionModes.noAgent.mappingDefaultName"),
+  );
   const [mappingSheet, setMappingSheet] = useState("");
   const [mappingHeaderRow, setMappingHeaderRow] = useState(1);
   const [mappingValues, setMappingValues] = useState<Partial<Record<MappingRole, string>>>({});
@@ -1901,7 +1903,8 @@ export function ReportExtractionImportPanel({
               >
                 <Space direction="vertical" size={4}>
                   <Typography.Text>
-                    Batch ID：<Typography.Text code>{result.batch_id}</Typography.Text>
+                    {t("reportGraph.batchId")}：
+                    <Typography.Text code>{result.batch_id}</Typography.Text>
                   </Typography.Text>
                   <Typography.Text>
                     {t("dataIngestion.reportExtractionModes.noAgent.queueBoundary", {
@@ -1919,7 +1922,12 @@ export function ReportExtractionImportPanel({
                   ) : null}
                   {result.items.map((item) => (
                     <Space key={`${item.index}-${item.filename}`} wrap>
-                      <Tag color={item.status === "accepted" ? "green" : "red"}>{item.status}</Tag>
+                      <Tag color={item.status === "accepted" ? "green" : "red"}>
+                        {t(
+                          `dataIngestion.reportExtractionModes.noAgent.resultStatuses.${item.status}`,
+                          { defaultValue: item.status },
+                        )}
+                      </Tag>
                       <Typography.Text>{item.filename}</Typography.Text>
                       {item.run_id ? <Typography.Text code>{item.run_id}</Typography.Text> : null}
                       {item.rule ? (

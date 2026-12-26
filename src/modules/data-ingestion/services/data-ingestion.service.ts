@@ -7,6 +7,7 @@
 
 import type { AxiosRequestConfig } from "axios";
 
+import i18n from "@/app/locales/i18n";
 import { http } from "@/framework/request/http";
 import { getRuntimeConfig } from "@/framework/runtime/config";
 import {
@@ -155,7 +156,7 @@ function scopedConfig(config: AxiosRequestConfig = {}): AxiosRequestConfig {
       ? window.localStorage.getItem(ACTIVE_SPACE_STORAGE_KEY) || ""
       : "");
   if (!spaceId) {
-    throw new Error("请选择数据空间");
+    throw new Error(i18n.t("dataIngestion.errors.selectSpace"));
   }
   return {
     ...config,
@@ -197,7 +198,7 @@ async function openAgentStream(path: string, init: RequestInit, retry = true): P
       ? window.localStorage.getItem(ACTIVE_SPACE_STORAGE_KEY) || ""
       : "");
   if (!spaceId) {
-    throw new Error("请选择数据空间");
+    throw new Error(i18n.t("dataIngestion.errors.selectSpace"));
   }
   const runtimeConfig = getRuntimeConfig();
   const token = runtimeConfig.auth.tokenManager.getAccessToken();
@@ -244,7 +245,7 @@ async function openAgentStream(path: string, init: RequestInit, retry = true): P
 
 async function* readAgentStream(response: Response): AsyncGenerator<DataIngestionAgentStreamEvent> {
   if (!response.body) {
-    throw new Error("流式响应不可用");
+    throw new Error(i18n.t("dataIngestion.errors.streamUnavailable"));
   }
   const reader = response.body.getReader();
   const decoder = new TextDecoder();
@@ -303,7 +304,7 @@ async function consumeAgentStream(
       session = eventSession as DataIngestionAgentSessionDetail;
     }
     if (event.type === "error") {
-      error = readableMessage(event.message) || "Agent 执行失败";
+      error = readableMessage(event.message) || i18n.t("dataIngestion.errors.agentFailed");
     }
   }
   return { error, session };

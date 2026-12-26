@@ -329,7 +329,7 @@ function McpToolList({
       >
         {selected ? (
           <Descriptions bordered column={1} size="small">
-            <Descriptions.Item label={t("dataIngestion.agent.description")}>
+            <Descriptions.Item label={t("dataIngestion.agent.fieldDescription")}>
               {selected.description || "-"}
             </Descriptions.Item>
             <Descriptions.Item label={t("dataIngestion.agent.technicalName")}>

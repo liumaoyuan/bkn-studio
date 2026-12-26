@@ -8,6 +8,7 @@
 import { fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 
+import "@/app/locales/i18n";
 import { ReportGraphGraph } from "@/modules/report-graph/components/ReportGraphGraph";
 import { DEFAULT_TEMPORAL_CONTEXT } from "@/modules/report-graph/scenes/temporal";
 
@@ -271,7 +272,7 @@ describe("ReportGraphGraph", () => {
     fireEvent.click(screen.getByRole("button", { name: "显示孤立节点（1）" }));
     expect(screen.getByText("第4支队")).toBeInTheDocument();
     const thirdFleet = screen.getByText("第3支队");
-    const graph = screen.getByLabelText("Report graph neighborhood");
+    const graph = screen.getByLabelText("报图文关系邻域图");
     fireEvent.pointerDown(thirdFleet, {
       clientX: 100,
       clientY: 100,
@@ -308,7 +309,7 @@ describe("ReportGraphGraph", () => {
     );
 
     const node = screen.getByText("东海舰队");
-    const graph = screen.getByLabelText("Report graph neighborhood");
+    const graph = screen.getByLabelText("报图文关系邻域图");
     fireEvent.pointerDown(node, {
       clientX: 100,
       clientY: 100,
@@ -616,6 +617,6 @@ describe("ReportGraphGraph", () => {
     );
 
     expect(container.querySelector('path[data-validity="expired"]')).toBeInTheDocument();
-    expect(screen.getByText(/1 evidence/)).toBeInTheDocument();
+    expect(screen.getByText(/1 条证据/)).toBeInTheDocument();
   });
 });

@@ -8,6 +8,7 @@
 import { Card, Space, Table, Tag, Typography, type TableColumnsType } from "antd";
 import { useTranslation } from "react-i18next";
 
+import { sourceStanceLabel } from "@/modules/report-graph/scenes/display-labels";
 import type { AssertionView } from "@/modules/report-graph/types/report-graph";
 
 type SourceClaimsPanelProps = {
@@ -27,7 +28,7 @@ export function SourceClaimsPanel({
   page,
   total,
 }: SourceClaimsPanelProps) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const columns: TableColumnsType<AssertionView> = [
     {
       title: t("reportGraph.sourceClaims.source"),
@@ -37,7 +38,11 @@ export function SourceClaimsPanel({
           <Typography.Text strong>
             {assertion.reported_source || assertion.subject_name || assertion.id.slice(0, 10)}
           </Typography.Text>
-          <Typography.Text type="secondary">{assertion.source_stance || "—"}</Typography.Text>
+          <Typography.Text type="secondary">
+            {assertion.source_stance
+              ? sourceStanceLabel(assertion.source_stance, i18n.language || "zh-CN")
+              : "—"}
+          </Typography.Text>
         </Space>
       ),
     },
@@ -55,7 +60,16 @@ export function SourceClaimsPanel({
       title: t("reportGraph.sourceClaims.status"),
       key: "status",
       width: 130,
-      render: (_, assertion) => <Tag>{assertion.status || "—"}</Tag>,
+      render: (_, assertion) =>
+        assertion.status ? (
+          <Tag>
+            {t(`reportGraph.status.${assertion.status}`, {
+              defaultValue: assertion.status,
+            })}
+          </Tag>
+        ) : (
+          "—"
+        ),
     },
     {
       title: t("reportGraph.sourceClaims.adoption"),

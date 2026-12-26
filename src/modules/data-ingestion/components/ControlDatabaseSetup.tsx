@@ -93,8 +93,11 @@ export function ControlDatabaseSetup({
     },
   ];
 
-  async function readForm(): Promise<DataIngestionControlDatabaseRequest> {
-    const values = await form.validateFields();
+  async function readForm(): Promise<DataIngestionControlDatabaseRequest | null> {
+    const values = await form.validateFields().catch(() => null);
+    if (!values) {
+      return null;
+    }
     return {
       database_url: buildControlDatabaseConnectionUrl(
         {
@@ -112,11 +115,15 @@ export function ControlDatabaseSetup({
   }
 
   async function testConnection() {
+    const request = await readForm();
+    if (!request) {
+      return;
+    }
     setTesting(true);
     setOperationError("");
     setTestResult(null);
     try {
-      const result = await dataIngestionService.testControlDatabase(await readForm());
+      const result = await dataIngestionService.testControlDatabase(request);
       setTestResult(result);
       message.success(t("dataIngestion.controlDatabase.testPassed"));
     } catch (error) {
@@ -131,24 +138,13 @@ export function ControlDatabaseSetup({
   }
 
   async function initializeDatabase() {
+    const request = await readForm();
+    if (!request) {
+      return;
+    }
     setInitializing(true);
     setOperationError("");
     try {
-      const values = await form.validateFields();
-      const request = {
-        database_url: buildControlDatabaseConnectionUrl(
-          {
-            databaseName: values.database_name,
-            host: values.host,
-            password: values.password || "",
-            port: values.port,
-            username: values.username,
-          },
-          values.database_type,
-        ),
-        create_database: values.create_database,
-        bootstrap_database_url: values.bootstrap_database_url?.trim() || undefined,
-      };
       const nextStatus = await dataIngestionService.configureControlDatabase(request);
       try {
         const spaces = await dataIngestionService.listDataSpaces();

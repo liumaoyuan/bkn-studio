@@ -339,7 +339,10 @@ export function ReportExtractionRulesPanel({
         `${adapterDraftProfile.name}-${suffix}-adapter-rule.yaml`,
         { type: "application/yaml" },
       );
-      await reportGraphService.uploadRule(file, `${adapterDraftProfile.name}（适配器草稿）`, {
+      const draftName = t("reportGraph.rules.adapterDraftName", {
+        name: adapterDraftProfile.name,
+      });
+      await reportGraphService.uploadRule(file, draftName, {
         confirmedAdapterDraft: true,
         sourceRuleProfileId: adapterDraftProfile.id,
         ruleMode: "agent",

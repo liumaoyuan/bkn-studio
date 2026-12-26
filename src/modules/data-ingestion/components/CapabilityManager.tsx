@@ -108,7 +108,10 @@ export function CustomMcpToolManager({
   }
 
   async function save() {
-    const values = await form.validateFields();
+    const values = await form.validateFields().catch(() => null);
+    if (!values) {
+      return;
+    }
     let headers: Record<string, string> = {};
     try {
       headers = JSON.parse(values.headers || "{}") as Record<string, string>;
@@ -190,7 +193,7 @@ export function CustomMcpToolManager({
           {
             dataIndex: "description",
             key: "description",
-            title: t("dataIngestion.agent.description"),
+            title: t("dataIngestion.agent.fieldDescription"),
           },
           {
             key: "type",
@@ -251,7 +254,7 @@ export function CustomMcpToolManager({
           >
             <Input />
           </Form.Item>
-          <Form.Item label={t("dataIngestion.agent.description")} name="description">
+          <Form.Item label={t("dataIngestion.agent.fieldDescription")} name="description">
             <Input.TextArea rows={2} />
           </Form.Item>
           <Space.Compact block>
@@ -321,7 +324,10 @@ export function CustomSkillManager({
   }
 
   async function save() {
-    const values = await form.validateFields();
+    const values = await form.validateFields().catch(() => null);
+    if (!values) {
+      return;
+    }
     setSaving(true);
     try {
       if (editing) {
@@ -373,7 +379,7 @@ export function CustomSkillManager({
           {
             dataIndex: "description",
             key: "description",
-            title: t("dataIngestion.agent.description"),
+            title: t("dataIngestion.agent.fieldDescription"),
           },
           {
             dataIndex: "enabled",
@@ -442,7 +448,7 @@ export function CustomSkillManager({
           >
             <Input />
           </Form.Item>
-          <Form.Item label={t("dataIngestion.agent.description")} name="description">
+          <Form.Item label={t("dataIngestion.agent.fieldDescription")} name="description">
             <Input />
           </Form.Item>
           <Form.Item

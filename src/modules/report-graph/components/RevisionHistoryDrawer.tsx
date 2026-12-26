@@ -138,8 +138,20 @@ export function RevisionHistoryDrawer({
                           number: revision.revision_no,
                         })}
                       </Tag>
-                      <Tag>{revision.change_type || "—"}</Tag>
-                      <Tag>{revision.status || "—"}</Tag>
+                      <Tag>
+                        {revision.change_type
+                          ? t(`reportGraph.revisions.changeTypes.${revision.change_type}`, {
+                              defaultValue: revision.change_type,
+                            })
+                          : "—"}
+                      </Tag>
+                      <Tag>
+                        {revision.status
+                          ? t(`reportGraph.revisions.statuses.${revision.status}`, {
+                              defaultValue: revision.status,
+                            })
+                          : "—"}
+                      </Tag>
                       <Typography.Text type="secondary">
                         {dayjs(revision.asserted_at).format("YYYY-MM-DD HH:mm")}
                       </Typography.Text>

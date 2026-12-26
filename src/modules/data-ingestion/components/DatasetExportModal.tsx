@@ -201,7 +201,7 @@ export function DatasetExportModal({
             />
           </Form.Item>
           <Space align="start" size={24} wrap>
-            <Form.Item label="导出范围">
+            <Form.Item label={t("dataIngestion.export.scopeLabel")}>
               <Select
                 onChange={(value) => {
                   setProfile(value);
@@ -209,12 +209,18 @@ export function DatasetExportModal({
                   if (value === "clean") setIncludeRaw(false);
                 }}
                 options={[
-                  { label: "clean · 仅业务字段", value: "clean" },
                   {
-                    label: "clean_with_provenance · 业务字段与指定溯源",
+                    label: t("dataIngestion.export.scopeClean"),
+                    value: "clean",
+                  },
+                  {
+                    label: t("dataIngestion.export.scopeCleanWithProvenance"),
                     value: "clean_with_provenance",
                   },
-                  { label: "archive · 完整原始归档", value: "archive" },
+                  {
+                    label: t("dataIngestion.export.scopeArchive"),
+                    value: "archive",
+                  },
                 ]}
                 style={{ width: 330 }}
                 value={profile}
@@ -253,7 +259,7 @@ export function DatasetExportModal({
             </Form.Item>
           </Space>
           {profile === "clean_with_provenance" ? (
-            <Form.Item label="溯源字段（与业务数据分文件存放）">
+            <Form.Item label={t("dataIngestion.export.provenanceFields")}>
               <Select
                 mode="multiple"
                 onChange={(values) => setProvenanceFields(values.map(String))}
@@ -261,7 +267,7 @@ export function DatasetExportModal({
                   label: field,
                   value: field,
                 }))}
-                placeholder="可不选择；业务字段始终只保留清洗结果"
+                placeholder={t("dataIngestion.export.provenancePlaceholder")}
                 value={provenanceFields}
               />
             </Form.Item>
@@ -274,7 +280,7 @@ export function DatasetExportModal({
         <Table<DataIngestionExportTask>
           columns={[
             {
-              title: "范围",
+              title: t("dataIngestion.export.scope"),
               dataIndex: "profile",
               key: "profile",
               width: 180,
@@ -282,7 +288,12 @@ export function DatasetExportModal({
                 <Space direction="vertical" size={0}>
                   <Tag>{value || "legacy"}</Tag>
                   <Text type="secondary">
-                    {`${task.business_field_count || 0} 个业务字段${task.includes_metadata ? " · 含元数据" : ""}`}
+                    {t("dataIngestion.export.scopeSummary", {
+                      count: task.business_field_count || 0,
+                      metadata: task.includes_metadata
+                        ? t("dataIngestion.export.includesMetadata")
+                        : "",
+                    })}
                   </Text>
                 </Space>
               ),

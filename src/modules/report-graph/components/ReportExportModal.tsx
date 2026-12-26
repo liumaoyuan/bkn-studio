@@ -403,7 +403,7 @@ export function ReportExportModal({
               allowClear
               onChange={(value) => setReviewStatus(String(value || ""))}
               options={["pending", "approved", "rejected"].map((value) => ({
-                label: value,
+                label: t(`reportGraph.status.${value}`, { defaultValue: value }),
                 value,
               }))}
               placeholder={t("reportGraph.export.reviewStatus")}

@@ -107,7 +107,10 @@ export function EventReplacementModal({
     if (!event) {
       return;
     }
-    const values = await form.validateFields();
+    const values = await form.validateFields().catch(() => null);
+    if (!values) {
+      return;
+    }
     setSubmitting(true);
     try {
       await reportGraphService.replaceEvent({

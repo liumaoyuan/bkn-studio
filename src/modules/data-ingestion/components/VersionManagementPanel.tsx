@@ -1018,7 +1018,11 @@ export function VersionManagementPanel({
                 v{detailRow.version_number}
               </Descriptions.Item>
               <Descriptions.Item label={t("dataIngestion.runs.status")}>
-                <Tag color={statusColor(detailRow.status)}>{detailRow.status}</Tag>
+                <Tag color={statusColor(detailRow.status)}>
+                  {t(`dataIngestion.status.${detailRow.status}`, {
+                    defaultValue: detailRow.status,
+                  })}
+                </Tag>
               </Descriptions.Item>
               <Descriptions.Item label={t("dataIngestion.versions.pipeline")}>
                 {templateLabel(detailRow.template_code)}
@@ -1210,7 +1214,7 @@ export function VersionManagementPanel({
             <Input.TextArea
               maxLength={1000}
               onChange={(event) => setRestoreReason(event.target.value)}
-              placeholder={t("dataIngestion.versions.restoreReason")}
+              placeholder={t("dataIngestion.versions.restoreReasonRequiredPlaceholder")}
               rows={3}
               value={restoreReason}
             />

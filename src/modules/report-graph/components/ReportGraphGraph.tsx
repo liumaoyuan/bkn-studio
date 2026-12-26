@@ -647,20 +647,28 @@ export function ReportGraphGraph({
 
   return (
     <div className={styles.graphShell}>
-      <div className={styles.graphToolbar} aria-label="图谱缩放工具">
-        <button aria-label="放大图谱" type="button" onClick={() => zoomBy(1.2)}>
+      <div className={styles.graphToolbar} aria-label={t("reportGraph.graph.toolbarLabel")}>
+        <button
+          aria-label={t("reportGraph.graph.zoomIn")}
+          type="button"
+          onClick={() => zoomBy(1.2)}
+        >
           +
         </button>
-        <button aria-label="缩小图谱" type="button" onClick={() => zoomBy(1 / 1.2)}>
+        <button
+          aria-label={t("reportGraph.graph.zoomOut")}
+          type="button"
+          onClick={() => zoomBy(1 / 1.2)}
+        >
           −
         </button>
         <button
-          aria-label="适应全部图谱节点"
+          aria-label={t("reportGraph.graph.fitAllNodes")}
           className={styles.labelToggle}
           type="button"
           onClick={fitView}
         >
-          适应全图
+          {t("reportGraph.graph.fitView")}
         </button>
         {denseGraph ? (
           <button
@@ -669,7 +677,9 @@ export function ReportGraphGraph({
             type="button"
             onClick={() => setShowAllLabels((current) => !current)}
           >
-            {showAllLabels ? "精简名称" : "显示全部名称"}
+            {showAllLabels
+              ? t("reportGraph.graph.compactLabels")
+              : t("reportGraph.graph.showAllNames")}
           </button>
         ) : null}
         {isolatedCount ? (
@@ -679,7 +689,9 @@ export function ReportGraphGraph({
             type="button"
             onClick={() => setShowIsolatedNodes((current) => !current)}
           >
-            {showIsolatedNodes ? "隐藏孤立节点" : `显示孤立节点（${isolatedCount}）`}
+            {showIsolatedNodes
+              ? t("reportGraph.graph.hideIsolated")
+              : t("reportGraph.graph.showIsolated", { count: isolatedCount })}
           </button>
         ) : null}
         <button
@@ -690,12 +702,12 @@ export function ReportGraphGraph({
             setView({ x: 0, y: 0, zoom: 1 });
           }}
         >
-          重置布局
+          {t("reportGraph.graph.resetLayout")}
         </button>
       </div>
       <svg
         ref={svgRef}
-        aria-label="Report graph neighborhood"
+        aria-label={t("reportGraph.graph.canvasLabel")}
         preserveAspectRatio="xMidYMid meet"
         className={`${styles.graph} ${evidenceOverviewLayout ? styles.evidenceGraph : ""} ${
           denseGraph ? styles.denseGraph : ""
@@ -718,13 +730,13 @@ export function ReportGraphGraph({
               <rect x={20} y={198} width={860} height={174} rx={12} />
               <rect x={20} y={374} width={860} height={156} rx={12} />
               <text x={34} y={38}>
-                原文证据与报文块
+                {t("reportGraph.graph.evidenceLane")}
               </text>
               <text x={34} y={216}>
-                关系事实
+                {t("reportGraph.graph.relationLane")}
               </text>
               <text x={34} y={392}>
-                实体与事件
+                {t("reportGraph.graph.entityLane")}
               </text>
             </g>
           ) : null}
@@ -783,14 +795,14 @@ export function ReportGraphGraph({
                   >
                     <title>
                       {edge.label} · {edge.confidence.toFixed(2)} · {edge.modality} ·{" "}
-                      {validityText || "no time"}
+                      {validityText || t("reportGraph.graph.edgeNoTime")}
                       {temporalState ? ` · ${temporalState}` : ""}
                       {edge.evidence_ids?.length === 1
-                        ? " · 1 evidence"
+                        ? ` · ${t("reportGraph.graph.edgeOneEvidence")}`
                         : edge.evidence_ids?.length
-                          ? " · evidence available"
+                          ? ` · ${t("reportGraph.graph.edgeEvidenceAvailable")}`
                           : edge.assertion_id
-                            ? " · evidence available from relation detail"
+                            ? ` · ${t("reportGraph.graph.edgeEvidenceFromDetail")}`
                             : ""}
                     </title>
                   </path>
@@ -860,7 +872,9 @@ export function ReportGraphGraph({
                   className={`${styles.node} ${degree === 0 ? styles.nodeIsolated : ""} ${
                     hoveredNodeId ? (related ? styles.nodeRelated : styles.nodeDimmed) : ""
                   }`}
-                  aria-label={`节点：${node.label}`}
+                  aria-label={t("reportGraph.graph.nodeLabel", {
+                    label: node.label,
+                  })}
                   data-root={isRoot || undefined}
                   key={node.id}
                   onPointerDown={(event) => beginNodeDrag(node, event)}
@@ -912,7 +926,12 @@ export function ReportGraphGraph({
                     </>
                   ) : null}
                   {nodeDerivedStates.map((state, derivedIndex) => {
-                    const label = truncateLabel(`推导 · ${state.state_type || state.title}`, 18);
+                    const label = truncateLabel(
+                      t("reportGraph.graph.derivedPrefix", {
+                        title: state.state_type || state.title,
+                      }),
+                      18,
+                    );
                     const width = Math.max(86, Math.min(220, label.length * 11 + 22));
                     const y = derivedStartY + (labelAbove ? 1 : -1) * derivedIndex * 21;
                     return (
@@ -936,7 +955,11 @@ export function ReportGraphGraph({
                           {label}
                         </text>
                         <title>
-                          {state.title} · {state.explanation} · 规则 {state.rule_version}
+                          {t("reportGraph.graph.derivedTitle", {
+                            title: state.title,
+                            explanation: state.explanation,
+                            version: state.rule_version,
+                          })}
                         </title>
                       </g>
                     );
@@ -958,27 +981,35 @@ export function ReportGraphGraph({
               x={VIEW_WIDTH / 2}
               y={VIEW_HEIGHT / 2}
             >
-              当前时间没有有效关系，可显示孤立节点查看实体
+              {t("reportGraph.graph.emptyTemporal")}
             </text>
           ) : null}
         </g>
       </svg>
       <div className={styles.graphHint}>
-        拖动节点或空白区域 · 滚轮缩放 · 点击名称或节点查看详情 · 视口内显示 {viewportNodes.length}/
-        {displayNodes.length} 个节点
+        {t("reportGraph.graph.hintDrag", {
+          visible: viewportNodes.length,
+          total: displayNodes.length,
+        })}
         {evidenceOverviewLayout
-          ? " · 证据链按原文证据 → 关系事实 → 实体与事件分层显示 · 证据和原文名称悬停展开"
+          ? ` · ${t("reportGraph.graph.hintEvidenceOverview")}`
           : denseGraph
-            ? " · 悬停名称可展开完整内容"
+            ? ` · ${t("reportGraph.graph.hintDense")}`
             : ""}
         {temporalHint ? ` · ${temporalHint}` : ""}
         {visibleDerivedStates.length
-          ? ` · 推导状态 ${visibleDerivedStates.length} 个（紫色虚线，非抽取关系）`
+          ? ` · ${t("reportGraph.graph.hintDerived", {
+              count: visibleDerivedStates.length,
+            })}`
           : ""}
         {isolatedCount
           ? showIsolatedNodes
-            ? ` · 孤立节点 ${isolatedCount} 个`
-            : ` · 已隐藏孤立节点 ${isolatedCount} 个`
+            ? ` · ${t("reportGraph.graph.hintIsolated", {
+                count: isolatedCount,
+              })}`
+            : ` · ${t("reportGraph.graph.hintIsolatedHidden", {
+                count: isolatedCount,
+              })}`
           : ""}
       </div>
     </div>

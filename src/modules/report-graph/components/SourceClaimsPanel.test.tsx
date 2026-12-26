@@ -10,6 +10,7 @@ import { describe, expect, it, vi } from "vitest";
 
 vi.mock("react-i18next", () => ({
   useTranslation: () => ({
+    i18n: { language: "zh-CN" },
     t: (key: string, values?: Record<string, unknown>) => {
       const labels: Record<string, string> = {
         "reportGraph.sourceClaims.title": "Source claims",

@@ -10,6 +10,7 @@ import { Alert, Button, Divider, Input, Select, Space, Tag, Typography } from "a
 import { useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 
+import i18n from "@/app/locales/i18n";
 import { useAppServices } from "@/framework/context/use-app-services";
 import { extractRequestErrorMessage } from "@/framework/request/error-message";
 import { dataIngestionService } from "@/modules/data-ingestion/services/data-ingestion.service";
@@ -105,7 +106,7 @@ function parseJsonObject(value: string, label: string): Record<string, unknown> 
   }
   const parsed = JSON.parse(value) as unknown;
   if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
-    throw new Error(`${label}必须是 JSON 对象`);
+    throw new Error(i18n.t("dataIngestion.structuredProfile.mustBeJsonObject", { label }));
   }
   return parsed as Record<string, unknown>;
 }
@@ -121,7 +122,7 @@ function parseJsonArray(value: string, label: string): Array<Record<string, unkn
   }
   const parsed = JSON.parse(value) as unknown;
   if (!Array.isArray(parsed)) {
-    throw new Error(`${label}必须是 JSON 数组`);
+    throw new Error(i18n.t("dataIngestion.structuredProfile.mustBeJsonArray", { label }));
   }
   return parsed
     .filter((item): item is Record<string, unknown> =>
@@ -346,7 +347,7 @@ export function StructuredParseProfilePanel({
       let saved: DataIngestionStructuredProfile;
       if (copy && selectedId) {
         saved = await dataIngestionService.copyStructuredProfile(selectedId, {
-          name: `${resolvedName} 副本`,
+          name: `${resolvedName} ${t("dataIngestion.structuredProfile.copySuffix")}`,
           description,
           version: profileVersion || 0,
         });
@@ -576,36 +577,45 @@ export function StructuredParseProfilePanel({
           value={config.missing_collection_strategy}
         />
         <Select
+          aria-label={t("dataIngestion.structuredProfile.namespaceStrategy")}
           onChange={(value) => updateConfig({ namespace_strategy: value })}
           options={[
-            { label: "URI prefix", value: "uri_prefix" },
-            { label: "Local name", value: "local" },
+            {
+              label: t("dataIngestion.structuredProfile.namespaceUriPrefix"),
+              value: "uri_prefix",
+            },
+            {
+              label: t("dataIngestion.structuredProfile.namespaceLocalName"),
+              value: "local",
+            },
           ]}
           style={{ width: 170 }}
           value={config.namespace_strategy}
         />
         <Select
+          aria-label={t("dataIngestion.structuredProfile.schemaEvolutionStrategy")}
           onChange={(value) => updateConfig({ schema_evolution_strategy: value })}
           options={[
-            { label: "Union", value: "union" },
-            { label: "Strict", value: "strict" },
-            { label: "New table", value: "new_table" },
+            { label: t("dataIngestion.structuredProfile.evolutionUnion"), value: "union" },
+            { label: t("dataIngestion.structuredProfile.evolutionStrict"), value: "strict" },
+            { label: t("dataIngestion.structuredProfile.evolutionNewTable"), value: "new_table" },
           ]}
           style={{ width: 180 }}
           value={config.schema_evolution_strategy}
         />
         <Select
+          aria-label={t("dataIngestion.structuredProfile.tableMatchStrategy")}
           onChange={(value) => updateConfig({ table_match_strategy: value })}
           options={[
-            { label: "Schema", value: "schema" },
-            { label: "Explicit", value: "explicit" },
+            { label: t("dataIngestion.structuredProfile.matchSchema"), value: "schema" },
+            { label: t("dataIngestion.structuredProfile.matchExplicit"), value: "explicit" },
           ]}
           style={{ width: 160 }}
           value={config.table_match_strategy}
         />
         {config.table_match_strategy === "explicit" ? (
           <Input
-            addonBefore="target_table_id"
+            addonBefore={t("dataIngestion.structuredProfile.targetTableId")}
             onChange={(event) => updateConfig({ target_table_id: event.target.value.trim() })}
             style={{ width: 260 }}
             value={config.target_table_id}

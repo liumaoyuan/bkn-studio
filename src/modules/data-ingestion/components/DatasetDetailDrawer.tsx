@@ -1094,7 +1094,11 @@ export function DatasetDetailDrawer({
       <Space direction="vertical" size={16} style={{ width: "100%" }}>
         <Descriptions bordered column={2} size="small">
           <Descriptions.Item label={t("dataIngestion.contract.status")}>
-            <Tag color={statusColor(publication.status)}>{publication.status}</Tag>
+            <Tag color={statusColor(publication.status)}>
+              {t(`dataIngestion.detail.statuses.${publication.status}`, {
+                defaultValue: publication.status,
+              })}
+            </Tag>
           </Descriptions.Item>
           <Descriptions.Item label={t("dataIngestion.contract.catalogId")}>
             <Text code>{publication.catalog_id || "-"}</Text>

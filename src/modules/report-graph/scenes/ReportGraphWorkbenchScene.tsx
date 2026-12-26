@@ -34,7 +34,6 @@ import {
   Tabs,
   Tag,
   Typography,
-  message,
   type TableColumnsType,
 } from "antd";
 import type { Dayjs } from "dayjs";
@@ -44,6 +43,7 @@ import { useTranslation } from "react-i18next";
 import { useLocation, useNavigate } from "react-router-dom";
 
 import { extractRequestErrorMessage, isRequestNotFound } from "@/framework/request/error-message";
+import { useAppServices } from "@/framework/context/use-app-services";
 import { formatDateTimeYmdHms } from "@/framework/i18n/format";
 import { EmptyStatePanel } from "@/framework/ui/common/EmptyStatePanel";
 import { EvidenceSourceActions } from "@/modules/report-graph/components/EvidenceSourceActions";
@@ -366,6 +366,7 @@ function rangeBoundsFromIntervals(intervals: TemporalInterval[]): TemporalBounds
 
 export function ReportGraphWorkbenchScene() {
   const { t, i18n } = useTranslation();
+  const { message, modal } = useAppServices();
   const displayLocale = i18n.language || "zh-CN";
   const navigate = useNavigate();
   const location = useLocation();
@@ -575,7 +576,7 @@ export function ReportGraphWorkbenchScene() {
         }),
       );
     },
-    [t],
+    [message, t],
   );
 
   const showTemporalQueryError = useCallback(
@@ -587,7 +588,7 @@ export function ReportGraphWorkbenchScene() {
       }
       showError("reportGraph.errors.load", error);
     },
-    [showError, t],
+    [message, showError, t],
   );
 
   const loadSourceClaims = (assertion: AssertionView, page: number) => {
@@ -2496,7 +2497,7 @@ export function ReportGraphWorkbenchScene() {
       : approving
         ? "reportGraph.review.batchApprove"
         : "reportGraph.review.batchReject";
-    Modal.confirm({
+    modal.confirm({
       title: t(titleKey),
       content: `${t(confirmKey, { count: items.length })} ${breakdown}`,
       okText: t(actionKey),
@@ -2581,7 +2582,10 @@ export function ReportGraphWorkbenchScene() {
   };
 
   const submitCorrection = async () => {
-    const values = await correctionForm.validateFields();
+    const values = await correctionForm.validateFields().catch(() => null);
+    if (!values) {
+      return;
+    }
     try {
       let subjectEntityId = values.subjectEntityId || "";
       let objectEntityId = values.objectEntityId || null;
@@ -2678,7 +2682,7 @@ export function ReportGraphWorkbenchScene() {
   };
 
   const requestDeleteReport = (record: ReportSummary) => {
-    Modal.confirm({
+    modal.confirm({
       title: t("reportGraph.reports.deleteTitle"),
       content: t("reportGraph.reports.deleteConfirm", { title: record.title }),
       okText: t("reportGraph.actions.delete"),
@@ -3098,6 +3102,10 @@ export function ReportGraphWorkbenchScene() {
       title: t("reportGraph.hardCase.targetType"),
       dataIndex: "target_type",
       width: 120,
+      render: (value: string) =>
+        t(`reportGraph.hardCase.targetTypes.${value}`, {
+          defaultValue: value || "-",
+        }),
     },
     {
       title: t("reportGraph.hardCase.targetId"),
@@ -3234,7 +3242,10 @@ export function ReportGraphWorkbenchScene() {
   };
 
   const submitGraphCollection = async () => {
-    const values = await graphCollectionForm.validateFields();
+    const values = await graphCollectionForm.validateFields().catch(() => null);
+    if (!values) {
+      return;
+    }
     try {
       const created = await reportGraphService.createGraphCollection({
         name: values.name ?? "",
@@ -3252,7 +3263,10 @@ export function ReportGraphWorkbenchScene() {
   };
 
   const submitTerm = async () => {
-    const values = await termForm.validateFields();
+    const values = await termForm.validateFields().catch(() => null);
+    if (!values) {
+      return;
+    }
     try {
       await reportGraphService.createTerm({
         surfaceForm: values.surfaceForm ?? "",
@@ -3274,7 +3288,10 @@ export function ReportGraphWorkbenchScene() {
   };
 
   const submitHardCase = async () => {
-    const values = await hardCaseForm.validateFields();
+    const values = await hardCaseForm.validateFields().catch(() => null);
+    if (!values) {
+      return;
+    }
     try {
       await reportGraphService.createHardCase({
         reportId: values.reportId,
@@ -3294,7 +3311,10 @@ export function ReportGraphWorkbenchScene() {
   };
 
   const submitMerge = async () => {
-    const values = await mergeForm.validateFields();
+    const values = await mergeForm.validateFields().catch(() => null);
+    if (!values) {
+      return;
+    }
     if (!selectedEntity) {
       return;
     }
@@ -3314,7 +3334,10 @@ export function ReportGraphWorkbenchScene() {
   };
 
   const submitSplit = async () => {
-    const values = await splitForm.validateFields();
+    const values = await splitForm.validateFields().catch(() => null);
+    if (!values) {
+      return;
+    }
     if (!selectedEntity) {
       return;
     }
@@ -3336,7 +3359,10 @@ export function ReportGraphWorkbenchScene() {
   };
 
   const submitEntityCorrection = async () => {
-    const values = await entityCorrectionForm.validateFields();
+    const values = await entityCorrectionForm.validateFields().catch(() => null);
+    if (!values) {
+      return;
+    }
     const entityId = entityEditTargetId || selectedEntity?.id;
     if (!entityId) {
       return;
@@ -3395,7 +3421,10 @@ export function ReportGraphWorkbenchScene() {
   };
 
   const submitEntityCreate = async () => {
-    const values = await entityCreateForm.validateFields();
+    const values = await entityCreateForm.validateFields().catch(() => null);
+    if (!values) {
+      return;
+    }
     try {
       const created = await reportGraphService.createEntity({
         attributes: parseJsonObject(values.attributesJson),
@@ -5961,7 +5990,14 @@ export function ReportGraphWorkbenchScene() {
                 </Space>
               </Descriptions.Item>
               <Descriptions.Item label={t("reportGraph.reports.classification")}>
-                <Tag>{selectedReport.classification}</Tag>
+                <Tag>
+                  {t(
+                    `reportGraph.reports.classifications.${
+                      selectedReport.classification || "internal"
+                    }`,
+                    { defaultValue: selectedReport.classification || "-" },
+                  )}
+                </Tag>
               </Descriptions.Item>
               <Descriptions.Item label={t("reportGraph.reports.trace")} span={2}>
                 {selectedReport.version
@@ -5981,7 +6017,11 @@ export function ReportGraphWorkbenchScene() {
                   {statusTag(selectedReport.parse_status)}
                 </Descriptions.Item>
                 <Descriptions.Item label={t("reportGraph.reports.currentStage")}>
-                  {selectedReportRun?.stage || "—"}
+                  {selectedReportRun?.stage
+                    ? t(`reportGraph.reports.stages.${selectedReportRun.stage}`, {
+                        defaultValue: selectedReportRun.stage,
+                      })
+                    : "—"}
                 </Descriptions.Item>
                 <Descriptions.Item label={t("reportGraph.reports.syncStatus")}>
                   {graphSyncStatusTag(selectedReport.graph_sync_status)}
@@ -6012,8 +6052,19 @@ export function ReportGraphWorkbenchScene() {
               {selectedReportRun && Object.keys(selectedReportRun.stage_status).length ? (
                 <Table
                   columns={[
-                    { title: t("reportGraph.reports.currentStage"), dataIndex: "stage" },
-                    { title: t("reportGraph.reports.taskStatus"), dataIndex: "status" },
+                    {
+                      title: t("reportGraph.reports.currentStage"),
+                      dataIndex: "stage",
+                      render: (stage: string) =>
+                        t(`reportGraph.reports.stages.${stage}`, {
+                          defaultValue: stage,
+                        }),
+                    },
+                    {
+                      title: t("reportGraph.reports.taskStatus"),
+                      dataIndex: "status",
+                      render: (status: string) => statusTag(status),
+                    },
                     { title: t("reportGraph.reports.error"), dataIndex: "error" },
                   ]}
                   dataSource={Object.entries(selectedReportRun.stage_status).map(
@@ -6175,7 +6226,10 @@ export function ReportGraphWorkbenchScene() {
                       onChange={setCompareLeft}
                       options={selectedReport.runs.map((run) => ({
                         value: run.id,
-                        label: `${formatDateTimeYmdHms(run.created_at)} · ${run.status}`,
+                        label: `${formatDateTimeYmdHms(run.created_at)} · ${t(
+                          `reportGraph.status.${run.status}`,
+                          { defaultValue: run.status },
+                        )}`,
                       }))}
                     />
                     <Select
@@ -6184,7 +6238,10 @@ export function ReportGraphWorkbenchScene() {
                       onChange={setCompareRight}
                       options={selectedReport.runs.map((run) => ({
                         value: run.id,
-                        label: `${formatDateTimeYmdHms(run.created_at)} · ${run.status}`,
+                        label: `${formatDateTimeYmdHms(run.created_at)} · ${t(
+                          `reportGraph.status.${run.status}`,
+                          { defaultValue: run.status },
+                        )}`,
                       }))}
                     />
                     <Button
@@ -6207,11 +6264,27 @@ export function ReportGraphWorkbenchScene() {
                 ) : null}
                 <Table
                   columns={[
-                    { title: "Status", dataIndex: "status", render: statusTag },
-                    { title: "Stage", dataIndex: "stage" },
-                    { title: "Model", dataIndex: "model_version" },
                     {
-                      title: "Created",
+                      title: t("reportGraph.reports.runColumns.status"),
+                      dataIndex: "status",
+                      render: statusTag,
+                    },
+                    {
+                      title: t("reportGraph.reports.runColumns.stage"),
+                      dataIndex: "stage",
+                      render: (stage: string) =>
+                        stage
+                          ? t(`reportGraph.reports.stages.${stage}`, {
+                              defaultValue: stage,
+                            })
+                          : "—",
+                    },
+                    {
+                      title: t("reportGraph.reports.runColumns.model"),
+                      dataIndex: "model_version",
+                    },
+                    {
+                      title: t("reportGraph.reports.runColumns.created"),
                       dataIndex: "created_at",
                       render: (value: string) => formatDateTimeYmdHms(value),
                     },
@@ -6225,12 +6298,17 @@ export function ReportGraphWorkbenchScene() {
                   <Space wrap>
                     {Object.entries(comparison.counts_delta).map(([key, value]) => (
                       <Tag color={value === 0 ? "default" : value > 0 ? "green" : "red"} key={key}>
-                        {key}: {value > 0 ? `+${value}` : value}
+                        {t(`reportGraph.reports.comparisonCounts.${key}`, {
+                          defaultValue: key,
+                        })}
+                        : {value > 0 ? `+${value}` : value}
                       </Tag>
                     ))}
                     <Tag>
-                      +{comparison.differences.assertions_added.length} / -
-                      {comparison.differences.assertions_removed.length} assertions
+                      {t("reportGraph.reports.comparisonAssertions", {
+                        added: comparison.differences.assertions_added.length,
+                        removed: comparison.differences.assertions_removed.length,
+                      })}
                     </Tag>
                   </Space>
                 ) : null}
@@ -6320,14 +6398,24 @@ export function ReportGraphWorkbenchScene() {
             <Card title={t("reportGraph.reports.events")}>
               <Table
                 columns={[
-                  { title: "Title", dataIndex: "title" },
-                  { title: "Type", dataIndex: "event_type" },
                   {
-                    title: "Time",
+                    title: t("reportGraph.reports.eventColumns.title"),
+                    dataIndex: "title",
+                  },
+                  {
+                    title: t("reportGraph.reports.eventColumns.type"),
+                    dataIndex: "event_type",
+                  },
+                  {
+                    title: t("reportGraph.reports.eventColumns.time"),
                     dataIndex: "time_start",
                     render: (value: string | null) => businessTime(value),
                   },
-                  { title: "Status", dataIndex: "review_status", render: statusTag },
+                  {
+                    title: t("reportGraph.reports.eventColumns.status"),
+                    dataIndex: "review_status",
+                    render: statusTag,
+                  },
                 ]}
                 dataSource={selectedReport.events}
                 pagination={{
@@ -6541,16 +6629,25 @@ export function ReportGraphWorkbenchScene() {
                   />
                   <Table
                     columns={[
-                      { title: "Candidate", dataIndex: "candidate_name" },
-                      { title: "Type", dataIndex: "candidate_type" },
                       {
-                        title: "Score",
+                        title: t("reportGraph.reports.alignmentColumns.candidate"),
+                        dataIndex: "candidate_name",
+                      },
+                      {
+                        title: t("reportGraph.reports.alignmentColumns.type"),
+                        dataIndex: "candidate_type",
+                      },
+                      {
+                        title: t("reportGraph.reports.alignmentColumns.score"),
                         dataIndex: "total_score",
                         render: (value: number) => value.toFixed(2),
                       },
-                      { title: "Recall", dataIndex: "recall_source" },
                       {
-                        title: "Actions",
+                        title: t("reportGraph.reports.alignmentColumns.recall"),
+                        dataIndex: "recall_source",
+                      },
+                      {
+                        title: t("reportGraph.reports.alignmentColumns.actions"),
                         key: "actions",
                         render: (_: unknown, candidate) => (
                           <Button
@@ -6733,7 +6830,7 @@ export function ReportGraphWorkbenchScene() {
       </Modal>
 
       <Modal
-        destroyOnHidden
+        forceRender
         open={entityCorrectionOpen}
         title={t(
           entityEditTargetId
@@ -6772,7 +6869,7 @@ export function ReportGraphWorkbenchScene() {
       </Modal>
 
       <Modal
-        destroyOnHidden
+        forceRender
         open={entityCreateOpen}
         title={t("reportGraph.entities.createTitle")}
         onCancel={() => setEntityCreateOpen(false)}
@@ -6914,7 +7011,9 @@ export function ReportGraphWorkbenchScene() {
             <Select
               options={["entity", "assertion", "event", "time", "lexicon"].map((value) => ({
                 value,
-                label: value,
+                label: t(`reportGraph.hardCase.targetTypes.${value}`, {
+                  defaultValue: value,
+                }),
               }))}
             />
           </Form.Item>
@@ -6945,7 +7044,7 @@ export function ReportGraphWorkbenchScene() {
       </Modal>
 
       <Modal
-        destroyOnHidden
+        forceRender
         open={correctionOpen}
         title={t(
           correctionMode === "create"
@@ -7044,7 +7143,10 @@ export function ReportGraphWorkbenchScene() {
           </Form.Item>
           {correctionMode === "edit" ? (
             <Form.Item name="swapDirection" valuePropName="checked">
-              <Switch /> {t("reportGraph.assertions.swapDirection")}
+              <Space>
+                <Switch />
+                <span>{t("reportGraph.assertions.swapDirection")}</span>
+              </Space>
             </Form.Item>
           ) : null}
         </Form>

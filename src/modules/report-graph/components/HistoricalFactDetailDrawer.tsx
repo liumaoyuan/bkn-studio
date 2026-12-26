@@ -92,8 +92,20 @@ export function HistoricalFactDetailDrawer({
                     number: revision.revision_no,
                   })}
                 </Tag>
-                <Tag>{revision.change_type || "—"}</Tag>
-                <Tag>{revision.status || "—"}</Tag>
+                <Tag>
+                  {revision.change_type
+                    ? t(`reportGraph.revisions.changeTypes.${revision.change_type}`, {
+                        defaultValue: revision.change_type,
+                      })
+                    : "—"}
+                </Tag>
+                <Tag>
+                  {revision.status
+                    ? t(`reportGraph.revisions.statuses.${revision.status}`, {
+                        defaultValue: revision.status,
+                      })
+                    : "—"}
+                </Tag>
               </Space>
               <div
                 style={{

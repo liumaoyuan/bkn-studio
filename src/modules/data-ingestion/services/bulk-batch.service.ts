@@ -5,6 +5,7 @@
  * Conditions. See LICENSE for the full text.
  */
 
+import i18n from "@/app/locales/i18n";
 import { http } from "@/framework/request/http";
 import type {
   BulkBatch,
@@ -20,7 +21,7 @@ function spaceHeaders(extra: Record<string, string> = {}) {
   const spaceId =
     typeof window === "undefined" ? "" : window.localStorage.getItem(ACTIVE_SPACE_KEY) || "";
   if (!spaceId) {
-    throw new Error("请选择数据空间");
+    throw new Error(i18n.t("dataIngestion.errors.selectSpace"));
   }
   return {
     "x-data-ingestion-space": spaceId,

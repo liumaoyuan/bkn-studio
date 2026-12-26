@@ -2926,7 +2926,7 @@ export function DataIngestionWorkbenchScene({
         }
       }
       if (!trackedUploads.length) {
-        await bulkBatchService.cancel(operationBatchId, "本次没有新增入库任务");
+        await bulkBatchService.cancel(operationBatchId, t("dataIngestion.errors.noNewUploadTasks"));
       } else {
         await bulkBatchService.seal(operationBatchId);
         for (const tracked of trackedUploads) {
@@ -2960,7 +2960,7 @@ export function DataIngestionWorkbenchScene({
         const item = itemsById.get(tracked.item.id) || tracked.item;
         updateUploadItem(item.id, {
           datasetIds: [selectedDatasetId],
-          error: itemFailed ? error || parent?.error || "入库失败" : "",
+          error: itemFailed ? error || parent?.error || t("dataIngestion.status.failed") : "",
           status: itemFailed ? "failed" : allDuplicate ? "duplicate" : "success",
         });
         if (itemFailed) {
@@ -4375,7 +4375,8 @@ export function DataIngestionWorkbenchScene({
       title: t("dataIngestion.pipelines.stepRetryable"),
       dataIndex: "retryable",
       key: "retryable",
-      render: (value: boolean) => (value ? "Yes" : "No"),
+      render: (value: boolean) =>
+        value ? t("dataIngestion.contract.yes") : t("dataIngestion.contract.no"),
     },
   ];
 
@@ -6332,7 +6333,11 @@ export function DataIngestionWorkbenchScene({
                 {scanRunDetail.scope}
               </Descriptions.Item>
               <Descriptions.Item label={t("dataIngestion.scanRuns.status")}>
-                <Tag color={statusColor(scanRunDetail.status)}>{scanRunDetail.status}</Tag>
+                <Tag color={statusColor(scanRunDetail.status)}>
+                  {t(`dataIngestion.status.${scanRunDetail.status}`, {
+                    defaultValue: scanRunDetail.status,
+                  })}
+                </Tag>
               </Descriptions.Item>
               <Descriptions.Item label={t("dataIngestion.scanRuns.discovered")}>
                 {scanRunDetail.discovered_count}
