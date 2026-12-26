@@ -335,6 +335,18 @@ function businessTime(value: string | null | undefined) {
   return value ? formatDateTimeYmdHms(value) : "—";
 }
 
+function reviewEventTime(event: Pick<EventView, "time_start" | "time_end">) {
+  if (!event.time_start) {
+    return "—";
+  }
+  const start = formatDateTimeYmdHms(event.time_start);
+  if (!event.time_end) {
+    return start;
+  }
+  const end = formatDateTimeYmdHms(event.time_end);
+  return start === end ? start : `${start} – ${end}`;
+}
+
 function rangeBoundsFromIntervals(intervals: TemporalInterval[]): TemporalBounds {
   const dates: Date[] = [];
   for (const interval of intervals) {
@@ -5178,6 +5190,7 @@ export function ReportGraphWorkbenchScene() {
                   />
                   <Typography.Text>{item.title}</Typography.Text>
                   <Tag>{item.event_type}</Tag>
+                  <Typography.Text type="secondary">{reviewEventTime(item)}</Typography.Text>
                   <Button onClick={() => void submitReview("event", item.id, "approve")}>
                     {t("reportGraph.actions.approve")}
                   </Button>

@@ -1680,15 +1680,8 @@ export function ReportExtractionImportPanel({
                   type="error"
                 />
               ) : null}
-              <Alert
-                description={t("dataIngestion.reportExtractionModes.noAgent.ruleNotice")}
-                message={t("dataIngestion.reportExtractionModes.noAgent.ruleNoticeTitle")}
-                showIcon
-                type="warning"
-              />
               <Card
                 size="small"
-                style={{ marginTop: 12 }}
                 title={t("dataIngestion.reportExtractionModes.noAgent.ruleCardTitle")}
               >
                 <Space direction="vertical" size={6} style={{ width: "100%" }}>

@@ -290,6 +290,7 @@ describe("ReportExtractionImportPanel", () => {
     const modeEntry = screen.getByTestId("report-extraction-mode-entry");
     fireEvent.click(within(modeEntry).getByText("无 Agent 基础抽取"));
     expect(await screen.findByText("当前规则详情")).toBeInTheDocument();
+    expect(screen.queryByText("无 Agent 规则选择")).not.toBeInTheDocument();
     expect(screen.getByText("平台默认抽取方案")).toBeInTheDocument();
     expect(screen.getByText("rules-report-extractor-v7")).toBeInTheDocument();
     expect(screen.getByText(/图片同时用 OpenCV/)).toBeInTheDocument();

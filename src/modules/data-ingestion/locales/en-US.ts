@@ -510,9 +510,6 @@ export const dataIngestionEnUS = {
           "Multi-file submission supports up to {{count}} file per request; additional files are appended to the same durable batch. Homogeneous ZIP archives are safely expanded and processed file by file.",
         batchHint_other:
           "Multi-file submission supports up to {{count}} files per request; additional files are appended to the same durable batch. Homogeneous ZIP archives are safely expanded and processed file by file.",
-        ruleNoticeTitle: "No-Agent rule selection",
-        ruleNotice:
-          "This mode creates no Agent session and calls no model. No-Agent and Agent rule libraries are fully isolated. Only the current mode default applies when no rule is selected, and explicit rules never cross modes or fall back silently.",
         ruleCardTitle: "Current rule details",
         rulePicker: "Rule plan",
         defaultRuleOption: "Platform default rules (no user rule)",

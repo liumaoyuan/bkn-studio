@@ -491,9 +491,6 @@ export const dataIngestionZhCN = {
           "支持多文件连续提交，单次请求最多 {{count}} 份，更多文件会自动追加到同一批次；同类型 ZIP 会安全展开并逐文件处理。",
         batchHint_other:
           "支持多文件连续提交，单次请求最多 {{count}} 份，更多文件会自动追加到同一批次；同类型 ZIP 会安全展开并逐文件处理。",
-        ruleNoticeTitle: "无 Agent 规则选择",
-        ruleNotice:
-          "该方式不会创建 Agent 会话，也不会调用模型。无 Agent 规则与 Agent 规则完全隔离，未选择时只使用当前模式默认规则；用户规则失败时不会跨模式或静默回退。",
         ruleCardTitle: "当前规则详情",
         rulePicker: "规则方案",
         defaultRuleOption: "平台默认规则（不应用用户规则）",
