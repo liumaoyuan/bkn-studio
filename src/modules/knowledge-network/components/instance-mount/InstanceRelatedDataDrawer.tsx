@@ -322,7 +322,7 @@ export function InstanceRelatedDataDrawer({
             </Descriptions>
           ) : (
             <Descriptions bordered column={1} size="small" title={objectTypeName}>
-              <Descriptions.Item label={t("knowledgeNetwork.objectType")}>
+              <Descriptions.Item label={t("knowledgeNetwork.instanceMount.objectType")}>
                 {objectTypeName}
               </Descriptions.Item>
             </Descriptions>
@@ -423,27 +423,54 @@ export function InstanceRelatedDataDrawer({
                       key={mount.id}
                       size="small"
                       title={
-                        <Space>
+                        <div
+                          style={{
+                            alignItems: "center",
+                            columnGap: 6,
+                            display: "flex",
+                            flexWrap: "wrap",
+                            minWidth: 0,
+                            rowGap: 4,
+                            whiteSpace: "normal",
+                          }}
+                        >
                           <FileTextOutlined />
                           <span
+                            title={
+                              mount.source_title || mount.source_object || mount.stable_record_id
+                            }
                             style={{
-                              display: "inline-block",
-                              maxWidth: 320,
+                              flex: "1 1 auto",
+                              maxWidth: "100%",
+                              minWidth: 0,
                               overflow: "hidden",
                               textOverflow: "ellipsis",
-                              verticalAlign: "bottom",
                               whiteSpace: "nowrap",
                             }}
                           >
                             {mount.source_title || mount.source_object || mount.stable_record_id}
                           </span>
-                          <Tag>{mount.source_kind}</Tag>
-                          <Tag>
+                          <Tag
+                            style={{
+                              marginInlineEnd: 0,
+                              maxWidth: "100%",
+                              overflow: "hidden",
+                              textOverflow: "ellipsis",
+                              whiteSpace: "nowrap",
+                            }}
+                            title={mount.source_kind}
+                          >
+                            {mount.source_kind}
+                          </Tag>
+                          <Tag style={{ marginInlineEnd: 0 }}>
                             {t(`knowledgeNetwork.instanceMount.kinds.${mount.mount_kind}`, {
                               defaultValue: mount.mount_kind,
                             })}
                           </Tag>
-                          <Tag color={mount.target_scope === "object_type" ? "blue" : "green"}>
+                          <Tag
+                            color={mount.target_scope === "object_type" ? "blue" : "green"}
+                            style={{ marginInlineEnd: 0 }}
+                          >
                             {t(
                               mount.target_scope === "object_type"
                                 ? "knowledgeNetwork.objectTypeRelatedDataScope"
@@ -451,14 +478,17 @@ export function InstanceRelatedDataDrawer({
                             )}
                           </Tag>
                           {(mount.source_count ?? 0) > 1 ? (
-                            <Tag color="blue">
+                            <Tag color="blue" style={{ marginInlineEnd: 0 }}>
                               {t("knowledgeNetwork.mediaEvidenceSourceCount", {
                                 count: mount.source_count,
                               })}
                             </Tag>
                           ) : null}
                           {mount.status !== "active" ? (
-                            <Tag color={mount.status === "orphaned" ? "error" : "warning"}>
+                            <Tag
+                              color={mount.status === "orphaned" ? "error" : "warning"}
+                              style={{ marginInlineEnd: 0 }}
+                            >
                               {t(
                                 mount.status === "orphaned"
                                   ? "knowledgeNetwork.instanceRelatedDataStatusOrphaned"
@@ -468,7 +498,7 @@ export function InstanceRelatedDataDrawer({
                               )}
                             </Tag>
                           ) : null}
-                        </Space>
+                        </div>
                       }
                     >
                       <Space direction="vertical" size={12} style={{ width: "100%" }}>

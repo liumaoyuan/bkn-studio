@@ -602,12 +602,14 @@ export function VersionManagementPanel({
           ) : (
             <>
               <Text strong>
-                {t("dataIngestion.versions.tableVersionShort")}{" "}
-                {row.version_number ? `v${row.version_number}` : "-"}
+                {`${t("dataIngestion.versions.tableVersionShort")} ${
+                  row.version_number ? `v${row.version_number}` : "-"
+                }`}
               </Text>
               <Text type="secondary">
-                {t("dataIngestion.versions.datasetVersionShort")} v
-                {row.dataset_version_number || "-"}
+                {`${t("dataIngestion.versions.datasetVersionShort")} v${
+                  row.dataset_version_number || "-"
+                }`}
               </Text>
             </>
           )}
@@ -1088,9 +1090,9 @@ export function VersionManagementPanel({
         {exportTarget ? (
           <Space direction="vertical" size={12} style={{ width: "100%" }}>
             <Text>
-              {exportTarget.dataset_name || exportTarget.dataset_id}
-              {exportTarget.table_name ? ` · ${exportTarget.table_name}` : ""} · v
-              {exportTarget.version_number}
+              {`${exportTarget.dataset_name || exportTarget.dataset_id}${
+                exportTarget.table_name ? ` · ${exportTarget.table_name}` : ""
+              } · v${exportTarget.version_number}`}
             </Text>
             <Space>
               <Text>{t("dataIngestion.export.format")}</Text>

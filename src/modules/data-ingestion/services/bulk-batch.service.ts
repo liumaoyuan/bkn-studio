@@ -48,6 +48,7 @@ export const bulkBatchService = {
     http
       .get<BulkBatch>(`${PREFIX}/${encodeURIComponent(batchId)}`, {
         headers: spaceHeaders(),
+        timeout: 120_000,
       })
       .then((response) => response.data),
 
@@ -63,6 +64,7 @@ export const bulkBatchService = {
     http
       .get<BulkBatchPage<BulkBatchItem>>(`${PREFIX}/${encodeURIComponent(batchId)}/items`, {
         headers: spaceHeaders(),
+        timeout: 120_000,
         params: {
           status: params.status || undefined,
           parent_item_id: params.parentItemId || undefined,
@@ -140,6 +142,7 @@ export const bulkBatchService = {
         body,
         {
           headers: spaceHeaders(idempotencyKey ? { "idempotency-key": idempotencyKey } : {}),
+          timeout: 180_000,
         },
       )
       .then((response) => response.data);

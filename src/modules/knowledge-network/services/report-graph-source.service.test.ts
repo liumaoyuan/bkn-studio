@@ -109,6 +109,7 @@ describe("report graph knowledge-network source", () => {
       page: 1,
       pageSize: 20,
       q: "军舰",
+      status: "all",
     });
     expect(result.items[0]).toMatchObject({
       graphId: "graph-a",
@@ -191,5 +192,54 @@ describe("report graph knowledge-network source", () => {
     expect(samples[0].columns).toContain("canonical_key");
     expect(samples[1].columns).toContain("location_name");
     expect(samples.every((sample) => sample.rows === 1)).toBe(true);
+    expect(mocks.listEntitiesForGraph).toHaveBeenCalledWith("space-a", "graph-a", {
+      page: 1,
+      pageSize: 200,
+      status: "all",
+    });
+    expect(mocks.listEventsForGraph).toHaveBeenCalledWith("space-a", "graph-a", {
+      page: 1,
+      pageSize: 200,
+      status: "all",
+    });
+  });
+
+  it("skips selected record types that have no rows", async () => {
+    mocks.listEntitiesForGraph.mockResolvedValue({
+      entries: [
+        {
+          id: "entity-1",
+          graph_id: "graph-a",
+          entity_type: "warship",
+          canonical_name: "军舰甲",
+          canonical_key: "hull-001",
+          attributes: {},
+          status: "review",
+          review_status: "pending",
+          confidence: 0.8,
+          source_report_count: 1,
+          relation_count: 0,
+          graph_sync_status: "pending",
+          version: 1,
+          updated_at: "2026-12-22T10:00:00Z",
+        },
+      ],
+      page: 1,
+      page_size: 200,
+      total: 1,
+    });
+
+    const samples = await buildReportGraphCopilotSamples(
+      "space-a",
+      {
+        id: "graph-a",
+        name: "台海态势",
+        report_count: 1,
+        updated_at: "2026-12-22T10:00:00Z",
+      } as never,
+      ["entity", "assertion", "event"],
+    );
+
+    expect(samples.map((sample) => sample.recordType)).toEqual(["entity"]);
   });
 });

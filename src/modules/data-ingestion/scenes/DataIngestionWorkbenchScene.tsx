@@ -1046,6 +1046,7 @@ export function DataIngestionWorkbenchScene({
   const [tableMatchLoading, setTableMatchLoading] = useState(false);
   const [tableMatchError, setTableMatchError] = useState("");
   const tableMatchRequestRef = useRef(0);
+  const tableMatchSignatureRef = useRef("");
 
   const [scanModalOpen, setScanModalOpen] = useState(false);
   const [editingScanId, setEditingScanId] = useState<string | null>(null);
@@ -1065,14 +1066,18 @@ export function DataIngestionWorkbenchScene({
   const selectedIngestionSource = ingestionSources.find(
     (source) => source.id === sourceIngestionSourceId,
   );
-  const dataIngestionTemplates = templates.filter(
-    (template) => template.code !== REPORT_GRAPH_PIPELINE_CODE,
+  const dataIngestionTemplates = useMemo(
+    () => templates.filter((template) => template.code !== REPORT_GRAPH_PIPELINE_CODE),
+    [templates],
   );
   const selectedTemplate = dataIngestionTemplates.find(
     (template) => template.code === selectedTemplateCode,
   );
   const selectedDataset = datasets.find((dataset) => dataset.id === selectedDatasetId);
-  const uploadInspections = uploadItems.map((item) => item.inspection);
+  const uploadInspections = useMemo(
+    () => uploadItems.map((item) => item.inspection),
+    [uploadItems],
+  );
   const requiredUploadDatasetType = useMemo(
     () => requiredDatasetTypeForInspections(uploadInspections),
     [uploadInspections],
@@ -1148,6 +1153,7 @@ export function DataIngestionWorkbenchScene({
       !selectedTemplateCode ||
       !activeSheet
     ) {
+      tableMatchSignatureRef.current = "";
       setTableMatchPreviews([]);
       setTableMatchError("");
       setTableMatchLoading(false);
@@ -1161,9 +1167,26 @@ export function DataIngestionWorkbenchScene({
         ? currentInspection.sheets.filter((sheet) => sheetNames.includes(sheet.name))
         : [activeSheet];
     if (!targetSheets.length) {
+      tableMatchSignatureRef.current = "";
       setTableMatchPreviews([]);
       return;
     }
+    const signature = JSON.stringify({
+      columns: activeSheet.columns.join("\u0000"),
+      dataStartRow: activeSheet.data_start_row,
+      fileType: currentInspection.file_type,
+      filename: currentInspection.filename || activeUploadItem.file.name,
+      headerRow: activeSheet.header_row,
+      rowCount: activeSheet.metadata.row_count ?? activeSheet.rows.length,
+      selectedDatasetId,
+      selectedSourceId: selectedSourceId || "",
+      selectedTemplateCode,
+      uploadId: activeUploadItem.id,
+    });
+    if (tableMatchSignatureRef.current === signature) {
+      return;
+    }
+    tableMatchSignatureRef.current = signature;
     const requestId = ++tableMatchRequestRef.current;
     setTableMatchLoading(true);
     setTableMatchError("");
@@ -1285,8 +1308,36 @@ export function DataIngestionWorkbenchScene({
     if (importMode !== "files" || !requiredUploadDatasetType || selectedDatasetCompatible) {
       return;
     }
-    setSelectedDatasetId(compatibleUploadDatasets[0]?.id || "");
-  }, [compatibleUploadDatasets, importMode, requiredUploadDatasetType, selectedDatasetCompatible]);
+    const compatibleDatasetId = compatibleUploadDatasets[0]?.id || "";
+    if (compatibleDatasetId && compatibleDatasetId !== selectedDatasetId) {
+      setSelectedDatasetId(compatibleDatasetId);
+    }
+  }, [
+    compatibleUploadDatasets,
+    importMode,
+    requiredUploadDatasetType,
+    selectedDatasetCompatible,
+    selectedDatasetId,
+  ]);
+
+  useEffect(() => {
+    if (importMode !== "files" || !allUploadsInspected || allUploadsSupportedByTemplate) {
+      return;
+    }
+    const commonTemplate = dataIngestionTemplates.find((template) =>
+      isTemplateCompatibleWithInspections(template, uploadInspections),
+    );
+    if (commonTemplate && commonTemplate.code !== selectedTemplateCode) {
+      setSelectedTemplateCode(commonTemplate.code);
+    }
+  }, [
+    allUploadsInspected,
+    allUploadsSupportedByTemplate,
+    dataIngestionTemplates,
+    importMode,
+    selectedTemplateCode,
+    uploadInspections,
+  ]);
 
   useEffect(() => {
     if (
@@ -2589,27 +2640,15 @@ export function DataIngestionWorkbenchScene({
           setSelectedTemplateCode("");
           message.info(t("dataIngestion.import.reportGraphAgentOnly"));
         } else {
-          setSelectedTemplateCode(inspectionResult.recommended_pipeline);
-        }
-        const recommendedTemplate = dataIngestionTemplates.find(
-          (template) => template.code === inspectionResult.recommended_pipeline,
-        );
-        if (recommendedTemplate || inspectionResult.recommended_pipeline) {
           const currentDataset = datasets.find(
             (candidate) => candidate.id === selectedDatasetIdRef.current,
           );
-          if (
-            !currentDataset ||
-            !datasetSupportsInspection(currentDataset, inspectionResult, recommendedTemplate)
-          ) {
-            const dataset = datasets.find((candidate) =>
-              datasetSupportsInspection(candidate, inspectionResult, recommendedTemplate),
-            );
-            if (dataset) {
-              selectedDatasetIdRef.current = dataset.id;
-              setSelectedDatasetId(dataset.id);
-            }
-          }
+          const datasetTemplate = currentDataset
+            ? dataIngestionTemplates.find((template) =>
+                datasetSupportsInspection(currentDataset, inspectionResult, template),
+              )
+            : undefined;
+          setSelectedTemplateCode(datasetTemplate?.code || inspectionResult.recommended_pipeline);
         }
       }
       inspectedUploadCountRef.current += 1;
@@ -2696,14 +2735,51 @@ export function DataIngestionWorkbenchScene({
     });
   }
 
+  function waitForRetry(ms: number) {
+    return new Promise<void>((resolve) => window.setTimeout(resolve, ms));
+  }
+
+  async function retryTransient<T>(action: () => Promise<T>, maxAttempts = 4): Promise<T> {
+    let lastError: unknown;
+    for (let attempt = 0; attempt < maxAttempts; attempt += 1) {
+      try {
+        return await action();
+      } catch (error) {
+        lastError = error;
+        const status = (error as { response?: { status?: number } } | null)?.response?.status;
+        if (
+          typeof status === "number" &&
+          status >= 400 &&
+          status < 500 &&
+          ![408, 422, 429].includes(status)
+        ) {
+          throw error;
+        }
+        if (attempt + 1 < maxAttempts) {
+          await waitForRetry(Math.min(10_000, 1500 * 2 ** attempt));
+        }
+      }
+    }
+    throw lastError;
+  }
+
   async function waitForBulkBatchCompletion(batchId: string) {
     let delay = 1000;
+    let consecutiveFailures = 0;
     while (true) {
-      const current = await bulkBatchService.get(batchId);
-      if (["completed", "completed_with_errors", "cancelled"].includes(current.status)) {
-        return current;
+      try {
+        const current = await bulkBatchService.get(batchId);
+        consecutiveFailures = 0;
+        if (["completed", "completed_with_errors", "cancelled"].includes(current.status)) {
+          return current;
+        }
+      } catch (error) {
+        consecutiveFailures += 1;
+        if (consecutiveFailures >= 10) {
+          throw error;
+        }
       }
-      await new Promise((resolve) => window.setTimeout(resolve, delay));
+      await waitForRetry(delay);
       delay = Math.min(5000, Math.round(delay * 1.25));
     }
   }
@@ -2712,10 +2788,12 @@ export function DataIngestionWorkbenchScene({
     const items: BulkBatchItem[] = [];
     let page = 1;
     while (true) {
-      const result = await bulkBatchService.items(batchId, {
-        page,
-        pageSize: 500,
-      });
+      const result = await retryTransient(() =>
+        bulkBatchService.items(batchId, {
+          page,
+          pageSize: 500,
+        }),
+      );
       items.push(...result.items);
       if (!result.items.length || items.length >= result.total) {
         return items;
@@ -2814,11 +2892,13 @@ export function DataIngestionWorkbenchScene({
           };
         });
         try {
-          const appended = await bulkBatchService.appendFiles(
-            operationBatchId,
-            chunk.map((item) => item.file),
-            assignments,
-            `${operationBatchId}:${start + 1}`,
+          const appended = await retryTransient(() =>
+            bulkBatchService.appendFiles(
+              operationBatchId,
+              chunk.map((item) => item.file),
+              assignments,
+              `${operationBatchId}:${start + 1}`,
+            ),
           );
           appended.items.forEach((bulkItem, index) => {
             const item = chunk[index];
@@ -4430,8 +4510,11 @@ export function DataIngestionWorkbenchScene({
           {importMode === "files" ? (
             <>
               <Upload.Dragger
-                beforeUpload={(file) => {
-                  void queueUploadFiles([file]);
+                beforeUpload={(file, fileList) => {
+                  const batch = fileList?.length ? fileList : [file];
+                  if (batch[0]?.uid === file.uid) {
+                    void queueUploadFiles(batch);
+                  }
                   return Upload.LIST_IGNORE;
                 }}
                 disabled={ingesting}
@@ -4455,8 +4538,9 @@ export function DataIngestionWorkbenchScene({
                         <Space direction="vertical" size={0}>
                           <Text>{item.file.name}</Text>
                           <Text type="secondary">
-                            {formatBytes(item.file.size)}
-                            {item.inspection ? ` · ${item.inspection.file_type}` : ""}
+                            {`${formatBytes(item.file.size)}${
+                              item.inspection ? ` · ${item.inspection.file_type}` : ""
+                            }`}
                           </Text>
                         </Space>
                       ),

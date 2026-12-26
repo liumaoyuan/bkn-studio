@@ -31,6 +31,7 @@ describe("bulk batch service", () => {
     expect(http.get).toHaveBeenNthCalledWith(1, "/data-ingestion/bulk-batches/config");
     expect(http.get).toHaveBeenNthCalledWith(2, "/data-ingestion/bulk-batches/batch-1/items", {
       headers: { "x-data-ingestion-space": "space-1" },
+      timeout: 120_000,
       params: {
         status: undefined,
         parent_item_id: undefined,

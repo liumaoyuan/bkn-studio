@@ -215,6 +215,7 @@ export async function listReportGraphSourceRecords(
       page,
       pageSize,
       q: query,
+      status: "all",
     });
     return {
       items: response.entries.map((item) => entityRecord(graphId, item)),
@@ -228,6 +229,7 @@ export async function listReportGraphSourceRecords(
       page,
       pageSize,
       q: query,
+      status: "all",
     });
     return {
       items: response.entries.map((item) => assertionRecord(graphId, item)),
@@ -240,6 +242,7 @@ export async function listReportGraphSourceRecords(
     page,
     pageSize,
     q: query,
+    status: "all",
   });
   return {
     items: response.entries.map((item) => eventRecord(graphId, item)),
@@ -267,39 +270,44 @@ export async function buildReportGraphCopilotSamples(
   recordTypes: ReportGraphRecordType[],
 ): Promise<ReportGraphCopilotSample[]> {
   const selectedTypes = REPORT_GRAPH_RECORD_TYPES.filter((type) => recordTypes.includes(type));
-  return Promise.all(
+  const samples = await Promise.all(
     selectedTypes.map(async (recordType) => {
       const result = await listReportGraphSourceRecords(spaceId, collection.id, recordType, {
         page: 1,
         pageSize: 200,
       });
-      if (result.items.length === 0) {
-        throw new EmptyReportGraphSampleError(collection.name, recordType);
-      }
-      const columns: string[] = [];
-      const seen = new Set<string>();
-      for (const item of result.items) {
-        for (const key of Object.keys(item.payload)) {
-          if (!seen.has(key)) {
-            seen.add(key);
-            columns.push(key);
+      if (result.items.length > 0) {
+        const columns: string[] = [];
+        const seen = new Set<string>();
+        for (const item of result.items) {
+          for (const key of Object.keys(item.payload)) {
+            if (!seen.has(key)) {
+              seen.add(key);
+              columns.push(key);
+            }
           }
         }
+        const lines = [columns.map(csvCell).join(",")];
+        for (const item of result.items) {
+          lines.push(columns.map((column) => csvCell(item.payload[column])).join(","));
+        }
+        const fileName = `${safeFileName(collection.name)}_${REPORT_GRAPH_RECORD_TYPE_FILE_SUFFIX[recordType]}.csv`;
+        return {
+          columns,
+          file: new File([`\uFEFF${lines.join("\n")}`], fileName, {
+            type: "text/csv",
+          }),
+          fileName,
+          recordType,
+          rows: result.items.length,
+        };
       }
-      const lines = [columns.map(csvCell).join(",")];
-      for (const item of result.items) {
-        lines.push(columns.map((column) => csvCell(item.payload[column])).join(","));
-      }
-      const fileName = `${safeFileName(collection.name)}_${REPORT_GRAPH_RECORD_TYPE_FILE_SUFFIX[recordType]}.csv`;
-      return {
-        columns,
-        file: new File([`\uFEFF${lines.join("\n")}`], fileName, {
-          type: "text/csv",
-        }),
-        fileName,
-        recordType,
-        rows: result.items.length,
-      };
+      return null;
     }),
   );
+  const available = samples.filter((sample): sample is ReportGraphCopilotSample => sample !== null);
+  if (available.length === 0 && selectedTypes.length > 0) {
+    throw new EmptyReportGraphSampleError(collection.name, selectedTypes[0]);
+  }
+  return available;
 }

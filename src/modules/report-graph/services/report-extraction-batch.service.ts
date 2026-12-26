@@ -55,6 +55,7 @@ export const reportExtractionBatchService = {
     return http
       .post<ReportExtractionBatchResult>(`${PREFIX}/report-extraction-batches`, body, {
         headers: spaceHeaders(),
+        timeout: 180_000,
       })
       .then((response) => response.data);
   },

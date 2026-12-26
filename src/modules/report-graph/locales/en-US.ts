@@ -902,11 +902,11 @@ export const reportGraphEnUS = {
       empty: "No events or relation facts in this time range",
       emptyTitle: "No temporal facts to display yet",
       emptyPending:
-        "{{count}} events are awaiting review. Reviewed events appear in the fishbone automatically.",
+        "{{count}} events or relation facts are awaiting review. Reviewed temporal facts appear in the fishbone automatically.",
       emptyPending_one:
-        "{{count}} event is awaiting review. Reviewed events appear in the fishbone automatically.",
+        "{{count}} event or relation fact is awaiting review. Reviewed temporal facts appear in the fishbone automatically.",
       emptyPending_other:
-        "{{count}} events are awaiting review. Reviewed events appear in the fishbone automatically.",
+        "{{count}} events or relation facts are awaiting review. Reviewed temporal facts appear in the fishbone automatically.",
       emptyApproved:
         "This graph has no reviewed events or relation facts yet. Complete extraction and review first.",
       goReview: "Go to review",

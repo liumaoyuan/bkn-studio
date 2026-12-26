@@ -64,6 +64,7 @@ import type {
 } from "@/modules/report-graph/types/report-graph";
 
 const DEFAULT_REQUEST_FILE_LIMIT = 20;
+const REPORT_UPLOAD_INSPECTION_CONCURRENCY = 3;
 const IMAGE_SUFFIXES = new Set([".jpg", ".jpeg", ".png", ".webp", ".bmp", ".tif", ".tiff"]);
 const SHOOTING_SUFFIXES = new Set([".csv", ".xlsx", ".xlsm"]);
 const DOCUMENT_SUFFIXES = new Set([".txt", ".md", ".docx", ".pdf"]);
@@ -509,6 +510,25 @@ export function ReportExtractionImportPanel({
         },
       }));
     }
+  }
+
+  async function inspectSelectedFiles(nextFiles: File[]) {
+    const queue = nextFiles.filter(
+      (file, index, all) =>
+        all.findIndex((candidate) => fileKey(candidate) === fileKey(file)) === index,
+    );
+    await Promise.all(
+      Array.from(
+        { length: Math.min(REPORT_UPLOAD_INSPECTION_CONCURRENCY, queue.length) },
+        async () => {
+          for (;;) {
+            const file = queue.shift();
+            if (!file) return;
+            await inspectSelectedFile(file);
+          }
+        },
+      ),
+    );
   }
 
   useEffect(() => {
@@ -1486,21 +1506,23 @@ export function ReportExtractionImportPanel({
               <Form.Item label={t("dataIngestion.reportExtractionModes.noAgent.file")}>
                 <Upload.Dragger
                   accept={REPORT_EXTRACTION_ACCEPTED_FILE_TYPES}
-                  beforeUpload={(nextFile) => {
-                    void inspectSelectedFile(nextFile);
-                    setFiles((current) => {
-                      if (
-                        current.some(
-                          (item) =>
-                            item.name === nextFile.name &&
-                            item.size === nextFile.size &&
-                            item.lastModified === nextFile.lastModified,
-                        )
-                      ) {
-                        return current;
-                      }
-                      return [...current, nextFile];
-                    });
+                  beforeUpload={(nextFile, fileList) => {
+                    const batch = fileList?.length ? fileList : [nextFile];
+                    if (batch[0]?.uid !== nextFile.uid) {
+                      return Upload.LIST_IGNORE;
+                    }
+                    const known = new Set(files.map((item) => fileKey(item)));
+                    const additions = batch.filter((file) => !known.has(fileKey(file)));
+                    if (additions.length) {
+                      setFiles((current) => {
+                        const currentKeys = new Set(current.map((item) => fileKey(item)));
+                        return [
+                          ...current,
+                          ...additions.filter((file) => !currentKeys.has(fileKey(file))),
+                        ];
+                      });
+                      void inspectSelectedFiles(additions);
+                    }
                     setResult(null);
                     return Upload.LIST_IGNORE;
                   }}

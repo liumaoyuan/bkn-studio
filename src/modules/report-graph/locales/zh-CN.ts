@@ -834,9 +834,12 @@ export const reportGraphZhCN = {
       },
       empty: "当前时间范围内没有事件或关系事实",
       emptyTitle: "暂时没有可展示的时间事实",
-      emptyPending: "当前有 {{count}} 项事件待审核。完成审核后，事件会自动进入鱼骨图。",
-      emptyPending_one: "当前有 {{count}} 项事件待审核。完成审核后，事件会自动进入鱼骨图。",
-      emptyPending_other: "当前有 {{count}} 项事件待审核。完成审核后，事件会自动进入鱼骨图。",
+      emptyPending:
+        "当前有 {{count}} 项事件或关系事实待审核。完成审核后，时间事实会自动进入鱼骨图。",
+      emptyPending_one:
+        "当前有 {{count}} 项事件或关系事实待审核。完成审核后，时间事实会自动进入鱼骨图。",
+      emptyPending_other:
+        "当前有 {{count}} 项事件或关系事实待审核。完成审核后，时间事实会自动进入鱼骨图。",
       emptyApproved: "当前图谱没有已审核的事件或关系事实，请先完成抽取和审核。",
       goReview: "前往审核",
     },
