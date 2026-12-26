@@ -330,6 +330,7 @@ export function IngestionRunTaskPanel() {
       {
         key: "file",
         title: t("dataIngestion.runs.fileName"),
+        width: 210,
         render: (_: unknown, row: IngestionTaskRow) => (
           <Space direction="vertical" size={0}>
             <strong>{row.original_name}</strong>
@@ -341,15 +342,19 @@ export function IngestionRunTaskPanel() {
         dataIndex: "space_name",
         key: "space",
         title: t("dataIngestion.spaces.current"),
+        width: 130,
       },
       {
         dataIndex: "dataset_name",
         key: "dataset",
         title: t("dataIngestion.runs.dataset"),
+        width: 220,
+        ellipsis: true,
       },
       {
         dataIndex: "status",
         key: "status",
+        width: 100,
         render: (value: string) => (
           <Tag color={statusColor(value)}>
             {t(`dataIngestion.status.${value}`, { defaultValue: value })}
@@ -361,20 +366,24 @@ export function IngestionRunTaskPanel() {
         dataIndex: "inserted_count",
         key: "inserted",
         title: t("dataIngestion.runs.inserted"),
+        width: 76,
       },
       {
         dataIndex: "updated_count",
         key: "updated",
         title: t("dataIngestion.runs.updated"),
+        width: 76,
       },
       {
         dataIndex: "created_at",
         key: "created",
+        width: 170,
         render: (value: string) => formatDateTimeYmdHms(value),
         title: t("dataIngestion.runs.createdAt"),
       },
       {
         key: "actions",
+        width: 190,
         render: (_: unknown, row: IngestionTaskRow) => (
           <Space>
             <Button onClick={() => void openDetail(row)} type="link">
@@ -509,7 +518,7 @@ export function IngestionRunTaskPanel() {
           locale={{ emptyText: t("dataIngestion.runs.empty") }}
           pagination={{ pageSize: 20 }}
           rowKey={(row) => `${row.space_id}:${row.id}`}
-          scroll={{ x: 1000 }}
+          scroll={{ x: 1180 }}
         />
       </Card>
       <Card style={{ marginTop: 16 }} title={t("dataIngestion.scanRuns.title")}>
@@ -520,7 +529,7 @@ export function IngestionRunTaskPanel() {
           locale={{ emptyText: t("dataIngestion.scanRuns.empty") }}
           pagination={{ pageSize: 20 }}
           rowKey={(row) => `${row.space_id}:${row.id}`}
-          scroll={{ x: 1000 }}
+          scroll={{ x: 1100 }}
         />
       </Card>
       <Drawer
@@ -532,7 +541,9 @@ export function IngestionRunTaskPanel() {
         {detail ? (
           <Space direction="vertical" size={16} style={{ width: "100%" }}>
             <Descriptions bordered column={2} size="small">
-              <Descriptions.Item label="Run ID">{detail.id}</Descriptions.Item>
+              <Descriptions.Item label={t("dataIngestion.runs.runId")}>
+                {detail.id}
+              </Descriptions.Item>
               <Descriptions.Item label={t("dataIngestion.runs.status")}>
                 <Tag color={statusColor(detail.status)}>
                   {t(`dataIngestion.status.${detail.status}`, {

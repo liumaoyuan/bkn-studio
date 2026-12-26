@@ -39,10 +39,7 @@ import {
 } from "@/modules/data-ingestion/components/RecordDisplayCells";
 import { dataIngestionService } from "@/modules/data-ingestion/services/data-ingestion.service";
 import { VersionRecordsManager } from "@/modules/data-ingestion/components/VersionRecordsManager";
-import {
-  datasetsVersionRevisionKey,
-  versionFileNames,
-} from "@/modules/data-ingestion/lib/version-display";
+import { versionFileNames } from "@/modules/data-ingestion/lib/version-display";
 import type {
   DataIngestionDataset,
   DataIngestionDatasetRecord,
@@ -158,7 +155,6 @@ export function VersionManagementPanel({
   const [exportStarting, setExportStarting] = useState(false);
   const [exportTask, setExportTask] = useState<DataIngestionExportTask | null>(null);
   const detailRequestIdRef = useRef(0);
-  const datasetsRevision = useMemo(() => datasetsVersionRevisionKey(datasets), [datasets]);
 
   const loadVersions = useCallback(
     async (targetPage: number) => {
@@ -179,7 +175,7 @@ export function VersionManagementPanel({
             startedAfter: startedAfter || undefined,
             startedBefore: startedBefore || undefined,
             page: serverPage,
-            pageSize: 200,
+            pageSize: 1000,
           });
           collected.push(...result.items);
           serverTotal = Number(result.total || 0);
@@ -226,7 +222,7 @@ export function VersionManagementPanel({
     if (!spaceId) return;
     setPage(1);
     void loadVersions(1);
-  }, [datasetsRevision, loadVersions, spaceId]);
+  }, [loadVersions, spaceId]);
 
   useEffect(() => {
     if (!exportTask || !["queued", "running"].includes(exportTask.status)) return;

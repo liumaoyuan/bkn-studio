@@ -261,7 +261,9 @@ export function SourceRoutingPanel({ canManage, datasets, sources }: SourceRouti
             </Descriptions.Item>
             <Descriptions.Item label={t("dataIngestion.sources.status")}>
               <Tag color={selectedSource.status === "ready" ? "green" : "orange"}>
-                {selectedSource.status}
+                {t(`dataIngestion.status.${selectedSource.status}`, {
+                  defaultValue: selectedSource.status,
+                })}
               </Tag>
             </Descriptions.Item>
           </Descriptions>
@@ -274,10 +276,20 @@ export function SourceRoutingPanel({ canManage, datasets, sources }: SourceRouti
             </Button>
           </Space>
           {catalogItems.length ? (
-            <Space size={[4, 6]} wrap>
-              {catalogItems.slice(0, 100).map((item) => (
-                <Tag key={item}>{item}</Tag>
-              ))}
+            <Space direction="vertical" size={6}>
+              <Space size={[4, 6]} wrap>
+                {catalogItems.slice(0, 100).map((item) => (
+                  <Tag key={item}>{item}</Tag>
+                ))}
+              </Space>
+              {catalogItems.length > 100 ? (
+                <Text type="secondary">
+                  {t("dataIngestion.sources.catalogPreviewTruncated", {
+                    shown: 100,
+                    total: catalogItems.length,
+                  })}
+                </Text>
+              ) : null}
             </Space>
           ) : (
             <Text type="secondary">{catalogSummary || t("dataIngestion.sources.noCatalog")}</Text>

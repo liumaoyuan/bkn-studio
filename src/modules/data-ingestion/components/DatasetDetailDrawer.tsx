@@ -1424,7 +1424,7 @@ export function DatasetDetailDrawer({
             <Input.TextArea
               maxLength={1000}
               onChange={(event) => setRestoreReason(event.target.value)}
-              placeholder={t("dataIngestion.versions.restoreReason")}
+              placeholder={t("dataIngestion.versions.restoreReasonRequiredPlaceholder")}
               rows={3}
               value={restoreReason}
             />

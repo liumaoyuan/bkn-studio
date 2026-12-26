@@ -268,7 +268,7 @@ export function CustomMcpToolManager({
               <Input placeholder="https://api.example.com/tool" />
             </Form.Item>
           </Space.Compact>
-          <Form.Item label="Headers (JSON)" name="headers">
+          <Form.Item label={t("dataIngestion.sources.headers")} name="headers">
             <Input.TextArea rows={3} />
           </Form.Item>
           <Space size="large" wrap>

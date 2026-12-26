@@ -494,8 +494,8 @@ function StageDetail({
                   </Descriptions.Item>
                   <Descriptions.Item label={t("dataIngestion.pipelines.stepRetryable")}>
                     {template.steps.find((step) => step.key === activeStage.stage_key)?.retryable
-                      ? "Yes"
-                      : "No"}
+                      ? t("dataIngestion.contract.yes")
+                      : t("dataIngestion.contract.no")}
                   </Descriptions.Item>
                 </Descriptions>
                 <Paragraph>
@@ -505,14 +505,20 @@ function StageDetail({
               </>
             ) : null}
             <Descriptions column={2} size="small">
-              <Descriptions.Item label="Status">
+              <Descriptions.Item label={t("dataIngestion.runs.status")}>
                 <Tag color={statusColor(activeStage.status)}>
                   {t(`dataIngestion.status.${activeStage.status}`)}
                 </Tag>
               </Descriptions.Item>
-              <Descriptions.Item label="Duration">{activeStage.duration_ms} ms</Descriptions.Item>
-              <Descriptions.Item label="Input">{activeStage.input_count}</Descriptions.Item>
-              <Descriptions.Item label="Output">{activeStage.output_count}</Descriptions.Item>
+              <Descriptions.Item label={t("dataIngestion.pipelines.stepDuration")}>
+                {activeStage.duration_ms} ms
+              </Descriptions.Item>
+              <Descriptions.Item label={t("dataIngestion.pipelines.stepInput")}>
+                {activeStage.input_count}
+              </Descriptions.Item>
+              <Descriptions.Item label={t("dataIngestion.pipelines.stepOutput")}>
+                {activeStage.output_count}
+              </Descriptions.Item>
               <Descriptions.Item label={t("dataIngestion.cleaning.changed")}>
                 {activeStage.changed_count ?? 0}
               </Descriptions.Item>
@@ -696,7 +702,7 @@ function RunDetailCard({
       title={`${t("dataIngestion.runs.detail")} · ${run.original_name}`}
     >
       <Descriptions column={{ lg: 4, md: 2, xs: 1 }} size="small">
-        <Descriptions.Item label="Run ID">
+        <Descriptions.Item label={t("dataIngestion.runs.runId")}>
           <Text code>{run.id}</Text>
         </Descriptions.Item>
         <Descriptions.Item label={t("dataIngestion.runs.inserted")}>
@@ -721,7 +727,7 @@ function RunDetailCard({
             <Tag style={{ marginInlineStart: 8 }}>{t("dataIngestion.runs.historicalVersion")}</Tag>
           ) : null}
         </Descriptions.Item>
-        <Descriptions.Item label="Dataset">
+        <Descriptions.Item label={t("dataIngestion.runs.dataset")}>
           <Text code>{run.dataset_id}</Text>
         </Descriptions.Item>
         <Descriptions.Item label={t("dataIngestion.detail.tableName")}>
@@ -735,7 +741,7 @@ function RunDetailCard({
             {run.fingerprint || "-"}
           </Text>
         </Descriptions.Item>
-        <Descriptions.Item label="Template">
+        <Descriptions.Item label={t("dataIngestion.runs.template")}>
           <Text code>{run.template_code}</Text>
         </Descriptions.Item>
         {run.restored_from_run_id ? (
@@ -3546,6 +3552,7 @@ export function DataIngestionWorkbenchScene({
     {
       title: t("dataIngestion.runs.fileName"),
       key: "file",
+      width: 200,
       render: (_, item) => (
         <Space direction="vertical" size={0}>
           <Text strong>{item.original_name}</Text>
@@ -3559,18 +3566,23 @@ export function DataIngestionWorkbenchScene({
     {
       title: t("dataIngestion.runs.dataset"),
       key: "dataset",
+      width: 220,
+      ellipsis: true,
       render: (_, item) =>
         datasets.find((dataset) => dataset.id === item.dataset_id)?.name || item.dataset_id,
     },
     {
       title: t("dataIngestion.detail.tableName"),
       key: "table",
+      width: 150,
+      ellipsis: true,
       render: (_, item) => item.table_name || item.table_id || "-",
     },
     {
       title: t("dataIngestion.runs.status"),
       dataIndex: "status",
       key: "status",
+      width: 100,
       render: (value: string) => (
         <Tag color={statusColor(value)}>
           {t(`dataIngestion.status.${value}`, { defaultValue: value })}
@@ -3580,6 +3592,7 @@ export function DataIngestionWorkbenchScene({
     {
       title: t("dataIngestion.runs.version"),
       key: "version",
+      width: 155,
       render: (_, item) =>
         item.version_number ? (
           <Space>
@@ -3598,31 +3611,37 @@ export function DataIngestionWorkbenchScene({
       title: t("dataIngestion.runs.inserted"),
       dataIndex: "inserted_count",
       key: "inserted",
+      width: 72,
     },
     {
       title: t("dataIngestion.runs.updated"),
       dataIndex: "updated_count",
       key: "updated",
+      width: 72,
     },
     {
       title: t("dataIngestion.runs.duplicates"),
       dataIndex: "duplicate_count",
       key: "duplicates",
+      width: 72,
     },
     {
       title: t("dataIngestion.runs.size"),
       dataIndex: "file_size",
       key: "size",
+      width: 90,
       render: formatBytes,
     },
     {
       title: t("dataIngestion.runs.createdAt"),
       dataIndex: "created_at",
       key: "createdAt",
+      width: 170,
       render: formatTime,
     },
     {
       key: "actions",
+      width: 120,
       render: (_, item) => (
         <Space>
           <Button onClick={() => void openRun(item)} type="link">
@@ -3929,7 +3948,9 @@ export function DataIngestionWorkbenchScene({
       width: 150,
       render: (value: string, item) => (
         <Space size={4} wrap>
-          <Tag color={statusColor(value)}>{value}</Tag>
+          <Tag color={statusColor(value)}>
+            {t(`dataIngestion.assets.statuses.${value}`, { defaultValue: value })}
+          </Tag>
           {item.asset_type === "report_graph_collection" && item.current_version_number ? (
             <Tag>v{item.current_version_number}</Tag>
           ) : null}
@@ -4108,6 +4129,7 @@ export function DataIngestionWorkbenchScene({
     {
       title: t("dataIngestion.autoScan.name"),
       key: "name",
+      width: 320,
       render: (_, item) => (
         <Space direction="vertical" size={0}>
           <Text strong>{item.name}</Text>
@@ -4140,6 +4162,7 @@ export function DataIngestionWorkbenchScene({
     {
       title: t("dataIngestion.autoScan.schedule"),
       key: "schedule",
+      width: 130,
       render: (_, item) => (
         <Space direction="vertical" size={0}>
           <Text>
@@ -4147,7 +4170,7 @@ export function DataIngestionWorkbenchScene({
               defaultValue: item.schedule_type,
             })}
           </Text>
-          <Text code>
+          <Text code style={{ whiteSpace: "nowrap" }}>
             {item.schedule_type === "cron"
               ? item.cron_expression
               : item.schedule_type === "interval"
@@ -4161,12 +4184,14 @@ export function DataIngestionWorkbenchScene({
       title: t("dataIngestion.autoScan.nextRun"),
       dataIndex: "next_scan_at",
       key: "nextRun",
+      width: 180,
       render: formatTime,
     },
     {
       title: t("dataIngestion.autoScan.status"),
       dataIndex: "status",
       key: "status",
+      width: 100,
       render: (value: string) => (
         <Tag color={statusColor(value)}>
           {t(`dataIngestion.status.${value}`, { defaultValue: value })}
@@ -4189,6 +4214,7 @@ export function DataIngestionWorkbenchScene({
     },
     {
       key: "actions",
+      width: 300,
       render: (_, item) => (
         <Space>
           <Button
@@ -4203,7 +4229,7 @@ export function DataIngestionWorkbenchScene({
             {t("dataIngestion.autoScan.edit")}
           </Button>
           <Button
-            disabled={!can("data_ingestion:task_manage")}
+            disabled={!item.enabled || !can("data_ingestion:task_manage")}
             onClick={() => void runScanJob(item.id)}
             type="link"
           >
@@ -4242,7 +4268,12 @@ export function DataIngestionWorkbenchScene({
       title: t("dataIngestion.scanRuns.status"),
       dataIndex: "status",
       key: "status",
-      render: (value: string) => <Tag color={statusColor(value)}>{value}</Tag>,
+      width: 120,
+      render: (value: string) => (
+        <Tag color={statusColor(value)}>
+          {t(`dataIngestion.status.${value}`, { defaultValue: value })}
+        </Tag>
+      ),
     },
     {
       title: t("dataIngestion.scanRuns.counts"),
@@ -4417,7 +4448,7 @@ export function DataIngestionWorkbenchScene({
             locale={{ emptyText: t("dataIngestion.overview.empty") }}
             pagination={CLIENT_TABLE_PAGINATION}
             rowKey="id"
-            scroll={{ x: 1100 }}
+            scroll={{ x: 1520 }}
           />
         </Card>
       </Space>
@@ -5164,8 +5195,12 @@ export function DataIngestionWorkbenchScene({
                       </Descriptions.Item>
                     </>
                   ) : null}
-                  <Descriptions.Item label="Type">{inspection.file_type}</Descriptions.Item>
-                  <Descriptions.Item label="Size">{formatBytes(inspection.size)}</Descriptions.Item>
+                  <Descriptions.Item label={t("dataIngestion.import.previewFileType")}>
+                    {inspection.file_type}
+                  </Descriptions.Item>
+                  <Descriptions.Item label={t("dataIngestion.import.previewFileSize")}>
+                    {formatBytes(inspection.size)}
+                  </Descriptions.Item>
                   {typeof inspection.metadata.extraction_status === "string" ? (
                     <Descriptions.Item label={t("dataIngestion.import.extractionStatus")}>
                       <Tag
@@ -5669,7 +5704,7 @@ export function DataIngestionWorkbenchScene({
                 size="small"
                 title={t("dataIngestion.sources.storageDatabase")}
               >
-                <Descriptions.Item label="Backend">
+                <Descriptions.Item label={t("dataIngestion.sources.storageBackend")}>
                   {storageInfo?.database_backend || "-"}
                 </Descriptions.Item>
                 <Descriptions.Item label={t("dataIngestion.spaces.database")}>
@@ -5679,11 +5714,15 @@ export function DataIngestionWorkbenchScene({
             </Col>
             <Col md={8} xs={24}>
               <Descriptions column={1} size="small" title={t("dataIngestion.sources.storageRaw")}>
-                <Descriptions.Item label="Backend">{storageInfo?.backend || "-"}</Descriptions.Item>
-                <Descriptions.Item label="Path">
+                <Descriptions.Item label={t("dataIngestion.sources.storageBackend")}>
+                  {storageInfo?.backend || "-"}
+                </Descriptions.Item>
+                <Descriptions.Item label={t("dataIngestion.sources.storagePath")}>
                   {storageInfo?.raw_storage || "-"}
                 </Descriptions.Item>
-                <Descriptions.Item label="Bucket">{storageInfo?.bucket || "-"}</Descriptions.Item>
+                <Descriptions.Item label={t("dataIngestion.sources.storageBucket")}>
+                  {storageInfo?.bucket || "-"}
+                </Descriptions.Item>
               </Descriptions>
             </Col>
             <Col md={8} xs={24}>
@@ -5692,10 +5731,10 @@ export function DataIngestionWorkbenchScene({
                 size="small"
                 title={t("dataIngestion.sources.storageArtifact")}
               >
-                <Descriptions.Item label="Path">
+                <Descriptions.Item label={t("dataIngestion.sources.storagePath")}>
                   {storageInfo?.artifact_storage || "-"}
                 </Descriptions.Item>
-                <Descriptions.Item label="Endpoint">
+                <Descriptions.Item label={t("dataIngestion.sources.storageEndpoint")}>
                   {storageInfo?.endpoint || storageInfo?.root || "-"}
                 </Descriptions.Item>
               </Descriptions>
@@ -5911,7 +5950,7 @@ export function DataIngestionWorkbenchScene({
           dataSource={scanJobs}
           locale={{ emptyText: t("dataIngestion.autoScan.empty") }}
           rowKey="id"
-          scroll={{ x: 1000 }}
+          scroll={{ x: 1180 }}
         />
         <Divider />
         <Space align="center" style={{ marginBottom: 12 }} wrap>

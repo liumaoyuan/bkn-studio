@@ -2717,6 +2717,8 @@ export function ReportGraphWorkbenchScene() {
       title: t("reportGraph.reports.columns.type"),
       dataIndex: "report_type",
       width: 120,
+      render: (value: string) =>
+        t(`reportGraph.reportTypes.${value}`, { defaultValue: value || "-" }),
     },
     {
       title: t("reportGraph.reports.columns.issued"),
@@ -2849,7 +2851,8 @@ export function ReportGraphWorkbenchScene() {
     {
       title: "",
       key: "actions",
-      width: 220,
+      fixed: "right",
+      width: 260,
       render: (_, record) => (
         <Space size={2}>
           <Button onClick={() => void openGraph(record.id)} type="link">
@@ -3071,6 +3074,8 @@ export function ReportGraphWorkbenchScene() {
       title: t("reportGraph.lexicon.columns.scope"),
       dataIndex: "scope",
       width: 120,
+      render: (value: string) =>
+        value === "default" ? t("reportGraph.lexicon.defaultScope") : value || "-",
     },
     {
       title: t("reportGraph.lexicon.columns.validity"),
@@ -3620,7 +3625,7 @@ export function ReportGraphWorkbenchScene() {
               onChange: (page) => void loadEntities(page),
             }}
             rowKey="id"
-            scroll={{ x: 1200 }}
+            scroll={{ x: 1320 }}
           />
         </Space>
       ),
@@ -5519,6 +5524,10 @@ export function ReportGraphWorkbenchScene() {
                   title: t("reportGraph.sync.trigger"),
                   dataIndex: "trigger",
                   width: 150,
+                  render: (value: string) =>
+                    t(`reportGraph.sync.triggers.${value}`, {
+                      defaultValue: value || "-",
+                    }),
                 },
                 {
                   title: t("reportGraph.sync.status"),
@@ -6619,17 +6628,19 @@ export function ReportGraphWorkbenchScene() {
         {evidenceDetail ? (
           <Space direction="vertical" size="middle" className={styles.fullWidth}>
             <Descriptions bordered column={2} size="small">
-              <Descriptions.Item label="Report">{evidenceDetail.report.title}</Descriptions.Item>
-              <Descriptions.Item label="Page">
+              <Descriptions.Item label={t("reportGraph.evidence.report")}>
+                {evidenceDetail.report.title}
+              </Descriptions.Item>
+              <Descriptions.Item label={t("reportGraph.evidence.page")}>
                 {evidenceDetail.evidence.page_number ?? "—"}
               </Descriptions.Item>
-              <Descriptions.Item label="Paragraph">
+              <Descriptions.Item label={t("reportGraph.evidence.paragraph")}>
                 {evidenceDetail.evidence.paragraph_number ?? "—"}
               </Descriptions.Item>
-              <Descriptions.Item label="Characters">
+              <Descriptions.Item label={t("reportGraph.evidence.characters")}>
                 {evidenceDetail.evidence.char_start}-{evidenceDetail.evidence.char_end}
               </Descriptions.Item>
-              <Descriptions.Item label="Model" span={2}>
+              <Descriptions.Item label={t("reportGraph.evidence.model")} span={2}>
                 {evidenceDetail.evidence.extraction_model} ·{" "}
                 {evidenceDetail.evidence.prompt_version}
               </Descriptions.Item>

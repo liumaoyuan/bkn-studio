@@ -2211,7 +2211,9 @@ export function ReportExtractionImportPanel({
             >
               <Space direction="vertical" size={6} style={{ width: "100%" }}>
                 <Space wrap>
-                  <Tag color="blue">spreadsheet_table</Tag>
+                  <Tag color="blue">
+                    {t("dataIngestion.reportExtractionModes.noAgent.adapterSpreadsheetTable")}
+                  </Tag>
                   <Tag>
                     {t("dataIngestion.reportExtractionModes.noAgent.previewEvents")}{" "}
                     {mappingPreview.counts.events}

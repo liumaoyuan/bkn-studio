@@ -18,6 +18,7 @@ import { DatasetExportModal } from "./DatasetExportModal";
 const listExportsMock = vi.hoisted(() => vi.fn());
 const createExportMock = vi.hoisted(() => vi.fn());
 const cancelExportMock = vi.hoisted(() => vi.fn());
+const getExportMock = vi.hoisted(() => vi.fn());
 
 vi.mock("react-i18next", async (importOriginal) => ({
   ...(await importOriginal<typeof import("react-i18next")>()),
@@ -29,6 +30,7 @@ vi.mock("@/modules/data-ingestion/services/data-ingestion.service", () => ({
     cancelDatasetExport: cancelExportMock,
     listDatasetExports: listExportsMock,
     createDatasetExport: createExportMock,
+    getDatasetExport: getExportMock,
   },
 }));
 
@@ -86,6 +88,29 @@ describe("DatasetExportModal", () => {
       expires_at: null,
     });
     cancelExportMock.mockResolvedValue({
+      id: "export-1",
+      dataset_id: "dataset-1",
+      table_ids: ["table-1"],
+      format: "xlsx",
+      status: "cancelled",
+      progress: 0,
+      total_records: 0,
+      exported_records: 0,
+      include_history: false,
+      include_raw: false,
+      filters: {},
+      file_name: "",
+      file_size: 0,
+      error_message: "",
+      cancel_requested: false,
+      retry_count: 0,
+      created_by: "tester",
+      created_at: null,
+      started_at: null,
+      finished_at: null,
+      expires_at: null,
+    });
+    getExportMock.mockResolvedValue({
       id: "export-1",
       dataset_id: "dataset-1",
       table_ids: ["table-1"],
