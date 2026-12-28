@@ -103,7 +103,10 @@ function persistMockRelationTypeMappingBundle(
   removeMockRelationTypeResourceMappings(networkId, relationTypeId);
 }
 
-export async function listKnowledgeNetworkRelationTypes(networkId: string) {
+export async function listKnowledgeNetworkRelationTypes(
+  networkId: string,
+  options?: { signal?: AbortSignal; skipErrorToast?: boolean },
+) {
   if (useMock) {
     return wait(
       (mockRelationTypes[networkId] ?? []).map((item) => ({
@@ -116,6 +119,7 @@ export async function listKnowledgeNetworkRelationTypes(networkId: string) {
   const response = await http.get<BackendListResponse<BackendRelationType>>(
     `/bkn-backend/v1/knowledge-networks/${networkId}/relation-types`,
     {
+      ...options,
       params: {
         direction: "desc",
         // The list panel filters, sorts and paginates client-side, so it needs

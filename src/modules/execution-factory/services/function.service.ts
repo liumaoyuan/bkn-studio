@@ -50,13 +50,15 @@ export async function executeFunction(input: FunctionExecuteInput): Promise<Func
 /** Only the dedicated route guarantees the sandbox receives no caller credential. */
 export async function executeFunctionInSandbox(
   input: FunctionExecuteInput,
+  signal?: AbortSignal,
 ): Promise<FunctionExecuteResult> {
-  return executeFunctionCode(input, "sandbox");
+  return executeFunctionCode(input, "sandbox", signal);
 }
 
 async function executeFunctionCode(
   input: FunctionExecuteInput,
   route: "execute" | "sandbox",
+  signal?: AbortSignal,
 ): Promise<FunctionExecuteResult> {
   if (useMock) {
     return {
@@ -79,6 +81,7 @@ async function executeFunctionCode(
     {
       // Dependency installs happen before sandbox execution and can exceed the default http timeout.
       ...(dependencies.length > 0 ? { timeout: DEPENDENCY_INSTALL_TIMEOUT_MS } : {}),
+      ...(signal ? { signal, skipErrorToast: true } : {}),
     },
   );
 
@@ -275,13 +278,14 @@ ${input.query}`
 
 export async function generateFunction(
   input: FunctionAiGenerateInput,
+  signal?: AbortSignal,
 ): Promise<FunctionAiGenerateResult> {
   if (useMock) {
     if (input.type === "metadata_param_generator") {
       return {
         content: {
           description: "Generated function metadata from code.",
-          inputs: [{ name: "event", type: "object" }],
+          inputs: [{ name: "event", type: "object", description: "Input event" }],
           name: "generated_handler",
           outputs: [{ name: "result", type: "object" }],
           use_rule: "Pass event payload as input.",
@@ -309,6 +313,7 @@ export async function generateFunction(
     {
       // LLM generation can exceed 40s, so the default 15s/30s timeout is too short.
       timeout: 120_000,
+      ...(signal ? { signal, skipErrorToast: true } : {}),
     },
   );
 
@@ -444,6 +449,9 @@ export async function generateFunctionStream(
       if (delta?.content) {
         content += delta.content;
         handlers.onContentDelta?.(delta.content);
+      }
+      if (chunk.choices?.[0]?.finish_reason === "length") {
+        return { content: { error: "Truncated Python source. Return a shorter, complete function." } };
       }
     }
   }

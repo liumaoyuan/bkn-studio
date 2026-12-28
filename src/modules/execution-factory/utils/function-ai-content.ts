@@ -91,6 +91,7 @@ export function parseFunctionAiContent(
   content: unknown,
 ): FunctionAiApplyResult | null {
   const unwrapped = unwrap(content);
+  if (asRecord(unwrapped)?.error) return null;
 
   if (generateType === "python_function_generator") {
     const code = asString(unwrapped) ?? asString(asRecord(unwrapped)?.code);

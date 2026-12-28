@@ -69,7 +69,7 @@ export function FunctionCreateDrawer({
   });
   const { message } = useAppServices();
   const [form] = Form.useForm<FunctionCreateValues>();
-  const { canGenerate } = useFunctionCodeAccess();
+  const { canGenerate, canExecuteAdhoc } = useFunctionCodeAccess();
   const code = Form.useWatch("functionCode", form);
   const [aiGenerateOpen, setAiGenerateOpen] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -248,6 +248,7 @@ export function FunctionCreateDrawer({
           </Form>
           <NetworkFunctionAiModal
             networkId={networkId}
+            sandbox={canExecuteAdhoc ? { networkId } : undefined}
             aiGenerateContext={aiGenerateContext}
             autoFillMetadata
             initialCode={code}
