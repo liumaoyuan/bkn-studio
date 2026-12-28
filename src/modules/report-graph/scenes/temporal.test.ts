@@ -9,6 +9,7 @@ import { describe, expect, it } from "vitest";
 
 import {
   DEFAULT_TEMPORAL_CONTEXT,
+  assertionInterval,
   assertionTemporalState,
   carryForwardStatefulEdges,
   contextForTimelineItem,
@@ -16,6 +17,7 @@ import {
   filterAssertions,
   filterGraphEdges,
   filterTimelineItems,
+  edgeInterval,
   graphHistoryQueryFromContext,
   groupAssertionsByPair,
   intervalsOverlap,
@@ -254,6 +256,34 @@ describe("report graph temporal semantics", () => {
     expect(timelineItemIdentity(item)).not.toBe(
       timelineItemIdentity({ ...item, revision_id: "revision-1", revision_no: 1 }),
     );
+  });
+
+  it("keeps a relation open-ended when only an occurrence or start time is known", () => {
+    const occurredOnly = assertion({
+      occurred_at: "2026-11-01T08:00:00.000Z",
+      valid_from: null,
+      valid_to: null,
+    });
+    const startedOnly = edge({
+      occurred_at: null,
+      valid_from: "2026-11-01T08:00:00.000Z",
+      valid_to: null,
+    });
+    expect(assertionInterval(occurredOnly)).toEqual({
+      start: new Date("2026-11-01T08:00:00.000Z"),
+      end: null,
+    });
+    expect(edgeInterval(startedOnly)).toEqual({
+      start: new Date("2026-11-01T08:00:00.000Z"),
+      end: null,
+    });
+    expect(
+      filterGraphEdges([startedOnly], {
+        ...DEFAULT_TEMPORAL_CONTEXT,
+        mode: "point",
+        at: "2026-12-01T00:00:00.000Z",
+      }),
+    ).toHaveLength(1);
   });
 
   it("identifies historical graph nodes directly from revision metadata", () => {

@@ -230,26 +230,14 @@ export function assertionInterval(assertion: AssertionView): TemporalInterval {
   const selectedTime = parseDate(assertion.occurred_at);
   const start = selectedTime ?? parseDate(assertion.valid_from ?? assertion.occurred_at);
   const end = parseDate(assertion.valid_to);
-  if (end) {
-    return { start, end };
-  }
-  if (!assertion.valid_from && start) {
-    return { start, end: start };
-  }
-  return { start, end: null };
+  return { start, end };
 }
 
 export function edgeInterval(edge: GraphEdge): TemporalInterval {
   const selectedTime = parseDate(edge.occurred_at);
   const start = selectedTime ?? parseDate(edge.valid_from ?? edge.occurred_at);
   const end = parseDate(edge.valid_to);
-  if (end) {
-    return { start, end };
-  }
-  if (!edge.valid_from && start) {
-    return { start, end: start };
-  }
-  return { start, end: null };
+  return { start, end };
 }
 
 function referenceDate(context: SharedTemporalContext, interval: TemporalInterval) {
