@@ -508,11 +508,14 @@ export const networkPart = {
   workspaceResources: "资源",
   workspaceTitle: "知识网络工作区",
   dataImportWriteMode: "写入模式",
-  dataImportWriteModeReplace: "全量替换（重新生成数据资源）",
-  dataImportWriteModeUpsert: "增量更新（按主键 upsert 到已有资源）",
+  dataImportWriteModeReplace: "全量替换（先删除原数据，再写入新数据）",
+  dataImportWriteModeUpsert: "增量更新（按主键更新或新增）",
+  dataImportReplaceWarning:
+    "将删除所选对象类的全部原有实例，包括本次数据中未出现的记录。原资源、绑定和表结构保留。删除和写入分步执行，失败时不会自动回滚。",
+  dataImportDeleted: "已删除",
   dataImportWatermark: "水位字段",
   dataImportWatermarkFallback:
-    "未选择水位字段：将按主键 upsert（删除同主键旧文档后写入），不会产生重复数据",
+    "未选择水位字段，将处理全部导入行，保留本次数据中未出现的原有记录。",
   dataImportWatermarkPlaceholder: "选择水位字段（可选）",
   dataImportLastWatermark: "上次导入水位：{{value}}（{{at}}）",
   dataImportRelationMapping: "关系映射（连接字段）",
@@ -621,13 +624,12 @@ export const networkPart = {
   dataImportPreviewObjectType: "目标对象类",
   dataImportPreviewNotWritten: "尚未写入",
   dataImportPreviewHint:
-    "以下内容按当前字段映射实时生成。请先确认 ID、名称、描述等字段是否对应正确，再执行导入。",
+    "按映射读取表格中的值，空白单元格保留为空。缺少必填主键的行会跳过，请核对下方预览。",
   dataImportPreviewEmpty: "当前映射没有生成可预览的实例",
   dataImportStatsRows_one: "读取 {{count}} 行",
   dataImportStatsRows_other: "读取 {{count}} 行",
   dataImportStatsDocuments: "生成 {{count}} 条文档",
   dataImportStatsSkipped: "跳过 {{count}} 条",
-  dataImportWarnings: "映射提示",
   dataImportPreferredHint:
     "检测到多个对象类都能匹配这份数据，已默认只勾选字段匹配最多的一个；如需写入其它对象类，请手动勾选。",
   dataImportIssues: "数据问题（前 5 条）",
@@ -660,14 +662,6 @@ export const networkPart = {
     "为每张工作表分别选择归属对象；不选择则不建立关系。确认后一次性导入所有工作表。",
   dataImportBatchContextImport: "导入 {{count}} 张工作表",
   dataImportBatchContextEmpty: "没有可导入的工作表",
-  dataImportIdentityStrategy: "实例身份策略",
-  dataImportIdentitySystemOption: "系统自动编号（推荐）",
-  dataImportIdentityBusinessOption: "使用业务主键",
-  dataImportIdentitySystemHint:
-    "无需设置业务主键，系统根据数据记录稳定 ID 生成实例身份，适合快速导入。",
-  dataImportIdentityBusinessHint:
-    "使用设备编号、客户编号等业务字段识别实例，适合跨文件更新和精确匹配。",
-  dataImportIdentitySystem: "系统自动编号",
   dataImportObjectMappingEmpty: "对象类「{{objectType}}」尚未映射任何字段",
   dataImportPropertyDuplicate: "对象类「{{objectType}}」存在重复的目标属性映射",
   dataImportType: "类型",
@@ -817,7 +811,8 @@ export const networkPart = {
   instanceEditorEdit: "编辑实例",
   instanceEditorEditTitle: "编辑实例",
   instanceEditorDeleteTitle: "删除实例",
-  instanceEditorDeleteConfirm: "确定删除实例「{{name}}」？删除后不可恢复。",
+  instanceEditorDeleteConfirm:
+    "确定从绑定的数据源中永久删除实例「{{name}}」对应的原始记录吗？共享这条记录的其他对象类也会受影响。删除可能触发规则，且无法撤销。",
   instanceEditorUnsupported: "请确认对象类已配置主键和可写属性。",
   instanceEditorMapping: "找不到属性「{{field}}」对应的资源字段，请检查字段映射。",
   instanceEditorDuplicateMapping: "多个属性映射到了同一资源字段，请检查字段映射。",
@@ -832,7 +827,7 @@ export const networkPart = {
   instanceBatchInvalidResponse: "无法确认批量写入结果，请先按主键核实数据，勿直接重试。",
   instanceEditorUnavailable: "当前实例没有可执行的操作，请检查写入权限和传入的属性。",
   instanceEditorEventWarning:
-    "实例已写入，但变更事件未入队。请联系管理员核对规则和清理任务，勿重复提交。",
+    "实例变更已生效，但变更事件未入队。请联系管理员核对规则和清理任务，勿重复提交。",
   instanceEditorLinkSection: "新增关系（写连接字段）",
   instanceEditorLinkAdd: "关联",
   instanceEditorLinkTitle: "关联关系 · {{name}}",

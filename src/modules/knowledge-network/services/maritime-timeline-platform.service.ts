@@ -331,7 +331,7 @@ export async function importNormalizedMaritimeTimelineDataset(
       file,
       mapping,
       networkId,
-      options: { writeMode: "replace" },
+      options: { writeMode: "upsert" },
     });
     if (!report.ok) {
       throw new Error(

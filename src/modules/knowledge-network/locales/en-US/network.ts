@@ -540,11 +540,14 @@ export const networkPart = {
   workspaceResources: "Resources",
   workspaceTitle: "Knowledge network workspace",
   dataImportWriteMode: "Write mode",
-  dataImportWriteModeReplace: "Full replace (recreate data resource)",
-  dataImportWriteModeUpsert: "Incremental upsert (write into existing resource by primary key)",
+  dataImportWriteModeReplace: "Full replacement (delete old data, then insert)",
+  dataImportWriteModeUpsert: "Incremental update (upsert by primary key)",
+  dataImportReplaceWarning:
+    "All existing instances of the selected object types will be deleted, including records missing from this import. Resources, bindings and table structures are preserved. Deletes and inserts run separately with no automatic rollback on failure.",
+  dataImportDeleted: "Deleted",
   dataImportWatermark: "Watermark field",
   dataImportWatermarkFallback:
-    "No watermark field: rows are upserted by primary key (old documents with the same key are replaced), no duplicates",
+    "Without a watermark, all input rows are processed. Existing records absent from this import are kept.",
   dataImportWatermarkPlaceholder: "Select a watermark field (optional)",
   dataImportLastWatermark: "Last watermark: {{value}} ({{at}})",
   dataImportRelationMapping: "Relation mapping (join fields)",
@@ -659,13 +662,12 @@ export const networkPart = {
   dataImportPreviewObjectType: "Target object type",
   dataImportPreviewNotWritten: "Not written yet",
   dataImportPreviewHint:
-    "This preview uses the current field mapping. Verify the ID, name, description, and other fields before importing.",
+    "Values come from the mapped columns. Blank cells stay empty. Rows missing a required key are skipped.",
   dataImportPreviewEmpty: "The current mapping produces no previewable instances",
   dataImportStatsRows_one: "1 row read",
   dataImportStatsRows_other: "{{count}} rows read",
   dataImportStatsDocuments: "{{count}} documents generated",
   dataImportStatsSkipped: "{{count}} skipped",
-  dataImportWarnings: "Mapping hints",
   dataImportPreferredHint:
     "Multiple object types match this data. Only the best-matching one is selected by default; tick others manually if needed.",
   dataImportIssues: "Data issues (first 5)",
@@ -699,14 +701,6 @@ export const networkPart = {
     "Choose a parent entity for each worksheet separately. Leave it empty to import without a relation. Confirm to import all worksheets.",
   dataImportBatchContextImport: "Import {{count}} worksheets",
   dataImportBatchContextEmpty: "No worksheets available to import",
-  dataImportIdentityStrategy: "Instance identity",
-  dataImportIdentitySystemOption: "System-generated ID (recommended)",
-  dataImportIdentityBusinessOption: "Use a business key",
-  dataImportIdentitySystemHint:
-    "No business key is required. The instance identity is generated from the source record's stable ID.",
-  dataImportIdentityBusinessHint:
-    "Use a stable business field such as device or customer number for cross-file updates and precise matching.",
-  dataImportIdentitySystem: "System-generated ID",
   dataImportObjectMappingEmpty: 'Object type "{{objectType}}" has no mapped fields',
   dataImportPropertyDuplicate:
     'Object type "{{objectType}}" contains duplicate target-property mappings',
@@ -861,7 +855,8 @@ export const networkPart = {
   instanceEditorEdit: "Edit instance",
   instanceEditorEditTitle: "Edit instance",
   instanceEditorDeleteTitle: "Delete instance",
-  instanceEditorDeleteConfirm: 'Delete instance "{{name}}"? This cannot be undone.',
+  instanceEditorDeleteConfirm:
+    'Permanently delete the record for instance "{{name}}" from the bound data source? This affects other object types that share this record and may trigger rules. This cannot be undone.',
   instanceEditorUnsupported: "Check that the object type has primary keys and writable properties.",
   instanceEditorMapping: "No resource field matches {{field}}. Check the property mapping.",
   instanceEditorDuplicateMapping:
@@ -882,7 +877,7 @@ export const networkPart = {
   instanceEditorUnavailable:
     "No action is available. Check write access and the supplied properties.",
   instanceEditorEventWarning:
-    "The write succeeded but its event was not queued. Ask an administrator to check rules and cleanup. Do not submit again.",
+    "The change took effect but its event was not queued. Ask an administrator to check rules and cleanup. Do not submit again.",
   instanceEditorLinkSection: "Add relation (writes link fields)",
   instanceEditorLinkAdd: "Link",
   instanceEditorLinkTitle: "Relation · {{name}}",

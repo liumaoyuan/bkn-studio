@@ -176,7 +176,6 @@ export function batchContextBaseMapping(preview: DataImportPreview): DataImportM
   const counts = preview.stats.byObjectType ?? {};
   const routed = fields.filter((item) => (counts[item.objectTypeId] ?? 0) > 0);
   return {
-    identityMode: "system",
     routingMode: preview.mapping.routingMode ?? "single",
     objects: routed.length > 0 ? routed : fields.slice(0, 1),
   };
