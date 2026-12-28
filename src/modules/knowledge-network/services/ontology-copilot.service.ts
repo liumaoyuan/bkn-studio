@@ -885,6 +885,31 @@ export async function introspectCopilotDatabase(
 
 type NdjsonEvent = Record<string, unknown>;
 
+function normalizeAnalyzeError(value: unknown): string {
+  const message = typeof value === "string" ? value.trim() : "";
+  if (!message) return "";
+  if (/reach files limit/i.test(message)) {
+    return "单次分析选择的文件或数据表过多，请减少后重试";
+  }
+  if (/file too large/i.test(message)) {
+    return "单个分析文件超过 50 MB 上限";
+  }
+  return message;
+}
+
+function ndjsonAnalyzeErrors(event: NdjsonEvent): string[] {
+  if (Array.isArray(event.errors)) {
+    const errors = event.errors
+      .map((item) => normalizeAnalyzeError(item))
+      .filter(Boolean);
+    if (errors.length > 0) return errors;
+  }
+  const single =
+    normalizeAnalyzeError(event.error) ||
+    normalizeAnalyzeError(event.message);
+  return single ? [single] : ["分析失败"];
+}
+
 /** 把流式结果事件映射成与 /analyze 一致的分析结果。 */
 function mapNdjsonResult(event: NdjsonEvent): AnalyzeCopilotResult {
   if (event.ok && event.ir) {
@@ -926,7 +951,7 @@ function mapNdjsonResult(event: NdjsonEvent): AnalyzeCopilotResult {
       runId: typeof event.runId === "string" ? event.runId : undefined,
     };
   }
-  return { ok: false, errors: (event.errors as string[] | undefined) ?? ["分析失败"] };
+  return { ok: false, errors: ndjsonAnalyzeErrors(event) };
 }
 
 /** 读取 NDJSON 流，逐步回调阶段事件，最后返回分析结果。 */
@@ -965,7 +990,7 @@ async function readNdjsonAnalyzeResult(
       } else if (event.type === "error") {
         final = {
           ok: false,
-          errors: (event.errors as string[] | undefined) ?? ["分析失败"],
+          errors: ndjsonAnalyzeErrors(event),
         };
       }
     }
