@@ -2037,15 +2037,17 @@ export function DataIngestionWorkbenchScene({
   function openDatasetProvenance(
     record: DataIngestionDatasetRecord | null = null,
     table?: DataIngestionDatasetTable | null,
+    datasetOverride?: DataIngestionDataset,
   ) {
-    if (!selectedCatalogDataset && !datasetDetailDataset) {
+    const activeDataset =
+      datasetOverride ?? selectedCatalogDataset ?? datasetDetailDataset;
+    if (!activeDataset) {
       return;
     }
     const fallbackTable =
-      selectedCatalogDataset?.tables?.find((item) => item.is_default) ||
-      selectedCatalogDataset?.tables?.[0] ||
-      datasetDetailDataset?.tables?.find((item) => item.is_default) ||
-      datasetDetailDataset?.tables?.[0];
+      activeDataset.tables?.find((item) => item.is_default) ||
+      activeDataset.tables?.[0];
+    setSelectedCatalogDatasetId(activeDataset.id);
     setProvenanceTableId(
       table?.id || record?.table_id || datasetDetailTableId || fallbackTable?.id || "",
     );
@@ -2058,13 +2060,12 @@ export function DataIngestionWorkbenchScene({
     }
     setProvenanceRecord(record);
     setProvenanceOpen(true);
-    const activeDataset = selectedCatalogDataset ?? datasetDetailDataset;
     const activeTableId =
       table?.id || record?.table_id || datasetDetailTableId || fallbackTable?.id || "";
     const params = updateDrawerSearchParams(
       searchParams,
       {
-        dataset: activeDataset?.id,
+        dataset: activeDataset.id,
         table: activeTableId || undefined,
         tab: undefined,
         drawer: "provenance",
@@ -3675,13 +3676,7 @@ export function DataIngestionWorkbenchScene({
         icon: <ApartmentOutlined />,
         key: "provenance",
         label: t("dataIngestion.provenance.title"),
-        onClick: () => {
-          setSelectedCatalogDatasetId(item.id);
-          setProvenanceTableId(defaultTable?.id || item.default_table_id || "");
-          setProvenanceTableName(defaultTable?.display_name || "");
-          setProvenanceRecord(null);
-          setProvenanceOpen(true);
-        },
+        onClick: () => openDatasetProvenance(null, defaultTable, item),
       },
       {
         disabled: !can("data_ingestion:modify"),
@@ -5840,13 +5835,6 @@ export function DataIngestionWorkbenchScene({
                   }}
                 >
                   {t("dataIngestion.contract.title")}
-                </Button>
-                <Button
-                  disabled={!selectedCatalogDataset}
-                  icon={<ApartmentOutlined />}
-                  onClick={() => openDatasetProvenance()}
-                >
-                  {t("dataIngestion.provenance.title")}
                 </Button>
                 <Button
                   disabled={!can("data_ingestion:create")}
