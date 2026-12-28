@@ -120,10 +120,13 @@ export const rulePart = {
   ruleAiClarifyPlan:
     "Specify the object type to monitor, the action to run and its target in your request.",
   ruleAiClarifyDraft:
-    "Specify the data property, comparison value and action inputs. For calculations, identify the data property that stores the result.",
+    "Specify the condition and action inputs. For calculations, identify a stored result or provide an explicit comparison value.",
+  ruleAutoId: "Generate ID at execution",
+  ruleAutoIdInvalid: "Only a single string primary key on a create action can use an automatic ID.",
+  ruleUseConstant: "Use a constant",
   ruleAiFieldExamples: "Available data properties include",
   ruleAiConstantRequired:
-    "Use a constant of type {{type}} for {{field}}. Other fields and function expressions are unsupported.",
+    "Use a {{type}} constant for {{field}}. Other fields and expressions are not supported.",
   ruleAiCatalogUnavailable:
     "Some required object properties are unavailable. Your request is still here. Retry or check your access to the object types.",
   ruleAiUnavailable:
@@ -165,7 +168,7 @@ export const rulePart = {
   ruleOnlyOnEnterHint:
     "Matching new instances still trigger the action. Updates that keep the condition true do not repeat it. Manual execution is unaffected.",
   ruleTransitionUnsupported:
-    "This option supports equality, inequality, numeric comparisons, existence and null checks on the current object only.",
+    "Use equality, inequality, numeric comparisons, existence or null checks on the subject.",
   ruleBranchLabel: "Branch {{index}}",
   ruleBranchAdd: "Add branch",
   ruleBranchRemove: "Remove branch",

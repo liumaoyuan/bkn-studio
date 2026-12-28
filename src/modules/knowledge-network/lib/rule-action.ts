@@ -78,6 +78,7 @@ export function isRuleActionValueEmpty(source: RuleActionValueSource | undefined
     return source.property.trim() === "";
   }
   if (source.kind === "branch_instance") return !source.scope.object_type_id;
+  if (source.kind === "auto_id") return false;
   return source.value === null || String(source.value).trim() === "";
 }
 
@@ -406,6 +407,11 @@ function actionError(branch: RuleBranchDraft, context: RuleBranchValidationConte
     )
       return t("knowledgeNetwork.fixedInvalidJSON");
     const source = entry.value;
+    if (source.kind === "auto_id" && (
+      !schema?.value.startsWith("builtin:create_instance:") ||
+      !input?.primary_key || input.type !== "string" ||
+      schema.inputs.filter((item) => item.primary_key).length !== 1
+    )) return t("knowledgeNetwork.ruleAutoIdInvalid");
     if (
       source.kind === "branch_instance" &&
       (action.actionTypeId !== CREATE_RELATION_INSTANCE ||
@@ -529,11 +535,16 @@ export function ruleActionSummary(
 
 /** Match the subject snapshot operations supported by the rule worker. */
 export function supportsRuleTransition(condition: RuleCondition): boolean {
+  const parts = condition.operation === "and" ? condition.sub_conditions ?? [] : [condition];
+  const comparisons = parts.filter((leaf) => leaf.compare_property?.path?.length && !leaf.relation_type_id);
+  if (comparisons.length === 1 && parts.every((leaf) =>
+    leaf === comparisons[0] || (leaf.relation_type_id && leaf.operation === "exist")
+  )) return true;
   return supportsRuleSnapshot(condition, true);
 }
 
 function supportsRuleSnapshot(condition: RuleCondition, transition = false): boolean {
-  if (condition.relation_type_id) return false;
+  if (condition.relation_type_id || condition.compare_property) return false;
   const op = condition.operation ?? "";
   if (condition.sub_conditions?.length) {
     return (

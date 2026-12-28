@@ -12,10 +12,13 @@ import { RuleFormDrawer } from "@/modules/knowledge-network/components/rule/Rule
 import { updateKnowledgeNetworkRule } from "@/modules/knowledge-network/services/rule.service";
 import type { KnowledgeNetworkRule } from "@/modules/knowledge-network/types/rule";
 
-vi.mock("react-i18next", () => ({
-  initReactI18next: { type: "3rdParty", init: vi.fn() },
-  useTranslation: () => ({ t: (key: string) => key }),
-}));
+vi.mock("react-i18next", () => {
+  const t = (key: string) => key;
+  return {
+    initReactI18next: { type: "3rdParty", init: vi.fn() },
+    useTranslation: () => ({ t }),
+  };
+});
 
 vi.mock("@/framework/context/use-app-services", () => ({
   useAppServices: () => ({

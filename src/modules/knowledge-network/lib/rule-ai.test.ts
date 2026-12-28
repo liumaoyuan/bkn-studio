@@ -79,6 +79,16 @@ it("does not discard an invalid condition to make a rule applicable", () => {
   );
 });
 
+it("rejects aggregate expressions disguised as text constants", () => {
+  const result = response("orderId");
+  Object.assign(result.branches[0].condition, {
+    operation: "==",
+    value_from: "const",
+    value: "SUM(LATEST(available_quantity, snapshot_time BY warehouse_id))",
+  });
+  expect(() => parseRuleAiDraft(result, schema, t)).toThrow("knowledgeNetwork.ruleAiConstantRequired");
+});
+
 const current: RuleFormValues = {
   name: "Orders",
   comment: "",

@@ -116,9 +116,12 @@ export const rulePart = {
   ruleAiRepaired: "AI 已修复草稿并通过表单校验，请核对触发条件和动作是否符合业务需求。",
   ruleAiClarifyPlan: "请在需求中补充要监控的对象类，以及触发后要对哪个对象执行什么动作。",
   ruleAiClarifyDraft:
-    "请在需求中写明用于判断的数据属性、比较值和动作参数。涉及计算时，请指定已保存计算结果的数据属性。",
+    "请补充判断条件和动作参数。涉及计算时，请指定已保存结果的数据属性，或提供明确的比较值。",
+  ruleAutoId: "执行时自动编号",
+  ruleAutoIdInvalid: "只有创建实例时的单个字符串主键可以自动编号。",
+  ruleUseConstant: "改为常量",
   ruleAiFieldExamples: "可参考的数据属性",
-  ruleAiConstantRequired: "「{{field}}」需要 {{type}} 类型的常量，不能使用其他字段或函数表达式。",
+  ruleAiConstantRequired: "「{{field}}」需要 {{type}} 类型的常量，不能使用其他字段或计算表达式。",
   ruleAiCatalogUnavailable: "暂时未能读取所需的对象类字段。已保留你的需求，请重试或检查对象类访问权限。",
   ruleAiUnavailable: "生成服务暂时不可用。已保留你的需求，请稍后重试或切换模型。",
   ruleAiRelatedRules: "根据写入对象和事件，以下已启用的规则可能被触发（仍需满足其条件） {{names}}",
@@ -145,7 +148,7 @@ export const rulePart = {
   ruleOnlyOnEnter: "仅在条件从不满足变为满足时触发",
   ruleOnlyOnEnterHint:
     "新建实例满足条件时仍会触发。更新时如果条件一直满足，不会重复执行。手动执行不受影响。",
-  ruleTransitionUnsupported: "此选项仅支持当前对象的等于、不等于、数值比较、存在性和空值判断。",
+  ruleTransitionUnsupported: "请使用当前对象的等于、不等于、数值比较、存在性或空值判断。",
   ruleBranchLabel: "分支 {{index}}",
   ruleBranchAdd: "添加分支",
   ruleBranchRemove: "删除分支",

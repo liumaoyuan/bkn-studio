@@ -244,6 +244,7 @@ type BackendExecuteResult = {
 };
 
 function mapValueSource(source: BackendActionValueSource): RuleActionValueSource {
+  if (source.kind === "auto_id") return { kind: "auto_id" };
   if (source.kind === "branch_instance" && source.scope) {
     return { kind: source.kind, scope: source.scope };
   }

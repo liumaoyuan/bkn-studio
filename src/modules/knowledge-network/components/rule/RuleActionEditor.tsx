@@ -279,6 +279,11 @@ export function RuleActionEditor({
                         value={boundKey ? "subject_key" : source?.kind || "const"}
                         options={[
                           { value: "const", label: t("knowledgeNetwork.ruleActionValueConst") },
+                          ...(p.primary_key && p.type === "string" &&
+                          selected?.value.startsWith("builtin:create_instance:") &&
+                          selected.inputs.filter((item) => item.primary_key).length === 1
+                            ? [{ value: "auto_id", label: t("knowledgeNetwork.ruleAutoId") }]
+                            : []),
                           {
                             value: "instance_property",
                             label: t("knowledgeNetwork.ruleActionValueInstanceProperty"),
@@ -298,7 +303,9 @@ export function RuleActionEditor({
                         onChange={(kind) =>
                           assign(
                             p.name,
-                            kind === "const"
+                            kind === "auto_id"
+                              ? { kind }
+                              : kind === "const"
                               ? { kind, value: "" }
                               : {
                                   kind: "instance_property",
@@ -308,7 +315,7 @@ export function RuleActionEditor({
                         }
                       />
                     )}
-                    {!boundKey && input(p, source)}
+                    {!boundKey && source?.kind !== "auto_id" && input(p, source)}
                   </div>
                 </div>
               );

@@ -43,12 +43,15 @@ describe("rule.service · request payloads", () => {
         kind: "execute_operation",
         target_type: "action_type",
         action_type_id: id,
-        parameters: [{ name: "id", value: { kind: "instance_property", property: "id" } }],
+        parameters: [{ name: "id", value: id.includes("create_instance")
+          ? { kind: "auto_id" } : { kind: "instance_property", property: "id" } }],
       }),
     );
     const branch = {
       object_type_id: "order",
-      condition: { field: "id", operation: "exist" },
+      condition: { field: "qty", operation: ">", value_from: "property",
+        compare_property: { field: "available", aggregate: "sum",
+          path: [{ object_type_id: "stock", relation_type_id: "stock_for", relation_direction: "backward" }] } },
       actions,
     };
     getMock.mockResolvedValueOnce({ data: { entries: [{ id: "r", branches: [branch] }] } });
@@ -62,6 +65,7 @@ describe("rule.service · request payloads", () => {
     const saved = payload.branches[0];
     expect(saved).not.toHaveProperty("action");
     expect(saved.actions).toMatchObject(actions);
+    expect(saved).toMatchObject({ condition: branch.condition });
   });
 
   it("sends one instance and the target object type to run", async () => {
