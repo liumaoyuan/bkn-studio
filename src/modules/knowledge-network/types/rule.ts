@@ -331,7 +331,7 @@ export type RuleListResult = {
 };
 
 /** The instance write or manual request that started the run. */
-export type RuleRunLogTriggerEvent = "create" | "update" | "delete" | "manual";
+export type RuleRunLogTriggerEvent = "create" | "update" | "delete" | "manual" | "existing";
 
 /**
  * A run log state. `running`, `unmatched` and `error` are not execution outcomes: the rule is

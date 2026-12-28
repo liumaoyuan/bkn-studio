@@ -183,6 +183,29 @@ describe("rule.service · request payloads", () => {
     );
   });
 
+  it("requests a one-time initial run and distinguishes zero queued from an older server", async () => {
+    const { createRuleAndTriggerExisting } =
+      await import("@/modules/knowledge-network/services/rule.service");
+    const payload: RuleMutationPayload = {
+      branches: [],
+      comment: "",
+      level: "medium",
+      name: "Orders",
+      riskTypeId: "",
+      status: "enabled",
+      tags: [],
+    };
+    postMock.mockResolvedValueOnce({ data: [{ id: "r", existing_queued: 0 }] });
+    expect(await createRuleAndTriggerExisting("kn-1", payload)).toBe(0);
+    expect(postMock).toHaveBeenCalledWith(
+      "/bkn-backend/v1/knowledge-networks/kn-1/rules",
+      { entries: [expect.not.objectContaining({ trigger_existing: true })], trigger_existing: true },
+      expect.objectContaining({ skipErrorToast: true }),
+    );
+    postMock.mockResolvedValueOnce({ data: [{ id: "r" }] });
+    expect(await createRuleAndTriggerExisting("kn-1", payload)).toBeUndefined();
+  });
+
   it("serializes update_property actions", async () => {
     const { createKnowledgeNetworkRules } =
       await import("@/modules/knowledge-network/services/rule.service");
