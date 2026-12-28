@@ -283,6 +283,7 @@ export async function getKnowledgeNetworkObjectTypeDetail(
   networkId: string,
   objectTypeId: string,
   includeResourceUsage = false,
+  options?: { signal?: AbortSignal; skipErrorToast?: boolean },
 ) {
   if (useMock) {
     const detail = buildMockObjectTypeDetail(networkId, objectTypeId);
@@ -291,11 +292,17 @@ export async function getKnowledgeNetworkObjectTypeDetail(
 
   const response = await http.get<SingleEntryResponse<BackendObjectType>>(
     `/bkn-backend/v1/knowledge-networks/${networkId}/object-types/${objectTypeId}${includeResourceUsage ? "?include_resource_usage=true" : ""}`,
+    options,
   );
 
   const record = unwrapSingleEntryResponse(response.data);
   return record
-    ? ensureKnowledgeNetworkChildOperations(networkId, "object-types", mapObjectTypeDetail(record))
+    ? ensureKnowledgeNetworkChildOperations(
+        networkId,
+        "object-types",
+        mapObjectTypeDetail(record),
+        options,
+      )
     : null;
 }
 
