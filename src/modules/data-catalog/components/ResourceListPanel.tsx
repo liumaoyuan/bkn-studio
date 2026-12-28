@@ -767,9 +767,11 @@ export function ResourceListPanel({
               ) : null
             }
             description={
-              physical
-                ? t("dataCatalog.catalog.emptyResourcesPhysical")
-                : t("dataCatalog.catalog.emptyResourcesLogical")
+              physical && activeSchema
+                ? t("dataCatalog.catalog.emptyResourcesSchema", { schema: activeSchema })
+                : physical
+                  ? t("dataCatalog.catalog.emptyResourcesPhysical")
+                  : t("dataCatalog.catalog.emptyResourcesLogical")
             }
             icon={<DatabaseOutlined />}
             title={t("dataCatalog.catalog.resourceSection")}

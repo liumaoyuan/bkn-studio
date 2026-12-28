@@ -14,6 +14,7 @@ import { CAPABILITIES } from "@/framework/entitlement/capabilities";
  */
 export const KNOWLEDGE_NETWORK_FEATURE_VISIBILITY = {
   conceptGroups: false,
+  cypherQuery: false,
   graphExplorer: false,
   objectMetrics: false,
 } as const;

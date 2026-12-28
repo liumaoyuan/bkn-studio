@@ -6,6 +6,59 @@
  */
 
 export const networkPart = {
+  storageManyOne: "Many to one",
+  storageOneMany: "One to many",
+  storageManyMany: "Many to many",
+  storageDirect: "The many side uses a compatible matching field or a new reference field.",
+  storageTitle: "Default storage",
+  storageCatalog:
+    "Choose a MySQL or MariaDB connection with resource and task management permissions",
+  storageSchema: "Database name",
+  storageHelp:
+    "New and imported networks use independent tables. Changes apply only to new networks.",
+  storageHint: "Tables, mappings and indexes are managed automatically.",
+  storageBridge: "An independent indexed link table will be created using both endpoint keys.",
+  storageImport:
+    "Only import trusted files. Independent tables and indexes will be provisioned without instance data. Bundled functions and rules are retained. Enabled rules may run.",
+  storageImporting:
+    "Validating the model and provisioning tables and resources. Do not submit again.",
+  storageProgress: "Managed indexes ready {{ready}} / {{total}}, failed {{failed}}",
+  closeStorageProgress: "Dismiss managed index status",
+  storagePending: "Model saved. Indexing continues in the background.",
+  storageConflict: "This network exists. Change its name and ID to import an independent copy.",
+  storageAutoKey: "Instance ID",
+  storageDefaultMissing: "Ask an administrator to configure default storage on the network list.",
+  storageCreated: "{{count}} separate resources created. Import is in progress.",
+  storageInventory: "Retained and unresolved resources (latest {{count}})",
+  storageRelationLocked:
+    "Managed relationships keep their endpoints and mappings. Create a relationship to change how objects are linked.",
+  storageErrors: {
+    index_failed: "Check the build task in the data catalog and retry.",
+    task_forbidden: "The current account cannot manage tasks for this connection.",
+    unsupported_field: "The external table does not support one or more property types.",
+    protected_binding:
+      "Managed resources keep their binding, primary keys and existing column types.",
+    storage_unavailable: "Check the storage service and schema migration.",
+    missing_default: "Ask an administrator to configure default storage on the network list.",
+    admin_required: "An administrator is required.",
+    invalid_target:
+      "Choose a MySQL or MariaDB connection with resource and task management permissions",
+    protected_network: "Managed networks cannot be overwritten. Save a copy.",
+    request_conflict: "Check the existing provisioning request before retrying.",
+    unsupported_key: "Index keys must be strings or integers.",
+    catalog_forbidden: "Resource management permission is required.",
+    create_table_failed: "Table creation failed. Check the connection, types and permissions.",
+    invalid_field: "Duplicate or invalid field.",
+    missing_endpoint: "Check both endpoints and their access permissions.",
+    invalid_mapping: "Invalid relation mapping.",
+    relation_in_use:
+      "This relation type has instances. Delete the relation instances before deleting the relation type.",
+    missing_key: "A key or model ID is missing.",
+    model_conflict: "Model ID or name conflict.",
+    not_managed: "Storage is not managed.",
+    network_conflict: "This request has already been submitted.",
+    missing_resource: "Resource binding is missing.",
+  },
   color: "Theme color",
   columnSettings: "Column settings",
   columnSettingsMoveDown: "Move down",

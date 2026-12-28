@@ -113,6 +113,21 @@ export const rulePart = {
     "“{{subject}}” cannot directly reference “{{fields}}”. Review the adjusted message before applying.",
   ruleAiUnavailableValue: "(property unavailable)",
   ruleAiWorking: "Drafting a rule from the current network and form…",
+  ruleAiRepairPlan: "AI is matching object types and actions again ({{attempt}}/{{max}})…",
+  ruleAiRepairDraft: "AI is checking fields, conditions and action inputs to repair the draft ({{attempt}}/{{max}})…",
+  ruleAiRepaired:
+    "AI corrected the draft and it passed form validation. Review the conditions and actions before applying.",
+  ruleAiClarifyPlan:
+    "Specify the object type to monitor, the action to run and its target in your request.",
+  ruleAiClarifyDraft:
+    "Specify the data property, comparison value and action inputs. For calculations, identify the data property that stores the result.",
+  ruleAiFieldExamples: "Available data properties include",
+  ruleAiConstantRequired:
+    "Use a constant of type {{type}} for {{field}}. Other fields and function expressions are unsupported.",
+  ruleAiCatalogUnavailable:
+    "Some required object properties are unavailable. Your request is still here. Retry or check your access to the object types.",
+  ruleAiUnavailable:
+    "Generation is temporarily unavailable. Your request is still here. Try again later or select another model.",
   ruleAiRelatedRules:
     "Enabled rules that may run if their conditions match the written object and event include {{names}}.",
   ruleAiRelatedUnavailable:

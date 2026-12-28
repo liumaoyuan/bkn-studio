@@ -16,9 +16,10 @@ export const capabilityPart = {
   functionAiObjects: "参考对象类",
   functionAiFields: "输入属性",
   functionAiAutoFields: "由 AI 从当前对象的数据属性中选择",
-  functionAiGeneralHint: "可选。选择后，AI 会参考这些对象类的字段、主键和相互关系。",
+  functionAiGeneralHint: "根据需求中的对象类名称或 ID 自动匹配，最多匹配 4 个。可手动调整参考范围。",
+  functionAiFieldMismatch: "请根据所选属性的名称和类型修正这些输入参数 {{names}}。",
   functionAiLogicHint:
-    "选择一个对象类，以单条实例的数据属性为输入，返回一个计算结果。保存函数后可在对象类中配置逻辑属性。",
+    "需求中只提到一个对象类时自动选中，也可手动选择。以单条实例的属性为输入，返回一个计算结果。",
   functionAiNoSchema: "无法读取可用字段，请检查对象类和访问权限或重新选择。",
   functionAiInvalidLogic:
     "推导的参数无法映射。请使用所选对象的字段名作为输入，返回一个带名称的标量结果后重新生成。",
