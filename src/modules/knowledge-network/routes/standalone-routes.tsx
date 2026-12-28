@@ -99,14 +99,18 @@ export const knowledgeNetworkStandaloneRoutes: RouteObject[] = [
     },
     workspaceSectionPage("experience-mcp"),
   ),
-  createKnowledgeNetworkRoute(
-    "/knowledge-network/workspace/:networkId/experience/cypher",
-    {
-      descriptionKey: "knowledgeNetwork.cypherQuery.description",
-      titleKey: "knowledgeNetwork.cypherQuery.title",
-    },
-    workspaceSectionPage("experience-cypher"),
-  ),
+  ...(KNOWLEDGE_NETWORK_FEATURE_VISIBILITY.cypherQuery
+    ? [
+        createKnowledgeNetworkRoute(
+          "/knowledge-network/workspace/:networkId/experience/cypher",
+          {
+            descriptionKey: "knowledgeNetwork.cypherQuery.description",
+            titleKey: "knowledgeNetwork.cypherQuery.title",
+          },
+          workspaceSectionPage("experience-cypher"),
+        ),
+      ]
+    : []),
   ...(KNOWLEDGE_NETWORK_FEATURE_VISIBILITY.conceptGroups
     ? [
         createKnowledgeNetworkRoute(

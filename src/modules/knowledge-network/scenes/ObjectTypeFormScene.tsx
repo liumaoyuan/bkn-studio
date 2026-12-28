@@ -12,6 +12,7 @@ import { useLocation, useNavigate, useParams } from "react-router-dom";
 
 import { useAppServices } from "@/framework/context/use-app-services";
 import { extractRequestErrorMessage } from "@/framework/request/error-message";
+import { useManagedStorage, storageError, newStorageRequest } from "../services/managed-storage";
 import { ResourceFormStepsShell } from "@/modules/knowledge-network/components/shared/ResourceFormStepsShell";
 import {
   ObjectTypeDataAttributeEditor,
@@ -91,6 +92,8 @@ export function ObjectTypeFormScene({ mode }: ObjectTypeFormSceneProps) {
   const [basicForm] = Form.useForm<BasicFormValues>();
   const dataAttributeRef = useRef<ObjectTypeDataAttributeEditorHandle>(null);
   const logicAttributeRef = useRef<ObjectTypeLogicAttributeEditorHandle>(null);
+  const storage = useManagedStorage(networkId);
+  const [requestId] = useState(newStorageRequest);
   const [loading, setLoading] = useState(mode === "edit");
   const [submitting, setSubmitting] = useState(false);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -220,7 +223,14 @@ export function ObjectTypeFormScene({ mode }: ObjectTypeFormSceneProps) {
 
   const bindingId = basicValue?.id;
   useEffect(() => {
-    if (currentStep !== 1 || !bindingId || dataSource?.id) {
+    if (
+      storage.managed ||
+      storage.loading ||
+      storage.error ||
+      currentStep !== 1 ||
+      !bindingId ||
+      dataSource?.id
+    ) {
       setCheckingSource(false);
       return;
     }
@@ -264,7 +274,16 @@ export function ObjectTypeFormScene({ mode }: ObjectTypeFormSceneProps) {
     return () => {
       active = false;
     };
-  }, [bindingId, currentStep, dataSource?.id, networkId, sourceRefresh]);
+  }, [
+    bindingId,
+    currentStep,
+    dataSource?.id,
+    networkId,
+    sourceRefresh,
+    storage.managed,
+    storage.loading,
+    storage.error,
+  ]);
 
   const handleDataAttributeChange = useCallback(
     ({
@@ -362,7 +381,11 @@ export function ObjectTypeFormScene({ mode }: ObjectTypeFormSceneProps) {
 
   const handleDataNext = async () => {
     if (checkingSource) return;
-    if (!dataSource?.id && (sourceError || !catalogs.some((item) => item.id === catalogId))) {
+    if (
+      !storage.managed &&
+      !dataSource?.id &&
+      (sourceError || !catalogs.some((item) => item.id === catalogId))
+    ) {
       void message.error(
         sourceError ||
           t(
@@ -373,7 +396,7 @@ export function ObjectTypeFormScene({ mode }: ObjectTypeFormSceneProps) {
       );
       return;
     }
-    if (!dataSource?.id && schemas.length && !schema) {
+    if (!storage.managed && !dataSource?.id && schemas.length && !schema) {
       void message.error(t("knowledgeNetwork.objectTypeSelectTargetDatabase"));
       return;
     }
@@ -485,6 +508,20 @@ export function ObjectTypeFormScene({ mode }: ObjectTypeFormSceneProps) {
         if (!checked.valid) void message.error(t(`knowledgeNetwork.${checked.messageKey}`));
         return;
       }
+      if (storage.managed && mode === "create") {
+        await createKnowledgeNetworkObjectType(
+          networkId,
+          { ...payload, dataSource: undefined, dataProperties: checked.value },
+          requestId,
+        );
+        void message.success(t("knowledgeNetwork.storagePending"));
+        void navigate(returnPath);
+        return;
+      }
+      if (storage.managed && !normalizedDataSource?.id) {
+        void message.error(t("knowledgeNetwork.objectTypeIndexStateResourceMissing"));
+        return;
+      }
       let binding = await findObjectResource(networkId, resourceId);
       if (!binding) {
         if (normalizedDataSource?.id) {
@@ -585,49 +622,55 @@ export function ObjectTypeFormScene({ mode }: ObjectTypeFormSceneProps) {
               add_fields: plan.additions,
             };
           }
-          const confirmed = await new Promise<boolean>((resolve) => {
-            modal.confirm({
-              title: t("knowledgeNetwork.objectSyncConfirm"),
-              width: 620,
-              content: (
-                <div>
-                  <p>
-                    {[source.name, source.schema, source.physicalTable].filter(Boolean).join(" · ")}
-                  </p>
-                  <div style={{ maxHeight: 320, overflow: "auto", overflowWrap: "anywhere" }}>
-                    {plan.changes.map((change, index) => (
-                      <p key={index}>
-                        <strong>{t(`knowledgeNetwork.objectSyncChange.${change.kind}`)}</strong>{" "}
-                        {change.name}
-                        {change.before !== undefined && <> · {change.before || "—"} → </>}
-                        {change.after !== undefined && (
-                          <>
-                            {change.before === undefined ? " · " : ""}
-                            {change.after || "—"}
-                          </>
-                        )}
-                      </p>
-                    ))}
+          const confirmed =
+            (storage.managed &&
+              managed &&
+              !plan.changes.some((change) => change.kind === "retain")) ||
+            (await new Promise<boolean>((resolve) => {
+              modal.confirm({
+                title: t("knowledgeNetwork.objectSyncConfirm"),
+                width: 620,
+                content: (
+                  <div>
+                    <p>
+                      {[source.name, source.schema, source.physicalTable]
+                        .filter(Boolean)
+                        .join(" · ")}
+                    </p>
+                    <div style={{ maxHeight: 320, overflow: "auto", overflowWrap: "anywhere" }}>
+                      {plan.changes.map((change, index) => (
+                        <p key={index}>
+                          <strong>{t(`knowledgeNetwork.objectSyncChange.${change.kind}`)}</strong>{" "}
+                          {change.name}
+                          {change.before !== undefined && <> · {change.before || "—"} → </>}
+                          {change.after !== undefined && (
+                            <>
+                              {change.before === undefined ? " · " : ""}
+                              {change.after || "—"}
+                            </>
+                          )}
+                        </p>
+                      ))}
+                    </div>
+                    <p>
+                      {t(
+                        managed
+                          ? "knowledgeNetwork.objectSyncSafe"
+                          : "knowledgeNetwork.objectSyncExternal",
+                      )}
+                    </p>
                   </div>
-                  <p>
-                    {t(
-                      managed
-                        ? "knowledgeNetwork.objectSyncSafe"
-                        : "knowledgeNetwork.objectSyncExternal",
-                    )}
-                  </p>
-                </div>
-              ),
-              okText: t("knowledgeNetwork.objectSyncSave"),
-              cancelText: t("common.cancel"),
-              onOk: () => {
-                resolve(true);
-              },
-              onCancel: () => {
-                resolve(false);
-              },
-            });
-          });
+                ),
+                okText: t("knowledgeNetwork.objectSyncSave"),
+                cancelText: t("common.cancel"),
+                onOk: () => {
+                  resolve(true);
+                },
+                onCancel: () => {
+                  resolve(false);
+                },
+              });
+            }));
           if (!confirmed) return;
           if (managed && original.name !== payload.name) {
             payload.dataSource = { ...source, name: payload.name };
@@ -642,7 +685,9 @@ export function ObjectTypeFormScene({ mode }: ObjectTypeFormSceneProps) {
       void message.success(t("common.success"));
       void navigate(returnPath);
     } catch (error) {
-      const errorMessage = extractRequestErrorMessage(error);
+      const errorMessage = storage.managed
+        ? storageError(error)
+        : extractRequestErrorMessage(error);
       if (payload.resourceSync) void message.warning(t("knowledgeNetwork.objectSyncRetry"));
       if (createdResourceId) {
         void message.warning(
@@ -765,6 +810,7 @@ export function ObjectTypeFormScene({ mode }: ObjectTypeFormSceneProps) {
             basicValue={dataAttributeBasicValue}
             catalogId={catalogId}
             catalogs={catalogs}
+            managedStorage={storage.managed}
             checkingSource={checkingSource}
             dataProperties={dataProperties}
             dataSource={dataSource}
@@ -818,7 +864,16 @@ export function ObjectTypeFormScene({ mode }: ObjectTypeFormSceneProps) {
     );
   };
 
-  if (loading) {
+  if (storage.error)
+    return (
+      <div role="alert">
+        {storage.error}{" "}
+        <button type="button" onClick={storage.reload}>
+          {t("common.retry")}
+        </button>
+      </div>
+    );
+  if (loading || storage.loading) {
     return (
       <ResourceFormStepsShell
         currentStep={0}

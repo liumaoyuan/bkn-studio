@@ -102,7 +102,7 @@ export const rulePart = {
   ruleAiNetworkHint:
     "当前网络有 {{count}} 个可用对象类。同一条件下可指定多个动作，AI 会按顺序配置各自的输入参数。",
   ruleAiGeneratePlaceholder:
-    "描述「{{name}}」在什么条件下需要做什么。例如，订单首次超时后，先更新订单状态，再创建履约异常记录。",
+    "描述「{{name}}」在什么条件下需要做什么。例如，运单状态首次变为“异常”时，创建履约异常并指定物流组跟进。",
   ruleAiEditPlaceholder: "描述要调整的条件或动作，例如只修改第一条分支的阈值，保留原有动作。",
   ruleAiActionMissing: "请明确分支 {{index}} 要触发的动作和输入参数。",
   ruleAiActionMismatch: "生成的分支与所需动作或目标不一致，请明确每条分支的动作后重试。",
@@ -111,6 +111,16 @@ export const rulePart = {
     "「{{subject}}」无法直接引用「{{fields}}」。已调整提醒文本，请核对后再应用。",
   ruleAiUnavailableValue: "（属性不可用）",
   ruleAiWorking: "正在根据当前知识网络和表单内容生成规则草稿…",
+  ruleAiRepairPlan: "AI 正在重新匹配对象类和动作（{{attempt}}/{{max}}）…",
+  ruleAiRepairDraft: "AI 正在核对字段、条件和动作参数并修复草稿（{{attempt}}/{{max}}）…",
+  ruleAiRepaired: "AI 已修复草稿并通过表单校验，请核对触发条件和动作是否符合业务需求。",
+  ruleAiClarifyPlan: "请在需求中补充要监控的对象类，以及触发后要对哪个对象执行什么动作。",
+  ruleAiClarifyDraft:
+    "请在需求中写明用于判断的数据属性、比较值和动作参数。涉及计算时，请指定已保存计算结果的数据属性。",
+  ruleAiFieldExamples: "可参考的数据属性",
+  ruleAiConstantRequired: "「{{field}}」需要 {{type}} 类型的常量，不能使用其他字段或函数表达式。",
+  ruleAiCatalogUnavailable: "暂时未能读取所需的对象类字段。已保留你的需求，请重试或检查对象类访问权限。",
+  ruleAiUnavailable: "生成服务暂时不可用。已保留你的需求，请稍后重试或切换模型。",
   ruleAiRelatedRules: "根据写入对象和事件，以下已启用的规则可能被触发（仍需满足其条件） {{names}}",
   ruleAiRelatedUnavailable: "未能读取已有规则，请在保存前核对可能的级联触发。",
   ruleAiCascadeHint: "实例变更可能级联触发其他规则，请核对触发条件和写入字段。",

@@ -25,6 +25,7 @@ export async function ensureKnowledgeNetworkChildOperations<T extends OperationR
   networkId: string,
   collection: KnowledgeNetworkChildCollection,
   record: T,
+  options?: { signal?: AbortSignal; skipErrorToast?: boolean },
 ): Promise<T & { operations: string[] }> {
   if (record.operations !== undefined) {
     return record as T & { operations: string[] };
@@ -33,6 +34,7 @@ export async function ensureKnowledgeNetworkChildOperations<T extends OperationR
   const response = await http.get<BackendListResponse<OperationRecord>>(
     `/bkn-backend/v1/knowledge-networks/${networkId}/${collection}`,
     {
+      ...options,
       params: {
         direction: "desc",
         limit: -1,

@@ -80,6 +80,7 @@ describe("knowledge network standalone routes", () => {
   });
 
   it.each([
+    "/knowledge-network/workspace/:networkId/experience/cypher",
     "/knowledge-network/workspace/:networkId/concept-groups",
     "/knowledge-network/workspace/:networkId/concept-groups/create",
     "/knowledge-network/workspace/:networkId/concept-groups/:conceptGroupId/edit",

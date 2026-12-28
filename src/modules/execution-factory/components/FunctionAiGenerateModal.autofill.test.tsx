@@ -11,7 +11,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 const mocks = vi.hoisted(() => ({
   generateFunction: vi.fn(),
   generateFunctionStream: vi.fn(),
-  messageWarning: vi.fn(),
+  executeFunctionInSandbox: vi.fn(),
 }));
 
 Object.defineProperty(window, "matchMedia", {
@@ -33,13 +33,8 @@ vi.mock("react-i18next", async (importOriginal) => ({
   useTranslation: () => ({ t: (key: string) => key }),
 }));
 
-vi.mock("@/framework/context/use-app-services", () => ({
-  useAppServices: () => ({
-    message: { success: vi.fn(), warning: mocks.messageWarning },
-  }),
-}));
-
 vi.mock("@/modules/execution-factory/services/function.service", () => ({
+  executeFunctionInSandbox: mocks.executeFunctionInSandbox,
   generateFunction: mocks.generateFunction,
   generateFunctionStream: mocks.generateFunctionStream,
 }));
@@ -50,21 +45,25 @@ vi.mock("@/modules/execution-factory/components/CodeEditor", () => ({
 
 import { FunctionAiGenerateModal } from "./FunctionAiGenerateModal";
 
-const CODE = "from sandbox_sdk import tool\n";
+const CODE = "from sandbox_sdk import tool\n@tool\ndef kn_tool(ship: str):\n    return {'result': {}}";
 const METADATA = JSON.stringify({
   description: "AI description",
-  inputs: [{ name: "ship", type: "string" }],
+  inputs: [{ name: "ship", type: "string", description: "Shipment number" }],
   name: "kn_tool",
   outputs: [{ name: "result", type: "object" }],
   use_rule: "AI use rule",
 });
 
-async function generateAndApply() {
+async function generate() {
   fireEvent.change(
     await screen.findByPlaceholderText("executionFactory.functionAiGenerateQueryPlaceholder"),
     { target: { value: "query ships" } },
   );
   fireEvent.click(screen.getByText("executionFactory.functionAiGenerate"));
+}
+
+async function generateAndApply() {
+  await generate();
   fireEvent.click(await screen.findByText("executionFactory.functionAiGenerateApply"));
 }
 
@@ -87,8 +86,10 @@ describe("FunctionAiGenerateModal metadata auto-fill", () => {
         reviewMetadata={() => ({ error: "Input is outside the selected fields" })}
       />,
     );
-    await generateAndApply();
-    expect(await screen.findByText("Input is outside the selected fields")).toBeInTheDocument();
+    await generate();
+    expect(await screen.findByText("knowledgeNetwork.functionAiInvalidLogic")).toBeInTheDocument();
+    expect(screen.queryByText("executionFactory.functionAiGenerateApply")).toBeNull();
+    expect(mocks.generateFunctionStream).toHaveBeenCalledTimes(4);
     expect(onApply).not.toHaveBeenCalled();
   });
 
@@ -114,10 +115,10 @@ describe("FunctionAiGenerateModal metadata auto-fill", () => {
         useRule: "AI use rule",
       }),
     );
-    expect(mocks.generateFunction).toHaveBeenCalledWith({
-      code: CODE,
-      type: "metadata_param_generator",
-    });
+    expect(mocks.generateFunction).toHaveBeenCalledWith(
+      { code: CODE, type: "metadata_param_generator" },
+      expect.any(AbortSignal),
+    );
     await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
   });
 
@@ -132,6 +133,7 @@ describe("FunctionAiGenerateModal metadata auto-fill", () => {
 
     await generateAndApply();
 
+    expect(screen.queryByText("executionFactory.functionAiTestRepair")).toBeNull();
     await waitFor(() => expect(onApply).toHaveBeenCalledTimes(1));
     expect(mocks.generateFunctionStream).toHaveBeenCalledWith(
       expect.objectContaining({ editCode: undefined, query: "query ships" }),
@@ -141,6 +143,40 @@ describe("FunctionAiGenerateModal metadata auto-fill", () => {
     expect(onApply).toHaveBeenCalledWith({ code: CODE, type: "code" });
     expect(mocks.generateFunction).not.toHaveBeenCalled();
     await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
+  });
+
+  it("only runs a preview on request and sends no sandbox values or trace to AI", async () => {
+    mocks.generateFunctionStream.mockResolvedValue({ content: CODE });
+    mocks.generateFunction.mockResolvedValue({ content: METADATA });
+    mocks.executeFunctionInSandbox.mockResolvedValue({
+      exitCode: 1,
+      stderr: "line 4\nKeyError: private-test-record",
+      stdout: "private-output",
+    });
+    const onApply = vi.fn();
+    render(
+      <FunctionAiGenerateModal
+        autoFillMetadata
+        sandbox={{ networkId: "kn" }}
+        onApply={onApply}
+        onClose={vi.fn()}
+        open
+      />,
+    );
+    await generate();
+    fireEvent.click(await screen.findByText("executionFactory.functionAiTestRepair"));
+    expect(mocks.executeFunctionInSandbox).not.toHaveBeenCalled();
+    fireEvent.change(await screen.findByLabelText("executionFactory.debugRequestBody"), {
+      target: { value: '{"ship":"private-input"}' },
+    });
+    fireEvent.click(screen.getByText("knowledgeNetwork.functionRunStart"));
+    expect(await screen.findByText("executionFactory.functionAiRuntimeRepaired")).toBeTruthy();
+    expect(mocks.executeFunctionInSandbox).toHaveBeenCalledTimes(1);
+    expect(mocks.generateFunctionStream).toHaveBeenCalledTimes(2);
+    const feedback = JSON.stringify(mocks.generateFunctionStream.mock.calls[1][0]);
+    expect(feedback).toContain("KeyError near line 4");
+    expect(feedback).not.toContain("private-");
+    expect(onApply).not.toHaveBeenCalled();
   });
 
   it("disables edits when the editor contains only whitespace", async () => {
@@ -159,7 +195,7 @@ describe("FunctionAiGenerateModal metadata auto-fill", () => {
 
     await generateAndApply();
 
-    await waitFor(() => expect(mocks.messageWarning).toHaveBeenCalled());
+    expect(await screen.findByText("executionFactory.functionAiCodeOnly")).toBeInTheDocument();
     expect(onApply).toHaveBeenCalledTimes(1);
     expect(onApply).toHaveBeenCalledWith({ code: CODE, type: "code" });
     await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));

@@ -17,9 +17,10 @@ export const capabilityPart = {
   functionAiFields: "Input properties",
   functionAiAutoFields: "Let AI choose from this object type’s data properties",
   functionAiGeneralHint:
-    "Optional. AI will use fields, primary keys and relations for the selected object types.",
+    "Up to four object types are matched by name or ID in your request. Adjust the selection as needed.",
+  functionAiFieldMismatch: "Match the names and types of these inputs to the selected properties {{names}}.",
   functionAiLogicHint:
-    "Select one object type. Compute a single value from one instance. Configure the logical property on the object type after saving the function.",
+    "A single matching object type is selected automatically. You can also choose one. Compute one value from a single instance.",
   functionAiNoSchema:
     "No fields available. Check the selected object types and permissions or select again.",
   functionAiInvalidLogic:

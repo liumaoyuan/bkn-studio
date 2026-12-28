@@ -21,6 +21,12 @@ import {
   type RelationTypeMappingFormValues,
 } from "@/modules/knowledge-network/components/relation-type/mapping-utils";
 import { DEFAULT_RESOURCE_COLOR } from "@/modules/knowledge-network/components/shared/ResourceColorSelect";
+import {
+  ManagedRelation,
+  prepareDirectLink,
+  type JoinKind,
+} from "../components/relation-type/ManagedRelation";
+import { useManagedStorage, storageError, newStorageRequest } from "../services/managed-storage";
 import { ResourceFormStepsShell } from "@/modules/knowledge-network/components/shared/ResourceFormStepsShell";
 import { knowledgeNetworkReturnPath } from "@/modules/knowledge-network/lib/knowledge-network-navigation";
 import {
@@ -67,6 +73,9 @@ export function RelationTypeFormScene({ mode }: RelationTypeFormSceneProps) {
   }>();
   const [basicForm] = Form.useForm<BasicFormValues>();
   const [originalTags, setOriginalTags] = useState<string[]>([]);
+  const [joinKind, setJoinKind] = useState<JoinKind>("source");
+  const storage = useManagedStorage(networkId);
+  const [requestId] = useState(newStorageRequest);
   const [loading, setLoading] = useState(mode === "edit");
   const [submitting, setSubmitting] = useState(false);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -269,7 +278,13 @@ export function RelationTypeFormScene({ mode }: RelationTypeFormSceneProps) {
       }
     }
 
-    const validationError = validateRelationTypeMappingValues(t, mappingValue);
+    const automatic = storage.managed && mode === "create";
+    const validationError =
+      automatic &&
+      mappingValue.mappingRules.sourceObjectTypeId &&
+      mappingValue.mappingRules.targetObjectTypeId
+        ? null
+        : validateRelationTypeMappingValues(t, mappingValue);
     if (validationError) {
       void message.error(validationError);
       return;
@@ -279,7 +294,7 @@ export function RelationTypeFormScene({ mode }: RelationTypeFormSceneProps) {
     const payload: KnowledgeNetworkRelationTypeMutationPayload = {
       color: resolvedBasic.color,
       description: resolvedBasic.description,
-      id: resolvedBasic.id,
+      id: resolvedBasic.id || (storage.managed ? "rt_" + requestId.replaceAll("-", "") : undefined),
       mappingMode: normalizedMapping.mappingMode,
       mappingRules: normalizedMapping.mappingRules,
       name: resolvedBasic.name,
@@ -293,13 +308,25 @@ export function RelationTypeFormScene({ mode }: RelationTypeFormSceneProps) {
       if (mode === "edit" && relationTypeId) {
         await updateKnowledgeNetworkRelationType(networkId, relationTypeId, payload);
       } else {
-        await createKnowledgeNetworkRelationType(networkId, payload);
+        if (automatic && joinKind !== "bridge") {
+          normalizedMapping.mappingRules.propertyMappings = await prepareDirectLink(
+            networkId,
+            mappingValue,
+            joinKind,
+            requestId,
+          );
+        }
+        await createKnowledgeNetworkRelationType(
+          networkId,
+          payload,
+          storage.managed ? requestId : undefined,
+        );
       }
 
       void message.success(t("common.success"));
       void navigate(returnPath);
     } catch (error) {
-      void message.error(extractRequestErrorMessage(error));
+      void message.error(storage.managed ? storageError(error) : extractRequestErrorMessage(error));
     } finally {
       setSubmitting(false);
     }
@@ -412,19 +439,50 @@ export function RelationTypeFormScene({ mode }: RelationTypeFormSceneProps) {
               </div>
             }
           >
-            <RelationTypeMappingEditor
-              networkId={networkId}
-              objectTypes={objectTypes}
-              onChange={setMappingValue}
-              value={mappingValue}
-            />
+            {storage.managed && mode === "edit" ? (
+              <Alert
+                type="info"
+                showIcon
+                message={t("knowledgeNetwork.storageRelationLocked")}
+                description={[
+                  mappingValue.mappingRules.sourceObjectTypeId,
+                  mappingValue.mappingRules.targetObjectTypeId,
+                ]
+                  .map((id) => objectTypes.find((item) => item.id === id)?.name ?? id)
+                  .join(" → ")}
+              />
+            ) : storage.managed ? (
+              <ManagedRelation
+                kind={joinKind}
+                setKind={setJoinKind}
+                objects={objectTypes}
+                value={mappingValue}
+                onChange={setMappingValue}
+              />
+            ) : (
+              <RelationTypeMappingEditor
+                networkId={networkId}
+                objectTypes={objectTypes}
+                onChange={setMappingValue}
+                value={mappingValue}
+              />
+            )}
           </Suspense>
         </div>
       </>
     );
   };
 
-  if (loading) {
+  if (storage.error)
+    return (
+      <div role="alert">
+        {storage.error}{" "}
+        <button type="button" onClick={storage.reload}>
+          {t("common.retry")}
+        </button>
+      </div>
+    );
+  if (loading || storage.loading) {
     return (
       <ResourceFormStepsShell
         currentStep={0}

@@ -35,13 +35,16 @@ vi.mock("@/modules/data-catalog/components/CatalogTreePanel", () => ({
     onLoadCatalogsByConnectorType: (connectorType: string, offset?: number) => Promise<void>;
     onSearch: (keyword?: string) => void;
     onSearchChange: (keyword: string) => void;
-    onSelectCatalog: (catalogId: string) => void;
+    onSelectCatalog: (catalogId: string, schema?: string) => void;
     resourceCount: number;
   }) => (
     <>
       <output data-testid="catalog-ids">{catalogs.map((item) => item.id).join(",")}</output>
       <output data-testid="catalog-keyword">{keyword}</output>
       <output data-testid="resource-count">{resourceCount}</output>
+      <button onClick={() => onSelectCatalog("catalog-1", "develop")} type="button">
+        select empty database
+      </button>
       <button onClick={() => onSelectCatalog("catalog-1")} type="button">
         select catalog
       </button>
@@ -95,13 +98,10 @@ vi.mock("@/modules/data-catalog/services/ingestion-catalog.service", () => ({
   DATA_INGESTION_CATALOG_ID: "data-ingestion",
   getIngestionCatalogRecord: getIngestionCatalogRecordMock,
 }));
-vi.mock("@/shared/catalog", () => ({
+vi.mock("@/shared/catalog", async () => ({
+  ...(await import("@/shared/catalog/catalog-operations")),
   catalogListAllQuery: () => ({ page: 1, pageSize: 100 }),
   getCatalog: getCatalogMock,
-  isCatalogSummaryOnly: (item: CatalogRecord | undefined) =>
-    item?.operations.includes("view_summary") === true &&
-    item?.operations.includes("view_detail") !== true &&
-    item?.operations.includes("*") !== true,
   listCatalogConnectorTypeStats: listCatalogConnectorTypeStatsMock,
   listCatalogs: listCatalogsMock,
 }));
@@ -110,7 +110,7 @@ import { DataCatalogScene } from "./DataCatalogScene";
 
 function CurrentPath() {
   const location = useLocation();
-  return <output data-testid="current-path">{location.pathname}</output>;
+  return <output data-testid="current-path">{location.pathname + location.search}</output>;
 }
 
 const catalog: CatalogRecord = {
@@ -204,6 +204,30 @@ describe("DataCatalogScene", () => {
     fireEvent.click(screen.getByRole("button", { name: "select catalog" }));
     expect(listCatalogConnectorTypeStatsMock).toHaveBeenCalledTimes(1);
     expect(listCatalogsMock).not.toHaveBeenCalled();
+  });
+
+  it("opens a schema under its own catalog in one navigation and clears it on catalog selection", async () => {
+    getCatalogMock.mockResolvedValue({
+      ...catalog,
+      id: "catalog-2",
+      operations: ["view_detail"],
+      schemas: ["dianshang"],
+    });
+    render(
+      <MemoryRouter initialEntries={["/data-catalog/catalog/catalog-2?schema=dianshang"]}>
+        <CurrentPath />
+        <DataCatalogScene selection={{ id: "catalog-2", type: "catalog" }} suppressAutoSelect />
+      </MemoryRouter>,
+    );
+
+    await screen.findByTestId("selected-catalog-id");
+    expect(countCatalogResourcesMock).toHaveBeenCalledTimes(1);
+    fireEvent.click(screen.getByRole("button", { name: "select empty database" }));
+    expect(screen.getByTestId("current-path").textContent).toBe(
+      "/data-catalog/catalog/catalog-1?schema=develop",
+    );
+    fireEvent.click(screen.getByRole("button", { name: "select catalog" }));
+    expect(screen.getByTestId("current-path").textContent).toBe("/data-catalog/catalog/catalog-1");
   });
 
   it("shows the physical catalog selection state before expanding a connector", async () => {
