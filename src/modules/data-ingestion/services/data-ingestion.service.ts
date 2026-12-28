@@ -1540,6 +1540,7 @@ export const dataIngestionService = {
     tableId?: string;
     assetType?: "dataset" | "report_graph";
     graphId?: string;
+    groupBy?: "dataset";
     scope?: string;
     sourceType?: string;
     operationType?: string;
@@ -1558,6 +1559,7 @@ export const dataIngestionService = {
           }
         >;
         total: number;
+        group_total?: number;
         page: number;
         page_size: number;
         stats: {
@@ -1573,6 +1575,7 @@ export const dataIngestionService = {
           table_id: params?.tableId || undefined,
           asset_type: params?.assetType || undefined,
           graph_id: params?.graphId || undefined,
+          group_by: params?.groupBy || undefined,
           scope: params?.scope || undefined,
           source_type: params?.sourceType || undefined,
           operation_type: params?.operationType || undefined,
