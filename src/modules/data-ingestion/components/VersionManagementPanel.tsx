@@ -124,6 +124,7 @@ export function VersionManagementPanel({
   const [error, setError] = useState("");
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(20);
+  const [groupTotal, setGroupTotal] = useState(0);
   const [expandedDatasetKeys, setExpandedDatasetKeys] = useState<string[]>([]);
   const [stats, setStats] = useState({
     datasets_with_versions: 0,
@@ -155,48 +156,50 @@ export function VersionManagementPanel({
   const [exportStarting, setExportStarting] = useState(false);
   const [exportTask, setExportTask] = useState<DataIngestionExportTask | null>(null);
   const detailRequestIdRef = useRef(0);
+  const versionRequestIdRef = useRef(0);
 
   const loadVersions = useCallback(
     async (targetPage: number) => {
       if (!spaceId) return;
+      const requestId = ++versionRequestIdRef.current;
       setLoading(true);
       setError("");
       try {
-        const collected: VersionRow[] = [];
-        let serverPage = 1;
-        let serverTotal = 0;
-        let nextStats: typeof stats | null = null;
-        for (;;) {
-          const result = await dataIngestionService.listAllVersions({
-            datasetId: datasetFilter || undefined,
-            assetType: assetType === "all" ? undefined : assetType,
-            scope: scopeFilter || undefined,
-            sourceType: sourceFilter || undefined,
-            startedAfter: startedAfter || undefined,
-            startedBefore: startedBefore || undefined,
-            page: serverPage,
-            pageSize: 1000,
-          });
-          collected.push(...result.items);
-          serverTotal = Number(result.total || 0);
-          nextStats = result.stats;
-          if (!result.items.length || collected.length >= serverTotal) {
-            break;
-          }
-          serverPage += 1;
-        }
-        setRows(Array.from(new Map(collected.map((item) => [item.run_id, item])).values()));
+        const result = await dataIngestionService.listAllVersions({
+          datasetId: datasetFilter || undefined,
+          assetType: assetType === "all" ? undefined : assetType,
+          groupBy: "dataset",
+          scope: scopeFilter || undefined,
+          sourceType: sourceFilter || undefined,
+          startedAfter: startedAfter || undefined,
+          startedBefore: startedBefore || undefined,
+          page: targetPage,
+          pageSize,
+        });
+        if (requestId !== versionRequestIdRef.current) return;
+        setRows(result.items);
         setPage(targetPage);
-        if (nextStats) {
-          setStats(nextStats);
-        }
+        setGroupTotal(Number(result.group_total ?? result.total ?? 0));
+        setStats(result.stats);
       } catch (loadError) {
+        if (requestId !== versionRequestIdRef.current) return;
         setError(extractRequestErrorMessage(loadError));
       } finally {
-        setLoading(false);
+        if (requestId === versionRequestIdRef.current) {
+          setLoading(false);
+        }
       }
     },
-    [assetType, datasetFilter, scopeFilter, sourceFilter, spaceId, startedAfter, startedBefore],
+    [
+      assetType,
+      datasetFilter,
+      pageSize,
+      scopeFilter,
+      sourceFilter,
+      spaceId,
+      startedAfter,
+      startedBefore,
+    ],
   );
 
   useEffect(() => {
@@ -220,9 +223,8 @@ export function VersionManagementPanel({
 
   useEffect(() => {
     if (!spaceId) return;
-    setPage(1);
-    void loadVersions(1);
-  }, [loadVersions, spaceId]);
+    void loadVersions(page);
+  }, [loadVersions, page, spaceId]);
 
   useEffect(() => {
     if (!exportTask || !["queued", "running"].includes(exportTask.status)) return;
@@ -520,10 +522,7 @@ export function VersionManagementPanel({
       );
   }, [rows]);
 
-  const visibleDatasetGroups = useMemo(
-    () => datasetGroups.slice((page - 1) * pageSize, (page - 1) * pageSize + pageSize),
-    [datasetGroups, page, pageSize],
-  );
+  const visibleDatasetGroups = datasetGroups;
 
   const datasetColumns: ColumnsType<DatasetVersionGroup> = [
     {
@@ -983,7 +982,7 @@ export function VersionManagementPanel({
             pagination={{
               current: page,
               pageSize,
-              total: datasetGroups.length,
+              total: groupTotal,
               showSizeChanger: true,
               onChange: (nextPage, nextSize) => {
                 setPage(nextPage);
