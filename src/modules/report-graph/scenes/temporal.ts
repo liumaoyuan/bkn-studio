@@ -49,6 +49,8 @@ export type TemporalBounds = {
 };
 
 export const DEFAULT_TEMPORAL_WINDOW_DAYS = 90;
+const MINUTE_PRECISION_BUCKET_MS = 60_000;
+const DAY_MS = 24 * 60 * 60 * 1000;
 
 const CONTINUOUS_RELATION_LABELS = new Set([
   "位于",
@@ -238,6 +240,26 @@ export function edgeInterval(edge: GraphEdge): TemporalInterval {
   const start = selectedTime ?? parseDate(edge.valid_from ?? edge.occurred_at);
   const end = parseDate(edge.valid_to);
   return { start, end };
+}
+
+export function hasMeaningfulLifecycleEnd(
+  edge: GraphEdge,
+  interval: TemporalInterval = edgeInterval(edge),
+) {
+  if (!interval.start || !interval.end || interval.end <= interval.start) {
+    return false;
+  }
+  const duration = interval.end.valueOf() - interval.start.valueOf();
+  if (edge.time_precision === "range") {
+    return true;
+  }
+  if (edge.time_precision === "exact") {
+    return duration > MINUTE_PRECISION_BUCKET_MS;
+  }
+  if (edge.time_precision === "approximate" || edge.time_precision === "unknown") {
+    return false;
+  }
+  return duration > DAY_MS;
 }
 
 function referenceDate(context: SharedTemporalContext, interval: TemporalInterval) {
@@ -447,9 +469,25 @@ function isPointLikeStateInterval(interval: TemporalInterval) {
 export function carryForwardStatefulEdges(edges: GraphEdge[]): GraphEdge[] {
   const result: GraphEdge[] = [];
   const statefulGroups = new Map<string, GraphEdge[]>();
+  const repeatedGroups = new Map<string, GraphEdge[]>();
   for (const edge of edges) {
     if (!isContinuousRelation(edge)) {
-      result.push(edge);
+      if (edge.kind === "event" || !edge.target) {
+        result.push(edge);
+        continue;
+      }
+      const key = [
+        edge.source,
+        edge.target,
+        (edge.label ?? "").trim(),
+        edge.kind,
+        edge.modality,
+        edge.source_stance ?? "",
+        edge.status,
+      ].join("\u0000");
+      const group = repeatedGroups.get(key) ?? [];
+      group.push(edge);
+      repeatedGroups.set(key, group);
       continue;
     }
     const key = [
@@ -463,6 +501,56 @@ export function carryForwardStatefulEdges(edges: GraphEdge[]): GraphEdge[] {
     const group = statefulGroups.get(key) ?? [];
     group.push(edge);
     statefulGroups.set(key, group);
+  }
+  for (const group of repeatedGroups.values()) {
+    group.sort((left, right) => {
+      const leftStart = edgeInterval(left).start?.valueOf() ?? 0;
+      const rightStart = edgeInterval(right).start?.valueOf() ?? 0;
+      return leftStart - rightStart || left.id.localeCompare(right.id);
+    });
+    if (group.length === 1) {
+      result.push(group[0]);
+      continue;
+    }
+    const representative = group[group.length - 1];
+    const starts = group
+      .map((edge) => edgeInterval(edge).start)
+      .filter((value): value is Date => Boolean(value));
+    const earliestStart = starts.sort((left, right) => left.valueOf() - right.valueOf())[0];
+    const effectiveEnds = group.map((edge) => {
+      const interval = edgeInterval(edge);
+      return hasMeaningfulLifecycleEnd(edge, interval) ? interval.end : null;
+    });
+    const openEnded = effectiveEnds.some((value) => value === null);
+    const latestEnd = openEnded
+      ? null
+      : (effectiveEnds
+          .filter((value): value is Date => Boolean(value))
+          .sort((left, right) => right.valueOf() - left.valueOf())[0] ?? null);
+    const assertionIds = [
+      ...new Set(
+        group.flatMap((edge) =>
+          edge.assertion_ids?.length
+            ? edge.assertion_ids
+            : edge.assertion_id
+              ? [edge.assertion_id]
+              : [],
+        ),
+      ),
+    ];
+    const evidenceIds = [...new Set(group.flatMap((edge) => edge.evidence_ids ?? []))];
+    result.push({
+      ...representative,
+      assertion_id: representative.assertion_id || assertionIds[0] || "",
+      assertion_ids: assertionIds,
+      evidence_ids: evidenceIds,
+      support_count: group.reduce((total, edge) => total + Math.max(1, edge.support_count ?? 1), 0),
+      occurred_at: earliestStart?.toISOString() ?? representative.occurred_at,
+      valid_from: earliestStart?.toISOString() ?? representative.valid_from,
+      valid_to: openEnded ? null : (latestEnd?.toISOString() ?? representative.valid_to),
+      validity_state: openEnded ? "open" : representative.validity_state,
+      confidence: Math.max(...group.map((edge) => edge.confidence)),
+    });
   }
   for (const group of statefulGroups.values()) {
     group.sort((left, right) => {

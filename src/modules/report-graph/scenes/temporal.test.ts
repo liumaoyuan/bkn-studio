@@ -581,6 +581,46 @@ describe("report graph temporal semantics", () => {
     );
   });
 
+  it("merges repeated non-continuous observations into one visible span", () => {
+    const observations = [
+      edge({
+        id: "participate-1",
+        source: "org-a",
+        target: "event-a",
+        label: "参与",
+        assertion_id: "assertion-1",
+        valid_from: "2026-11-01T00:00:00.000Z",
+        valid_to: "2026-11-01T08:00:00.000Z",
+        time_precision: "range",
+      }),
+      edge({
+        id: "participate-2",
+        source: "org-a",
+        target: "event-a",
+        label: "参与",
+        assertion_id: "assertion-2",
+        valid_from: "2026-11-03T00:00:00.000Z",
+        valid_to: "2026-11-03T08:00:00.000Z",
+        time_precision: "range",
+      }),
+    ];
+    const merged = carryForwardStatefulEdges(observations);
+    expect(merged).toHaveLength(1);
+    expect(merged[0]).toMatchObject({
+      valid_from: "2026-11-01T00:00:00.000Z",
+      valid_to: "2026-11-03T08:00:00.000Z",
+      assertion_ids: ["assertion-1", "assertion-2"],
+      support_count: 2,
+    });
+    expect(
+      filterGraphEdges(merged, {
+        ...DEFAULT_TEMPORAL_CONTEXT,
+        mode: "point",
+        at: "2026-11-02T00:00:00.000Z",
+      }),
+    ).toHaveLength(1);
+  });
+
   it("merges repeated unchanged state observations into one edge", () => {
     const carried = carryForwardStatefulEdges([
       edge({

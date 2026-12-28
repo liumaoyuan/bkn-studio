@@ -8,8 +8,8 @@
 import type { GraphEdge } from "@/modules/report-graph/types/report-graph";
 import {
   edgeInterval,
+  hasMeaningfulLifecycleEnd,
   isContinuousRelation,
-  type TemporalInterval,
 } from "@/modules/report-graph/scenes/temporal";
 
 export type GraphChangeMoment = {
@@ -39,9 +39,6 @@ type RelationObservation = {
   start: Date | null;
   end: Date | null;
 };
-
-const MINUTE_PRECISION_BUCKET_MS = 60_000;
-const DAY_MS = 24 * 60 * 60 * 1000;
 
 function parseDate(value: string | null | undefined): Date | null {
   if (!value) {
@@ -74,27 +71,6 @@ function functionalRelationKey(edge: GraphEdge) {
     normalized(edge.modality),
     normalized(edge.source_stance),
   ].join("\u0000");
-}
-
-function hasMeaningfulLifecycleEnd(edge: GraphEdge, interval: TemporalInterval) {
-  if (!interval.start || !interval.end || interval.end <= interval.start) {
-    return false;
-  }
-  const duration = interval.end.valueOf() - interval.start.valueOf();
-  if (edge.time_precision === "range") {
-    return true;
-  }
-  if (edge.time_precision === "exact") {
-    // Minute/second observations are stored as a short closed bucket for
-    // snapshot matching. They are observations, not relation expiry events.
-    return duration > MINUTE_PRECISION_BUCKET_MS;
-  }
-  if (edge.time_precision === "approximate" || edge.time_precision === "unknown") {
-    return false;
-  }
-  // Retain compatibility with callers that supply an explicit multi-day
-  // lifecycle without a precision hint.
-  return duration > DAY_MS;
 }
 
 function observationForEdge(edge: GraphEdge): RelationObservation | null {
