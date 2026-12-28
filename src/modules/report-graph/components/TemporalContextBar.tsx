@@ -170,6 +170,29 @@ export function TemporalContextBar({
   }, [value.at, value.mode]);
 
   useEffect(() => {
+    const playhead = asDayjs(value.playheadAt ?? (value.mode === "point" ? value.at : null));
+    if (!playhead) {
+      return;
+    }
+    if (playbackPoints.length > 1) {
+      const index = playbackPoints.findIndex((point) => point.valueOf() === playhead.valueOf());
+      if (index >= 0) {
+        setProgress(progressForPlaybackIndex(playbackPoints.length, index));
+      }
+      return;
+    }
+    if (!playbackRange) {
+      return;
+    }
+    const duration = playbackRange.end.valueOf() - playbackRange.start.valueOf();
+    if (duration <= 0) {
+      return;
+    }
+    const ratio = (playhead.valueOf() - playbackRange.start.valueOf()) / duration;
+    setProgress(Math.min(100, Math.max(0, ratio * 100)));
+  }, [playbackPoints, playbackRange, value.at, value.mode, value.playheadAt]);
+
+  useEffect(() => {
     const pauseWhenHidden = () => {
       if (document.hidden) {
         setPlaying(false);
@@ -315,7 +338,6 @@ export function TemporalContextBar({
       <Space>
         <Switch
           checked={value.includeSuperseded}
-          disabled={value.cognition !== "history"}
           onChange={(includeSuperseded) => onChange({ ...value, includeSuperseded })}
         />
         <span>{t("reportGraph.temporal.includeSuperseded")}</span>
@@ -421,7 +443,7 @@ export function TemporalContextBar({
         />
         <Select
           aria-label={t("reportGraph.temporal.playbackSpeed")}
-          disabled={!playbackRange}
+          disabled={!canPlayback}
           options={PLAYBACK_SPEEDS.map((item) => ({
             label: `${(1000 / item).toFixed(1)}×`,
             value: item,

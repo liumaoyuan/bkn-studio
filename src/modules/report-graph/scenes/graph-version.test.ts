@@ -183,28 +183,37 @@ describe("canonical graph versions", () => {
     expect(version.edges.map((item) => item.id)).toEqual(["range-end-edge"]);
   });
 
-  it("keeps nodes that appeared before the selected time even after their relation ended", () => {
-    const nodes = [node("ship-1", "entity", "A-3101"), node("port-1", "entity", "左营港")];
-    const version = buildCanonicalGraphVersion(
-      nodes,
-      [
-        edge({
-          id: "ended-edge",
-          label: "侦察",
-          valid_from: "2025-12-01T00:00:00.000Z",
-          valid_to: "2025-12-02T00:00:00.000Z",
-          time_precision: "range",
-        }),
-      ],
-      {
-        ...createDefaultTemporalContext(),
-        startAt: "2025-12-01T00:00:00.000Z",
-        endAt: "2025-12-05T00:00:00.000Z",
-        playheadAt: "2025-12-03T00:00:00.000Z",
-      },
-    );
+  it("hides ended relation endpoints unless history is explicitly included", () => {
+    const nodes = [
+      node("ship-1", "entity", "A-3101"),
+      node("port-1", "entity", "左营港"),
+      node("isolated", "entity", "独立节点"),
+    ];
+    const edges = [
+      edge({
+        id: "ended-edge",
+        label: "侦察",
+        valid_from: "2025-12-01T00:00:00.000Z",
+        valid_to: "2025-12-02T00:00:00.000Z",
+        time_precision: "range",
+      }),
+    ];
+    const context = {
+      ...createDefaultTemporalContext(),
+      startAt: "2025-12-01T00:00:00.000Z",
+      endAt: "2025-12-05T00:00:00.000Z",
+      playheadAt: "2025-12-03T00:00:00.000Z",
+    };
+    const version = buildCanonicalGraphVersion(nodes, edges, context);
     expect(version.edges).toHaveLength(0);
-    expect(version.nodes.map((item) => item.id)).toEqual(["ship-1", "port-1"]);
+    expect(version.nodes.map((item) => item.id)).toEqual(["isolated"]);
+
+    const historical = buildCanonicalGraphVersion(nodes, edges, {
+      ...context,
+      includeHistory: true,
+    });
+    expect(historical.edges.map((item) => item.id)).toEqual(["ended-edge"]);
+    expect(historical.nodes.map((item) => item.id)).toEqual(["ship-1", "port-1", "isolated"]);
   });
 
   it("keeps a merged stateful relation visible from its first observation", () => {

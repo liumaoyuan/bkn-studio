@@ -46,35 +46,26 @@ function resolveSnapshotTime(edges: GraphEdge[], context: SharedTemporalContext)
   return latest;
 }
 
-function visibleNodesAtSnapshot(
+export function filterGraphNodesForEdges(
   nodes: GraphNode[],
-  edges: GraphEdge[],
-  snapshotTime: Date,
+  allEdges: GraphEdge[],
+  visibleEdges: GraphEdge[],
 ): GraphNode[] {
-  const incidentEdges = new Map<string, GraphEdge[]>();
-  for (const edge of edges) {
-    for (const nodeId of [edge.source, edge.target]) {
-      if (!nodeId) {
-        continue;
-      }
-      const items = incidentEdges.get(nodeId) ?? [];
-      items.push(edge);
-      incidentEdges.set(nodeId, items);
+  const connectedNodeIds = new Set<string>();
+  for (const edge of allEdges) {
+    connectedNodeIds.add(edge.source);
+    if (edge.target) {
+      connectedNodeIds.add(edge.target);
     }
   }
-  return nodes.filter((node) => {
-    const items = incidentEdges.get(node.id) ?? [];
-    if (items.length === 0) {
-      return true;
+  const visibleNodeIds = new Set<string>();
+  for (const edge of visibleEdges) {
+    visibleNodeIds.add(edge.source);
+    if (edge.target) {
+      visibleNodeIds.add(edge.target);
     }
-    return items.some((edge) => {
-      const interval = edgeTime(edge);
-      if (!interval.start) {
-        return true;
-      }
-      return interval.start <= snapshotTime;
-    });
-  });
+  }
+  return nodes.filter((node) => !connectedNodeIds.has(node.id) || visibleNodeIds.has(node.id));
 }
 
 /**
@@ -94,7 +85,11 @@ export function buildCanonicalGraphVersion(
   const carried = carryForwardStatefulEdges(edges);
   const snapshotTime = resolveSnapshotTime(edges, context);
   if (!snapshotTime) {
-    return { nodes, edges: carried };
+    const visibleEdges = filterGraphEdges(carried, context);
+    return {
+      nodes: filterGraphNodesForEdges(nodes, carried, visibleEdges),
+      edges: visibleEdges,
+    };
   }
   const snapshotContext: SharedTemporalContext = {
     ...context,
@@ -102,9 +97,10 @@ export function buildCanonicalGraphVersion(
     at: snapshotTime.toISOString(),
     playheadAt: null,
   };
+  const visibleEdges = filterGraphEdges(carried, snapshotContext);
   return {
-    nodes: visibleNodesAtSnapshot(nodes, carried, snapshotTime),
-    edges: filterGraphEdges(carried, snapshotContext),
+    nodes: filterGraphNodesForEdges(nodes, carried, visibleEdges),
+    edges: visibleEdges,
   };
 }
 

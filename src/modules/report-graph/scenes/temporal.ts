@@ -103,13 +103,17 @@ export function isHistoricalStatus(status: string | null | undefined) {
   return HISTORICAL_STATUSES.has(normalizeStatus(status));
 }
 
+function isHistoricalFact(status: string | null | undefined, validityState?: string | null) {
+  return isHistoricalStatus(status) || isHistoricalStatus(validityState);
+}
+
 export function isHistoricalTimelineItem(item: TimelineItem, context: SharedTemporalContext) {
   return (
     context.cognition === "history" ||
     item.revision_no > 1 ||
     Boolean(item.superseded_at) ||
     Boolean(item.change_type) ||
-    isHistoricalStatus(item.status)
+    isHistoricalFact(item.status, item.validity_state)
   );
 }
 
@@ -118,14 +122,13 @@ export function isHistoricalGraphNode(node: GraphNode, context: SharedTemporalCo
     context.cognition === "history" ||
     (node.revision_no ?? 1) > 1 ||
     Boolean(node.superseded_at) ||
-    isHistoricalStatus(node.status) ||
-    isHistoricalStatus(node.validity_state)
+    isHistoricalFact(node.status, node.validity_state)
   );
 }
 
 export function temporalQueryFromContext(context: SharedTemporalContext): TemporalQuery {
-  const includeHistory = context.includeHistory || context.cognition === "history";
-  const includeSuperseded = context.includeSuperseded || context.cognition === "history";
+  const includeHistory = context.includeHistory;
+  const includeSuperseded = context.includeSuperseded;
   const point =
     parseDate(context.playheadAt) ?? (context.mode === "point" ? parseDate(context.at) : null);
   if (point) {
@@ -357,19 +360,25 @@ export function intervalsOverlap(left: TemporalInterval, right: TemporalInterval
 }
 
 export function timelineItemMatchesContext(item: TimelineItem, context: SharedTemporalContext) {
-  if (context.cognition === "current" && isHistoricalStatus(item.status)) {
+  if (isHistoricalFact(item.status, item.validity_state) && !context.includeSuperseded) {
     return false;
   }
   const interval = itemInterval(item);
   const point =
     parseDate(context.playheadAt) ?? (context.mode === "point" ? parseDate(context.at) : null);
   if (point) {
+    if (context.includeHistory) {
+      return !interval.start || interval.start <= point;
+    }
     return pointWithinInterval(point, interval);
   }
   const rangeStart = parseDate(context.startAt);
   const rangeEnd = parseDate(context.endAt);
   if (!rangeStart && !rangeEnd) {
     return true;
+  }
+  if (context.includeHistory) {
+    return !interval.start || !rangeEnd || interval.start < rangeEnd;
   }
   return intervalsOverlap(interval, { start: rangeStart, end: rangeEnd });
 }
@@ -380,13 +389,19 @@ export function filterTimelineItems(items: TimelineItem[], context: SharedTempor
 
 export function filterAssertions(assertions: AssertionView[], context: SharedTemporalContext) {
   return assertions.filter((assertion) => {
-    if (context.cognition === "current" && isHistoricalStatus(assertion.status)) {
+    if (
+      isHistoricalFact(assertion.status, assertion.validity_state) &&
+      !context.includeSuperseded
+    ) {
       return false;
     }
     const interval = assertionInterval(assertion);
     const point =
       parseDate(context.playheadAt) ?? (context.mode === "point" ? parseDate(context.at) : null);
     if (point) {
+      if (context.includeHistory) {
+        return !interval.start || interval.start <= point;
+      }
       return pointWithinInterval(point, interval);
     }
     const rangeStart = parseDate(context.startAt);
@@ -394,13 +409,16 @@ export function filterAssertions(assertions: AssertionView[], context: SharedTem
     if (!rangeStart && !rangeEnd) {
       return true;
     }
+    if (context.includeHistory) {
+      return !interval.start || !rangeEnd || interval.start < rangeEnd;
+    }
     return intervalsOverlap(interval, { start: rangeStart, end: rangeEnd });
   });
 }
 
 export function filterGraphEdges(edges: GraphEdge[], context: SharedTemporalContext) {
   return edges.filter((edge) => {
-    if (context.cognition === "current" && isHistoricalStatus(edge.status)) {
+    if (isHistoricalFact(edge.status, edge.validity_state) && !context.includeSuperseded) {
       return false;
     }
     const interval = edgeInterval(edge);
@@ -410,12 +428,18 @@ export function filterGraphEdges(edges: GraphEdge[], context: SharedTemporalCont
     const point =
       parseDate(context.playheadAt) ?? (context.mode === "point" ? parseDate(context.at) : null);
     if (point) {
+      if (context.includeHistory) {
+        return !interval.start || interval.start <= point;
+      }
       return pointWithinInterval(point, interval);
     }
     const rangeStart = parseDate(context.startAt);
     const rangeEnd = parseDate(context.endAt);
     if (!rangeStart && !rangeEnd) {
       return true;
+    }
+    if (context.includeHistory) {
+      return !interval.start || !rangeEnd || interval.start < rangeEnd;
     }
     return intervalsOverlap(interval, { start: rangeStart, end: rangeEnd });
   });

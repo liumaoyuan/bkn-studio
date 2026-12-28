@@ -69,6 +69,40 @@ describe("ReportGraphGraph", () => {
     expect(edge?.querySelector("path")).not.toBeNull();
   });
 
+  it("shows manually added isolated nodes without exposing extracted orphans", () => {
+    render(
+      <ReportGraphGraph
+        edges={[]}
+        emptyText="empty"
+        nodes={[
+          {
+            id: "manual-node",
+            kind: "entity",
+            label: "新建无人艇",
+            entity_type: "无人艇",
+            status: "active",
+            confidence: 1,
+            is_manual: true,
+          },
+          {
+            id: "extracted-orphan",
+            kind: "entity",
+            label: "历史孤立节点",
+            entity_type: "Equipment",
+            status: "active",
+            confidence: 0.8,
+          },
+        ]}
+        rootEntityId=""
+      />,
+    );
+
+    expect(screen.getByText("新建无人艇")).toBeInTheDocument();
+    expect(screen.queryByText("历史孤立节点")).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "显示孤立节点（1）" }));
+    expect(screen.getByText("历史孤立节点")).toBeInTheDocument();
+  });
+
   it("keeps existing node positions stable across incremental frame updates", () => {
     const baseNodes = [
       {

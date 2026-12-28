@@ -10,6 +10,7 @@ import { describe, expect, it } from "vitest";
 import { buildEntityAttributeRows } from "@/modules/report-graph/scenes/entity-attributes";
 import {
   entityTypeLabel,
+  entityTypeValueFromInput,
   modalityLabel,
   sourceStanceLabel,
 } from "@/modules/report-graph/scenes/display-labels";
@@ -69,6 +70,12 @@ describe("buildEntityAttributeRows", () => {
 
   it("localizes domain enum labels for Chinese users", () => {
     expect(entityTypeLabel("Organization", "zh-CN")).toBe("组织");
+    expect(entityTypeValueFromInput("组织", ["Organization", "Equipment"], "zh-CN")).toBe(
+      "Organization",
+    );
+    expect(entityTypeValueFromInput("无人艇", ["Organization", "Equipment"], "zh-CN")).toBe(
+      "无人艇",
+    );
     expect(modalityLabel("asserted", "zh-CN")).toBe("明确表述");
     expect(sourceStanceLabel("own_assessment", "zh-CN")).toBe("本方研判");
     expect(entityTypeLabel("Organization", "en-US")).toBe("Organization");

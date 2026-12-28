@@ -136,6 +136,8 @@ describe("report graph temporal semantics", () => {
         ...DEFAULT_TEMPORAL_CONTEXT,
         cognition: "history",
         asOfSystemTime: "2026-11-05T12:00:00.000Z",
+        includeHistory: true,
+        includeSuperseded: true,
       }),
     ).toMatchObject({
       asOfSystemTime: "2026-11-05T12:00:00.000Z",
@@ -381,7 +383,11 @@ describe("report graph temporal semantics", () => {
 
     expect(filterTimelineItems(items, context).map((item) => item.id)).toEqual(["inside", "open"]);
     expect(
-      filterTimelineItems(items, { ...context, cognition: "history" }).map((item) => item.id),
+      filterTimelineItems(items, {
+        ...context,
+        cognition: "history",
+        includeSuperseded: true,
+      }).map((item) => item.id),
     ).toContain("withdrawn");
   });
 
@@ -481,10 +487,24 @@ describe("report graph temporal semantics", () => {
       filterAssertions([assertion({ id: "historical", status: "withdrawn" })], {
         ...DEFAULT_TEMPORAL_CONTEXT,
         cognition: "history",
+        includeSuperseded: true,
         startAt: "2026-10-01T00:00:00.000Z",
         endAt: "2026-12-31T23:59:59.000Z",
       }),
     ).toHaveLength(1);
+    expect(
+      filterGraphEdges(edges, {
+        ...atContext,
+        includeHistory: true,
+      }).map((item) => item.id),
+    ).toEqual(["ended", "active", "unknown"]);
+    expect(
+      filterGraphEdges(edges, {
+        ...atContext,
+        includeHistory: true,
+        includeSuperseded: true,
+      }).map((item) => item.id),
+    ).toEqual(["ended", "active", "unknown", "withdrawn"]);
   });
 
   it("carries stateful relations until the next change but keeps events point-in-time", () => {
