@@ -24,6 +24,7 @@ import {
 import type {
   RuleAction,
   RuleActionKind,
+  RuleActionScope,
   RuleActionValueSource,
   RuleBranch,
   RuleBranchDraft,
@@ -267,23 +268,20 @@ export function branchPropertyKey({ property, scope }: BranchProperty) {
   ]);
 }
 
-export function branchPropertySources(condition: RuleCondition) {
-  const fields = new Map<string, BranchProperty>();
+/** Only a relation used by this branch can supply a matched instance to an action. */
+export function branchRelatedScopes(condition: RuleCondition) {
+  const scopes = new Map<string, RuleActionScope>();
   for (const leaf of collectRuleConditionLeaves(condition)) {
     const owner = ruleConditionScope(leaf);
-    const property = leaf.field?.trim();
-    if (!owner || !property) continue;
-    const source: BranchProperty = { kind: "instance_property", property };
-    if (owner.relationTypeId && owner.relationDirection) {
-      source.scope = {
-        object_type_id: owner.objectTypeId,
-        relation_type_id: owner.relationTypeId,
-        relation_direction: owner.relationDirection,
-      };
-    }
-    fields.set(branchPropertyKey(source), source);
+    if (!owner?.relationTypeId || !owner.relationDirection || !leaf.field?.trim()) continue;
+    const scope = {
+      object_type_id: owner.objectTypeId,
+      relation_type_id: owner.relationTypeId,
+      relation_direction: owner.relationDirection,
+    };
+    scopes.set(instanceScopeKey(scope), scope);
   }
-  return fields;
+  return scopes;
 }
 
 export function canBindSubjectKey(
@@ -324,10 +322,8 @@ function relationActionError(
   ) {
     return t("knowledgeNetwork.linkWriteSide");
   }
-  const scopes = new Set([instanceScopeKey({ object_type_id: branch.objectTypeId })]);
-  for (const field of branchPropertySources(branch.condition).values()) {
-    if (field.scope) scopes.add(instanceScopeKey(field.scope));
-  }
+  const scopes = new Set(branchRelatedScopes(branch.condition).keys());
+  scopes.add(instanceScopeKey({ object_type_id: branch.objectTypeId }));
   const identities: string[] = [];
   for (const [name, type] of [
     ["source_instance", relation.sourceObjectTypeId],
@@ -391,7 +387,7 @@ function actionError(branch: RuleBranchDraft, context: RuleBranchValidationConte
     const linkError = relationActionError(action, branch, context);
     if (linkError) return linkError;
   }
-  const fields = branchPropertySources(branch.condition);
+  const relatedScopes = branchRelatedScopes(branch.condition);
   const seen = new Set<string>();
   for (const entry of action.parameters) {
     if (!entry.name.trim()) return t("knowledgeNetwork.ruleActionParameterNameRequired");
@@ -418,14 +414,12 @@ function actionError(branch: RuleBranchDraft, context: RuleBranchValidationConte
         !["source_instance", "target_instance"].includes(entry.name))
     )
       return t("knowledgeNetwork.linkChooseInstance");
-    if (source.kind === "instance_property" && source.property) {
-      const boundKey =
-        !source.scope &&
-        source.property === entry.name &&
-        canBindSubjectKey(schema, branch.objectTypeId, input?.primary_key);
-      if (!boundKey && !fields.has(branchPropertyKey(source))) {
-        return t("knowledgeNetwork.fixedBranchFieldInvalid", { property: source.property });
-      }
+    if (
+      source.kind === "instance_property" &&
+      source.scope &&
+      !relatedScopes.has(instanceScopeKey(source.scope))
+    ) {
+      return t("knowledgeNetwork.fixedBranchFieldInvalid", { property: source.property });
     }
     const error = valueSourceError(source, context, {
       fieldOwnerId:

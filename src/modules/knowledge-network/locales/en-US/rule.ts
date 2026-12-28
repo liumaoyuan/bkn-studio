@@ -80,7 +80,7 @@ export const rulePart = {
   fixedUpdateFields: "Select one or more properties to update",
   fixedSubjectKey: "Current instance key",
   fixedBranchFieldInvalid:
-    "Select a field from this branch. {{property}} is no longer in its conditions.",
+    "The relation path for {{property}} is no longer used in this branch. Select another property.",
   fixedOptional: "Optional inputs",
   fixedSearch: "Search actions",
   fixedObjectSearch: "Search object types by name or ID",
@@ -251,7 +251,7 @@ export const rulePart = {
   ruleActionValueInstanceProperty: "Instance property",
   ruleActionValueConstPlaceholder: "Enter a value",
   ruleActionValuePropertyLabel: "Instance property",
-  ruleActionValuePropertyPlaceholder: "Select a field from this branch",
+  ruleActionValuePropertyPlaceholder: "Select a data property of the subject or a related instance in this branch",
   ruleActionValuePropertyRequired: "Select an instance property",
   ruleActionValuePropertyInvalid: "Property does not exist: {{property}}",
   ruleActionValueRequired: "Enter a value",

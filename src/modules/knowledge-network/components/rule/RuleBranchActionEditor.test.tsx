@@ -149,6 +149,105 @@ describe("RuleBranchActionEditor", () => {
     ]);
   });
 
+  it("lists all subject properties for each input without exposing other loaded object types", async () => {
+    const onChange = vi.fn();
+    const update = {
+      ...ACTIONS[0],
+      value: "builtin:update_instance:object-order",
+      inputs: [
+        ...ACTIONS[0].inputs,
+        { name: "amount", type: "number", required: false },
+        { name: "status", type: "string", required: false },
+      ],
+    };
+    const key = { name: "id", value: { kind: "instance_property" as const, property: "id" } };
+    const status = { name: "status", value: { kind: "const" as const, value: "待审核" } };
+    render(
+      <RuleBranchActionEditor
+        actionTypes={[update]}
+        objectTypes={OBJECT_TYPES}
+        propertiesByObjectType={{
+          "object-order": [
+            ...PROPERTIES,
+            { displayName: "订单ID", name: "id", type: "string" },
+            { displayName: "订单状态", name: "status", type: "string" },
+            { displayName: "实付金额", name: "paid", type: "double" },
+          ],
+          "object-invoice": [{ displayName: "发票号", name: "number", type: "string" }],
+        }}
+        value={[{
+          objectTypeId: "object-order",
+          condition: CONDITION,
+          action: {
+            kind: "execute_operation",
+            targetType: "action_type",
+            actionTypeId: update.value,
+            parameters: [key, status, { name: "amount", value: { kind: "instance_property", property: "" } }],
+          },
+        }]}
+        onChange={onChange}
+      />,
+    );
+    expect(screen.getByText("knowledgeNetwork.fixedSubjectKey")).toBeTruthy();
+    fireEvent.mouseDown(screen.getByRole("combobox", { name: /ruleActionValueInstanceProperty/ }));
+    const paid = await screen.findByText("订单 · 实付金额 (paid)");
+    expect(screen.getByText("订单 · 订单ID (id)")).toBeTruthy();
+    expect(screen.getByText("订单 · 订单状态 (status)")).toBeTruthy();
+    expect(screen.queryByText("发票 · 发票号 (number)")).toBeNull();
+    fireEvent.click(paid);
+    expect(onChange.mock.calls.at(-1)?.[0][0].action.parameters).toEqual([
+      key,
+      status,
+      { name: "amount", value: { kind: "instance_property", property: "paid" } },
+    ]);
+  });
+
+  it("keeps the exact relation when reading an untested property of a matching instance", async () => {
+    const onChange = vi.fn();
+    const scope = {
+      object_type_id: "object-invoice",
+      relation_type_id: "original",
+      relation_direction: "forward" as const,
+    };
+    const related = { ...scope, field: "status", operation: "==", value: "已开票" };
+    render(
+      <ControlledEditor
+        propertiesByObjectType={{
+          "object-order": PROPERTIES,
+          "object-invoice": [
+            { displayName: "状态", name: "status", type: "string" },
+            { displayName: "订单ID", name: "order_id", type: "string" },
+          ],
+        }}
+        relations={["original", "replacement"].map((id) => ({
+          id,
+          name: id,
+          sourceObjectTypeId: "object-order",
+          targetObjectTypeId: "object-invoice",
+          type: "direct",
+        }))}
+        initial={[{
+          objectTypeId: "object-order",
+          condition: { operation: "and", sub_conditions: [CONDITION, related] },
+          action: {
+            kind: "execute_operation",
+            targetType: "action_type",
+            actionTypeId: ACTIONS[0].value,
+            parameters: [{ name: "id", value: { kind: "instance_property", property: "" } }],
+          },
+        }]}
+        onChange={onChange}
+      />,
+    );
+    fireEvent.mouseDown(screen.getByRole("combobox", { name: /ruleActionValueInstanceProperty/ }));
+    const option = await screen.findByText("original → 发票 · 订单ID (order_id)");
+    expect(screen.queryByText("replacement → 发票 · 订单ID (order_id)")).toBeNull();
+    fireEvent.click(option);
+    expect(onChange.mock.calls.at(-1)?.[0][0].action.parameters).toEqual([
+      { name: "id", value: { kind: "instance_property", property: "order_id", scope } },
+    ]);
+  });
+
   it("selects multiple parameters without losing existing values or required keys", async () => {
     const onChange = vi.fn();
     const update = {

@@ -255,11 +255,6 @@ it("looks up missing conditions on direct neighbors once and preserves all plann
     .mockResolvedValueOnce({ dataProperties: [{ name: "id", type: "string", primaryKey: true }] });
   const second = { ...action, actionTypeId: create, parameters: [action.parameters[0]] };
   const corrected = draft(related, [action, second]);
-  corrected.branches[0].condition.sub_conditions.push({
-    object_type_id: "shipment",
-    field: "id",
-    operation: "exist",
-  });
   respond(
     { branches: [{ objectTypeId: "shipment", targetIds: [target, create] }] },
     missing,
@@ -272,6 +267,7 @@ it("looks up missing conditions on direct neighbors once and preserves all plann
   });
   expect(contextAt(3)).toMatchObject({ repair: { issue: "knowledgeNetwork.ruleAiActionMismatch" } });
   expect(detail).toHaveBeenCalledTimes(3);
+  expect(result.draft?.branches[0].condition.sub_conditions).toMatchObject([status, related]);
   expect(result.draft?.branches[0].additionalActions).toEqual([second]);
 });
 
