@@ -2698,6 +2698,10 @@ export function ReportGraphWorkbenchScene() {
       setSelectedGraphAssertionIds([saved.id]);
       setSelectedGraphEdge(null);
       await refreshGraphWorkspace();
+      void reportGraphService
+        .capabilities()
+        .then(setCapabilities)
+        .catch(() => undefined);
     } catch (error) {
       showError("reportGraph.errors.action", error);
     }
@@ -3481,6 +3485,10 @@ export function ReportGraphWorkbenchScene() {
       setEntityEditTargetId("");
       setSelectedEntity(saved);
       await refreshGraphWorkspace();
+      void reportGraphService
+        .capabilities()
+        .then(setCapabilities)
+        .catch(() => undefined);
     } catch (error) {
       showError("reportGraph.errors.action", error);
     }
@@ -3543,6 +3551,10 @@ export function ReportGraphWorkbenchScene() {
       setEntityCreateOpen(false);
       setSelectedEntity(created);
       await refreshGraphWorkspace();
+      void reportGraphService
+        .capabilities()
+        .then(setCapabilities)
+        .catch(() => undefined);
     } catch (error) {
       showError("reportGraph.errors.action", error);
     }
@@ -4211,13 +4223,16 @@ export function ReportGraphWorkbenchScene() {
                 <Space size="small">
                   {temporalContext.mode === "range" && temporalContext.playheadAt ? (
                     <Button
-                      onClick={() =>
+                      onClick={() => {
+                        setSelectedGraphEdge(null);
+                        setSelectedGraphAssertion(null);
+                        setSelectedGraphAssertionIds([]);
                         setTemporalContext((current) => ({
                           ...current,
                           at: null,
                           playheadAt: null,
-                        }))
-                      }
+                        }));
+                      }}
                       size="small"
                     >
                       {t("reportGraph.graph.backToRange")}
@@ -4251,6 +4266,9 @@ export function ReportGraphWorkbenchScene() {
                           if (!momentAt) {
                             return;
                           }
+                          setSelectedGraphEdge(null);
+                          setSelectedGraphAssertion(null);
+                          setSelectedGraphAssertionIds([]);
                           setTemporalContext((current) => {
                             if (current.mode === "point") {
                               return {

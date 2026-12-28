@@ -484,6 +484,12 @@ describe("report graph temporal semantics", () => {
       "unknown",
     ]);
     expect(
+      filterGraphEdges(edges, {
+        ...atContext,
+        at: "2026-11-03T00:00:00.000Z",
+      }).map((item) => item.id),
+    ).toEqual(["ended", "active", "unknown"]);
+    expect(
       filterAssertions([assertion({ id: "historical", status: "withdrawn" })], {
         ...DEFAULT_TEMPORAL_CONTEXT,
         cognition: "history",

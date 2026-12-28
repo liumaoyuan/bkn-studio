@@ -345,7 +345,7 @@ function pointWithinInterval(point: Date, interval: TemporalInterval) {
   if (interval.start && interval.end && interval.start.valueOf() === interval.end.valueOf()) {
     return point.valueOf() === interval.start.valueOf();
   }
-  if (interval.end && point >= interval.end) {
+  if (interval.end && point > interval.end) {
     return false;
   }
   return true;
