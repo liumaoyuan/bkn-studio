@@ -27,6 +27,7 @@ import { AppButton } from "@/framework/ui/common/AppButton";
 import {
   listDataImportDatasets,
   listDataImportDatasetTables,
+  listDataImportReportGraphs,
   listDataImportSpaces,
   listDataImportConnections,
   listDataImportRelationMappings,
@@ -34,10 +35,12 @@ import {
   previewDataConnection,
   previewDataFile,
   previewDataImport,
+  previewDataReportGraph,
   fetchDataImportRows,
   runDataConnectionImport,
   runDataFileImport,
   runDataImport,
+  runDataReportGraphImport,
   runMergedDataImport,
   fetchSheetLinks,
   resolveSheetLinkRelationMappings,
@@ -55,6 +58,8 @@ import {
   type DataImportRelationMapping,
   type DataImportRelationReport,
   type DataImportReport,
+  type DataImportReportGraph,
+  type DataImportReportGraphRecordType,
   type DataImportRoutingMode,
   type DataImportSourceField,
   type DataImportSpace,
@@ -203,6 +208,11 @@ export function DataImportWizard({
   const [step, setStep] = useState(0);
   const [spaces, setSpaces] = useState<DataImportSpace[]>([]);
   const [datasets, setDatasets] = useState<DataImportDataset[]>([]);
+  const [reportGraphs, setReportGraphs] = useState<DataImportReportGraph[]>([]);
+  const [reportGraphId, setReportGraphId] = useState("");
+  const [reportGraphRecordType, setReportGraphRecordType] =
+    useState<DataImportReportGraphRecordType>("entity");
+  const [loadingReportGraphs, setLoadingReportGraphs] = useState(false);
   const [spaceId, setSpaceId] = useState("");
   const [datasetId, setDatasetId] = useState("");
   const [datasetTables, setDatasetTables] = useState<DataImportDatasetTable[]>([]);
@@ -224,7 +234,9 @@ export function DataImportWizard({
     {},
   );
   const [sheetName, setSheetName] = useState("");
-  const [sourceMode, setSourceMode] = useState<"dataset" | "file" | "connection">("dataset");
+  const [sourceMode, setSourceMode] = useState<
+    "dataset" | "report_graph" | "file" | "connection"
+  >("dataset");
   const [file, setFile] = useState<File | null>(null);
   const [filePreview, setFilePreview] = useState<DataImportFilePreview | null>(null);
   const [connections, setConnections] = useState<DataImportConnection[]>([]);
@@ -304,6 +316,10 @@ export function DataImportWizard({
   const resetState = useCallback(() => {
     setStep(0);
     setDatasets([]);
+    setReportGraphs([]);
+    setReportGraphId("");
+    setReportGraphRecordType("entity");
+    setLoadingReportGraphs(false);
     setDatasetId("");
     setDatasetTables([]);
     setDatasetTableId("");
@@ -409,9 +425,38 @@ export function DataImportWizard({
     };
   }, [open, spaceId]);
 
+  useEffect(() => {
+    if (!open || !spaceId || sourceMode !== "report_graph") {
+      return;
+    }
+    let cancelled = false;
+    setLoadingReportGraphs(true);
+    setReportGraphId("");
+    setReportGraphs([]);
+    void listDataImportReportGraphs(spaceId)
+      .then((items) => {
+        if (!cancelled) setReportGraphs(items);
+      })
+      .catch((loadError: unknown) => {
+        if (!cancelled) {
+          setError(loadError instanceof Error ? loadError.message : String(loadError));
+        }
+      })
+      .finally(() => {
+        if (!cancelled) setLoadingReportGraphs(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [open, sourceMode, spaceId]);
+
   const selectedDataset = useMemo(
     () => datasets.find((item) => item.id === datasetId) ?? null,
     [datasetId, datasets],
+  );
+  const selectedReportGraph = useMemo(
+    () => reportGraphs.find((item) => item.id === reportGraphId) ?? null,
+    [reportGraphId, reportGraphs],
   );
 
   useEffect(() => {
@@ -611,6 +656,17 @@ export function DataImportWizard({
           documents: result.documents,
           issues: result.issues,
         });
+        return;
+      }
+      if (sourceMode === "report_graph") {
+        if (!spaceId || !reportGraphId) return;
+        const result = await previewDataReportGraph({
+          spaceId,
+          networkId,
+          graphId: reportGraphId,
+          recordType: reportGraphRecordType,
+        });
+        applyPreview(result);
         return;
       }
       if (!spaceId || !datasetId) return;
@@ -831,6 +887,10 @@ export function DataImportWizard({
       setMappingPreviewLoading(false);
       return undefined;
     }
+    if (sourceMode === "report_graph" && (!spaceId || !reportGraphId)) {
+      setMappingPreviewLoading(false);
+      return undefined;
+    }
     if (
       sourceMode === "dataset" &&
       (!spaceId || !datasetId || (datasetTables.length > 1 && !datasetTableId))
@@ -854,14 +914,22 @@ export function DataImportWizard({
                 resourceId: tableId,
                 tableName: tables.find((item) => item.id === tableId)?.name ?? tableId,
               })
-            : previewDataImport({
-                datasetId,
-                tableId: datasetTableId || undefined,
-                mapping,
-                networkId,
-                sheetName: sheetName || undefined,
-                spaceId,
-              });
+            : sourceMode === "report_graph"
+              ? previewDataReportGraph({
+                  graphId: reportGraphId,
+                  mapping,
+                  networkId,
+                  recordType: reportGraphRecordType,
+                  spaceId,
+                })
+              : previewDataImport({
+                  datasetId,
+                  tableId: datasetTableId || undefined,
+                  mapping,
+                  networkId,
+                  sheetName: sheetName || undefined,
+                  spaceId,
+                });
       void request
         .then((result) => {
           if (cancelled) return;
@@ -899,6 +967,8 @@ export function DataImportWizard({
     networkId,
     preview,
     propertyNames,
+    reportGraphId,
+    reportGraphRecordType,
     routingMode,
     sheetName,
     sourceMode,
@@ -947,6 +1017,9 @@ export function DataImportWizard({
       return;
     }
     if (sourceMode === "connection" && (!connectionId || !tableId)) {
+      return;
+    }
+    if (sourceMode === "report_graph" && (!spaceId || !reportGraphId)) {
       return;
     }
     if (mapping.objects.length === 0) {
@@ -1080,15 +1153,24 @@ export function DataImportWizard({
                 mapping,
                 options,
               })
-            : await runDataImport({
-                spaceId,
-                datasetId,
-                tableId: datasetTableId || undefined,
-                networkId,
-                mapping,
-                sheetName: sheetName || undefined,
-                options,
-              });
+            : sourceMode === "report_graph"
+              ? await runDataReportGraphImport({
+                  graphId: reportGraphId,
+                  mapping,
+                  networkId,
+                  options,
+                  recordType: reportGraphRecordType,
+                  spaceId,
+                })
+              : await runDataImport({
+                  spaceId,
+                  datasetId,
+                  tableId: datasetTableId || undefined,
+                  networkId,
+                  mapping,
+                  sheetName: sheetName || undefined,
+                  options,
+                });
       setReport(importedReport);
       setStep(2);
       onImported?.(importedReport);
@@ -2265,11 +2347,15 @@ export function DataImportWizard({
               <label className={styles.field}>
                 <span className={styles.label}>{t("knowledgeNetwork.dataImportSourceType")}</span>
                 <Select
-                  onChange={(value: "dataset" | "file" | "connection") => {
+                  onChange={(value: "dataset" | "report_graph" | "file" | "connection") => {
                     setSourceMode(value);
                   }}
                   options={[
                     { label: t("knowledgeNetwork.dataImportSourceDataset"), value: "dataset" },
+                    {
+                      label: t("knowledgeNetwork.dataImportSourceReportGraph"),
+                      value: "report_graph",
+                    },
                     { label: t("knowledgeNetwork.dataImportSourceFile"), value: "file" },
                     {
                       label: t("knowledgeNetwork.dataImportSourceConnection"),
@@ -2367,6 +2453,92 @@ export function DataImportWizard({
                               .join("、") ||
                             selectedDataset.targetTable ||
                             "--",
+                        })}
+                      </span>
+                    </div>
+                  ) : null}
+                </>
+              ) : sourceMode === "report_graph" ? (
+                <>
+                  <label className={styles.field}>
+                    <span className={styles.label}>{t("knowledgeNetwork.dataImportSpace")}</span>
+                    <Select
+                      loading={loadingSpaces}
+                      onChange={(value: string) => setSpaceId(value)}
+                      options={spaces.map((item) => ({
+                        label: `${item.name}（${item.databaseLabel}）`,
+                        value: item.id,
+                      }))}
+                      placeholder={t("knowledgeNetwork.dataImportSpacePlaceholder")}
+                      value={spaceId || undefined}
+                    />
+                  </label>
+                  <label className={styles.field}>
+                    <span className={styles.label}>
+                      {t("knowledgeNetwork.dataImportReportGraph")}
+                    </span>
+                    <Select
+                      disabled={!spaceId}
+                      loading={loadingReportGraphs}
+                      notFoundContent={
+                        loadingReportGraphs ? (
+                          <Spin size="small" />
+                        ) : (
+                          <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} />
+                        )
+                      }
+                      onChange={(value: string) => setReportGraphId(value)}
+                      options={reportGraphs.map((item) => ({
+                        label: t("knowledgeNetwork.dataImportReportGraphOption", {
+                          name: item.name,
+                          count: item.reportCount,
+                        }),
+                        value: item.id,
+                      }))}
+                      placeholder={t("knowledgeNetwork.dataImportReportGraphPlaceholder")}
+                      showSearch
+                      optionFilterProp="label"
+                      value={reportGraphId || undefined}
+                    />
+                  </label>
+                  <label className={styles.field}>
+                    <span className={styles.label}>
+                      {t("knowledgeNetwork.dataImportReportGraphRecordType")}
+                    </span>
+                    <Select
+                      onChange={(value: DataImportReportGraphRecordType) =>
+                        setReportGraphRecordType(value)
+                      }
+                      options={[
+                        {
+                          label: t(
+                            "knowledgeNetwork.dataImportReportGraphRecordTypeEntity",
+                          ),
+                          value: "entity",
+                        },
+                        {
+                          label: t(
+                            "knowledgeNetwork.dataImportReportGraphRecordTypeAssertion",
+                          ),
+                          value: "assertion",
+                        },
+                        {
+                          label: t(
+                            "knowledgeNetwork.dataImportReportGraphRecordTypeEvent",
+                          ),
+                          value: "event",
+                        },
+                      ]}
+                      value={reportGraphRecordType}
+                    />
+                  </label>
+                  {selectedReportGraph ? (
+                    <div className={styles.datasetMeta}>
+                      <Tag>report_graph_{reportGraphRecordType}</Tag>
+                      <span className={styles.metaText}>
+                        {t("knowledgeNetwork.dataImportReportGraphMeta", {
+                          name: selectedReportGraph.name,
+                          count: selectedReportGraph.reportCount,
                         })}
                       </span>
                     </div>
@@ -2529,9 +2701,11 @@ export function DataImportWizard({
                   ? !datasetId ||
                     batchImporting ||
                     (datasetTables.length > 1 && datasetTableIds.length !== 1)
-                  : sourceMode === "connection"
-                    ? !tableId || batchImporting
-                    : !file || batchImporting
+                  : sourceMode === "report_graph"
+                    ? !spaceId || !reportGraphId || batchImporting
+                    : sourceMode === "connection"
+                      ? !tableId || batchImporting
+                      : !file || batchImporting
               }
               loading={previewing}
               onClick={() => void handlePreview()}

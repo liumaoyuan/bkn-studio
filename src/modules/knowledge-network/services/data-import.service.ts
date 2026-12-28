@@ -65,6 +65,17 @@ export type DataImportDataset = {
   tables?: DataImportDatasetTable[];
 };
 
+export type DataImportReportGraph = {
+  id: string;
+  name: string;
+  description: string;
+  reportCount: number;
+  currentVersionNumber: number;
+  updatedAt?: string;
+};
+
+export type DataImportReportGraphRecordType = "entity" | "assertion" | "event";
+
 export type DataImportDatasetTable = {
   id: string;
   datasetId: string;
@@ -137,7 +148,7 @@ export type DataImportStats = {
 
 export type DataImportIssue = { row: number; field?: string; message: string };
 
-export type DataImportSourceKind = "file" | "dataset" | "table";
+export type DataImportSourceKind = "file" | "dataset" | "table" | "report_graph";
 
 export type DataImportWriteMode = "replace" | "upsert";
 
@@ -237,6 +248,19 @@ export async function listDataImportDatasets(spaceId: string): Promise<DataImpor
   return payload.datasets ?? [];
 }
 
+export async function listDataImportReportGraphs(
+  spaceId: string,
+): Promise<DataImportReportGraph[]> {
+  const payload = await requestJson<{
+    ok: boolean;
+    reportGraphs?: DataImportReportGraph[];
+  }>(
+    `/api/copilot/data/report-graphs?spaceId=${encodeURIComponent(spaceId)}`,
+    { method: "GET" },
+  );
+  return payload.reportGraphs ?? [];
+}
+
 export async function listDataImportSheets(
   spaceId: string,
   datasetId: string,
@@ -275,6 +299,24 @@ export async function previewDataImport(input: {
     method: "POST",
     body: JSON.stringify(input),
   });
+  return payload;
+}
+
+export async function previewDataReportGraph(input: {
+  spaceId: string;
+  networkId: string;
+  graphId: string;
+  recordType: DataImportReportGraphRecordType;
+  mapping?: DataImportMapping;
+  allowFallback?: boolean;
+}): Promise<DataImportPreview> {
+  const payload = await requestJson<{ ok: boolean } & DataImportPreview>(
+    "/api/copilot/data/report-graph/preview",
+    {
+      method: "POST",
+      body: JSON.stringify(input),
+    },
+  );
   return payload;
 }
 
@@ -403,6 +445,31 @@ export async function runDataImport(input: {
       ...(input.options ?? {}),
     }),
   });
+  return payload.report;
+}
+
+export async function runDataReportGraphImport(input: {
+  spaceId: string;
+  networkId: string;
+  graphId: string;
+  recordType: DataImportReportGraphRecordType;
+  mapping: DataImportMapping;
+  options?: DataImportWriteOptions;
+}): Promise<DataImportReport> {
+  const payload = await requestJson<{ ok: boolean; report: DataImportReport }>(
+    "/api/copilot/data/report-graph/import",
+    {
+      method: "POST",
+      body: JSON.stringify({
+        spaceId: input.spaceId,
+        networkId: input.networkId,
+        graphId: input.graphId,
+        recordType: input.recordType,
+        mapping: input.mapping,
+        ...(input.options ?? {}),
+      }),
+    },
+  );
   return payload.report;
 }
 
