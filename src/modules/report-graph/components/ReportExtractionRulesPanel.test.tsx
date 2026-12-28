@@ -122,6 +122,54 @@ describe("ReportExtractionRulesPanel", () => {
     expect(await screen.findByText("content-space-b rules")).toBeInTheDocument();
   });
 
+  it("uploads a user-provided rule template and reloads the rule catalog", async () => {
+    mocks.getRules.mockResolvedValueOnce(catalog("default rules")).mockResolvedValueOnce({
+      ...catalog("default rules"),
+      user_profiles: [
+        {
+          id: "uploaded-user-rule",
+          name: "user-template.yaml",
+          file_name: "user-template.yaml",
+          media_type: "application/yaml",
+          checksum: "uploaded-user-checksum",
+          version: "user-rule-uploaded-user-rule-v1",
+          active: false,
+          priority: 0,
+          created_by: "analyst",
+          created_at: "2026-12-10T00:00:00Z",
+          updated_at: "2026-12-10T00:00:00Z",
+          content: "schema_version: '1'\nkind: user_rule\n",
+          rule_format: "structured-v1",
+          schema_version: "1",
+          application_mode: "extend",
+          no_agent_compatible: true,
+        },
+      ],
+    });
+    mocks.uploadRule.mockResolvedValue({ id: "uploaded-user-rule" });
+
+    const { container } = render(<ReportExtractionRulesPanel mode="no_agent" spaceId="space-a" />);
+    await waitFor(() => expect(mocks.getRules).toHaveBeenCalledTimes(1));
+
+    const input = container.querySelector('input[type="file"]') as HTMLInputElement;
+    const template = new File(["schema_version: '1'\nkind: user_rule\n"], "user-template.yaml", {
+      type: "application/yaml",
+    });
+    fireEvent.change(input, { target: { files: [template] } });
+
+    await waitFor(() => expect(mocks.uploadRule).toHaveBeenCalledTimes(1));
+    const uploaded = mocks.uploadRule.mock.calls[0][0] as File;
+    expect(uploaded.name).toBe("user-template.yaml");
+    expect(mocks.uploadRule.mock.calls[0][1]).toBe("user-template.yaml");
+    expect(mocks.uploadRule.mock.calls[0][2]).toEqual({ ruleMode: "no_agent" });
+    await waitFor(() => expect(mocks.getRules).toHaveBeenCalledTimes(2));
+    expect(mocks.messageSuccess).toHaveBeenCalledWith("reportGraph.rules.uploaded");
+    fireEvent.click(screen.getByText("reportGraph.rules.userProfiles"));
+    expect(
+      await screen.findByText("user-template.yaml", { selector: "strong" }),
+    ).toBeInTheDocument();
+  });
+
   it("explains derived-state rules and supports manual recomputation", async () => {
     mocks.getRules.mockResolvedValue(catalog("default rules"));
     mocks.recomputeDerivedStates.mockResolvedValue({ items: [] });
