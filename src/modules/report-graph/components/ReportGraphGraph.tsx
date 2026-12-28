@@ -380,7 +380,9 @@ export function ReportGraphGraph({
   const nodeDegrees = graphDegrees(nodes, edges);
   const displayNodes = showIsolatedNodes
     ? nodes
-    : nodes.filter((node) => node.id === rootEntityId || (nodeDegrees.get(node.id) ?? 0) > 0);
+    : nodes.filter(
+        (node) => node.id === rootEntityId || node.is_manual || (nodeDegrees.get(node.id) ?? 0) > 0,
+      );
   const labelCandidates = evidenceExpandedGraph
     ? displayNodes.filter((node) => !isEvidenceSourceNode(node))
     : displayNodes;
@@ -395,7 +397,9 @@ export function ReportGraphGraph({
       .slice(0, evidenceExpandedGraph ? 20 : 16)
       .map((node) => node.id),
   );
-  const isolatedCount = nodes.filter((node) => (nodeDegrees.get(node.id) ?? 0) === 0).length;
+  const isolatedCount = nodes.filter(
+    (node) => !node.is_manual && (nodeDegrees.get(node.id) ?? 0) === 0,
+  ).length;
   const highlightedNodeIds = new Set<string>();
   if (hoveredNodeId) {
     highlightedNodeIds.add(hoveredNodeId);

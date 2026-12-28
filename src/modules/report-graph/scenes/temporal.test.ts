@@ -9,6 +9,7 @@ import { describe, expect, it } from "vitest";
 
 import {
   DEFAULT_TEMPORAL_CONTEXT,
+  assertionInterval,
   assertionTemporalState,
   carryForwardStatefulEdges,
   contextForTimelineItem,
@@ -16,6 +17,7 @@ import {
   filterAssertions,
   filterGraphEdges,
   filterTimelineItems,
+  edgeInterval,
   graphHistoryQueryFromContext,
   groupAssertionsByPair,
   intervalsOverlap,
@@ -136,6 +138,8 @@ describe("report graph temporal semantics", () => {
         ...DEFAULT_TEMPORAL_CONTEXT,
         cognition: "history",
         asOfSystemTime: "2026-11-05T12:00:00.000Z",
+        includeHistory: true,
+        includeSuperseded: true,
       }),
     ).toMatchObject({
       asOfSystemTime: "2026-11-05T12:00:00.000Z",
@@ -252,6 +256,34 @@ describe("report graph temporal semantics", () => {
     expect(timelineItemIdentity(item)).not.toBe(
       timelineItemIdentity({ ...item, revision_id: "revision-1", revision_no: 1 }),
     );
+  });
+
+  it("keeps a relation open-ended when only an occurrence or start time is known", () => {
+    const occurredOnly = assertion({
+      occurred_at: "2026-11-01T08:00:00.000Z",
+      valid_from: null,
+      valid_to: null,
+    });
+    const startedOnly = edge({
+      occurred_at: null,
+      valid_from: "2026-11-01T08:00:00.000Z",
+      valid_to: null,
+    });
+    expect(assertionInterval(occurredOnly)).toEqual({
+      start: new Date("2026-11-01T08:00:00.000Z"),
+      end: null,
+    });
+    expect(edgeInterval(startedOnly)).toEqual({
+      start: new Date("2026-11-01T08:00:00.000Z"),
+      end: null,
+    });
+    expect(
+      filterGraphEdges([startedOnly], {
+        ...DEFAULT_TEMPORAL_CONTEXT,
+        mode: "point",
+        at: "2026-12-01T00:00:00.000Z",
+      }),
+    ).toHaveLength(1);
   });
 
   it("identifies historical graph nodes directly from revision metadata", () => {
@@ -381,7 +413,11 @@ describe("report graph temporal semantics", () => {
 
     expect(filterTimelineItems(items, context).map((item) => item.id)).toEqual(["inside", "open"]);
     expect(
-      filterTimelineItems(items, { ...context, cognition: "history" }).map((item) => item.id),
+      filterTimelineItems(items, {
+        ...context,
+        cognition: "history",
+        includeSuperseded: true,
+      }).map((item) => item.id),
     ).toContain("withdrawn");
   });
 
@@ -478,13 +514,33 @@ describe("report graph temporal semantics", () => {
       "unknown",
     ]);
     expect(
+      filterGraphEdges(edges, {
+        ...atContext,
+        at: "2026-11-03T00:00:00.000Z",
+      }).map((item) => item.id),
+    ).toEqual(["ended", "active", "unknown"]);
+    expect(
       filterAssertions([assertion({ id: "historical", status: "withdrawn" })], {
         ...DEFAULT_TEMPORAL_CONTEXT,
         cognition: "history",
+        includeSuperseded: true,
         startAt: "2026-10-01T00:00:00.000Z",
         endAt: "2026-12-31T23:59:59.000Z",
       }),
     ).toHaveLength(1);
+    expect(
+      filterGraphEdges(edges, {
+        ...atContext,
+        includeHistory: true,
+      }).map((item) => item.id),
+    ).toEqual(["ended", "active", "unknown"]);
+    expect(
+      filterGraphEdges(edges, {
+        ...atContext,
+        includeHistory: true,
+        includeSuperseded: true,
+      }).map((item) => item.id),
+    ).toEqual(["ended", "active", "unknown", "withdrawn"]);
   });
 
   it("carries stateful relations until the next change but keeps events point-in-time", () => {
@@ -523,6 +579,46 @@ describe("report graph temporal semantics", () => {
     expect(carried.find((item) => item.id === "location-before")?.valid_to).toBe(
       "2026-11-03T08:00:00.000Z",
     );
+  });
+
+  it("merges repeated non-continuous observations into one visible span", () => {
+    const observations = [
+      edge({
+        id: "participate-1",
+        source: "org-a",
+        target: "event-a",
+        label: "参与",
+        assertion_id: "assertion-1",
+        valid_from: "2026-11-01T00:00:00.000Z",
+        valid_to: "2026-11-01T08:00:00.000Z",
+        time_precision: "range",
+      }),
+      edge({
+        id: "participate-2",
+        source: "org-a",
+        target: "event-a",
+        label: "参与",
+        assertion_id: "assertion-2",
+        valid_from: "2026-11-03T00:00:00.000Z",
+        valid_to: "2026-11-03T08:00:00.000Z",
+        time_precision: "range",
+      }),
+    ];
+    const merged = carryForwardStatefulEdges(observations);
+    expect(merged).toHaveLength(1);
+    expect(merged[0]).toMatchObject({
+      valid_from: "2026-11-01T00:00:00.000Z",
+      valid_to: "2026-11-03T08:00:00.000Z",
+      assertion_ids: ["assertion-1", "assertion-2"],
+      support_count: 2,
+    });
+    expect(
+      filterGraphEdges(merged, {
+        ...DEFAULT_TEMPORAL_CONTEXT,
+        mode: "point",
+        at: "2026-11-02T00:00:00.000Z",
+      }),
+    ).toHaveLength(1);
   });
 
   it("merges repeated unchanged state observations into one edge", () => {

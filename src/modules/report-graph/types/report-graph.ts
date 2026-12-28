@@ -746,6 +746,7 @@ export type GraphNode = {
   entity_type: string;
   status: string;
   confidence: number;
+  is_manual?: boolean;
   revision_id?: string;
   revision_no?: number;
   validity_state?: string;
@@ -951,6 +952,7 @@ export type ReportGraphCapabilities = {
     }>;
   };
   entity_types: string[];
+  graph_entity_types?: string[];
   predicates: Array<{
     id: string;
     name: string;

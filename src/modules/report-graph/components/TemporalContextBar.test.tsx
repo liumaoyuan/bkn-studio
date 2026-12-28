@@ -127,4 +127,50 @@ describe("TemporalContextBar", () => {
     const stepped = onChange.mock.calls.at(-1)?.[0];
     expect(stepped?.playheadAt).toEqual(expect.any(String));
   });
+
+  it("applies both history switches independently", () => {
+    const onChange = vi.fn<(value: SharedTemporalContext) => void>();
+    render(
+      <TemporalContextBar compact onChange={onChange} value={createDefaultTemporalContext()} />,
+    );
+
+    const switches = screen.getAllByRole("switch");
+    expect(switches).toHaveLength(2);
+    expect(switches[1]).toBeEnabled();
+    fireEvent.click(switches[0]);
+    expect(onChange).toHaveBeenLastCalledWith(expect.objectContaining({ includeHistory: true }));
+    fireEvent.click(switches[1]);
+    expect(onChange).toHaveBeenLastCalledWith(expect.objectContaining({ includeSuperseded: true }));
+  });
+
+  it("moves the slider when a change moment selects an external playhead", () => {
+    const moments = [
+      "2026-12-01T03:00:00.000Z",
+      "2026-12-03T04:00:00.000Z",
+      "2026-12-08T05:00:00.000Z",
+    ];
+    const { rerender } = render(
+      <TemporalContextBar
+        compact
+        onChange={vi.fn()}
+        playbackMoments={moments}
+        value={createDefaultTemporalContext()}
+      />,
+    );
+
+    rerender(
+      <TemporalContextBar
+        compact
+        onChange={vi.fn()}
+        playbackMoments={moments}
+        value={{
+          ...createDefaultTemporalContext(),
+          mode: "range",
+          playheadAt: moments[1],
+        }}
+      />,
+    );
+
+    expect(screen.getByRole("slider").getAttribute("aria-valuenow")).toBe("50");
+  });
 });

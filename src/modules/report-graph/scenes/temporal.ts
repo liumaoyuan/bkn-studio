@@ -49,6 +49,8 @@ export type TemporalBounds = {
 };
 
 export const DEFAULT_TEMPORAL_WINDOW_DAYS = 90;
+const MINUTE_PRECISION_BUCKET_MS = 60_000;
+const DAY_MS = 24 * 60 * 60 * 1000;
 
 const CONTINUOUS_RELATION_LABELS = new Set([
   "位于",
@@ -103,13 +105,17 @@ export function isHistoricalStatus(status: string | null | undefined) {
   return HISTORICAL_STATUSES.has(normalizeStatus(status));
 }
 
+function isHistoricalFact(status: string | null | undefined, validityState?: string | null) {
+  return isHistoricalStatus(status) || isHistoricalStatus(validityState);
+}
+
 export function isHistoricalTimelineItem(item: TimelineItem, context: SharedTemporalContext) {
   return (
     context.cognition === "history" ||
     item.revision_no > 1 ||
     Boolean(item.superseded_at) ||
     Boolean(item.change_type) ||
-    isHistoricalStatus(item.status)
+    isHistoricalFact(item.status, item.validity_state)
   );
 }
 
@@ -118,14 +124,13 @@ export function isHistoricalGraphNode(node: GraphNode, context: SharedTemporalCo
     context.cognition === "history" ||
     (node.revision_no ?? 1) > 1 ||
     Boolean(node.superseded_at) ||
-    isHistoricalStatus(node.status) ||
-    isHistoricalStatus(node.validity_state)
+    isHistoricalFact(node.status, node.validity_state)
   );
 }
 
 export function temporalQueryFromContext(context: SharedTemporalContext): TemporalQuery {
-  const includeHistory = context.includeHistory || context.cognition === "history";
-  const includeSuperseded = context.includeSuperseded || context.cognition === "history";
+  const includeHistory = context.includeHistory;
+  const includeSuperseded = context.includeSuperseded;
   const point =
     parseDate(context.playheadAt) ?? (context.mode === "point" ? parseDate(context.at) : null);
   if (point) {
@@ -227,26 +232,34 @@ export function assertionInterval(assertion: AssertionView): TemporalInterval {
   const selectedTime = parseDate(assertion.occurred_at);
   const start = selectedTime ?? parseDate(assertion.valid_from ?? assertion.occurred_at);
   const end = parseDate(assertion.valid_to);
-  if (end) {
-    return { start, end };
-  }
-  if (!assertion.valid_from && start) {
-    return { start, end: start };
-  }
-  return { start, end: null };
+  return { start, end };
 }
 
 export function edgeInterval(edge: GraphEdge): TemporalInterval {
   const selectedTime = parseDate(edge.occurred_at);
   const start = selectedTime ?? parseDate(edge.valid_from ?? edge.occurred_at);
   const end = parseDate(edge.valid_to);
-  if (end) {
-    return { start, end };
+  return { start, end };
+}
+
+export function hasMeaningfulLifecycleEnd(
+  edge: GraphEdge,
+  interval: TemporalInterval = edgeInterval(edge),
+) {
+  if (!interval.start || !interval.end || interval.end <= interval.start) {
+    return false;
   }
-  if (!edge.valid_from && start) {
-    return { start, end: start };
+  const duration = interval.end.valueOf() - interval.start.valueOf();
+  if (edge.time_precision === "range") {
+    return true;
   }
-  return { start, end: null };
+  if (edge.time_precision === "exact") {
+    return duration > MINUTE_PRECISION_BUCKET_MS;
+  }
+  if (edge.time_precision === "approximate" || edge.time_precision === "unknown") {
+    return false;
+  }
+  return duration > DAY_MS;
 }
 
 function referenceDate(context: SharedTemporalContext, interval: TemporalInterval) {
@@ -342,7 +355,7 @@ function pointWithinInterval(point: Date, interval: TemporalInterval) {
   if (interval.start && interval.end && interval.start.valueOf() === interval.end.valueOf()) {
     return point.valueOf() === interval.start.valueOf();
   }
-  if (interval.end && point >= interval.end) {
+  if (interval.end && point > interval.end) {
     return false;
   }
   return true;
@@ -357,19 +370,25 @@ export function intervalsOverlap(left: TemporalInterval, right: TemporalInterval
 }
 
 export function timelineItemMatchesContext(item: TimelineItem, context: SharedTemporalContext) {
-  if (context.cognition === "current" && isHistoricalStatus(item.status)) {
+  if (isHistoricalFact(item.status, item.validity_state) && !context.includeSuperseded) {
     return false;
   }
   const interval = itemInterval(item);
   const point =
     parseDate(context.playheadAt) ?? (context.mode === "point" ? parseDate(context.at) : null);
   if (point) {
+    if (context.includeHistory) {
+      return !interval.start || interval.start <= point;
+    }
     return pointWithinInterval(point, interval);
   }
   const rangeStart = parseDate(context.startAt);
   const rangeEnd = parseDate(context.endAt);
   if (!rangeStart && !rangeEnd) {
     return true;
+  }
+  if (context.includeHistory) {
+    return !interval.start || !rangeEnd || interval.start < rangeEnd;
   }
   return intervalsOverlap(interval, { start: rangeStart, end: rangeEnd });
 }
@@ -380,13 +399,19 @@ export function filterTimelineItems(items: TimelineItem[], context: SharedTempor
 
 export function filterAssertions(assertions: AssertionView[], context: SharedTemporalContext) {
   return assertions.filter((assertion) => {
-    if (context.cognition === "current" && isHistoricalStatus(assertion.status)) {
+    if (
+      isHistoricalFact(assertion.status, assertion.validity_state) &&
+      !context.includeSuperseded
+    ) {
       return false;
     }
     const interval = assertionInterval(assertion);
     const point =
       parseDate(context.playheadAt) ?? (context.mode === "point" ? parseDate(context.at) : null);
     if (point) {
+      if (context.includeHistory) {
+        return !interval.start || interval.start <= point;
+      }
       return pointWithinInterval(point, interval);
     }
     const rangeStart = parseDate(context.startAt);
@@ -394,13 +419,16 @@ export function filterAssertions(assertions: AssertionView[], context: SharedTem
     if (!rangeStart && !rangeEnd) {
       return true;
     }
+    if (context.includeHistory) {
+      return !interval.start || !rangeEnd || interval.start < rangeEnd;
+    }
     return intervalsOverlap(interval, { start: rangeStart, end: rangeEnd });
   });
 }
 
 export function filterGraphEdges(edges: GraphEdge[], context: SharedTemporalContext) {
   return edges.filter((edge) => {
-    if (context.cognition === "current" && isHistoricalStatus(edge.status)) {
+    if (isHistoricalFact(edge.status, edge.validity_state) && !context.includeSuperseded) {
       return false;
     }
     const interval = edgeInterval(edge);
@@ -410,12 +438,18 @@ export function filterGraphEdges(edges: GraphEdge[], context: SharedTemporalCont
     const point =
       parseDate(context.playheadAt) ?? (context.mode === "point" ? parseDate(context.at) : null);
     if (point) {
+      if (context.includeHistory) {
+        return !interval.start || interval.start <= point;
+      }
       return pointWithinInterval(point, interval);
     }
     const rangeStart = parseDate(context.startAt);
     const rangeEnd = parseDate(context.endAt);
     if (!rangeStart && !rangeEnd) {
       return true;
+    }
+    if (context.includeHistory) {
+      return !interval.start || !rangeEnd || interval.start < rangeEnd;
     }
     return intervalsOverlap(interval, { start: rangeStart, end: rangeEnd });
   });
@@ -435,9 +469,25 @@ function isPointLikeStateInterval(interval: TemporalInterval) {
 export function carryForwardStatefulEdges(edges: GraphEdge[]): GraphEdge[] {
   const result: GraphEdge[] = [];
   const statefulGroups = new Map<string, GraphEdge[]>();
+  const repeatedGroups = new Map<string, GraphEdge[]>();
   for (const edge of edges) {
     if (!isContinuousRelation(edge)) {
-      result.push(edge);
+      if (edge.kind === "event" || !edge.target) {
+        result.push(edge);
+        continue;
+      }
+      const key = [
+        edge.source,
+        edge.target,
+        (edge.label ?? "").trim(),
+        edge.kind,
+        edge.modality,
+        edge.source_stance ?? "",
+        edge.status,
+      ].join("\u0000");
+      const group = repeatedGroups.get(key) ?? [];
+      group.push(edge);
+      repeatedGroups.set(key, group);
       continue;
     }
     const key = [
@@ -451,6 +501,56 @@ export function carryForwardStatefulEdges(edges: GraphEdge[]): GraphEdge[] {
     const group = statefulGroups.get(key) ?? [];
     group.push(edge);
     statefulGroups.set(key, group);
+  }
+  for (const group of repeatedGroups.values()) {
+    group.sort((left, right) => {
+      const leftStart = edgeInterval(left).start?.valueOf() ?? 0;
+      const rightStart = edgeInterval(right).start?.valueOf() ?? 0;
+      return leftStart - rightStart || left.id.localeCompare(right.id);
+    });
+    if (group.length === 1) {
+      result.push(group[0]);
+      continue;
+    }
+    const representative = group[group.length - 1];
+    const starts = group
+      .map((edge) => edgeInterval(edge).start)
+      .filter((value): value is Date => Boolean(value));
+    const earliestStart = starts.sort((left, right) => left.valueOf() - right.valueOf())[0];
+    const effectiveEnds = group.map((edge) => {
+      const interval = edgeInterval(edge);
+      return hasMeaningfulLifecycleEnd(edge, interval) ? interval.end : null;
+    });
+    const openEnded = effectiveEnds.some((value) => value === null);
+    const latestEnd = openEnded
+      ? null
+      : (effectiveEnds
+          .filter((value): value is Date => Boolean(value))
+          .sort((left, right) => right.valueOf() - left.valueOf())[0] ?? null);
+    const assertionIds = [
+      ...new Set(
+        group.flatMap((edge) =>
+          edge.assertion_ids?.length
+            ? edge.assertion_ids
+            : edge.assertion_id
+              ? [edge.assertion_id]
+              : [],
+        ),
+      ),
+    ];
+    const evidenceIds = [...new Set(group.flatMap((edge) => edge.evidence_ids ?? []))];
+    result.push({
+      ...representative,
+      assertion_id: representative.assertion_id || assertionIds[0] || "",
+      assertion_ids: assertionIds,
+      evidence_ids: evidenceIds,
+      support_count: group.reduce((total, edge) => total + Math.max(1, edge.support_count ?? 1), 0),
+      occurred_at: earliestStart?.toISOString() ?? representative.occurred_at,
+      valid_from: earliestStart?.toISOString() ?? representative.valid_from,
+      valid_to: openEnded ? null : (latestEnd?.toISOString() ?? representative.valid_to),
+      validity_state: openEnded ? "open" : representative.validity_state,
+      confidence: Math.max(...group.map((edge) => edge.confidence)),
+    });
   }
   for (const group of statefulGroups.values()) {
     group.sort((left, right) => {

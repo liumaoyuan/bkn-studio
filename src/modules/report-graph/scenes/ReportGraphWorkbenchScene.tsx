@@ -46,6 +46,7 @@ import { extractRequestErrorMessage, isRequestNotFound } from "@/framework/reque
 import { useAppServices } from "@/framework/context/use-app-services";
 import { formatDateTimeYmdHms } from "@/framework/i18n/format";
 import { EmptyStatePanel } from "@/framework/ui/common/EmptyStatePanel";
+import { EntityAttributeEditor } from "@/modules/report-graph/components/EntityAttributeEditor";
 import { EvidenceSourceActions } from "@/modules/report-graph/components/EvidenceSourceActions";
 import { EntityAlignmentReviewList } from "@/modules/report-graph/components/EntityAlignmentReviewList";
 import { EventReplacementModal } from "@/modules/report-graph/components/EventReplacementModal";
@@ -118,7 +119,13 @@ import {
   type EntityAttributeRow,
 } from "@/modules/report-graph/scenes/entity-attributes";
 import {
+  buildEntityAttributesFromEditorRows,
+  splitEntityAttributesForEditor,
+  type EntityAttributeEditorRow,
+} from "@/modules/report-graph/scenes/entity-editor";
+import {
   entityTypeLabel,
+  entityTypeValueFromInput,
   modalityLabel,
   sourceStanceLabel,
 } from "@/modules/report-graph/scenes/display-labels";
@@ -127,6 +134,7 @@ import { graphChangeMoments } from "@/modules/report-graph/scenes/graph-changes"
 import {
   buildCanonicalGraphVersion,
   collapseOverviewGraph,
+  filterGraphNodesForEdges,
 } from "@/modules/report-graph/scenes/graph-version";
 import { compactEvidenceGraph } from "@/modules/report-graph/scenes/evidence-graph";
 import {
@@ -262,14 +270,14 @@ type SplitFormValues = {
 };
 
 type EntityCorrectionValues = {
-  attributesJson?: string;
+  attributes?: EntityAttributeEditorRow[];
   canonicalName?: string;
   entityType?: string;
   reason?: string;
 };
 
 type EntityCreateValues = {
-  attributesJson?: string;
+  attributes?: EntityAttributeEditorRow[];
   canonicalName?: string;
   entityType?: string;
   reason?: string;
@@ -389,6 +397,7 @@ export function ReportGraphWorkbenchScene() {
   const [reportStatus, setReportStatus] = useState("");
   const lastReportFilterRef = useRef({ query: "", status: "" });
   const [entities, setEntities] = useState<PageResult<EntityView>>(emptyPage());
+  const [relationEntityChoices, setRelationEntityChoices] = useState<EntityView[]>([]);
   const [entityQuery, setEntityQuery] = useState("");
   const [entityType, setEntityType] = useState("");
   const [entityStatus, setEntityStatus] = useState("");
@@ -543,6 +552,7 @@ export function ReportGraphWorkbenchScene() {
   const [correctionOpen, setCorrectionOpen] = useState(false);
   const [correctionMode, setCorrectionMode] = useState<"create" | "edit">("edit");
   const [entityCreateOpen, setEntityCreateOpen] = useState(false);
+  const [entityCreateTypeOpen, setEntityCreateTypeOpen] = useState(false);
   const [entityDeleteOpen, setEntityDeleteOpen] = useState(false);
   const [entityDeleteTarget, setEntityDeleteTarget] = useState<EntityView | null>(null);
   const [entityEditTargetId, setEntityEditTargetId] = useState("");
@@ -556,6 +566,7 @@ export function ReportGraphWorkbenchScene() {
   const [mergeOpen, setMergeOpen] = useState(false);
   const [splitOpen, setSplitOpen] = useState(false);
   const [entityCorrectionOpen, setEntityCorrectionOpen] = useState(false);
+  const [entityCorrectionTypeOpen, setEntityCorrectionTypeOpen] = useState(false);
   const [projectionVersion, setProjectionVersion] = useState(
     `studio-${new Date().toISOString().slice(0, 19).replaceAll(":", "-")}`,
   );
@@ -565,6 +576,54 @@ export function ReportGraphWorkbenchScene() {
   const [splitForm] = Form.useForm<SplitFormValues>();
   const [entityCorrectionForm] = Form.useForm<EntityCorrectionValues>();
   const [entityCreateForm] = Form.useForm<EntityCreateValues>();
+  const entityCorrectionPreservedAttributesRef = useRef<Record<string, unknown>>({});
+  const entityTypeOptions = useMemo(
+    () =>
+      capabilities?.graph_entity_types ??
+      (capabilities?.entity_types ?? []).filter((value) => value !== "unknown"),
+    [capabilities],
+  );
+  const registerEntityType = useCallback(
+    (entityType: string) => {
+      const normalized = entityType.trim();
+      if (!normalized) {
+        return;
+      }
+      setCapabilities((current) => {
+        if (!current) {
+          return current;
+        }
+        const graphEntityTypes = current.graph_entity_types ?? entityTypeOptions;
+        const nextGraphEntityTypes = graphEntityTypes.includes(normalized)
+          ? graphEntityTypes
+          : [...graphEntityTypes, normalized];
+        const nextEntityTypes = current.entity_types.includes(normalized)
+          ? current.entity_types
+          : [...current.entity_types, normalized];
+        if (nextGraphEntityTypes === graphEntityTypes && nextEntityTypes === current.entity_types) {
+          return current;
+        }
+        return {
+          ...current,
+          entity_types: nextEntityTypes,
+          graph_entity_types: nextGraphEntityTypes,
+        };
+      });
+    },
+    [entityTypeOptions],
+  );
+  const entityTypeMatchesInput = useCallback(
+    (value: string) => {
+      const query = value.trim().toLowerCase();
+      if (!query) {
+        return true;
+      }
+      return entityTypeOptions.some((type) =>
+        entityTypeLabel(type, displayLocale).toLowerCase().includes(query),
+      );
+    },
+    [displayLocale, entityTypeOptions],
+  );
   const [hardCaseForm] = Form.useForm<HardCaseFormValues>();
   const [correctionForm] = Form.useForm<AssertionCorrectionValues>();
 
@@ -1127,7 +1186,7 @@ export function ReportGraphWorkbenchScene() {
           : activeTab === "entities"
             ? [loadEntities()]
             : activeTab === "assertions"
-              ? [loadAssertions()]
+              ? [loadAssertions(), loadEntities()]
               : activeTab === "timeline"
                 ? [loadTimeline()]
                 : activeTab === "review"
@@ -1983,9 +2042,12 @@ export function ReportGraphWorkbenchScene() {
       graphMode === "evidence" && graphEvidenceDepth === "summary"
         ? { ...graph, ...compactEvidenceGraph(graph.nodes, graph.edges) }
         : graph;
+    const carriedEdges = carryForwardStatefulEdges(projected.edges);
+    const visibleEdges = filterGraphEdges(carriedEdges, temporalContext);
     return {
       ...projected,
-      edges: filterGraphEdges(carryForwardStatefulEdges(projected.edges), temporalContext),
+      nodes: filterGraphNodesForEdges(projected.nodes, carriedEdges, visibleEdges),
+      edges: visibleEdges,
     };
   }, [graph, graphEvidenceDepth, graphMode, graphScope, temporalContext]);
   const displayedDerivedStates = useMemo(() => {
@@ -2026,7 +2088,7 @@ export function ReportGraphWorkbenchScene() {
     "";
   const correctionEntityOptions = useMemo(() => {
     const options = new Map(
-      entities.entries.map((item) => [
+      [...relationEntityChoices, ...entities.entries].map((item) => [
         item.id,
         {
           value: item.id,
@@ -2056,6 +2118,7 @@ export function ReportGraphWorkbenchScene() {
     displayLocale,
     displayedGraph?.nodes,
     entities.entries,
+    relationEntityChoices,
     selectedGraphAssertion,
   ]);
 
@@ -2087,19 +2150,10 @@ export function ReportGraphWorkbenchScene() {
     ],
   );
   const graphPlaybackMoments = useMemo(() => {
-    const edges = graph?.edges ?? [];
     return graphMoments
       .map((moment) => moment.at)
-      .filter(
-        (value): value is string =>
-          Boolean(value) &&
-          filterGraphEdges(edges, {
-            ...createDefaultTemporalContext(),
-            mode: "point",
-            at: value,
-          }).length > 0,
-      );
-  }, [graph?.edges, graphMoments]);
+      .filter((value): value is string => Boolean(value));
+  }, [graphMoments]);
 
   const removeReviewSelection = (
     targetType: ReviewTargetType,
@@ -2541,25 +2595,35 @@ export function ReportGraphWorkbenchScene() {
     ["review", "candidate"].includes(selectedEntity.status),
   );
 
-  const openAssertionCreator = () => {
-    const subjectId = selectedEntity?.id || entities.entries[0]?.id || "";
-    const objectId = entities.entries.find((item) => item.id !== subjectId)?.id || null;
-    setCorrectionMode("create");
-    setCorrectionAssertion(null);
-    correctionForm.setFieldsValue({
-      confidence: 1,
-      modality: "actual",
-      objectEntityId: objectId,
-      occurredAt: null,
-      predicate: "",
-      reason: "",
-      sourceStance: "unconfirmed",
-      subjectEntityId: subjectId || undefined,
-      swapDirection: false,
-      validFrom: null,
-      validTo: null,
-    });
-    setCorrectionOpen(true);
+  const openAssertionCreator = async () => {
+    try {
+      const result = await reportGraphService.listEntities({
+        page: 1,
+        pageSize: 200,
+      });
+      const choices = result.entries;
+      setRelationEntityChoices(choices);
+      const subjectId = selectedEntity?.id || choices[0]?.id || entities.entries[0]?.id || "";
+      const objectId = choices.find((item) => item.id !== subjectId)?.id || null;
+      setCorrectionMode("create");
+      setCorrectionAssertion(null);
+      correctionForm.setFieldsValue({
+        confidence: 1,
+        modality: "actual",
+        objectEntityId: objectId,
+        occurredAt: null,
+        predicate: "",
+        reason: "",
+        sourceStance: "unconfirmed",
+        subjectEntityId: subjectId || undefined,
+        swapDirection: false,
+        validFrom: null,
+        validTo: null,
+      });
+      setCorrectionOpen(true);
+    } catch (error) {
+      showError("reportGraph.errors.load", error);
+    }
   };
 
   const openCorrection = (assertion: AssertionView) => {
@@ -2611,6 +2675,22 @@ export function ReportGraphWorkbenchScene() {
         correctionMode === "create"
           ? await reportGraphService.createAssertion(payload)
           : await reportGraphService.updateAssertion(correctionAssertion?.id || "", payload);
+      setAssertions((current) => {
+        const exists = current.entries.some((item) => item.id === saved.id);
+        if (exists) {
+          return {
+            ...current,
+            entries: current.entries.map((item) => (item.id === saved.id ? saved : item)),
+          };
+        }
+        return current.page === 1
+          ? {
+              ...current,
+              entries: [saved, ...current.entries],
+              total: current.total + 1,
+            }
+          : current;
+      });
       message.success(t("reportGraph.assertions.correctionSaved"));
       setCorrectionOpen(false);
       setCorrectionAssertion(null);
@@ -2618,6 +2698,10 @@ export function ReportGraphWorkbenchScene() {
       setSelectedGraphAssertionIds([saved.id]);
       setSelectedGraphEdge(null);
       await refreshGraphWorkspace();
+      void reportGraphService
+        .capabilities()
+        .then(setCapabilities)
+        .catch(() => undefined);
     } catch (error) {
       showError("reportGraph.errors.action", error);
     }
@@ -3358,6 +3442,20 @@ export function ReportGraphWorkbenchScene() {
     }
   };
 
+  const prepareEntityCorrection = (entity: EntityView) => {
+    const editorData = splitEntityAttributesForEditor(entity.attributes, displayLocale);
+    entityCorrectionPreservedAttributesRef.current = editorData.preserved;
+    setEntityEditTargetId(entity.id);
+    entityCorrectionForm.setFieldsValue({
+      attributes: editorData.attributes,
+      canonicalName: entity.canonical_name,
+      entityType: entityTypeLabel(entity.entity_type, displayLocale),
+      reason: "",
+    });
+    setEntityCorrectionTypeOpen(false);
+    setEntityCorrectionOpen(true);
+  };
+
   const submitEntityCorrection = async () => {
     const values = await entityCorrectionForm.validateFields().catch(() => null);
     if (!values) {
@@ -3369,16 +3467,28 @@ export function ReportGraphWorkbenchScene() {
     }
     try {
       const saved = await reportGraphService.updateEntity(entityId, {
-        attributes: parseJsonObject(values.attributesJson),
+        attributes: buildEntityAttributesFromEditorRows(
+          entityCorrectionPreservedAttributesRef.current,
+          values.attributes,
+        ),
         canonicalName: values.canonicalName || selectedEntity?.canonical_name || "",
-        entityType: values.entityType,
+        entityType: entityTypeValueFromInput(values.entityType, entityTypeOptions, displayLocale),
         reason: values.reason || "",
       });
+      setEntities((current) => ({
+        ...current,
+        entries: current.entries.map((item) => (item.id === saved.id ? saved : item)),
+      }));
+      registerEntityType(saved.entity_type);
       message.success(t("reportGraph.entities.typeCorrected"));
       setEntityCorrectionOpen(false);
       setEntityEditTargetId("");
       setSelectedEntity(saved);
       await refreshGraphWorkspace();
+      void reportGraphService
+        .capabilities()
+        .then(setCapabilities)
+        .catch(() => undefined);
     } catch (error) {
       showError("reportGraph.errors.action", error);
     }
@@ -3386,25 +3496,19 @@ export function ReportGraphWorkbenchScene() {
 
   const openEntityCreator = () => {
     entityCreateForm.setFieldsValue({
-      attributesJson: "{}",
+      attributes: [],
       canonicalName: "",
-      entityType: capabilities?.entity_types?.[0] || "Other",
+      entityType: entityTypeLabel(entityTypeOptions[0] || "Other", displayLocale),
       reason: "",
     });
+    setEntityCreateTypeOpen(false);
     setEntityCreateOpen(true);
   };
 
   const openEntityForEdit = async (entityId: string) => {
     try {
       const detail = await reportGraphService.getEntity(entityId);
-      setEntityEditTargetId(detail.id);
-      entityCorrectionForm.setFieldsValue({
-        attributesJson: JSON.stringify(detail.attributes ?? {}, null, 2),
-        canonicalName: detail.canonical_name,
-        entityType: detail.entity_type,
-        reason: "",
-      });
-      setEntityCorrectionOpen(true);
+      prepareEntityCorrection(detail);
     } catch (error) {
       showError("reportGraph.errors.load", error);
     }
@@ -3427,15 +3531,30 @@ export function ReportGraphWorkbenchScene() {
     }
     try {
       const created = await reportGraphService.createEntity({
-        attributes: parseJsonObject(values.attributesJson),
+        attributes: buildEntityAttributesFromEditorRows({}, values.attributes),
         canonicalName: values.canonicalName || "",
-        entityType: values.entityType || "Other",
+        entityType:
+          entityTypeValueFromInput(values.entityType, entityTypeOptions, displayLocale) || "Other",
         reason: values.reason || "",
       });
+      setEntities((current) =>
+        current.page === 1
+          ? {
+              ...current,
+              entries: [created, ...current.entries.filter((item) => item.id !== created.id)],
+              total: current.total + 1,
+            }
+          : current,
+      );
+      registerEntityType(created.entity_type);
       message.success(t("reportGraph.entities.created"));
       setEntityCreateOpen(false);
       setSelectedEntity(created);
       await refreshGraphWorkspace();
+      void reportGraphService
+        .capabilities()
+        .then(setCapabilities)
+        .catch(() => undefined);
     } catch (error) {
       showError("reportGraph.errors.action", error);
     }
@@ -3460,6 +3579,11 @@ export function ReportGraphWorkbenchScene() {
       setEntityDeleteTarget(null);
       setEntityDeleteReason("");
       setSelectedEntity(null);
+      setEntities((current) => ({
+        ...current,
+        entries: current.entries.filter((item) => item.id !== entityDeleteTarget.id),
+        total: Math.max(0, current.total - 1),
+      }));
       await refreshGraphWorkspace();
     } catch (error) {
       showError("reportGraph.errors.action", error);
@@ -3499,6 +3623,15 @@ export function ReportGraphWorkbenchScene() {
       setSelectedGraphAssertion(null);
       setSelectedGraphAssertionIds([]);
       setSelectedGraphEdge(null);
+      const deletedIds = new Set(deleteIds);
+      setAssertions((current) => {
+        const entries = current.entries.filter((item) => !deletedIds.has(item.id));
+        return {
+          ...current,
+          entries,
+          total: Math.max(0, current.total - (current.entries.length - entries.length)),
+        };
+      });
       if (selectedEntity) {
         await openEntity(selectedEntity.id);
       }
@@ -3617,15 +3750,15 @@ export function ReportGraphWorkbenchScene() {
             />
             <Select
               allowClear
+              optionFilterProp="label"
               placeholder={t("reportGraph.entities.type")}
+              showSearch
               value={entityType || undefined}
               onChange={(value) => setEntityType(value ?? "")}
-              options={
-                capabilities?.entity_types.map((value) => ({
-                  value,
-                  label: entityTypeLabel(value, displayLocale),
-                })) ?? []
-              }
+              options={entityTypeOptions.map((value) => ({
+                value,
+                label: entityTypeLabel(value, displayLocale),
+              }))}
             />
             <Select
               allowClear
@@ -3713,7 +3846,7 @@ export function ReportGraphWorkbenchScene() {
             >
               {t("reportGraph.actions.refresh")}
             </Button>
-            <Button disabled={!entities.entries.length} onClick={openAssertionCreator}>
+            <Button disabled={!entities.entries.length} onClick={() => void openAssertionCreator()}>
               {t("reportGraph.assertions.createTitle")}
             </Button>
           </Space>
@@ -4090,13 +4223,16 @@ export function ReportGraphWorkbenchScene() {
                 <Space size="small">
                   {temporalContext.mode === "range" && temporalContext.playheadAt ? (
                     <Button
-                      onClick={() =>
+                      onClick={() => {
+                        setSelectedGraphEdge(null);
+                        setSelectedGraphAssertion(null);
+                        setSelectedGraphAssertionIds([]);
                         setTemporalContext((current) => ({
                           ...current,
                           at: null,
                           playheadAt: null,
-                        }))
-                      }
+                        }));
+                      }}
                       size="small"
                     >
                       {t("reportGraph.graph.backToRange")}
@@ -4130,6 +4266,9 @@ export function ReportGraphWorkbenchScene() {
                           if (!momentAt) {
                             return;
                           }
+                          setSelectedGraphEdge(null);
+                          setSelectedGraphAssertion(null);
+                          setSelectedGraphAssertionIds([]);
                           setTemporalContext((current) => {
                             if (current.mode === "point") {
                               return {
@@ -4196,7 +4335,10 @@ export function ReportGraphWorkbenchScene() {
           <div className={styles.graphCanvasWrap}>
             <Space className={styles.graphCreateActions} size="small">
               <Button onClick={openEntityCreator}>{t("reportGraph.entities.createTitle")}</Button>
-              <Button disabled={!entities.entries.length} onClick={openAssertionCreator}>
+              <Button
+                disabled={!entities.entries.length}
+                onClick={() => void openAssertionCreator()}
+              >
                 {t("reportGraph.assertions.createTitle")}
               </Button>
             </Space>
@@ -6438,18 +6580,7 @@ export function ReportGraphWorkbenchScene() {
         extra={
           selectedEntity ? (
             <Space>
-              <Button
-                onClick={() => {
-                  setEntityEditTargetId(selectedEntity.id);
-                  entityCorrectionForm.setFieldsValue({
-                    attributesJson: JSON.stringify(selectedEntity.attributes ?? {}, null, 2),
-                    canonicalName: selectedEntity.canonical_name,
-                    entityType: selectedEntity.entity_type,
-                    reason: "",
-                  });
-                  setEntityCorrectionOpen(true);
-                }}
-              >
+              <Button onClick={() => prepareEntityCorrection(selectedEntity)}>
                 {t("reportGraph.actions.correctType")}
               </Button>
               <Button onClick={() => setMergeOpen(true)}>{t("reportGraph.actions.merge")}</Button>
@@ -6810,7 +6941,7 @@ export function ReportGraphWorkbenchScene() {
             rules={[{ required: true }]}
           >
             <Select
-              options={(capabilities?.entity_types ?? ["Other"]).map((value) => ({
+              options={entityTypeOptions.map((value) => ({
                 value,
                 label: entityTypeLabel(value, displayLocale),
               }))}
@@ -6830,13 +6961,17 @@ export function ReportGraphWorkbenchScene() {
       </Modal>
 
       <Modal
+        centered
         forceRender
         open={entityCorrectionOpen}
+        styles={{ body: { maxHeight: "72vh", overflowY: "auto", paddingRight: 8 } }}
         title={t(
           entityEditTargetId
             ? "reportGraph.entities.editTitle"
             : "reportGraph.entities.correctTypeTitle",
         )}
+        width={720}
+        zIndex={1200}
         onCancel={() => {
           setEntityCorrectionOpen(false);
           setEntityEditTargetId("");
@@ -6844,24 +6979,42 @@ export function ReportGraphWorkbenchScene() {
         onOk={() => void submitEntityCorrection()}
       >
         <Form form={entityCorrectionForm} layout="vertical">
-          <Form.Item label={t("reportGraph.entities.splitName")} name="canonicalName">
-            <Input />
+          <Form.Item
+            label={t("reportGraph.entities.entityName")}
+            name="canonicalName"
+            rules={[{ required: true, whitespace: true }]}
+          >
+            <Input placeholder={t("reportGraph.entities.entityNamePlaceholder")} />
           </Form.Item>
           <Form.Item
+            extra={t("reportGraph.entities.entityTypeHint")}
             label={t("reportGraph.entities.type")}
             name="entityType"
             rules={[{ required: true }]}
           >
-            <Select
-              options={(capabilities?.entity_types ?? ["Other"]).map((value) => ({
-                value,
+            <AutoComplete
+              filterOption={false}
+              onBlur={() => setEntityCorrectionTypeOpen(false)}
+              onFocus={() => setEntityCorrectionTypeOpen(true)}
+              onKeyDown={(event) => {
+                if (event.key === "Enter" || event.key === "Escape") {
+                  setEntityCorrectionTypeOpen(false);
+                }
+              }}
+              onSearch={(value) => setEntityCorrectionTypeOpen(entityTypeMatchesInput(value))}
+              onSelect={() => setEntityCorrectionTypeOpen(false)}
+              open={entityCorrectionTypeOpen}
+              options={entityTypeOptions.map((value) => ({
+                value: entityTypeLabel(value, displayLocale),
                 label: entityTypeLabel(value, displayLocale),
               }))}
+              placeholder={t("reportGraph.entities.entityTypePlaceholder")}
             />
           </Form.Item>
-          <Form.Item label={t("reportGraph.entities.attributesJson")} name="attributesJson">
-            <Input.TextArea autoSize={{ minRows: 4, maxRows: 12 }} />
-          </Form.Item>
+          <EntityAttributeEditor
+            form={entityCorrectionForm}
+            preservedCount={Object.keys(entityCorrectionPreservedAttributesRef.current).length}
+          />
           <Form.Item label={t("reportGraph.entities.editReason")} name="reason">
             <Input.TextArea rows={2} />
           </Form.Item>
@@ -6869,36 +7022,51 @@ export function ReportGraphWorkbenchScene() {
       </Modal>
 
       <Modal
+        centered
         forceRender
         open={entityCreateOpen}
+        styles={{ body: { maxHeight: "72vh", overflowY: "auto", paddingRight: 8 } }}
         title={t("reportGraph.entities.createTitle")}
+        width={720}
+        zIndex={1200}
         onCancel={() => setEntityCreateOpen(false)}
         onOk={() => void submitEntityCreate()}
       >
         <Form form={entityCreateForm} layout="vertical">
           <Form.Item
-            label={t("reportGraph.entities.splitName")}
+            label={t("reportGraph.entities.entityName")}
             name="canonicalName"
-            rules={[{ required: true }]}
+            rules={[{ required: true, whitespace: true }]}
           >
-            <Input />
+            <Input placeholder={t("reportGraph.entities.entityNamePlaceholder")} />
           </Form.Item>
           <Form.Item
+            extra={t("reportGraph.entities.entityTypeHint")}
             label={t("reportGraph.entities.type")}
             name="entityType"
             rules={[{ required: true }]}
           >
-            <Select
-              options={(capabilities?.entity_types ?? ["Other"]).map((value) => ({
-                value,
+            <AutoComplete
+              filterOption={false}
+              onBlur={() => setEntityCreateTypeOpen(false)}
+              onFocus={() => setEntityCreateTypeOpen(true)}
+              onKeyDown={(event) => {
+                if (event.key === "Enter" || event.key === "Escape") {
+                  setEntityCreateTypeOpen(false);
+                }
+              }}
+              onSearch={(value) => setEntityCreateTypeOpen(entityTypeMatchesInput(value))}
+              onSelect={() => setEntityCreateTypeOpen(false)}
+              open={entityCreateTypeOpen}
+              options={entityTypeOptions.map((value) => ({
+                value: entityTypeLabel(value, displayLocale),
                 label: entityTypeLabel(value, displayLocale),
               }))}
+              placeholder={t("reportGraph.entities.entityTypePlaceholder")}
             />
           </Form.Item>
-          <Form.Item label={t("reportGraph.entities.attributesJson")} name="attributesJson">
-            <Input.TextArea autoSize={{ minRows: 4, maxRows: 12 }} />
-          </Form.Item>
-          <Form.Item label={t("reportGraph.entities.editReason")} name="reason">
+          <EntityAttributeEditor form={entityCreateForm} />
+          <Form.Item label={t("reportGraph.entities.createReason")} name="reason">
             <Input.TextArea rows={2} />
           </Form.Item>
         </Form>
@@ -6968,7 +7136,7 @@ export function ReportGraphWorkbenchScene() {
           </Form.Item>
           <Form.Item label={t("reportGraph.lexicon.entityType")} name="entityType">
             <Select
-              options={(capabilities?.entity_types ?? ["Other"]).map((value) => ({
+              options={(entityTypeOptions.length ? entityTypeOptions : ["Other"]).map((value) => ({
                 value,
                 label: entityTypeLabel(value, displayLocale),
               }))}
@@ -7044,13 +7212,17 @@ export function ReportGraphWorkbenchScene() {
       </Modal>
 
       <Modal
+        centered
         forceRender
         open={correctionOpen}
+        styles={{ body: { maxHeight: "72vh", overflowY: "auto", paddingRight: 8 } }}
         title={t(
           correctionMode === "create"
             ? "reportGraph.assertions.createTitle"
             : "reportGraph.assertions.editTitle",
         )}
+        width={760}
+        zIndex={1200}
         onCancel={() => setCorrectionOpen(false)}
         onOk={() => void submitCorrection()}
       >
@@ -7062,16 +7234,22 @@ export function ReportGraphWorkbenchScene() {
                 name="subjectEntityId"
                 rules={[{ required: true }]}
               >
-                <Select showSearch optionFilterProp="label" options={correctionEntityOptions} />
+                <Select
+                  optionFilterProp="label"
+                  options={correctionEntityOptions}
+                  placeholder={t("reportGraph.assertions.subjectEntityPlaceholder")}
+                  showSearch
+                />
               </Form.Item>
             </Col>
             <Col span={12}>
               <Form.Item label={t("reportGraph.assertions.objectEntity")} name="objectEntityId">
                 <Select
                   allowClear
-                  showSearch
                   optionFilterProp="label"
                   options={correctionEntityOptions}
+                  placeholder={t("reportGraph.assertions.objectEntityPlaceholder")}
+                  showSearch
                 />
               </Form.Item>
             </Col>
@@ -7086,7 +7264,7 @@ export function ReportGraphWorkbenchScene() {
                 value: item.name,
                 label: item.name,
               }))}
-              placeholder={t("reportGraph.assertions.predicate")}
+              placeholder={t("reportGraph.assertions.predicatePlaceholder")}
             />
           </Form.Item>
           <Form.Item label={t("reportGraph.assertions.timeFields.occurred")} name="occurredAt">
@@ -7138,7 +7316,14 @@ export function ReportGraphWorkbenchScene() {
           <Form.Item label={t("reportGraph.assertions.confidence")} name="confidence">
             <InputNumber max={1} min={0} step={0.05} style={{ width: "100%" }} />
           </Form.Item>
-          <Form.Item label={t("reportGraph.assertions.editReason")} name="reason">
+          <Form.Item
+            label={t(
+              correctionMode === "create"
+                ? "reportGraph.assertions.createReason"
+                : "reportGraph.assertions.editReason",
+            )}
+            name="reason"
+          >
             <Input.TextArea rows={2} />
           </Form.Item>
           {correctionMode === "edit" ? (
@@ -7215,18 +7400,6 @@ export function ReportGraphWorkbenchScene() {
       />
     </section>
   );
-}
-
-function parseJsonObject(value?: string): Record<string, unknown> {
-  const text = (value ?? "").trim();
-  if (!text) {
-    return {};
-  }
-  const parsed = JSON.parse(text) as unknown;
-  if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
-    throw new Error("attributes must be a JSON object");
-  }
-  return parsed as Record<string, unknown>;
 }
 
 function splitCsv(value: unknown): string[] {

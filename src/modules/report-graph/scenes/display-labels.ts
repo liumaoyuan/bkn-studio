@@ -130,6 +130,22 @@ export function entityTypeLabel(value: string, locale: string) {
   return localizedLabel(ENTITY_TYPES, value, locale);
 }
 
+export function entityTypeValueFromInput(
+  value: string | undefined,
+  availableTypes: string[] | undefined,
+  locale: string,
+) {
+  const input = (value ?? "").trim();
+  if (!input) {
+    return "";
+  }
+  const candidates = availableTypes?.length ? availableTypes : Object.keys(ENTITY_TYPES);
+  const matched = candidates.find(
+    (type) => type === input || entityTypeLabel(type, locale) === input,
+  );
+  return matched ?? input;
+}
+
 export function modalityLabel(value: string, locale: string) {
   return localizedLabel(MODALITIES, value, locale);
 }
