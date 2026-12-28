@@ -536,6 +536,7 @@ export const networkPart = {
 
   dataImportSourceType: "Data source",
   dataImportSourceDataset: "Ingestion dataset",
+  dataImportSourceReportGraph: "Report-graph extraction result",
   dataImportSourceConnection: "Data connection (table)",
   dataImportConnection: "Data connection",
   dataImportConnectionPlaceholder: "Select a data connection",
@@ -548,13 +549,22 @@ export const networkPart = {
   dataImportFileMeta: "{{rows}} rows, ontology fields will be matched in the next step",
   dataImportTitle: "Import data",
   dataImportSubtitle:
-    "Import data into this knowledge network from an uploaded Excel/CSV file, an ingestion dataset, or a database table from a data connection; resources are created and bound automatically.",
+    "Import data into this knowledge network from an uploaded Excel/CSV file, an ingestion dataset, a report-graph extraction result, or a database table from a data connection; resources are created and bound automatically.",
   dataImportStepSource: "Choose source",
   dataImportStepMapping: "Confirm mapping",
   dataImportStepResult: "Result",
   dataImportSpace: "Data space",
   dataImportSpacePlaceholder: "Select a data space",
   dataImportDataset: "Dataset",
+  dataImportReportGraph: "Report graph library",
+  dataImportReportGraphPlaceholder: "Select a report graph library to import",
+  dataImportReportGraphOption: "{{name}} ({{count}} reports)",
+  dataImportReportGraphRecordType: "Graph record type",
+  dataImportReportGraphRecordTypeEntity: "Entities",
+  dataImportReportGraphRecordTypeAssertion: "Assertions",
+  dataImportReportGraphRecordTypeEvent: "Events",
+  dataImportReportGraphMeta:
+    "{{name}} · {{count}} reports; the preview uses the selected record type",
   dataImportSheet: "Worksheet",
   dataImportSheetHint:
     "This dataset has {{count}} sheets; one sheet per import. Repeat the import for the other sheets and map each header to its object types.",
