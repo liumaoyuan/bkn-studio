@@ -71,21 +71,20 @@ export function suggestImportPropertyName(
 ): string {
   const target = normalizedImportFieldName(sourceFieldName);
   if (!target) return "";
+  const byName = objectType.properties.find(
+    (property) => normalizedImportFieldName(property.name) === target,
+  );
+  if (byName) return usedProperties.has(byName.name) ? "" : byName.name;
   return (
     objectType.properties.find(
       (property) =>
         !usedProperties.has(property.name) &&
-        (normalizedImportFieldName(property.name) === target ||
-          normalizedImportFieldName(property.displayName) === target),
+        normalizedImportFieldName(property.displayName) === target,
     )?.name ?? ""
   );
 }
 
-/**
- * 后端会按列名做宽松建议；预检要求主键证据或足够密集的字段映射。
- * 这样既支持没有业务主键、使用系统编号的宽表，也避免单个通用列把
- * 无关数据集误判为可写入对象。
- */
+// 批量导入前确认所有业务主键都有来源，避免把普通列当成主键。
 export function trustedDataImportMapping(
   source: Pick<DataImportPreview, "mapping" | "objectTypes">,
 ): DataImportMapping {
@@ -93,28 +92,38 @@ export function trustedDataImportMapping(
     source.objectTypes.map((objectType) => [objectType.id, objectType]),
   );
   return {
-    ...source.mapping,
+    routingMode: source.mapping.routingMode,
     objects: source.mapping.objects.filter((item) => {
       if (item.fields.length === 0) {
         return false;
       }
       const objectType = objectTypes.get(item.objectTypeId);
-      if (!objectType?.primaryKey) {
-        return item.fields.length >= 2;
-      }
-      return (
-        item.fields.some((field) => field.propertyName === objectType.primaryKey) ||
-        item.fields.length >= 3
-      );
+      if (!objectType) return false;
+      const keys = requiredImportKeys(objectType);
+      return keys.length
+        ? keys.every((key) => item.fields.some((field) => field.propertyName === key))
+        : item.fields.length >= 2;
     }),
   };
+}
+
+export function importPrimaryKeys(objectType: DataImportObjectType): string[] {
+  return objectType.primaryKeys?.length
+    ? objectType.primaryKeys
+    : objectType.primaryKey
+      ? [objectType.primaryKey]
+      : [];
+}
+
+export function requiredImportKeys(objectType: DataImportObjectType): string[] {
+  const keys = importPrimaryKeys(objectType);
+  return keys.length === 1 && /^bkn_instance_id_*$/.test(keys[0]) ? [] : keys;
 }
 
 export function buildDataImportMapping(
   source: DataImportPreview,
   excluded: Record<string, boolean>,
   propertyNames: Record<string, Record<string, string>>,
-  identityMode: "system" | "business" = "business",
   routingMode: DataImportRoutingMode = "single",
 ): DataImportMapping {
   const rawSourceFields = availableSourceFields(source);
@@ -173,12 +182,10 @@ export function buildDataImportMapping(
               };
             })
           : [];
-      const primaryKeyColumn =
-        identityMode === "business"
-          ? ((objectType.primaryKey
-              ? fields.find((field) => field.propertyName === objectType.primaryKey)?.sourceColumn
-              : undefined) ?? existing?.primaryKeyColumn)
-          : undefined;
+      const [key] = importPrimaryKeys(objectType);
+      const primaryKeyColumn = key
+        ? fields.find((field) => field.propertyName === key)?.sourceColumn
+        : undefined;
       return {
         objectTypeId: objectType.id,
         objectTypeName: objectType.name,
@@ -186,5 +193,5 @@ export function buildDataImportMapping(
         fields,
       };
     });
-  return { identityMode, routingMode, objects };
+  return { routingMode, objects };
 }

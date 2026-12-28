@@ -131,7 +131,7 @@ describe("platform maritime timeline dataset grouping", () => {
         ],
       },
       networkId: "navy_port_timeline",
-      options: { writeMode: "replace" },
+      options: { writeMode: "upsert" },
     });
   });
 });

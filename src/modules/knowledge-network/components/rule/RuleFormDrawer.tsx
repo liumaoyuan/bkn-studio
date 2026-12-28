@@ -6,7 +6,7 @@
  */
 
 import { ThunderboltOutlined } from "@ant-design/icons";
-import { Alert, Button, Drawer, Form, Input } from "antd";
+import { Alert, Button, Checkbox, Drawer, Form, Input } from "antd";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 
@@ -28,6 +28,7 @@ import {
 import { listKnowledgeNetworkRelationTypes } from "@/modules/knowledge-network/services/relation-type.service";
 import {
   createKnowledgeNetworkRules,
+  createRuleAndTriggerExisting,
   updateKnowledgeNetworkRule,
 } from "@/modules/knowledge-network/services/rule.service";
 import type {
@@ -75,10 +76,11 @@ export function RuleFormDrawer({
   onSaved,
 }: RuleFormDrawerProps) {
   const { t, i18n } = useTranslation();
-  const { message } = useAppServices();
+  const { message, modal } = useAppServices();
   const [form] = Form.useForm<RuleFormValues>();
   const watchedBranches = Form.useWatch("branches", form);
   const deleteRule = (watchedBranches ?? rule?.branches)?.[0]?.triggerEvent === "delete";
+  const [triggerExisting, setTriggerExisting] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [aiCurrent, setAiCurrent] = useState<RuleFormValues>();
   const [loadingCatalog, setLoadingCatalog] = useState(false);
@@ -92,6 +94,7 @@ export function RuleFormDrawer({
 
   useEffect(() => {
     setAiCurrent(undefined);
+    setTriggerExisting(false);
     if (!open) {
       return;
     }
@@ -200,6 +203,35 @@ export function RuleFormDrawer({
     };
   }, [networkId, open, propertiesByObjectType, watchedBranches]);
 
+  const saveRule = async (payload: RuleMutationPayload, runExisting: boolean) => {
+    setSubmitting(true);
+    try {
+      if (rule) {
+        await updateKnowledgeNetworkRule(networkId, rule.id, payload, { skipErrorToast: true });
+      } else if (runExisting) {
+        const count = await createRuleAndTriggerExisting(networkId, payload);
+        if (count === undefined) {
+          void message.warning(t("knowledgeNetwork.ruleTriggerExistingUnknown"));
+        } else {
+          void message.success(
+            count === 0
+              ? t("knowledgeNetwork.ruleTriggerExistingEmpty")
+              : t("knowledgeNetwork.ruleTriggerExistingQueued", { count }),
+          );
+        }
+      } else {
+        await createKnowledgeNetworkRules(networkId, [payload], { skipErrorToast: true });
+      }
+      if (!runExisting) void message.success(t("common.success"));
+      onSaved();
+      onClose();
+    } catch (error) {
+      void message.error(extractRequestErrorMessage(error));
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
   const handleSave = async () => {
     let values: RuleFormValues;
     try {
@@ -241,21 +273,17 @@ export function RuleFormDrawer({
       tags: rule?.tags ?? [],
     };
 
-    setSubmitting(true);
-    try {
-      if (rule) {
-        await updateKnowledgeNetworkRule(networkId, rule.id, payload, { skipErrorToast: true });
-      } else {
-        await createKnowledgeNetworkRules(networkId, [payload], { skipErrorToast: true });
-      }
-      void message.success(t("common.success"));
-      onSaved();
-      onClose();
-    } catch (error) {
-      void message.error(extractRequestErrorMessage(error));
-    } finally {
-      setSubmitting(false);
+    if (!rule && triggerExisting && branchList[0]?.triggerEvent !== "delete") {
+      modal.confirm({
+        title: t("knowledgeNetwork.ruleTriggerExistingTitle"),
+        content: t("knowledgeNetwork.ruleTriggerExistingConfirm", { name: payload.name }),
+        okText: t("knowledgeNetwork.ruleTriggerExistingSubmit"),
+        okButtonProps: { danger: true },
+        onOk: () => saveRule(payload, true),
+      });
+      return;
     }
+    await saveRule(payload, false);
   };
 
   return (
@@ -263,6 +291,16 @@ export function RuleFormDrawer({
       destroyOnHidden
       footer={
         <div className={styles.footer}>
+          {!rule && !deleteRule && (
+            <Checkbox
+              className={styles.triggerExisting}
+              checked={triggerExisting}
+              disabled={submitting}
+              onChange={(event) => setTriggerExisting(event.target.checked)}
+            >
+              {t("knowledgeNetwork.ruleTriggerExisting")}
+            </Checkbox>
+          )}
           <Button
             disabled={submitting || loadingCatalog}
             icon={<ThunderboltOutlined />}
@@ -270,13 +308,15 @@ export function RuleFormDrawer({
           >
             {t(rule ? "knowledgeNetwork.ruleAiEdit" : "knowledgeNetwork.ruleAiGenerate")}
           </Button>
-          <Button onClick={onClose}>{t("common.cancel")}</Button>
+          <Button disabled={submitting} onClick={onClose}>
+            {t("common.cancel")}
+          </Button>
           <Button loading={submitting} onClick={() => void handleSave()} type="primary">
             {t(rule ? "common.save" : "knowledgeNetwork.ruleCreateSubmit")}
           </Button>
         </div>
       }
-      onClose={onClose}
+      onClose={submitting ? undefined : onClose}
       open={open}
       placement="right"
       title={rule ? t("knowledgeNetwork.ruleEditTitle") : t("knowledgeNetwork.ruleCreateTitle")}
@@ -322,6 +362,7 @@ export function RuleFormDrawer({
           networkId={networkId}
           networkName={networkName || networkId}
           onApply={(draft) => {
+            setTriggerExisting(false);
             form.setFieldsValue(draft);
             setFormError(null);
             setAiCurrent(undefined);

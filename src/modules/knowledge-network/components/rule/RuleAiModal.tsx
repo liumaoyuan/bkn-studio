@@ -44,6 +44,7 @@ function DraftPreview({ catalog, draft }: { catalog: RuleAiCatalog; draft: RuleA
     catalog.objectTypes.find((item) => item.value === id)?.label ?? id;
   const relationName = (id: string) => catalog.relations.find((item) => item.id === id)?.name ?? id;
   const sourceText = (source: RuleActionValueSource) => {
+    if (source.kind === "auto_id") return t("knowledgeNetwork.ruleAutoId");
     if (source.kind === "const") return JSON.stringify(source.value);
     if (source.kind === "branch_instance") {
       const { object_type_id, relation_type_id, relation_direction } = source.scope;
@@ -77,7 +78,7 @@ function DraftPreview({ catalog, draft }: { catalog: RuleAiCatalog; draft: RuleA
               <Tag color="orange">{t("knowledgeNetwork.ruleRunLogTriggerDelete")}</Tag>
             )}
           </div>
-          <code>{ruleConditionToText(branch.condition, { relationName })}</code>
+          <code>{ruleConditionToText(branch.condition, { relationName, objectName: objectTypeName })}</code>
           {ruleBranchActions(branch).map((action, position) => {
             const summary =
               action.kind === "execute_operation" && action.targetType === "action_type"

@@ -330,7 +330,15 @@ export function parseRuleAiDraft(result: JsonObject, schema: RuleAiSchema, t: Ru
       new Error(
         t("knowledgeNetwork.ruleAiConstantRequired", { field: field.name, type: field.type }),
       );
-    if (node.value_from && node.value_from !== "const") throw constantError();
+    if (
+      (node.value_from !== undefined && node.value_from !== "const") ||
+      node.compare_property !== undefined ||
+      node.aggregate !== undefined ||
+      node.group_by !== undefined ||
+      node.latest_by !== undefined
+    ) {
+      throw constantError();
+    }
 
     const leaf: RuleCondition = {
       field: field.name,
@@ -351,6 +359,10 @@ export function parseRuleAiDraft(result: JsonObject, schema: RuleAiSchema, t: Ru
     }
     if (op.kind !== "none") {
       const values = Array.isArray(value) ? value : [value];
+      if (
+        values.some((entry) => typeof entry === "string" && /^\s*=?\s*(?:sum|latest)\s*\(/i.test(entry))
+      )
+        throw constantError();
       if (isNumericRuleType(field.type) && !values.every(Number.isFinite)) throw constantError();
       if (
         ["bool", "boolean"].includes(field.type) &&
@@ -501,11 +513,23 @@ export function parseRuleAiDraft(result: JsonObject, schema: RuleAiSchema, t: Ru
         if (item.targetType === "action_type") {
           const target = schema.actionTypes.find((entry) => entry.value === item.actionTypeId);
           if (!target) unknownReference(item.actionTypeId);
+          const keys = target.inputs?.filter((p) => p.primary_key) ?? [];
+          const autoKey = target.value.startsWith("builtin:create_instance:") &&
+            keys.length === 1 && keys[0].type === "string" ? keys[0].name : undefined;
+          const values = rows(item.parameters ?? []).map((entry) => {
+            if (typeof entry.name !== "string" || !target.parameters.includes(entry.name))
+              unknownReference(entry.name);
+            if (entry.name === autoKey && isObject(entry.value) && entry.value.kind === "auto_id")
+              return { name: entry.name, value: { kind: "auto_id" as const } };
+            return { name: entry.name, value: source(entry.value, subjectId, undefined, scopes) };
+          });
+          if (autoKey && !values.some((entry) => entry.name === autoKey))
+            values.push({ name: autoKey, value: { kind: "auto_id" } });
           return {
             kind: "execute_operation",
             targetType: "action_type",
             actionTypeId: target.value,
-            parameters: parameters(target.parameters),
+            parameters: values,
           };
         }
         const ref = item.function;

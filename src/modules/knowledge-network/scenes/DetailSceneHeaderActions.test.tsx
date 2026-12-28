@@ -5,7 +5,7 @@
  * Conditions. See LICENSE for the full text.
  */
 
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -15,6 +15,8 @@ type SetSearchParams = (
 ) => void;
 
 const mocks = vi.hoisted(() => ({
+  deleteInstance: vi.fn(),
+  getInstanceSchema: vi.fn(),
   getKnowledgeNetworkActionTypeDetail: vi.fn(),
   getKnowledgeNetwork: vi.fn(),
   getKnowledgeNetworkMetric: vi.fn(),
@@ -137,6 +139,12 @@ vi.mock(
     }),
   }),
 );
+
+vi.mock("@/modules/knowledge-network/services/object-instance.service", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../services/object-instance.service")>()),
+  deleteInstance: mocks.deleteInstance,
+  getInstanceSchema: mocks.getInstanceSchema,
+}));
 
 vi.mock("@/modules/knowledge-network/services/knowledge-network.service", () => ({
   deleteKnowledgeNetworkActionType: vi.fn(),
@@ -466,6 +474,57 @@ describe("knowledge network detail scene headers", () => {
     await vi.waitFor(() => {
       expect(mocks.getObjectTypeSampleData).toHaveBeenCalledTimes(2);
     });
+  });
+
+  it("confirms source deletion by the full model key and skips incomplete rows", async () => {
+    mocks.routeParams.current = { networkId: "network-1", objectTypeId: "order" };
+    mocks.searchParams.current = "tab=data";
+    const primaryKeys = ["tenant_id", "key"];
+    const dataProperties = primaryKeys.map((name) => ({ name, displayName: name, type: "string" }));
+    mocks.getKnowledgeNetworkObjectTypeDetail.mockResolvedValue({
+      id: "order",
+      name: "Order",
+      conceptGroupIds: [],
+      conceptGroupNames: [],
+      dataProperties,
+      dataSource: { id: "resource-1", name: "Orders", type: "resource" },
+      displayKey: "key",
+      logicProperties: [],
+      operations: ["view_detail", "query_data", "modify"],
+      primaryKeys,
+      tags: [],
+    });
+    const original = { tenant_id: "A", key: "ORD-1" };
+    mocks.getObjectTypeSampleData.mockResolvedValueOnce({
+      columns: primaryKeys.map((name) => ({ dataIndex: name, title: name })),
+      rows: [original, { id: "auto_2", key: "ORD-2" }],
+    });
+    const schema = {
+      ...mocks.routeParams.current,
+      branch: "main",
+      primaryKeys,
+      fields: dataProperties.map((field) => ({ ...field, primaryKey: true, required: true })),
+      canDelete: true,
+    };
+    mocks.getInstanceSchema.mockResolvedValue(schema);
+    mocks.deleteInstance.mockResolvedValue({ action: "delete", primaryKeyValues: original });
+
+    render(<ObjectTypeDetailScene />);
+    await screen.findByText("ORD-1");
+    const table = within(screen.getByTestId("detail-content"));
+    const [remove, incomplete] = table.getAllByRole("button", { name: /common\.delete$/ });
+    expect(incomplete.hasAttribute("disabled")).toBe(true);
+    fireEvent.click(remove);
+    const dialog = within(await screen.findByRole("dialog"));
+    await dialog.findByText("knowledgeNetwork.instanceEditorDeleteConfirm");
+    expect(mocks.deleteInstance).not.toHaveBeenCalled();
+    fireEvent.click(dialog.getByRole("button", { name: "common.delete" }));
+    await vi.waitFor(() => expect(mocks.getObjectTypeSampleData).toHaveBeenCalledTimes(2));
+    expect(mocks.deleteInstance).toHaveBeenCalledExactlyOnceWith(
+      schema,
+      { primaryKeyValues: original },
+      { skipErrorToast: true },
+    );
   });
 
   it("does not request sample rows when object type operations omit query_data", async () => {

@@ -92,7 +92,7 @@ export function RuleActionPreview({ action }: { action: RuleActionPreviewValue }
                   ? t("knowledgeNetwork.fixedInput_" + entry.name)
                   : entry.name}
               </span>
-              <span>{formatValue(entry.value)}</span>
+              <span>{entry.value === "{{auto_id}}" ? t("knowledgeNetwork.ruleAutoId") : formatValue(entry.value)}</span>
             </div>
           ))}
         </div>

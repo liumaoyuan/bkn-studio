@@ -43,12 +43,15 @@ describe("rule.service · request payloads", () => {
         kind: "execute_operation",
         target_type: "action_type",
         action_type_id: id,
-        parameters: [{ name: "id", value: { kind: "instance_property", property: "id" } }],
+        parameters: [{ name: "id", value: id.includes("create_instance")
+          ? { kind: "auto_id" } : { kind: "instance_property", property: "id" } }],
       }),
     );
     const branch = {
       object_type_id: "order",
-      condition: { field: "id", operation: "exist" },
+      condition: { field: "qty", operation: ">", value_from: "property",
+        compare_property: { field: "available", aggregate: "sum",
+          path: [{ object_type_id: "stock", relation_type_id: "stock_for", relation_direction: "backward" }] } },
       actions,
     };
     getMock.mockResolvedValueOnce({ data: { entries: [{ id: "r", branches: [branch] }] } });
@@ -62,6 +65,7 @@ describe("rule.service · request payloads", () => {
     const saved = payload.branches[0];
     expect(saved).not.toHaveProperty("action");
     expect(saved.actions).toMatchObject(actions);
+    expect(saved).toMatchObject({ condition: branch.condition });
   });
 
   it("sends one instance and the target object type to run", async () => {
@@ -177,6 +181,29 @@ describe("rule.service · request payloads", () => {
       expect.objectContaining({ conclusion_type: "action" }),
       { skipErrorToast: true },
     );
+  });
+
+  it("requests a one-time initial run and distinguishes zero queued from an older server", async () => {
+    const { createRuleAndTriggerExisting } =
+      await import("@/modules/knowledge-network/services/rule.service");
+    const payload: RuleMutationPayload = {
+      branches: [],
+      comment: "",
+      level: "medium",
+      name: "Orders",
+      riskTypeId: "",
+      status: "enabled",
+      tags: [],
+    };
+    postMock.mockResolvedValueOnce({ data: [{ id: "r", existing_queued: 0 }] });
+    expect(await createRuleAndTriggerExisting("kn-1", payload)).toBe(0);
+    expect(postMock).toHaveBeenCalledWith(
+      "/bkn-backend/v1/knowledge-networks/kn-1/rules",
+      { entries: [expect.not.objectContaining({ trigger_existing: true })], trigger_existing: true },
+      expect.objectContaining({ skipErrorToast: true }),
+    );
+    postMock.mockResolvedValueOnce({ data: [{ id: "r" }] });
+    expect(await createRuleAndTriggerExisting("kn-1", payload)).toBeUndefined();
   });
 
   it("serializes update_property actions", async () => {

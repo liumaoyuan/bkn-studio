@@ -282,6 +282,7 @@ export async function createKnowledgeNetworkRelationType(
   networkId: string,
   input: KnowledgeNetworkRelationTypeMutationPayload,
   requestId?: string,
+  referenceSide?: "source" | "target",
 ) {
   if (useMock) {
     const sourceObject = (mockObjectTypes[networkId] ?? []).find(
@@ -319,7 +320,12 @@ export async function createKnowledgeNetworkRelationType(
       ? `${managedRoot}/networks/${networkId}/relation-types?request_id=${requestId}`
       : `/bkn-backend/v1/knowledge-networks/${networkId}/relation-types`,
     {
-      entries: [toBackendRelationTypeCreateEntry(input)],
+      entries: [
+        {
+          ...toBackendRelationTypeCreateEntry(input),
+          ...(requestId ? { mapping_rules: undefined, reference_side: referenceSide } : {}),
+        },
+      ],
     },
     { skipErrorToast: Boolean(requestId) },
   );

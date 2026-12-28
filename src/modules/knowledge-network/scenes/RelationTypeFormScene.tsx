@@ -23,7 +23,6 @@ import {
 import { DEFAULT_RESOURCE_COLOR } from "@/modules/knowledge-network/components/shared/ResourceColorSelect";
 import {
   ManagedRelation,
-  prepareDirectLink,
   type JoinKind,
 } from "../components/relation-type/ManagedRelation";
 import { useManagedStorage, storageError, newStorageRequest } from "../services/managed-storage";
@@ -308,18 +307,11 @@ export function RelationTypeFormScene({ mode }: RelationTypeFormSceneProps) {
       if (mode === "edit" && relationTypeId) {
         await updateKnowledgeNetworkRelationType(networkId, relationTypeId, payload);
       } else {
-        if (automatic && joinKind !== "bridge") {
-          normalizedMapping.mappingRules.propertyMappings = await prepareDirectLink(
-            networkId,
-            mappingValue,
-            joinKind,
-            requestId,
-          );
-        }
         await createKnowledgeNetworkRelationType(
           networkId,
           payload,
           storage.managed ? requestId : undefined,
+          automatic && joinKind !== "bridge" ? joinKind : undefined,
         );
       }
 

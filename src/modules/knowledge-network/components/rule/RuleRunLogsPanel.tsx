@@ -21,6 +21,14 @@ import { listKnowledgeNetworkRuleRunLogs } from "@/modules/knowledge-network/ser
 import { formatTimestamp } from "@/modules/knowledge-network/services/shared/runtime";
 import type { RuleRunLog, RuleRunLogStatus } from "@/modules/knowledge-network/types/rule";
 
+const TRIGGER_LABEL_KEY: Record<RuleRunLog["triggerEvent"], string> = {
+  manual: "chainManual",
+  existing: "ruleRunLogTriggerExisting",
+  delete: "ruleRunLogTriggerDelete",
+  create: "ruleRunLogTriggerCreate",
+  update: "ruleRunLogTriggerUpdate",
+};
+
 const STATUS_ORDER: RuleRunLogStatus[] = [
   "running",
   "unmatched",
@@ -268,13 +276,7 @@ export function RuleRunLogsPanel({ networkId, ruleId }: RuleRunLogsPanelProps) {
         width: 110,
         render: (value: RuleRunLog["triggerEvent"]) => (
           <Tag color={value === "delete" ? "red" : value === "create" ? "blue" : "purple"}>
-            {value === "manual"
-              ? t("knowledgeNetwork.chainManual")
-              : value === "delete"
-                ? t("knowledgeNetwork.ruleRunLogTriggerDelete")
-                : value === "create"
-                  ? t("knowledgeNetwork.ruleRunLogTriggerCreate")
-                  : t("knowledgeNetwork.ruleRunLogTriggerUpdate")}
+            {t(`knowledgeNetwork.${TRIGGER_LABEL_KEY[value]}`)}
           </Tag>
         ),
       },

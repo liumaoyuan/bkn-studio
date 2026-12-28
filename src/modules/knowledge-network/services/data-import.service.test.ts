@@ -5,13 +5,50 @@
  * Conditions. See LICENSE for the full text.
  */
 
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import {
   resolveSheetLinkRelationMappings,
+  runDataConnectionImport,
+  runDataFileImport,
+  runDataImport,
+  runDataReportGraphImport,
   suggestRelationJoins,
   type DataImportRelationMapping,
 } from "./data-import.service";
+
+describe("import write mode", () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it("sends an explicit replacement scope for files, datasets, report graphs and database tables", async () => {
+    const requests: RequestInit[] = [];
+    vi.stubGlobal("fetch", async (_url: string, init: RequestInit) => {
+      requests.push(init);
+      return Response.json({ ok: true, report: { ok: true } });
+    });
+    const input = {
+      networkId: "kn",
+      mapping: { objects: [] },
+      options: { writeMode: "replace" as const },
+    };
+    await runDataFileImport({ ...input, file: new File(["id\n001"], "orders.csv") });
+    await runDataImport({ ...input, spaceId: "space", datasetId: "orders" });
+    await runDataReportGraphImport({
+      ...input, spaceId: "space", graphId: "graph", recordType: "event",
+    });
+    await runDataConnectionImport({
+      ...input, catalogId: "mysql", resourceId: "orders", tableName: "orders",
+    });
+    const form = requests[0].body as FormData;
+    expect(form.get("writeMode")).toBe("replace");
+    expect(form.get("replaceScope")).toBe("all");
+    for (const request of requests.slice(1)) {
+      expect(JSON.parse(String(request.body))).toMatchObject({ writeMode: "replace", replaceScope: "all" });
+    }
+  });
+});
 
 const relation = (
   overrides: Partial<DataImportRelationMapping> = {},

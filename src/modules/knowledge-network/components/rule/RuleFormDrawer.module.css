@@ -13,6 +13,11 @@
   width: 100%;
 }
 
+.triggerExisting {
+  align-self: center;
+  margin-inline-end: auto;
+}
+
 .alert {
   margin-bottom: 12px;
 }

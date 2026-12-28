@@ -103,6 +103,89 @@ beforeEach(() => {
   });
 });
 
+it("repairs a field comparison using a stored result, keeping action property mappings", async () => {
+  detail.mockResolvedValueOnce({
+    dataProperties: [
+      { name: "id", type: "string", primaryKey: true },
+      { name: "status", type: "string" },
+      { name: "duration", type: "integer" },
+      { name: "promise", type: "integer" },
+      { name: "overdue", type: "boolean" },
+    ],
+  });
+  const comparison = draft({
+    object_type_id: "shipment",
+    field: "duration",
+    operation: ">",
+    value_from: "property",
+    compare_property: { field: "promise", aggregate: "single" },
+  });
+  respond(plan, comparison, draft());
+  const result = await generateRuleDraft(request());
+  expect(contextAt(2)).toMatchObject({ repair: { issue: "knowledgeNetwork.ruleAiConstantRequired" } });
+  expect(result.draft?.branches[0]).toMatchObject({
+    condition: { sub_conditions: [status, overdue] },
+    action,
+  });
+});
+
+it("rejects a stock aggregate even when the model labels it as a constant", async () => {
+  const input = request();
+  input.request = "订单行数量大于关联库存的可用数量时，更新订单行状态为缺货";
+  input.catalog.objectTypes.push({ value: "line", label: "订单行" });
+  const update = "builtin:update_instance:line";
+  input.catalog.actionTypes.push({
+    value: update,
+    label: "修改订单行",
+    objectTypeId: "line",
+    inputs: input.catalog.actionTypes[0].inputs,
+  });
+  detail.mockResolvedValue({
+    dataProperties: [
+      { name: "id", type: "string", primaryKey: true },
+      { name: "status", type: "string" },
+      { name: "quantity", type: "integer" },
+    ],
+  });
+  const stock = {
+    object_type_id: "line",
+    field: "quantity",
+    operation: ">",
+    compare_property: {
+      field: "available_quantity",
+      aggregate: "sum",
+      group_by: ["warehouse_id"],
+      latest_by: "snapshot_time",
+      path: [
+        { object_type_id: "product", relation_type_id: "line-product", relation_direction: "forward" },
+        { object_type_id: "stock", relation_type_id: "product-stock", relation_direction: "forward" },
+      ],
+    },
+  };
+  const lineAction = {
+    ...action,
+    actionTypeId: update,
+    parameters: [action.parameters[0], { name: "status", value: { kind: "const", value: "缺货" } }],
+  };
+  const proposal = (condition: object) => ({
+    name: "库存不足",
+    comment: "",
+    branches: [{ objectTypeId: "line", condition, actions: [lineAction] }],
+  });
+  respond(
+    { branches: [{ objectTypeId: "line", targetIds: [update] }] },
+    proposal({ ...stock, value_from: "property" }),
+    proposal({ ...stock, value_from: "const", value: 0 }),
+    proposal({ ...stock, value_from: "property" }),
+  );
+  const result = await generateRuleDraft(input);
+  expect(contextAt(2)).toMatchObject({ repair: { issue: "knowledgeNetwork.ruleAiConstantRequired" } });
+  expect(contextAt(3)).toMatchObject({ repair: { issue: "knowledgeNetwork.ruleAiConstantRequired" } });
+  expect(result).toMatchObject({ question: "knowledgeNetwork.ruleAiClarifyDraft" });
+  expect(result.draft).toBeUndefined();
+  expect(listRules).not.toHaveBeenCalled();
+});
+
 it("repairs malformed selection, unknown action, model diagnostics and an invalid field in order", async () => {
   const input = request();
   const wrong = draft({ ...overdue, field: "promised_duration" });
@@ -172,11 +255,6 @@ it("looks up missing conditions on direct neighbors once and preserves all plann
     .mockResolvedValueOnce({ dataProperties: [{ name: "id", type: "string", primaryKey: true }] });
   const second = { ...action, actionTypeId: create, parameters: [action.parameters[0]] };
   const corrected = draft(related, [action, second]);
-  corrected.branches[0].condition.sub_conditions.push({
-    object_type_id: "shipment",
-    field: "id",
-    operation: "exist",
-  });
   respond(
     { branches: [{ objectTypeId: "shipment", targetIds: [target, create] }] },
     missing,
@@ -189,6 +267,7 @@ it("looks up missing conditions on direct neighbors once and preserves all plann
   });
   expect(contextAt(3)).toMatchObject({ repair: { issue: "knowledgeNetwork.ruleAiActionMismatch" } });
   expect(detail).toHaveBeenCalledTimes(3);
+  expect(result.draft?.branches[0].condition.sub_conditions).toMatchObject([status, related]);
   expect(result.draft?.branches[0].additionalActions).toEqual([second]);
 });
 

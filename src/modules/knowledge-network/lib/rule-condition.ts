@@ -5,7 +5,11 @@
  * Conditions. See LICENSE for the full text.
  */
 
-import type { RuleCondition, RuleRelationDirection } from "@/modules/knowledge-network/types/rule";
+import type {
+  RuleCondition,
+  RulePropertyOperand,
+  RuleRelationDirection,
+} from "@/modules/knowledge-network/types/rule";
 
 export type RuleOperatorKind = "single" | "list" | "pair" | "none";
 
@@ -180,6 +184,11 @@ export function collectRuleConditionObjectTypeIds(condition?: RuleCondition | nu
       ids.push(scope.objectTypeId);
     }
   }
+  for (const leaf of collectRuleConditionLeaves(condition)) {
+    for (const hop of leaf.compare_property?.path ?? []) {
+      if (!ids.includes(hop.object_type_id)) ids.push(hop.object_type_id);
+    }
+  }
   return ids;
 }
 
@@ -336,7 +345,17 @@ export function isEmptyRuleCondition(condition?: RuleCondition | null): boolean 
 export type RuleConditionTextOptions = {
   /** Resolves a relation type ID to a display label; the ID is used when it is unknown. */
   relationName?: (relationTypeId: string) => string | undefined;
+  objectName?: (objectTypeId: string) => string;
 };
+
+export function comparisonText(p: RulePropertyOperand, options: RuleConditionTextOptions = {}) {
+  const path = (p.path ?? []).map((hop) =>
+    options.objectName?.(hop.object_type_id) ?? options.relationName?.(hop.relation_type_id) ?? hop.object_type_id,
+  );
+  const field = [...path, p.field].join(" → ");
+  const selected = p.latest_by ? `LATEST(${field}, ${p.latest_by} BY ${p.group_by?.join(", ")})` : field;
+  return p.aggregate === "sum" ? `SUM(${selected})` : selected;
+}
 
 /**
  * Renders a condition tree as a compact technical expression. Associated leaves are prefixed with
@@ -362,6 +381,9 @@ export function ruleConditionToText(
     return `(${parts.join(condition.operation === "or" ? " OR " : " AND ")})`;
   }
   const kind = ruleOperatorKind(condition.operation);
+  if (condition.compare_property) {
+    return [condition.field, condition.operation, comparisonText(condition.compare_property, options)].join(" ");
+  }
   const value =
     kind === "none"
       ? ""
@@ -399,6 +421,9 @@ export function pruneRuleCondition(condition?: RuleCondition | null): RuleCondit
     return undefined;
   }
   const kind = ruleOperatorKind(condition.operation);
+  if (condition.value_from === "property") {
+    return { ...condition, object_type_id: objectTypeId };
+  }
   if (kind !== "none") {
     const value = condition.value;
     if (value === undefined || value === null || value === "") {

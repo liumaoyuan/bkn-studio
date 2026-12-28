@@ -13,6 +13,7 @@ import { useLocation, useNavigate, useParams } from "react-router-dom";
 import { useAppServices } from "@/framework/context/use-app-services";
 import { extractRequestErrorMessage } from "@/framework/request/error-message";
 import { useManagedStorage, storageError, newStorageRequest } from "../services/managed-storage";
+import { getKnowledgeNetwork } from "../services/network.service";
 import { ResourceFormStepsShell } from "@/modules/knowledge-network/components/shared/ResourceFormStepsShell";
 import {
   ObjectTypeDataAttributeEditor,
@@ -561,6 +562,7 @@ export function ObjectTypeFormScene({ mode }: ObjectTypeFormSceneProps) {
           { ...payload, dataProperties: checked.value },
           mode === "edit" ? objectTypeId : undefined,
         );
+        const network = await getKnowledgeNetwork(networkId, { skipErrorToast: true });
         binding = await createObjectResource(
           networkId,
           target.id,
@@ -570,6 +572,7 @@ export function ObjectTypeFormScene({ mode }: ObjectTypeFormSceneProps) {
           {
             id: normalizedBasicValue.id || resourceId,
             description: normalizedBasicValue.description,
+            networkName: network?.name || networkId,
           },
         );
         detectedSourceId.current = resourceId;
@@ -673,7 +676,10 @@ export function ObjectTypeFormScene({ mode }: ObjectTypeFormSceneProps) {
             }));
           if (!confirmed) return;
           if (managed && original.name !== payload.name) {
-            payload.dataSource = { ...source, name: payload.name };
+            const prefix = source.name?.endsWith("_" + original.name)
+              ? source.name.slice(0, -original.name.length)
+              : "";
+            payload.dataSource = { ...source, name: prefix + payload.name };
           }
         }
         await updateKnowledgeNetworkObjectType(networkId, objectTypeId, payload);

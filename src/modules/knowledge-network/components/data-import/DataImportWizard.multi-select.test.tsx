@@ -474,6 +474,7 @@ describe("DataImportWizard multi-dataset selection", () => {
           };
         }
       | undefined;
+    expect(importCall).toMatchObject({ options: { writeMode: "upsert" } });
     expect(importCall?.mapping?.objects?.map((item) => item.objectTypeId)).toEqual([
       "weather_data",
     ]);
@@ -532,7 +533,7 @@ describe("DataImportWizard multi-dataset selection", () => {
         {
           id: "weather_data",
           name: "气象数据",
-          primaryKey: "id",
+          primaryKey: "date",
           properties: [
             { name: "date", displayName: "日期", type: "datetime" },
             { name: "avg_temperature", displayName: "平均气温", type: "number" },
@@ -542,7 +543,7 @@ describe("DataImportWizard multi-dataset selection", () => {
         {
           id: "sea_state_data",
           name: "海况数据",
-          primaryKey: "id",
+          primaryKey: "date",
           properties: [
             { name: "date", displayName: "日期", type: "datetime" },
             { name: "max_wave_height", displayName: "最大浪高", type: "number" },
@@ -617,6 +618,8 @@ describe("DataImportWizard multi-dataset selection", () => {
         { timeout: 5000 },
       ),
     ).toHaveAttribute("checked");
+    expect(screen.queryByText("实例身份策略")).not.toBeInTheDocument();
+    expect(screen.queryByRole("radio", { name: /系统自动编号/ })).not.toBeInTheDocument();
     const startImportButton = await screen.findByRole("button", { name: "开始导入" });
     await waitFor(() => expect(startImportButton).toBeEnabled(), { timeout: 5000 });
     fireEvent.click(startImportButton);
@@ -625,6 +628,7 @@ describe("DataImportWizard multi-dataset selection", () => {
     const importCall = serviceMocks.runDataImport.mock.calls.at(-1)?.[0] as {
       mapping?: { routingMode?: string; objects?: Array<{ objectTypeId: string }> };
     };
+    expect(importCall.mapping).not.toHaveProperty("identityMode");
     expect(importCall.mapping?.routingMode).toBe("project");
     expect(importCall.mapping?.objects?.map((item) => item.objectTypeId)).toEqual([
       "weather_data",
