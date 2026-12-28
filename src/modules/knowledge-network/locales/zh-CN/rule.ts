@@ -64,6 +64,7 @@ export const rulePart = {
   fixedInput_target_object_type_id: "终点对象类",
   fixedInput_type: "关系类型",
   fixedInput_mapping_rules: "映射规则",
+  fixedInput_reference_side: "引用字段所在端（source 起点 / target 终点）",
   fixedInfo: "动作由系统根据模型自动生成。在规则中选择动作并配置参数。",
   fixedScope: "绑定对象类",
   fixedInputs: "输入参数",

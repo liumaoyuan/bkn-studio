@@ -67,6 +67,7 @@ export const rulePart = {
   fixedInput_target_object_type_id: "Target object type",
   fixedInput_type: "Relation kind",
   fixedInput_mapping_rules: "Mapping rules",
+  fixedInput_reference_side: "Reference side (source / target)",
   fixedInfo: "Actions follow the current model. Select an action and map its inputs in a rule.",
   fixedScope: "Bound object type",
   fixedInputs: "Inputs",

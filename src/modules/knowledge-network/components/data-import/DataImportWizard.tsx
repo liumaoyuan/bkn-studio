@@ -3063,7 +3063,7 @@ export function DataImportWizard({
             <Alert
               className={styles.alert}
               message={t("knowledgeNetwork.dataImportRoutingSummary", {
-                assigned: report.routing.assigned,
+                written: report.objects.reduce((sum, item) => sum + item.written, 0),
                 deduped: report.routing.deduped ?? 0,
                 skipped: report.routing.skipped,
                 total: report.routing.total,

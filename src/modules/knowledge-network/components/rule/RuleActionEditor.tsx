@@ -107,6 +107,12 @@ export function RuleActionEditor({
     const text = raw == null ? "" : typeof raw === "object" ? JSON.stringify(raw) : String(raw);
     let options: RuleActionOption[] | undefined;
     if (global && p.name.endsWith("_object_type_id")) options = objectTypes;
+    if (global && p.name === "reference_side") {
+      options = [
+        { label: t("knowledgeNetwork.storageManyOne") + " (source)", value: "source" },
+        { label: t("knowledgeNetwork.storageOneMany") + " (target)", value: "target" },
+      ];
+    }
     if (global && p.name === "type") {
       options = ["direct", "indirect", "filtered_cross_join"].map((id) => ({
         label: id,

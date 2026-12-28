@@ -72,6 +72,7 @@ import type { ObjectTypeDetail } from "@/modules/knowledge-network/types/object-
 import { hasKnowledgeNetworkRecordOperation } from "@/modules/knowledge-network/utils/record-operations";
 
 import styles from "@/modules/knowledge-network/components/shared/ResourceListPanel.module.css";
+import { ModelStorageModal } from "../shared/ModelStorageModal";
 import graphStyles from "@/modules/knowledge-network/components/shared/ResourceGraphExplorer.module.css";
 
 type ObjectTypeListPanelProps = {
@@ -142,6 +143,7 @@ export function ObjectTypeListPanel({
   const [totalCount, setTotalCount] = useState(0);
   const [isLoading, setIsLoading] = useState(true);
   const [refreshVersion, setRefreshVersion] = useState(0);
+  const [storageModel, setStorageModel] = useState<KnowledgeNetworkObjectTypeRecord>();
   const [debouncedKeyword, setDebouncedKeyword] = useState(keyword);
   const [trialMetric, setTrialMetric] = useState<ObjectMetricRecordV1>();
   const [trialObjectType, setTrialObjectType] = useState<ObjectTypeDetail | null | undefined>();
@@ -450,6 +452,10 @@ export function ObjectTypeListPanel({
   };
 
   const handleOperate = (key: string, record: KnowledgeNetworkObjectTypeRecord) => {
+    if (key === "storage") {
+      setStorageModel(record);
+      return;
+    }
     if (key === "view") {
       void navigate(`/knowledge-network/workspace/${networkId}/object-types/${record.id}/detail`);
       return;
@@ -507,6 +513,9 @@ export function ObjectTypeListPanel({
       render: (_value, record) => {
         const menuItems: MenuProps["items"] = [
           { key: "view", label: t("common.detail") },
+          ...(hasKnowledgeNetworkRecordOperation(record, "view_detail")
+            ? [{ key: "storage", label: t("knowledgeNetwork.storageDetail.title") }]
+            : []),
           ...(canRequestObjectPermissionFor(record)
             ? [
                 {
@@ -728,6 +737,18 @@ export function ObjectTypeListPanel({
 
   return (
     <>
+      {storageModel && (
+        <ModelStorageModal
+          networkId={networkId}
+          kind="object"
+          model={storageModel}
+          editable={hasKnowledgeNetworkRecordOperation(storageModel, "modify")}
+          onClose={(changed) => {
+            setStorageModel(undefined);
+            if (changed) setRefreshVersion((current) => current + 1);
+          }}
+        />
+      )}
       <section
         className={`${styles.page} ${styles.objectTypePage} ${graphStyles.panelPage} ${
           viewMode === "graph" ? graphStyles.graphPage : ""

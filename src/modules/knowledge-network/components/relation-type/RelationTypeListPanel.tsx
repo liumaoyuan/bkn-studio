@@ -57,6 +57,7 @@ import { listKnowledgeNetworkRelationTypePage } from "@/modules/knowledge-networ
 import { hasKnowledgeNetworkRecordOperation } from "@/modules/knowledge-network/utils/record-operations";
 
 import styles from "@/modules/knowledge-network/components/shared/ResourceListPanel.module.css";
+import { ModelStorageModal } from "../shared/ModelStorageModal";
 import graphStyles from "@/modules/knowledge-network/components/shared/ResourceGraphExplorer.module.css";
 
 export { ObjectTypeRemoteFilter as RelationObjectTypeFilter } from "@/modules/knowledge-network/components/shared/ObjectTypeRemoteFilter";
@@ -124,6 +125,7 @@ export function RelationTypeListPanel({
   const [isLoading, setIsLoading] = useState(true);
   const [loadError, setLoadError] = useState(false);
   const [refreshVersion, setRefreshVersion] = useState(0);
+  const [storageModel, setStorageModel] = useState<KnowledgeNetworkRelationTypeRecord>();
   const [debouncedKeyword, setDebouncedKeyword] = useState(keyword);
   const graphObjects = useObjectTypeGraphExplorer({
     direction: sortDirection,
@@ -336,6 +338,10 @@ export function RelationTypeListPanel({
   };
 
   const handleOperate = (key: string, record: KnowledgeNetworkRelationTypeRecord) => {
+    if (key === "storage") {
+      setStorageModel(record);
+      return;
+    }
     if (key === "view") {
       void navigate(
         `/knowledge-network/workspace/${networkId}/relation-types/${record.id}/detail`,
@@ -432,6 +438,9 @@ export function RelationTypeListPanel({
       render: (_value, record) => {
         const menuItems: MenuProps["items"] = [
           { key: "view", label: t("common.detail") },
+          ...(record.mappingMode === "resource" && hasKnowledgeNetworkRecordOperation(record, "view_detail")
+            ? [{ key: "storage", label: t("knowledgeNetwork.storageDetail.title") }]
+            : []),
           ...(canRequestResourcePermission(
             "relation_type",
             record.operations,
@@ -640,6 +649,18 @@ export function RelationTypeListPanel({
 
   return (
     <>
+      {storageModel && (
+        <ModelStorageModal
+          networkId={networkId}
+          kind="relation"
+          model={storageModel}
+          editable={hasKnowledgeNetworkRecordOperation(storageModel, "modify")}
+          onClose={(changed) => {
+            setStorageModel(undefined);
+            if (changed) setRefreshVersion((current) => current + 1);
+          }}
+        />
+      )}
       <section
         className={`${styles.page} ${styles.objectTypePage} ${styles.relationTypePage} ${graphStyles.panelPage} ${
           viewMode === "graph" ? graphStyles.graphPage : ""

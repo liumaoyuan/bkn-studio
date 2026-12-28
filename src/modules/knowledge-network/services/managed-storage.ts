@@ -38,6 +38,39 @@ type Progress = {
 };
 const silent = { skipErrorToast: true };
 
+export type StorageOperation = "inspect" | "repair" | "rebuild";
+export type ModelStorage = {
+  state: string;
+  resource_id?: string;
+  resource_name?: string;
+  catalog_name?: string;
+  schema?: string;
+  table?: string;
+  columns: number;
+  primary_keys?: string[];
+  missing_fields?: string[];
+  conflicts?: string[];
+  index_status?: string;
+  managed: boolean;
+  created: boolean;
+  repaired: boolean;
+  queued: boolean;
+};
+
+export async function modelStorage(
+  networkId: string,
+  kind: "object" | "relation",
+  id: string,
+  operation: StorageOperation,
+) {
+  const path = `${managedRoot}/networks/${encodeURIComponent(networkId)}/storage/${kind}/${encodeURIComponent(id)}`;
+  const response =
+    operation === "inspect"
+      ? await http.get<ModelStorage>(path, silent)
+      : await http.post<ModelStorage>(path, {}, { ...silent, params: { operation } });
+  return response.data;
+}
+
 export function storageError(error: unknown) {
   const data = (error as { response?: { data?: { error_details?: unknown; details?: unknown } } })
     ?.response?.data;
