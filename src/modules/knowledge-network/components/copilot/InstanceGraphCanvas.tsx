@@ -39,6 +39,7 @@ type DragState =
       nodeId: string;
       offsetX: number;
       offsetY: number;
+      position?: Position;
       startClientX: number;
       startClientY: number;
       dragging: boolean;
@@ -68,7 +69,7 @@ type InstanceGraphCanvasProps = {
   nodes: readonly InstanceGraphNode[];
   onEdgeSelect?: (edge: InstanceGraphEdge | null) => void;
   onNodeSelect?: (node: InstanceGraphNode | null) => void;
-  onPositionsChange?: (positions: Record<string, Position>) => void;
+  onManualOffsetsChange?: (offsets: Record<string, Position>) => void;
   onViewChange?: (view: { zoom: number; pan: Position }) => void;
   resetToken?: number;
   rootEntityId?: string;
@@ -279,7 +280,7 @@ export function InstanceGraphCanvas({
   nodes,
   onEdgeSelect,
   onNodeSelect,
-  onPositionsChange,
+  onManualOffsetsChange,
   onViewChange,
   resetToken,
   rootEntityId = "",
@@ -318,6 +319,7 @@ export function InstanceGraphCanvas({
   const dragRef = useRef<DragState | null>(null);
   const pointerSelectedNodeRef = useRef("");
   const initialOffsetsRef = useRef(initialOffsets);
+  const manualOffsetsRef = useRef<Record<string, Position>>(initialOffsets);
   const initialViewRef = useRef(initialView);
   const resetSeenRef = useRef(resetToken);
   const focusKeyRef = useRef("");
@@ -333,6 +335,7 @@ export function InstanceGraphCanvas({
 
   useEffect(() => {
     initialOffsetsRef.current = initialOffsets;
+    manualOffsetsRef.current = initialOffsets;
   }, [initialOffsets]);
 
   useEffect(() => {
@@ -371,12 +374,14 @@ export function InstanceGraphCanvas({
         positions: rawPositions,
       };
     }
-    const next = fitPositionsToCanvas(
-      { ...rawPositions, ...initialOffsetsRef.current },
-      width,
-      height,
-      { paddingY: layoutPaddingY },
+    const currentNodeIds = new Set(layoutGraphData.nodes.map((node) => node.id));
+    const currentManualOffsets = Object.fromEntries(
+      Object.entries(initialOffsetsRef.current).filter(([nodeId]) => currentNodeIds.has(nodeId)),
     );
+    const fittedRawPositions = fitPositionsToCanvas(rawPositions, width, height, {
+      paddingY: layoutPaddingY,
+    });
+    const next = { ...fittedRawPositions, ...currentManualOffsets };
     setPositions(next);
     if (!sameTopology) {
       setView({
@@ -400,10 +405,6 @@ export function InstanceGraphCanvas({
   ]);
 
   useEffect(() => {
-    onPositionsChange?.(positions);
-  }, [onPositionsChange, positions]);
-
-  useEffect(() => {
     onViewChange?.({ pan: { x: view.x, y: view.y }, zoom: view.zoom });
   }, [onViewChange, view]);
 
@@ -425,14 +426,17 @@ export function InstanceGraphCanvas({
       height,
       positions: rawPositions,
     };
+    manualOffsetsRef.current = {};
     setPositions(fitPositionsToCanvas(rawPositions, width, height, { paddingY: layoutPaddingY }));
     setView({ x: 0, y: 0, zoom: 1 });
+    onManualOffsetsChange?.({});
   }, [
     height,
     layoutGraphData.edges,
     layoutGraphData.nodes,
     layoutPaddingY,
     layoutSignature,
+    onManualOffsetsChange,
     resetToken,
     rootEntityId,
     width,
@@ -690,13 +694,12 @@ export function InstanceGraphCanvas({
       return;
     }
     const point = clientToGraph(event.clientX, event.clientY);
-    setPositions((current) => ({
-      ...current,
-      [drag.nodeId]: {
-        x: point.x - drag.offsetX,
-        y: point.y - drag.offsetY,
-      },
-    }));
+    const position = {
+      x: point.x - drag.offsetX,
+      y: point.y - drag.offsetY,
+    };
+    drag.position = position;
+    setPositions((current) => ({ ...current, [drag.nodeId]: position }));
   };
 
   const endPointer = (event: ReactPointerEvent<SVGSVGElement>) => {
@@ -712,7 +715,18 @@ export function InstanceGraphCanvas({
       pointerSelectedNodeRef.current = drag.nodeId;
       if (!drag.dragging) {
         onNodeSelect?.(graphData.instanceNodeById.get(drag.nodeId) ?? null);
+        return;
       }
+      const position = drag.position ?? positions[drag.nodeId];
+      if (!position) {
+        return;
+      }
+      const nextManualOffsets = {
+        ...manualOffsetsRef.current,
+        [drag.nodeId]: position,
+      };
+      manualOffsetsRef.current = nextManualOffsets;
+      onManualOffsetsChange?.(nextManualOffsets);
       return;
     }
     if (!drag.dragging) {
@@ -792,6 +806,8 @@ export function InstanceGraphCanvas({
                 { paddingY: 96 },
               ),
             );
+            manualOffsetsRef.current = {};
+            onManualOffsetsChange?.({});
             setView({ x: 0, y: 0, zoom: 1 });
           }}
         >

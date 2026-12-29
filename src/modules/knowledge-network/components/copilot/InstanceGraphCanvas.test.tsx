@@ -60,6 +60,80 @@ describe("InstanceGraphCanvas", () => {
     expect(screen.getByLabelText("节点：左营军港")).not.toHaveAttribute("data-selected");
   });
 
+  it("does not persist automatically computed layout positions as manual offsets", async () => {
+    const onManualOffsetsChange = vi.fn();
+    render(
+      <InstanceGraphCanvas
+        edges={edges}
+        emptyText="暂无实例"
+        nodes={nodes}
+        onManualOffsetsChange={onManualOffsetsChange}
+      />,
+    );
+
+    await waitFor(() => {
+      expect(screen.getByLabelText("节点：左营舰")).toBeInTheDocument();
+    });
+    expect(onManualOffsetsChange).not.toHaveBeenCalled();
+  });
+
+  it("ignores saved offsets for nodes outside the current timeline frame", async () => {
+    const frameNodes: InstanceGraphNode[] = Array.from({ length: 40 }, (_, index) => ({
+      id: `frame-${index}`,
+      label: `当前帧节点${index}`,
+      objectTypeId: "ship",
+      objectTypeName: "舰艇",
+      row: {},
+    }));
+    const staleOffsets = Object.fromEntries(
+      Array.from({ length: 200 }, (_, index) => [
+        `stale-${index}`,
+        {
+          x: (index % 20) * 500,
+          y: Math.floor(index / 20) * 500,
+        },
+      ]),
+    );
+
+    render(
+      <InstanceGraphCanvas
+        defaultShowIsolatedNodes
+        edges={[]}
+        emptyText="暂无实例"
+        height={560}
+        initialOffsets={staleOffsets}
+        layoutEdges={[]}
+        layoutNodes={frameNodes}
+        nodes={frameNodes}
+        width={1400}
+      />,
+    );
+    await waitFor(() => {
+      expect(screen.getAllByLabelText(/^节点：/)).toHaveLength(40);
+    });
+
+    const positions = screen.getAllByLabelText(/^节点：/).map((node) => {
+      const match = /translate\(([-\d.]+), ([-\d.]+)\)/.exec(node.getAttribute("transform") ?? "");
+      if (!match) {
+        throw new Error(`missing node position for ${node.getAttribute("aria-label")}`);
+      }
+      return { x: Number(match[1]), y: Number(match[2]) };
+    });
+    let minimumDistance = Number.POSITIVE_INFINITY;
+    for (let left = 0; left < positions.length; left += 1) {
+      for (let right = left + 1; right < positions.length; right += 1) {
+        minimumDistance = Math.min(
+          minimumDistance,
+          Math.hypot(
+            positions[left].x - positions[right].x,
+            positions[left].y - positions[right].y,
+          ),
+        );
+      }
+    }
+    expect(minimumDistance).toBeGreaterThan(25);
+  });
+
   it("keeps unrelated relationships visible while an instance is selected", () => {
     const { container } = render(
       <InstanceGraphCanvas

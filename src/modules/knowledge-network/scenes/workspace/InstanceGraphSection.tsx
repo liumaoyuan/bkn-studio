@@ -1578,7 +1578,7 @@ export function InstanceGraphSection({ networkId }: Props) {
                       setSearchFocus({ nodeId: "", version: 0 });
                       setFocusOnly(false);
                     }}
-                    onPositionsChange={handleOffsetsChange}
+                    onManualOffsetsChange={handleOffsetsChange}
                     onViewChange={handleViewChange}
                     rootEntityId={focusOnly ? (selectedId ?? undefined) : undefined}
                     resetToken={resetToken}

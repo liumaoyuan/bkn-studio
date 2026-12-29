@@ -39,9 +39,9 @@ describe("instance graph layout storage", () => {
     expect(loadLayoutStore("kn_bad")).toEqual({ offsets: {}, view: DEFAULT_VIEW });
   });
 
-  it("ignores layouts saved by the previous crowded-layout version", () => {
+  it("ignores layouts from the version that persisted automatic timeline positions", () => {
     window.localStorage.setItem(
-      "bkn-studio:instance-graph:layout:v2:kn_old",
+      "bkn-studio:instance-graph:layout:v3:kn_old",
       JSON.stringify({
         offsets: { old: { x: 1, y: 2 } },
         view: { zoom: 1, pan: { x: 0, y: 0 } },

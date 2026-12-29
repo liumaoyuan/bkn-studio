@@ -10,7 +10,8 @@
  *
  * 说明：
  * - 只存前端 localStorage（与洞察图谱的其它本地状态一致），不涉及后端；
- * - 节点位置用绝对坐标（viewBox 坐标系）保存，筛选/展开/只看相关切换时同一实例保持原位；
+ * - 只保存用户手工拖拽过的节点，自动布局结果不写入；筛选/时间回放/展开切换时，
+ *   未拖拽节点重新参与当前帧布局，手工拖拽节点保持原位；
  * - 重置布局会清空该网络的记录。
  */
 
@@ -23,7 +24,9 @@ export type InstanceGraphLayoutStore = {
   view: InstanceGraphView;
 };
 
-const STORAGE_PREFIX = "bkn-studio:instance-graph:layout:v3";
+// v3 及更早版本曾把每一帧的自动布局误存为用户布局，导致时间回放时坐标反复缩放。
+// 升级到 v4 后丢弃这些无法区分来源的旧坐标，避免旧缓存继续造成节点重叠。
+const STORAGE_PREFIX = "bkn-studio:instance-graph:layout:v4";
 const MIN_ZOOM = 0.2;
 const MAX_ZOOM = 4;
 
