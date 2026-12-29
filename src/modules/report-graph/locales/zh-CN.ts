@@ -990,6 +990,8 @@ export const reportGraphZhCN = {
       edgeCount: "关系 {{count}}",
       paginationSummary:
         "第 {{page}} / {{pages}} 批，共 {{total}} 个实体/事件主节点；关联节点自动补齐",
+      contextPaginationHint:
+        "本页核心节点 {{seed}} 个，关联补充 {{related}} 个，共显示 {{rendered}} 个；翻页只切换核心节点，关联节点会为保持关系完整自动补充",
       allViewed: "已查看完全部实体/事件主节点",
       empty: "选择实体后查看 1–3 跳邻域",
       emptyOverview: "当前图谱库还没有可展示的实体或关系",

@@ -4609,7 +4609,17 @@ export function ReportGraphWorkbenchScene() {
                 onChange={setGraphPage}
                 onShowSizeChange={(_, pageSize) => setGraphPageSize(pageSize)}
               />
-              {!graph.has_next ? (
+              {(graph.context_node_ids?.length ?? 0) > 0 ? (
+                <Typography.Text type="secondary">
+                  {t("reportGraph.graph.contextPaginationHint", {
+                    related: graph.context_node_ids?.length ?? 0,
+                    rendered: graph.rendered_node_count ?? graph.nodes.length,
+                    seed:
+                      graph.seed_node_count ??
+                      Math.min(graph.page_size ?? graphPageSize, graph.total_nodes ?? 0),
+                  })}
+                </Typography.Text>
+              ) : !graph.has_next ? (
                 <Typography.Text type="secondary">
                   {t("reportGraph.graph.allViewed")}
                 </Typography.Text>

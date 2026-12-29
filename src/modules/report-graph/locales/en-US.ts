@@ -1062,6 +1062,8 @@ export const reportGraphEnUS = {
       edgeCount: "{{count}} relations",
       paginationSummary:
         "Batch {{page}} / {{pages}} · {{total}} entity/event seeds; related nodes are included automatically",
+      contextPaginationHint:
+        "{{seed}} core nodes + {{related}} related context nodes = {{rendered}} displayed. Pages switch core nodes only; related nodes are added automatically to keep relations complete",
       allViewed: "All entity/event seeds viewed",
       empty: "Select an entity to inspect a 1–3 hop neighborhood",
       emptyOverview: "This graph library has no displayable entities or relations yet",
