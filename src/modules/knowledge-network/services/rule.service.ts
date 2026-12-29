@@ -244,6 +244,7 @@ type BackendExecuteResult = {
 };
 
 function mapValueSource(source: BackendActionValueSource): RuleActionValueSource {
+  if (source.kind === "auto_id") return { kind: "auto_id" };
   if (source.kind === "branch_instance" && source.scope) {
     return { kind: source.kind, scope: source.scope };
   }
@@ -497,13 +498,12 @@ function mapRunLog(record: BackendRuleRunLog): RuleRunLog {
     ruleVersion: record.rule_version ?? 0,
     triggerSource: record.trigger_source ?? "",
     triggerEvent:
-      record.trigger_event === "manual"
-        ? "manual"
-        : record.trigger_event === "delete"
-          ? "delete"
-          : record.trigger_event === "update"
-            ? "update"
-            : "create",
+      record.trigger_event === "manual" ||
+      record.trigger_event === "existing" ||
+      record.trigger_event === "delete" ||
+      record.trigger_event === "update"
+        ? record.trigger_event
+        : "create",
     objectTypeId: record.object_type_id ?? "",
     instanceId: record.instance_id ?? "",
     instanceDisplay: record.instance_display ?? "",
@@ -743,12 +743,40 @@ export async function createKnowledgeNetworkRules(
     return wait(createMockRules(networkId, payloads));
   }
 
-  const response = await http.post<Array<{ id?: string }>>(
+  const entries = await postNewRules(networkId, payloads, options);
+  return entries.map((entry) => entry.id ?? "").filter(Boolean);
+}
+
+async function postNewRules(
+  networkId: string,
+  payloads: RuleMutationPayload[],
+  options: RuleServiceOptions & { triggerExisting?: boolean },
+) {
+  const response = await http.post<Array<{ id?: string; existing_queued?: number }>>(
     `/bkn-backend/v1/knowledge-networks/${networkId}/rules`,
-    { entries: payloads.map(toBackendPayload) },
-    { skipErrorToast: options.skipErrorToast },
+    {
+      entries: payloads.map(toBackendPayload),
+      ...(options.triggerExisting ? { trigger_existing: true } : {}),
+    },
+    {
+      skipErrorToast: options.skipErrorToast,
+      ...(options.triggerExisting ? { timeout: 120_000 } : {}),
+    },
   );
-  return response.data.map((entry) => entry.id ?? "").filter(Boolean);
+  return response.data;
+}
+
+// Older servers may create the rule without acknowledging the requested initial run.
+export async function createRuleAndTriggerExisting(networkId: string, payload: RuleMutationPayload) {
+  if (useMock) {
+    await wait(createMockRules(networkId, [payload]));
+    return undefined;
+  }
+  const [entry] = await postNewRules(networkId, [payload], {
+    skipErrorToast: true,
+    triggerExisting: true,
+  });
+  return entry?.existing_queued;
 }
 
 export async function updateKnowledgeNetworkRule(

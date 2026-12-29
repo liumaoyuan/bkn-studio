@@ -19,6 +19,14 @@ export type RuleRelationDirection = "forward" | "backward";
 export type RuleConditionValue =
   string | number | boolean | Array<string | number | boolean> | null;
 
+export type RulePropertyOperand = {
+  field: string;
+  path?: RuleActionScope[];
+  aggregate: "single" | "sum";
+  group_by?: string[];
+  latest_by?: string;
+};
+
 /**
  * One node of a rule condition tree; the shape mirrors the backend JSON. A group node carries only
  * `operation` (`and`/`or`) and `sub_conditions`; a leaf carries the object type that owns the field
@@ -31,7 +39,8 @@ export type RuleCondition = {
   field?: string;
   operation?: string;
   value?: RuleConditionValue;
-  value_from?: "const";
+  value_from?: "const" | "property";
+  compare_property?: RulePropertyOperand;
   sub_conditions?: RuleCondition[];
 };
 
@@ -61,6 +70,7 @@ export type RuleInstanceScope =
     };
 
 export type RuleActionValueSource =
+  | { kind: "auto_id" }
   | { kind: "branch_instance"; scope: RuleInstanceScope }
   | { kind: "const"; value: string | number | boolean | null }
   | { kind: "instance_property"; property: string; scope?: RuleActionScope }
@@ -321,7 +331,7 @@ export type RuleListResult = {
 };
 
 /** The instance write or manual request that started the run. */
-export type RuleRunLogTriggerEvent = "create" | "update" | "delete" | "manual";
+export type RuleRunLogTriggerEvent = "create" | "update" | "delete" | "manual" | "existing";
 
 /**
  * A run log state. `running`, `unmatched` and `error` are not execution outcomes: the rule is

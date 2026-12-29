@@ -5,6 +5,7 @@
  * Conditions. See LICENSE for the full text.
  */
 
+import { managedRoot } from "./managed-storage";
 import { http } from "@/framework/request/http";
 import { unwrapSingleEntryResponse, type SingleEntryResponse } from "@/framework/request/normalize";
 import { ensureKnowledgeNetworkChildOperations } from "@/modules/knowledge-network/services/child-resource-operations.service";
@@ -102,7 +103,10 @@ function persistMockRelationTypeMappingBundle(
   removeMockRelationTypeResourceMappings(networkId, relationTypeId);
 }
 
-export async function listKnowledgeNetworkRelationTypes(networkId: string) {
+export async function listKnowledgeNetworkRelationTypes(
+  networkId: string,
+  options?: { signal?: AbortSignal; skipErrorToast?: boolean },
+) {
   if (useMock) {
     return wait(
       (mockRelationTypes[networkId] ?? []).map((item) => ({
@@ -115,6 +119,7 @@ export async function listKnowledgeNetworkRelationTypes(networkId: string) {
   const response = await http.get<BackendListResponse<BackendRelationType>>(
     `/bkn-backend/v1/knowledge-networks/${networkId}/relation-types`,
     {
+      ...options,
       params: {
         direction: "desc",
         // The list panel filters, sorts and paginates client-side, so it needs
@@ -276,6 +281,8 @@ export async function getKnowledgeNetworkRelationTypeDetail(
 export async function createKnowledgeNetworkRelationType(
   networkId: string,
   input: KnowledgeNetworkRelationTypeMutationPayload,
+  requestId?: string,
+  referenceSide?: "source" | "target",
 ) {
   if (useMock) {
     const sourceObject = (mockObjectTypes[networkId] ?? []).find(
@@ -308,9 +315,20 @@ export async function createKnowledgeNetworkRelationType(
 
   const response = await http.post<
     SingleEntryResponse<BackendRelationType> | Array<{ id?: string }>
-  >(`/bkn-backend/v1/knowledge-networks/${networkId}/relation-types`, {
-    entries: [toBackendRelationTypeCreateEntry(input)],
-  });
+  >(
+    requestId
+      ? `${managedRoot}/networks/${networkId}/relation-types?request_id=${requestId}`
+      : `/bkn-backend/v1/knowledge-networks/${networkId}/relation-types`,
+    {
+      entries: [
+        {
+          ...toBackendRelationTypeCreateEntry(input),
+          ...(requestId ? { mapping_rules: undefined, reference_side: referenceSide } : {}),
+        },
+      ],
+    },
+    { skipErrorToast: Boolean(requestId) },
+  );
 
   const record = unwrapSingleEntryResponse(response.data);
   if (isBackendRelationTypeRecord(record)) {

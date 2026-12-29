@@ -91,6 +91,7 @@ export function RuleActionEditor({
         <Select
           disabled={disabled}
           showSearch
+          aria-label={`${fixedInputLabel(p, global, t)} · ${t("knowledgeNetwork.ruleActionValueInstanceProperty")}`}
           optionFilterProp="label"
           options={branchProperties}
           onChange={(key) =>
@@ -106,6 +107,12 @@ export function RuleActionEditor({
     const text = raw == null ? "" : typeof raw === "object" ? JSON.stringify(raw) : String(raw);
     let options: RuleActionOption[] | undefined;
     if (global && p.name.endsWith("_object_type_id")) options = objectTypes;
+    if (global && p.name === "reference_side") {
+      options = [
+        { label: t("knowledgeNetwork.storageManyOne") + " (source)", value: "source" },
+        { label: t("knowledgeNetwork.storageOneMany") + " (target)", value: "target" },
+      ];
+    }
     if (global && p.name === "type") {
       options = ["direct", "indirect", "filtered_cross_join"].map((id) => ({
         label: id,
@@ -248,8 +255,7 @@ export function RuleActionEditor({
                 allowKey &&
                 source?.kind === "instance_property" &&
                 !source.scope &&
-                source.property === p.name &&
-                !branchProperties.some((item) => item.value === branchPropertyKey(source));
+                source.property === p.name;
               return (
                 <div key={p.name} className={styles.row}>
                   <Space size={4} wrap>
@@ -279,14 +285,16 @@ export function RuleActionEditor({
                         value={boundKey ? "subject_key" : source?.kind || "const"}
                         options={[
                           { value: "const", label: t("knowledgeNetwork.ruleActionValueConst") },
+                          ...(p.primary_key && p.type === "string" &&
+                          selected?.value.startsWith("builtin:create_instance:") &&
+                          selected.inputs.filter((item) => item.primary_key).length === 1
+                            ? [{ value: "auto_id", label: t("knowledgeNetwork.ruleAutoId") }]
+                            : []),
                           {
                             value: "instance_property",
                             label: t("knowledgeNetwork.ruleActionValueInstanceProperty"),
                           },
-                          ...(allowKey &&
-                          !branchProperties.some(
-                            ({ source }) => !source.scope && source.property === p.name,
-                          )
+                          ...(allowKey
                             ? [
                                 {
                                   value: "subject_key",
@@ -298,7 +306,9 @@ export function RuleActionEditor({
                         onChange={(kind) =>
                           assign(
                             p.name,
-                            kind === "const"
+                            kind === "auto_id"
+                              ? { kind }
+                              : kind === "const"
                               ? { kind, value: "" }
                               : {
                                   kind: "instance_property",
@@ -308,7 +318,7 @@ export function RuleActionEditor({
                         }
                       />
                     )}
-                    {!boundKey && input(p, source)}
+                    {!boundKey && source?.kind !== "auto_id" && input(p, source)}
                   </div>
                 </div>
               );

@@ -6,6 +6,91 @@
  */
 
 export const networkPart = {
+  storageManyOne: "Many to one",
+  storageOneMany: "One to many",
+  storageManyMany: "Many to many",
+  storageDirect: "The many side uses a compatible matching field or a new reference field.",
+  storageTitle: "Default storage",
+  storageCatalog:
+    "Choose a MySQL or MariaDB connection with resource and task management permissions",
+  storageSchema: "Database name",
+  storageHelp:
+    "New and imported networks use independent tables. Changes apply only to new networks.",
+  storageHint: "Tables, mappings and indexes are managed automatically.",
+  storageBridge: "An independent indexed link table will be created using both endpoint keys.",
+  storageImport:
+    "Only import trusted files. Independent tables and indexes will be provisioned without instance data. Bundled functions and rules are retained. Enabled rules may run.",
+  storageImporting:
+    "Validating the model and provisioning tables and resources. Do not submit again.",
+  storageProgress: "Managed indexes ready {{ready}} / {{total}}, failed {{failed}}",
+  closeStorageProgress: "Dismiss managed index status",
+  storagePending: "Model saved. Indexing continues in the background.",
+  storageConflict: "This network exists. Change its name and ID to import an independent copy.",
+  storageAutoKey: "Instance ID",
+  storageDefaultMissing: "Ask an administrator to configure default storage on the network list.",
+  storageCreated: "{{count}} separate resources created. Import is in progress.",
+  storageInventory: "Retained and unresolved resources (latest {{count}})",
+  storageRelationLocked:
+    "Managed relationships keep their endpoints and mappings. Create a relationship to change how objects are linked.",
+  storageDetail: {
+    dataset: "Instances use the existing dataset binding.",
+    title: "Storage details",
+    resource: "Resource",
+    connection: "Connection / database",
+    table: "Physical table",
+    primaryKeys: "Primary keys",
+    columns: "Columns",
+    index: "Index",
+    inspect: "Check again",
+    repair: "Repair storage",
+    rebuild: "Rebuild index",
+    ready: "Managed table is ready",
+    external: "The external binding and its field mappings are preserved.",
+    unbound: "No resource is bound to this object type.",
+    missing_resource: "The bound resource is missing. Check the original binding.",
+    not_writable: "This resource is disabled or is not a table. The binding is preserved.",
+    table_unavailable: "The original table is missing or inaccessible. Check permissions or restore the table.",
+    protected_binding: "Could not verify table ownership. No changes were made.",
+    missing_fields: "Missing columns",
+    schema_conflict: "Check the model’s field mappings, column types and primary keys.",
+    bindHint: "Restore a verified binding or create a table on first use?",
+    repairHint: "Restore missing non-key columns? Previous values must be recovered from backups.",
+    repaired: "Storage repair completed.",
+    queued: "Index build queued or in progress. Check again later.",
+    failed: "Build failed",
+    available: "Ready",
+    stale: "Stale",
+    unavailable: "Unavailable",
+    building: "Building",
+  },
+  storageErrors: {
+    mixed_bindings: "Create explicitly bound and automatically managed models separately.",
+    index_failed: "Check the build task in the data catalog and retry.",
+    task_forbidden: "The current account cannot manage tasks for this connection.",
+    unsupported_field: "The external table does not support one or more property types.",
+    protected_binding:
+      "Managed resources keep their binding, primary keys and existing column types.",
+    storage_unavailable: "Check the storage service and schema migration.",
+    missing_default: "Ask an administrator to configure default storage on the network list.",
+    admin_required: "An administrator is required.",
+    invalid_target:
+      "Choose a MySQL or MariaDB connection with resource and task management permissions",
+    protected_network: "Managed networks cannot be overwritten. Save a copy.",
+    request_conflict: "Check the existing provisioning request before retrying.",
+    unsupported_key: "Index keys must be strings or integers.",
+    catalog_forbidden: "Resource management permission is required.",
+    create_table_failed: "Table creation failed. Check the connection, types and permissions.",
+    invalid_field: "Duplicate or invalid field.",
+    missing_endpoint: "Check both endpoints and their access permissions.",
+    invalid_mapping: "Invalid relation mapping.",
+    relation_in_use:
+      "This relation type has instances. Delete the relation instances before deleting the relation type.",
+    missing_key: "A key or model ID is missing.",
+    model_conflict: "Model ID or name conflict.",
+    not_managed: "Storage is not managed.",
+    network_conflict: "This request has already been submitted.",
+    missing_resource: "Resource binding is missing.",
+  },
   color: "Theme color",
   columnSettings: "Column settings",
   columnSettingsMoveDown: "Move down",
@@ -455,11 +540,14 @@ export const networkPart = {
   workspaceResources: "Resources",
   workspaceTitle: "Knowledge network workspace",
   dataImportWriteMode: "Write mode",
-  dataImportWriteModeReplace: "Full replace (recreate data resource)",
-  dataImportWriteModeUpsert: "Incremental upsert (write into existing resource by primary key)",
+  dataImportWriteModeReplace: "Full replacement (delete old data, then insert)",
+  dataImportWriteModeUpsert: "Incremental update (upsert by primary key)",
+  dataImportReplaceWarning:
+    "All existing instances of the selected object types will be deleted, including records missing from this import. Resources, bindings and table structures are preserved. Deletes and inserts run separately with no automatic rollback on failure.",
+  dataImportDeleted: "Deleted",
   dataImportWatermark: "Watermark field",
   dataImportWatermarkFallback:
-    "No watermark field: rows are upserted by primary key (old documents with the same key are replaced), no duplicates",
+    "Without a watermark, all input rows are processed. Existing records absent from this import are kept.",
   dataImportWatermarkPlaceholder: "Select a watermark field (optional)",
   dataImportLastWatermark: "Last watermark: {{value}} ({{at}})",
   dataImportRelationMapping: "Relation mapping (join fields)",
@@ -496,7 +584,7 @@ export const networkPart = {
   dataImportFileMeta: "{{rows}} rows, ontology fields will be matched in the next step",
   dataImportTitle: "Import data",
   dataImportSubtitle:
-    "Import data into this knowledge network from an uploaded Excel/CSV file, an ingestion dataset, a report-graph extraction result, or a database table from a data connection; resources are created and bound automatically.",
+    "Import an Excel or CSV file, an ingested dataset, a report graph extraction result, or a database table. Existing bindings are reused. For unbound object types, storage is restored or created automatically.",
   dataImportStepSource: "Choose source",
   dataImportStepMapping: "Confirm mapping",
   dataImportStepResult: "Result",
@@ -584,13 +672,12 @@ export const networkPart = {
   dataImportPreviewObjectType: "Target object type",
   dataImportPreviewNotWritten: "Not written yet",
   dataImportPreviewHint:
-    "This preview uses the current field mapping. Verify the ID, name, description, and other fields before importing.",
+    "Values come from the mapped columns. Blank cells stay empty. Rows missing a required key are skipped.",
   dataImportPreviewEmpty: "The current mapping produces no previewable instances",
   dataImportStatsRows_one: "1 row read",
   dataImportStatsRows_other: "{{count}} rows read",
   dataImportStatsDocuments: "{{count}} documents generated",
   dataImportStatsSkipped: "{{count}} skipped",
-  dataImportWarnings: "Mapping hints",
   dataImportPreferredHint:
     "Multiple object types match this data. Only the best-matching one is selected by default; tick others manually if needed.",
   dataImportIssues: "Data issues (first 5)",
@@ -624,14 +711,6 @@ export const networkPart = {
     "Choose a parent entity for each worksheet separately. Leave it empty to import without a relation. Confirm to import all worksheets.",
   dataImportBatchContextImport: "Import {{count}} worksheets",
   dataImportBatchContextEmpty: "No worksheets available to import",
-  dataImportIdentityStrategy: "Instance identity",
-  dataImportIdentitySystemOption: "System-generated ID (recommended)",
-  dataImportIdentityBusinessOption: "Use a business key",
-  dataImportIdentitySystemHint:
-    "No business key is required. The instance identity is generated from the source record's stable ID.",
-  dataImportIdentityBusinessHint:
-    "Use a stable business field such as device or customer number for cross-file updates and precise matching.",
-  dataImportIdentitySystem: "System-generated ID",
   dataImportObjectMappingEmpty: 'Object type "{{objectType}}" has no mapped fields',
   dataImportPropertyDuplicate:
     'Object type "{{objectType}}" contains duplicate target-property mappings',
@@ -746,7 +825,7 @@ export const networkPart = {
   dataImportWideUnderrouted:
     "This dataset matches multiple object types, but the rows would be written to only one. Return and review the target objects and field mappings before importing.",
   dataImportRoutingSummary:
-    "{{total}} rows read, {{assigned}} written across {{types}} object types, {{skipped}} skipped, {{deduped}} deduped.",
+    "{{total}} rows read, {{types}} object types matched, {{written}} written, {{skipped}} skipped, {{deduped}} deduplicated.",
   dataImportDone: "Done",
   networkEditTitle: "AI edit",
   networkEditPlaceholder:
@@ -786,7 +865,8 @@ export const networkPart = {
   instanceEditorEdit: "Edit instance",
   instanceEditorEditTitle: "Edit instance",
   instanceEditorDeleteTitle: "Delete instance",
-  instanceEditorDeleteConfirm: 'Delete instance "{{name}}"? This cannot be undone.',
+  instanceEditorDeleteConfirm:
+    'Permanently delete the record for instance "{{name}}" from the bound data source? This affects other object types that share this record and may trigger rules. This cannot be undone.',
   instanceEditorUnsupported: "Check that the object type has primary keys and writable properties.",
   instanceEditorMapping: "No resource field matches {{field}}. Check the property mapping.",
   instanceEditorDuplicateMapping:
@@ -807,7 +887,7 @@ export const networkPart = {
   instanceEditorUnavailable:
     "No action is available. Check write access and the supplied properties.",
   instanceEditorEventWarning:
-    "The write succeeded but its event was not queued. Ask an administrator to check rules and cleanup. Do not submit again.",
+    "The change took effect but its event was not queued. Ask an administrator to check rules and cleanup. Do not submit again.",
   instanceEditorLinkSection: "Add relation (writes link fields)",
   instanceEditorLinkAdd: "Link",
   instanceEditorLinkTitle: "Relation · {{name}}",

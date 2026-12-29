@@ -9,7 +9,6 @@ import { Alert, Button, Form, Input, Modal, Select, Space, Tag, Typography } fro
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
-import { extractRequestErrorMessage } from "@/framework/request/error-message";
 import {
   RULE_ACTION_KIND_LABEL_KEYS,
   RULE_ACTION_KIND_TAG_COLORS,
@@ -45,6 +44,7 @@ function DraftPreview({ catalog, draft }: { catalog: RuleAiCatalog; draft: RuleA
     catalog.objectTypes.find((item) => item.value === id)?.label ?? id;
   const relationName = (id: string) => catalog.relations.find((item) => item.id === id)?.name ?? id;
   const sourceText = (source: RuleActionValueSource) => {
+    if (source.kind === "auto_id") return t("knowledgeNetwork.ruleAutoId");
     if (source.kind === "const") return JSON.stringify(source.value);
     if (source.kind === "branch_instance") {
       const { object_type_id, relation_type_id, relation_direction } = source.scope;
@@ -78,7 +78,7 @@ function DraftPreview({ catalog, draft }: { catalog: RuleAiCatalog; draft: RuleA
               <Tag color="orange">{t("knowledgeNetwork.ruleRunLogTriggerDelete")}</Tag>
             )}
           </div>
-          <code>{ruleConditionToText(branch.condition, { relationName })}</code>
+          <code>{ruleConditionToText(branch.condition, { relationName, objectName: objectTypeName })}</code>
           {ruleBranchActions(branch).map((action, position) => {
             const summary =
               action.kind === "execute_operation" && action.targetType === "action_type"
@@ -140,8 +140,9 @@ export function RuleAiModal({
   const [request, setRequest] = useState("");
   const [proposal, setProposal] = useState<RuleAiProposal>();
   const draft = proposal?.draft;
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState("");
+  const [progress, setProgress] = useState("");
+  const busy = !!progress;
+  const [unavailable, setUnavailable] = useState(false);
   const controller = useRef<AbortController | null>(null);
 
   useEffect(() => {
@@ -152,8 +153,8 @@ export function RuleAiModal({
         setModels(items.map((item) => item.name));
         setModel((items.find((item) => item.isDefault) ?? items[0])?.name);
       })
-      .catch((reason) => {
-        if (active) setError(extractRequestErrorMessage(reason));
+      .catch(() => {
+        if (active) setUnavailable(true);
       })
       .finally(() => {
         if (active) setLoadingModels(false);
@@ -166,9 +167,9 @@ export function RuleAiModal({
 
   const generate = async () => {
     if (!model || !request.trim() || busy) return;
-    setError("");
+    setUnavailable(false);
     setProposal(undefined);
-    setBusy(true);
+    setProgress(t("knowledgeNetwork.ruleAiWorking"));
     const pending = new AbortController();
     controller.current = pending;
     try {
@@ -184,19 +185,22 @@ export function RuleAiModal({
         modelName: model,
         request: request.trim(),
         signal: pending.signal,
+        onProgress: (message) => {
+          if (!pending.signal.aborted) setProgress(message);
+        },
         t: (key, options) => t(key, options),
       });
       if (!pending.signal.aborted) setProposal(result);
-    } catch (reason) {
-      if (!pending.signal.aborted) setError(extractRequestErrorMessage(reason));
+    } catch {
+      if (!pending.signal.aborted) setUnavailable(true);
     } finally {
-      if (!pending.signal.aborted) setBusy(false);
+      if (!pending.signal.aborted) setProgress("");
     }
   };
 
   const resetPreview = () => {
     setProposal(undefined);
-    setError("");
+    setUnavailable(false);
   };
   const action = t(editing ? "knowledgeNetwork.ruleAiEdit" : "knowledgeNetwork.ruleAiGenerate");
   const exampleType =
@@ -204,9 +208,11 @@ export function RuleAiModal({
     catalog.objectTypes[0];
   const warning = !catalog.objectTypes.length
     ? t("knowledgeNetwork.ruleAiNoObjects")
-    : !loadingModels && !models.length
-      ? t("knowledgeNetwork.ruleAiNoModel")
-      : "";
+    : !catalog.actionTypes.length
+      ? t("knowledgeNetwork.fixedLoadError")
+      : !loadingModels && !models.length
+        ? t("knowledgeNetwork.ruleAiNoModel")
+        : "";
 
   return (
     <Modal
@@ -281,14 +287,38 @@ export function RuleAiModal({
         </Form.Item>
       </Form>
       {busy ? (
-        <Typography.Text type="secondary">{t("knowledgeNetwork.ruleAiWorking")}</Typography.Text>
+        <Typography.Text role="status" type="secondary">
+          {progress}
+        </Typography.Text>
       ) : null}
-      {error || warning ? (
-        <Alert showIcon type={error ? "error" : "warning"} message={error || warning} />
+      {unavailable || warning ? (
+        <Alert
+          showIcon
+          type="warning"
+          message={warning || t("knowledgeNetwork.ruleAiUnavailable")}
+        />
       ) : null}
-      {proposal?.warnings.map((notice) => (
-        <Alert className={styles.alert} key={notice} message={notice} showIcon type="warning" />
-      ))}
+      {proposal && !proposal.draft ? (
+        <Alert
+          type="info"
+          showIcon
+          message={proposal.question}
+          description={
+            proposal.fields?.length ? (
+              <Space size={[0, 4]} wrap>
+                <Typography.Text>{t("knowledgeNetwork.ruleAiFieldExamples")}</Typography.Text>
+                {proposal.fields.map((field) => (
+                  <Tag key={field}>{field}</Tag>
+                ))}
+              </Space>
+            ) : undefined
+          }
+        />
+      ) : null}
+      {proposal?.draft &&
+        proposal.warnings.map((notice) => (
+          <Alert className={styles.alert} key={notice} message={notice} showIcon type="warning" />
+        ))}
       {draft ? <DraftPreview catalog={catalog} draft={draft} /> : null}
     </Modal>
   );

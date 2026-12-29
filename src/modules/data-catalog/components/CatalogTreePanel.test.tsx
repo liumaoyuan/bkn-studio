@@ -87,6 +87,9 @@ vi.mock("@/framework/ui/common/BusinessTreePanel", () => ({
         <button onClick={() => onSelect?.(["catalog-load-more:postgresql"])} type="button">
           load more physical catalogs
         </button>
+        <button onClick={() => onSelect?.(["schema:catalog-1:develop"])} type="button">
+          select empty database
+        </button>
         <button onClick={() => onSelect?.(["catalog:catalog-1"])} type="button">
           select catalog
         </button>
@@ -145,12 +148,42 @@ function makeCatalog(
 }
 
 describe("CatalogTreePanel", () => {
-  it("omits schema nodes whose visible resource count is zero", () => {
+  it.each(["view_detail", "*"])(
+    "keeps an empty database selectable with %s access to the connection",
+    (operation) => {
+      const onSelectCatalog = vi.fn();
+      render(
+        <CatalogTreePanel
+          catalogs={[
+            {
+              ...makeCatalog("catalog-1", "a", "physical"),
+              connectorType: "mysql",
+              operations: [operation],
+              schemas: ["develop", "dianshang"],
+            },
+          ]}
+          discoveringCatalogIds={[]}
+          onSelectCatalog={onSelectCatalog}
+          resourceCount={1}
+          schemaCounts={{ "catalog-1": { develop: 0, dianshang: 1 } }}
+          selection={null}
+        />,
+      );
+
+      expect(screen.getByTitle("develop")).toBeInTheDocument();
+      expect(screen.getByTitle("dianshang")).toBeInTheDocument();
+      fireEvent.click(screen.getByRole("button", { name: "select empty database" }));
+      expect(onSelectCatalog).toHaveBeenCalledWith("catalog-1", "develop");
+    },
+  );
+
+  it("omits schemas with zero visible resources for summary-only access", () => {
     const { container } = render(
       <CatalogTreePanel
         catalogs={[
           {
             ...makeCatalog("catalog-1", "bkn", "physical"),
+            operations: ["view_summary"],
             schemas: ["bkn", "test"],
           },
         ]}

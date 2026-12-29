@@ -13,6 +13,7 @@ import { RuleScopeOptionLabel } from "@/modules/knowledge-network/components/rul
 import {
   RULE_OPERATORS,
   coerceRuleConditionValue,
+  comparisonText,
   collectRuleConditionLeaves,
   createRuleGroup,
   createRuleLeaf,
@@ -93,6 +94,8 @@ function withScope(
   return {
     ...node,
     ...scope,
+    value_from: "const",
+    compare_property: undefined,
     field: undefined,
     operation: undefined,
     value: undefined,
@@ -134,13 +137,17 @@ function RuleLeafEditor({
   });
 
   const changeField = (field: string) => {
-    onChange({ ...node, field, value: undefined });
+    onChange({ ...node, field, value: undefined, value_from: "const", compare_property: undefined });
   };
 
   const changeOperation = (operation: string) => {
     const nextKind = ruleOperatorKind(operation);
     const nextValue = nextKind === "list" ? [] : nextKind === "pair" ? ["", ""] : undefined;
-    onChange({ ...node, operation, value: nextValue });
+    if (node.compare_property && ["==", "!=", ">", ">=", "<", "<="].includes(operation)) {
+      onChange({ ...node, operation });
+    } else {
+      onChange({ ...node, operation, value: nextValue, value_from: "const", compare_property: undefined });
+    }
   };
 
   return (
@@ -213,7 +220,14 @@ function RuleLeafEditor({
         placeholder={t("knowledgeNetwork.ruleConditionOperator")}
         value={node.operation}
       />
-      {kind === "none" ? null : kind === "list" ? (
+      {node.compare_property ? (
+        <Space wrap>
+          <code>{comparisonText(node.compare_property, { objectName: (id) => objectTypeLabel(objectTypes, id) })}</code>
+          <Button type="link" disabled={disabled} onClick={() =>
+            onChange({ ...node, compare_property: undefined, value_from: "const", value: undefined })
+          }>{t("knowledgeNetwork.ruleUseConstant")}</Button>
+        </Space>
+      ) : kind === "none" ? null : kind === "list" ? (
         <Select
           className={styles.valueSelect}
           disabled={disabled}

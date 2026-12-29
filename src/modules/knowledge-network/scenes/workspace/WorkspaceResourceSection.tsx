@@ -30,6 +30,7 @@ import {
   detachKnowledgeNetworkCapabilities,
 } from "@/modules/knowledge-network/services/capability-binding.service";
 import { deleteKnowledgeNetworkFunction } from "@/modules/knowledge-network/services/function-creation.service";
+import { storageError } from "@/modules/knowledge-network/services/managed-storage";
 import { useWorkspaceData } from "@/modules/knowledge-network/scenes/workspace/useWorkspaceData";
 
 type WorkspaceData = ReturnType<typeof useWorkspaceData>;
@@ -118,10 +119,15 @@ export function WorkspaceResourceSection({
           networkId={networkId}
           networkName={networkName}
           onDelete={async (records) => {
-            await Promise.all(
-              records.map((record) => deleteKnowledgeNetworkRelationType(networkId, record.id)),
-            );
-            void message.success(t("common.success"));
+            try {
+              await Promise.all(
+                records.map((record) => deleteKnowledgeNetworkRelationType(networkId, record.id)),
+              );
+              void message.success(t("common.success"));
+            } catch (error) {
+              void message.error(storageError(error));
+              throw error;
+            }
           }}
         />
       );

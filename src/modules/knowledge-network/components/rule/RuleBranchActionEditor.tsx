@@ -15,7 +15,12 @@ import { Button, Checkbox, Empty, Modal, Space, Tag, Typography } from "antd";
 import { useTranslation } from "react-i18next";
 
 import { RuleActionEditor } from "@/modules/knowledge-network/components/rule/RuleActionEditor";
-import { branchPropertySources, supportsRuleTransition } from "../../lib/rule-action";
+import {
+  branchPropertyKey,
+  branchRelatedScopes,
+  supportsRuleTransition,
+  type BranchProperty,
+} from "../../lib/rule-action";
 import type { FixedActionOption } from "../../lib/fixed-action";
 import type { RuleActionOption } from "./RuleActionEditor";
 import { RuleConditionBuilder } from "@/modules/knowledge-network/components/rule/RuleConditionBuilder";
@@ -167,18 +172,21 @@ export function RuleBranchActionEditor({
             };
             const supportsTransition = supportsRuleTransition(branch.condition);
             const subjectId = subjectObjectTypeId ?? branch.objectTypeId;
-            const branchProperties = Array.from(
-              branchPropertySources(branch.condition),
-              ([value, source]) => {
-                const { scope, property } = source;
+            const relatedScopes = branchRelatedScopes(branch.condition);
+            const branchProperties = [undefined, ...relatedScopes.values()].flatMap(
+              (scope) => {
                 const owner = scope?.object_type_id ?? subjectId;
-                const field = propertiesByObjectType[owner]?.find((item) => item.name === property);
-                const name = field?.displayName ? `${field.displayName} (${property})` : property;
                 const relation = relations.find((item) => item.id === scope?.relation_type_id);
                 const path = scope
                   ? `${relation?.name || scope.relation_type_id} ${scope.relation_direction === "forward" ? "→" : "←"} `
                   : "";
-                return { value, source, label: `${path}${objectTypeLabel(owner)} · ${name}` };
+                const label = path + objectTypeLabel(owner);
+                return (propertiesByObjectType[owner] ?? []).map(({ name, displayName }) => {
+                  const source: BranchProperty = { kind: "instance_property", property: name };
+                  if (scope) source.scope = scope;
+                  const field = displayName && displayName !== name ? `${displayName} (${name})` : name;
+                  return { value: branchPropertyKey(source), source, label: `${label} · ${field}` };
+                });
               },
             );
             return (

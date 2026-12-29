@@ -16,7 +16,6 @@ import {
   Button,
   Empty,
   Input,
-  Popconfirm,
   Segmented,
   Space,
   Spin,
@@ -31,7 +30,6 @@ import { useTranslation } from "react-i18next";
 import { useLocation, useNavigate, useParams, useSearchParams } from "react-router-dom";
 
 import { useAppServices } from "@/framework/context/use-app-services";
-import { instanceMountService } from "@/modules/knowledge-network/services/instance-mount.service";
 import { getRuntimeConfig } from "@/framework/runtime/config";
 import { CAPABILITIES } from "@/framework/entitlement/capabilities";
 import { isCommunityBuild } from "@/framework/entitlement/types";
@@ -39,6 +37,7 @@ import { useCapability, useEntitlement } from "@/framework/entitlement/use-entit
 import { useDebouncedValue } from "@/framework/hooks/use-debounced-value";
 import { extractRequestErrorMessage } from "@/framework/request/error-message";
 import { TablePaginationBar } from "@/framework/ui/common/TablePaginationBar";
+import type { ObjectInstanceEditorTarget } from "@/modules/knowledge-network/contracts/instance-editor";
 import modalStyles from "@/modules/knowledge-network/components/network/KnowledgeNetworkFormModal.module.css";
 import { formatKnowledgeNetworkObjectTypeIndexStateLabel } from "@/modules/knowledge-network/utils/resource-index-state";
 import {
@@ -282,11 +281,12 @@ export function ObjectTypeDetailScene() {
   // Identifies the page that is already in `preview`: object type, page window and reload
   // token in one key, so a page change refetches while a re-render does not.
   const [previewLoadedKey, setPreviewLoadedKey] = useState<string | null>(null);
-  const [deletingInstanceId, setDeletingInstanceId] = useState("");
   const [relatedDataInstance, setRelatedDataInstance] = useState<RelatedDataInstance | null>(null);
   const [objectTypeRelatedDataOpen, setObjectTypeRelatedDataOpen] = useState(false);
   const [dataImportOpen, setDataImportOpen] = useState(false);
-  const [instanceEditorOpen, setInstanceEditorOpen] = useState(false);
+  const [instanceEditorTarget, setInstanceEditorTarget] = useState<ObjectInstanceEditorTarget | null>(
+    null,
+  );
   const [relatedRelations, setRelatedRelations] = useState<RelatedRelationRow[]>([]);
   const [relatedRelationsTotalCount, setRelatedRelationsTotalCount] = useState(0);
   const [relatedRelationsLoading, setRelatedRelationsLoading] = useState(false);
@@ -644,6 +644,7 @@ export function ObjectTypeDetailScene() {
     }
 
     loadedObjectTypeKeyRef.current = nextObjectTypeKey;
+    setInstanceEditorTarget(null);
     setPreview(null);
     setPreviewError(null);
     setPreviewKeyword("");
@@ -925,52 +926,6 @@ export function ObjectTypeDetailScene() {
   const pagedRelatedRelations = relatedRelations;
   const pagedRelatedMetrics = relatedMetrics;
 
-  const deleteInstance = useCallback(
-    async (row: Record<string, string | number>) => {
-      const instanceId = row.id === undefined || row.id === null ? "" : String(row.id);
-      const primaryKeys = detail?.primaryKeys ?? [];
-      const identity = buildInstanceIdentityFromSampleRow(row, primaryKeys);
-      const resourceId = detail?.dataSource?.id ?? "";
-      if (!instanceId || !identity || !resourceId) {
-        message.error(t("knowledgeNetwork.objectTypeInstanceDeleteUnavailable"));
-        return;
-      }
-      setDeletingInstanceId(instanceId);
-      try {
-        const result = await instanceMountService.deleteInstances({
-          targetKnId: networkId,
-          targetObjectTypeId: objectTypeId,
-          resourceId,
-          instanceIds: [instanceId],
-          targetInstanceKeys: [identity],
-        });
-        if (result.media_cleanup_errors.length > 0) {
-          message.warning(
-            t("knowledgeNetwork.objectTypeInstanceDeletedMediaWarning", {
-              error: result.media_cleanup_errors.slice(0, 3).join("; "),
-            }),
-          );
-        } else {
-          message.success(t("knowledgeNetwork.objectTypeInstanceDeleted"));
-        }
-        setSearchParams(
-          (current) => {
-            const next = new URLSearchParams(current);
-            next.delete("sampleRow");
-            return next;
-          },
-          { replace: true },
-        );
-        setPreviewReloadToken((current) => current + 1);
-      } catch (deleteError) {
-        message.error(extractRequestErrorMessage(deleteError));
-      } finally {
-        setDeletingInstanceId("");
-      }
-    },
-    [detail, message, networkId, objectTypeId, setSearchParams, t],
-  );
-
   const propertyTableVisibleColumnKeys = useMemo(
     () => ["index", ...propertyTableState.tableColumns.map((column) => column.key)],
     [propertyTableState.tableColumns],
@@ -1031,7 +986,8 @@ export function ObjectTypeDetailScene() {
       render: (_: unknown, row: Record<string, string | number>) => {
         const primaryKeys = detail?.primaryKeys ?? [];
         const identity = buildInstanceIdentityFromSampleRow(row, primaryKeys);
-        const instanceId = row.id === undefined || row.id === null ? "" : String(row.id);
+        // The fallback id used for mounts is not a substitute for the model's primary key.
+        const deleteKey = detail?.dataSource?.id && primaryKeys.length > 0 ? identity : null;
         return (
           <Space size={4}>
             <Button
@@ -1049,25 +1005,19 @@ export function ObjectTypeDetailScene() {
             >
               {t("knowledgeNetwork.instanceRelatedDataAction")}
             </Button>
-            <Popconfirm
-              cancelText={t("common.cancel")}
-              disabled={!instanceId || !identity || !detail?.dataSource?.id}
-              okButtonProps={{ danger: true }}
-              okText={t("common.delete")}
-              onConfirm={() => void deleteInstance(row)}
-              title={t("knowledgeNetwork.objectTypeInstanceDeleteConfirm")}
+            <Button
+              danger
+              disabled={!deleteKey}
+              icon={<DeleteOutlined />}
+              onClick={() => {
+                if (!deleteKey) return;
+                setInstanceEditorTarget({ mode: "delete", objectTypeId, original: deleteKey });
+              }}
+              size="small"
+              type="link"
             >
-              <Button
-                danger
-                disabled={!instanceId || !identity || !detail?.dataSource?.id}
-                icon={<DeleteOutlined />}
-                loading={deletingInstanceId === instanceId}
-                size="small"
-                type="link"
-              >
-                {t("common.delete")}
-              </Button>
-            </Popconfirm>
+              {t("common.delete")}
+            </Button>
           </Space>
         );
       },
@@ -1274,12 +1224,10 @@ export function ObjectTypeDetailScene() {
     ];
     return [...mediaColumns, instanceActionsColumn];
   }, [
-    deletingInstanceId,
     detail?.dataSource?.id,
     detail?.displayKey,
     detail?.name,
     detail?.primaryKeys,
-    deleteInstance,
     knowledgeNetworkName,
     networkId,
     objectTypeId,
@@ -1978,7 +1926,7 @@ export function ObjectTypeDetailScene() {
                 <Button
                   disabled={!canModifyNetwork}
                   icon={<PlusOutlined />}
-                  onClick={() => setInstanceEditorOpen(true)}
+                  onClick={() => setInstanceEditorTarget({ mode: "create", objectTypeId })}
                   size="small"
                   type="primary"
                 >
@@ -2056,7 +2004,7 @@ export function ObjectTypeDetailScene() {
                 <Button
                   disabled={!canModifyNetwork}
                   icon={<PlusOutlined />}
-                  onClick={() => setInstanceEditorOpen(true)}
+                  onClick={() => setInstanceEditorTarget({ mode: "create", objectTypeId })}
                   type="primary"
                 >
                   {t("knowledgeNetwork.instanceEditorCreate")}
@@ -2103,13 +2051,16 @@ export function ObjectTypeDetailScene() {
                 <Table<Record<string, string | number>>
                   className={styles.previewTable}
                   columns={previewColumns}
-                  dataSource={previewTableRows.map((row, index) => {
-                    const rowIndex = (previewPage - 1) * previewPageSize + index;
-                    return {
-                      ...row,
-                      key: buildSampleRowKey(row, objectTypePrimaryKeys, rowIndex),
-                    };
-                  })}
+                  dataSource={previewTableRows}
+                  rowKey={(row) =>
+                    buildSampleRowKey(
+                      row,
+                      objectTypePrimaryKeys,
+                      objectTypePrimaryKeys.length
+                        ? 0
+                        : (previewPage - 1) * previewPageSize + previewTableRows.indexOf(row),
+                    )
+                  }
                   locale={{
                     emptyText: (
                       <Empty description={t("knowledgeNetwork.objectTypeDataQueryEmpty")} />
@@ -2514,13 +2465,26 @@ export function ObjectTypeDetailScene() {
       />
       <ObjectInstanceEditorModal
         networkId={networkId}
-        onClose={() => setInstanceEditorOpen(false)}
-        onSaved={() => {
-          setInstanceEditorOpen(false);
+        onClose={() => setInstanceEditorTarget(null)}
+        onSaved={(result) => {
+          if (result.action === "delete") {
+            if (!result.eventWarning) {
+              void message.success(t("knowledgeNetwork.objectTypeInstanceDeleted"));
+            }
+            setSearchParams(
+              (current) => {
+                const next = new URLSearchParams(current);
+                next.delete("sampleRow");
+                return next;
+              },
+              { replace: true },
+            );
+          } else {
+            void loadData();
+          }
           setPreviewReloadToken((current) => current + 1);
-          void loadData();
         }}
-        target={instanceEditorOpen ? { mode: "create", objectTypeId } : null}
+        target={instanceEditorTarget}
       />
     </>
   );

@@ -101,7 +101,7 @@ describe("buildDataImportMapping", () => {
       },
     );
 
-    expect(mapping.identityMode).toBe("business");
+    expect(mapping).not.toHaveProperty("identityMode");
     expect(mapping.routingMode).toBe("single");
     expect(mapping.objects).toEqual([
       {
@@ -150,7 +150,7 @@ describe("buildDataImportMapping", () => {
     expect(mapping.objects[0].primaryKeyColumn).toBe("设备编号");
   });
 
-  it("uses a system identity without requiring a business primary key", () => {
+  it("leaves an unmapped business key empty instead of substituting a different column", () => {
     const mapping = buildDataImportMapping(
       preview(),
       { device: false, ignored: true },
@@ -159,11 +159,27 @@ describe("buildDataImportMapping", () => {
           设备名称: "device_name",
         },
       },
-      "system",
     );
 
-    expect(mapping.identityMode).toBe("system");
+    expect(mapping).not.toHaveProperty("identityMode");
     expect(mapping.objects[0].primaryKeyColumn).toBeUndefined();
+  });
+
+  it("requires all composite keys for automatic imports and ignores stale suggested keys", () => {
+    const source = preview();
+    source.objectTypes[0].primaryKeys = ["device_code", "device_name"];
+    source.mapping.objects = [{
+      objectTypeId: "device",
+      objectTypeName: "设备",
+      primaryKeyColumn: "设备名称",
+      fields: [{ sourceColumn: "设备编号", propertyName: "device_code", type: "string" }],
+    }];
+    expect(trustedDataImportMapping(source).objects).toEqual([]);
+    expect(buildDataImportMapping(source, {}, {}).objects[0].primaryKeyColumn).toBe("设备编号");
+    source.mapping.objects[0].fields.push({
+      sourceColumn: "设备名称", propertyName: "device_name", type: "string",
+    });
+    expect(trustedDataImportMapping(source).objects).toHaveLength(1);
   });
 
   it("preserves an explicit wide-row projection strategy", () => {
@@ -176,7 +192,6 @@ describe("buildDataImportMapping", () => {
           设备名称: "device_name",
         },
       },
-      "system",
       "project",
     );
 
@@ -214,7 +229,7 @@ describe("buildDataImportMapping", () => {
       samples: ["active"],
     });
 
-    const mapping = buildDataImportMapping(source, {}, {}, "system");
+    const mapping = buildDataImportMapping(source, {}, {});
 
     expect(mapping.objects.map((item) => item.objectTypeId)).toEqual(["device"]);
     expect(mapping.objects[0]?.fields).toEqual([
@@ -239,7 +254,7 @@ describe("buildDataImportMapping", () => {
       },
     ];
 
-    const mapping = buildDataImportMapping(source, {}, {}, "system");
+    const mapping = buildDataImportMapping(source, {}, {});
 
     expect(mapping.objects.flatMap((item) => item.fields)).toEqual([]);
   });

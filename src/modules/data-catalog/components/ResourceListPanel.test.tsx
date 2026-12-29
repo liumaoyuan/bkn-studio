@@ -361,6 +361,15 @@ describe("ResourceListPanel", () => {
     );
   });
 
+  it("describes the empty schema without implying discovery was skipped", async () => {
+    renderPanel(catalog, vi.fn(), "/data-catalog/catalog/catalog-1?schema=develop");
+
+    expect(await screen.findByText("dataCatalog.catalog.emptyResourcesSchema")).toBeInTheDocument();
+    expect(
+      screen.queryByText("dataCatalog.catalog.emptyResourcesPhysical"),
+    ).not.toBeInTheDocument();
+  });
+
   it("filters resources by the selected schema", async () => {
     renderPanel(catalog, vi.fn(), "/data-catalog/catalog/catalog-1?schema=analytics");
 

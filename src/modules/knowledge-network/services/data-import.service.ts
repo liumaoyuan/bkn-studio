@@ -133,6 +133,7 @@ export type DataImportObjectType = {
   id: string;
   name: string;
   primaryKey?: string;
+  primaryKeys?: string[];
   displayKey?: string;
   properties: Array<{ name: string; displayName: string; type: string }>;
 };
@@ -162,6 +163,11 @@ export type DataImportWriteOptions = {
   overrides?: Record<number, Record<string, unknown>>;
 };
 
+// Older Studio versions sent "replace" even when the user had made no choice.
+function importWriteParams(options?: DataImportWriteOptions) {
+  return options?.writeMode === "replace" ? { ...options, replaceScope: "all" } : options;
+}
+
 export type DataImportLastImport = {
   finishedAt: string;
   writeMode?: DataImportWriteMode;
@@ -187,6 +193,7 @@ export type DataImportPreview = {
 };
 
 export type DataImportObjectReport = {
+  deleted?: number;
   objectTypeId: string;
   objectTypeName: string;
   written: number;
@@ -414,6 +421,7 @@ export async function runDataFileImport(input: {
   form.append("networkId", input.networkId);
   form.append("mapping", JSON.stringify(input.mapping));
   if (input.options?.writeMode) form.append("writeMode", input.options.writeMode);
+  if (input.options?.writeMode === "replace") form.append("replaceScope", "all");
   if (input.options?.watermarkField) form.append("watermarkField", input.options.watermarkField);
   if (input.options?.watermarkValue) form.append("watermarkValue", input.options.watermarkValue);
   form.append("file", input.file, input.file.name);
@@ -442,7 +450,7 @@ export async function runDataImport(input: {
       networkId: input.networkId,
       mapping: input.mapping,
       sheetName: input.sheetName,
-      ...(input.options ?? {}),
+      ...importWriteParams(input.options),
     }),
   });
   return payload.report;
@@ -466,7 +474,7 @@ export async function runDataReportGraphImport(input: {
         graphId: input.graphId,
         recordType: input.recordType,
         mapping: input.mapping,
-        ...(input.options ?? {}),
+        ...importWriteParams(input.options),
       }),
     },
   );
@@ -652,7 +660,7 @@ export async function runMergedDataImport(input: {
       spaceId: input.spaceId,
       networkId: input.networkId,
       sheets: input.sheets,
-      ...(input.options ?? {}),
+      ...importWriteParams(input.options),
     }),
   });
   return {
@@ -885,12 +893,13 @@ export async function runDataConnectionImport(input: {
   mapping: DataImportMapping;
   options?: DataImportWriteOptions;
 }): Promise<DataImportReport> {
+  const { options, ...source } = input;
   const payload = await requestJson<{ ok: boolean; report: DataImportReport }>(
     "/api/copilot/data/connection/import",
     {
       method: "POST",
       headers: { ...withAuthOnly(), "content-type": "application/json" },
-      body: JSON.stringify(input),
+      body: JSON.stringify({ ...source, ...importWriteParams(options) }),
     },
   );
   return payload.report;

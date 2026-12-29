@@ -5,36 +5,34 @@
  * Conditions. See LICENSE for the full text.
  */
 
-import { Alert, Collapse, Form, Input, Modal, Select, Spin } from "antd";
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { Alert, Checkbox, Collapse, Form, Input, Modal, Select, Spin } from "antd";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 
-import { useAppServices } from "@/framework/context/use-app-services";
-import { extractRequestErrorMessage } from "@/framework/request/error-message";
 import { AppButton } from "@/framework/ui/common/AppButton";
 import {
   CodeEditor,
   type CodeEditorLanguage,
 } from "@/modules/execution-factory/components/CodeEditor";
+import { FunctionAiSandbox, type DraftSandboxOptions } from "./FunctionAiSandbox";
 import {
-  generateFunction,
-  generateFunctionStream,
-} from "@/modules/execution-factory/services/function.service";
+  generateFunctionDraft,
+  MAX_FUNCTION_REPAIRS,
+} from "../services/function-ai-draft.service";
 import type { FunctionAiGenerateType } from "@/modules/execution-factory/types/function";
-import {
-  parseFunctionAiContent,
-  type FunctionAiApplyResult,
-} from "@/modules/execution-factory/utils/function-ai-content";
+import type { FunctionAiApplyResult } from "../utils/function-ai-content";
 
 type Metadata = Extract<FunctionAiApplyResult, { type: "metadata" }>;
 
 type FunctionAiGenerateModalProps = {
+  sandbox?: DraftSandboxOptions;
+  onRequestChange?: (query: string) => void;
   generationControls?: (busy: boolean) => ReactNode;
   generationBlocked?: boolean;
   reviewMetadata?: (metadata: Metadata | null) => { error?: string; preview?: ReactNode };
   /** Host-owned localized context prepended to the generation query; omitted by the factory's own entries. */
   aiGenerateContext?: string;
-  /** After applying generated code, infer metadata and fill blank sibling fields. */
+  /** Infer metadata before preview and fill blank sibling fields on Apply. */
   autoFillMetadata?: boolean;
   initialCode?: string;
   mode?: "generate" | "edit";
@@ -50,11 +48,16 @@ type GenerateFormValues = {
 };
 
 type GenerateOutcome = {
-  content: unknown;
-  generateType: FunctionAiGenerateType;
+  result: FunctionAiApplyResult;
+  metadata?: Metadata;
+  metadataUnavailable?: boolean;
+  repairs: number;
+  runtimeRepair: boolean;
 };
 
 export function FunctionAiGenerateModal({
+  sandbox,
+  onRequestChange,
   aiGenerateContext,
   generationControls,
   generationBlocked,
@@ -67,13 +70,15 @@ export function FunctionAiGenerateModal({
   open,
 }: FunctionAiGenerateModalProps) {
   const { t } = useTranslation();
-  const { message } = useAppServices();
   const [form] = Form.useForm<GenerateFormValues>();
-  const [applying, setApplying] = useState(false);
+  const [testing, setTesting] = useState(false);
+  const [testInput, setTestInput] = useState<string>();
+  const [replaceParameters, setReplaceParameters] = useState(false);
+  const [progress, setProgress] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [inferred, setInferred] = useState<Metadata | null>(null);
   const [outcome, setOutcome] = useState<GenerateOutcome | null>(null);
+  const applyResult = outcome?.result;
   const [streamContent, setStreamContent] = useState("");
   const [reasoning, setReasoning] = useState("");
   const [reasoningOpen, setReasoningOpen] = useState(true);
@@ -93,45 +98,31 @@ export function FunctionAiGenerateModal({
     ? "executionFactory.functionAiEdit"
     : "executionFactory.functionAiGenerate";
 
-  const applyResult = useMemo(
-    () => (outcome ? parseFunctionAiContent(outcome.generateType, outcome.content) : null),
-    [outcome],
-  );
+  const review =
+    applyResult?.type === "code" && reviewMetadata ? reviewMetadata(outcome?.metadata ?? null) : null;
+  const busy = testing || submitting;
 
-  useEffect(() => () => abortRef.current?.abort(), []);
-
-  const review = applyResult?.type === "code" && reviewMetadata ? reviewMetadata(inferred) : null;
   useEffect(() => {
     setOutcome(null);
-    setInferred(null);
     setError(null);
-  }, [aiGenerateContext]);
+    setTesting(false);
+    setTestInput(undefined);
+    setSubmitting(false);
+    setProgress("");
+    setStreamContent("");
+    setReasoning("");
+    return () => {
+      abortRef.current?.abort();
+      abortRef.current = null;
+    };
+  }, [aiGenerateContext, initialCode, open]);
 
-  // Show streaming code while generating and the final result afterward; metadata is JSON and functions are Python.
-  const resultLanguage: CodeEditorLanguage =
-    outcome && outcome.generateType === "metadata_param_generator" ? "json" : "python";
-
-  const resultText = useMemo(() => {
-    if (submitting) {
-      return streamContent;
-    }
-    if (!outcome) {
-      return "";
-    }
-    if (typeof outcome.content !== "string") {
-      return JSON.stringify(outcome.content, null, 2);
-    }
-    if (resultLanguage !== "json") {
-      return outcome.content;
-    }
-
-    // Metadata results are sometimes JSON wrapped in a string and are easier to read after parsing.
-    try {
-      return JSON.stringify(JSON.parse(outcome.content), null, 2);
-    } catch {
-      return outcome.content;
-    }
-  }, [outcome, resultLanguage, streamContent, submitting]);
+  const resultLanguage: CodeEditorLanguage = applyResult?.type === "metadata" ? "json" : "python";
+  const resultText = submitting
+    ? streamContent
+    : applyResult?.type === "code"
+      ? applyResult.code
+      : JSON.stringify(applyResult, null, 2);
 
   // Reasoning content is appended as a stream; without following it, the container stays at the top and looks stuck.
   useEffect(() => {
@@ -148,11 +139,6 @@ export function FunctionAiGenerateModal({
       abortRef.current?.abort();
       abortRef.current = null;
       form.resetFields();
-      setApplying(false);
-      setError(null);
-      setOutcome(null);
-      setStreamContent("");
-      setReasoning("");
       // The next opening has new reasoning content, so reset the follow state too.
       reasoningStickRef.current = true;
       return;
@@ -164,150 +150,143 @@ export function FunctionAiGenerateModal({
     });
   }, [form, initialCode, open]);
 
-  const handleGenerate = async () => {
+  const handleGenerate = async (runtimeIssue?: string) => {
+    if (abortRef.current) return;
+    const controller = new AbortController();
+    abortRef.current = controller;
+    const { signal } = controller;
     setSubmitting(true);
-    setInferred(null);
+    if (!runtimeIssue) setTestInput(undefined);
+    setReplaceParameters(false);
     setError(null);
     setOutcome(null);
     setStreamContent("");
     setReasoning("");
-    setReasoningOpen(true);
+    setReasoningOpen(!runtimeIssue);
     contentStartedRef.current = false;
-    // The same modal can generate another round. If the user scrolled up previously, stick remains
-    // false and the next round never follows unless reset. setReasoning("") unmounts and rebuilds
-    // the container, so onScroll does not fire and cannot recover it.
     reasoningStickRef.current = true;
 
     try {
       const values = await form.validateFields();
-      const input = {
-        aiGenerateContext,
-        code: values.type === "metadata_param_generator" ? values.code : undefined,
-        editCode: editingCode ? initialCode : undefined,
-        query: values.query,
-        type: values.type,
-      };
-
-      let generateResult;
-      if (values.type === "python_function_generator") {
-        const controller = new AbortController();
-        abortRef.current = controller;
-        generateResult = await generateFunctionStream(
-          input,
-          {
-            onContentDelta: (delta) => {
-              // Collapse reasoning once code starts to give code the space; users can still expand it manually.
-              if (!contentStartedRef.current) {
-                contentStartedRef.current = true;
-                setReasoningOpen(false);
-              }
-              setStreamContent((prev) => prev + delta);
-            },
-            onReasoningDelta: (delta) => {
-              setReasoning((prev) => prev + delta);
-            },
-          },
-          controller.signal,
-        );
-        if (reviewMetadata) {
-          const code = parseFunctionAiContent(
-            values.type,
-            generateResult.content ?? generateResult,
-          );
-          if (code?.type === "code") {
-            setReasoningOpen(false);
-            const result = await generateFunction({
-              code: code.code,
-              type: "metadata_param_generator",
-            });
-            controller.signal.throwIfAborted();
-            const metadata = parseFunctionAiContent(
-              "metadata_param_generator",
-              result.content ?? result,
-            );
-            if (metadata?.type === "metadata") setInferred(metadata);
+      signal.throwIfAborted();
+      const manual = values.type === "metadata_param_generator";
+      const draft = await generateFunctionDraft({
+        input: {
+          aiGenerateContext,
+          code: manual ? values.code : undefined,
+          editCode: editingCode ? initialCode : undefined,
+          query: values.query,
+          type: values.type,
+        },
+        runtimeFailure: runtimeIssue && applyResult?.type === "code"
+          ? { issue: runtimeIssue, previous: applyResult.code }
+          : undefined,
+        inferMetadata: Boolean(reviewMetadata || autoFillMetadata),
+        review: reviewMetadata ? (metadata) => reviewMetadata(metadata).error : undefined,
+        signal,
+        onProgress: (attempt, stage) => {
+          if (signal.aborted) return;
+          if (stage === "code") {
+            setStreamContent("");
+            setReasoning("");
           }
-        }
-      } else {
-        generateResult = await generateFunction(input);
-      }
-
-      setOutcome({
-        content: generateResult.content ?? generateResult,
-        generateType: values.type,
+          setProgress(
+            attempt
+              ? t("executionFactory.functionAiRepairing", { attempt, max: MAX_FUNCTION_REPAIRS })
+              : t(stage === "metadata"
+                  ? "executionFactory.functionAiMetadataAutofilling"
+                  : "executionFactory.functionAiGenerateThinking"),
+          );
+        },
+        stream: {
+          onContentDelta: (delta) => {
+            if (signal.aborted) return;
+            if (!contentStartedRef.current) {
+              contentStartedRef.current = true;
+              setReasoningOpen(false);
+            }
+            setStreamContent((prev) => prev + delta);
+          },
+          onReasoningDelta: (delta) => {
+            if (!signal.aborted) setReasoning((prev) => prev + delta);
+          },
+        },
       });
-    } catch (caughtError) {
-      if (caughtError instanceof DOMException && caughtError.name === "AbortError") {
+      signal.throwIfAborted();
+      if ("problem" in draft) {
+        const notices = {
+          code: "executionFactory.functionAiClarify",
+          metadata: "executionFactory.functionAiCheckParams",
+          mapping: "knowledgeNetwork.functionAiInvalidLogic",
+          source: "executionFactory.functionAiCheckSource",
+        };
+        setReasoning("");
+        setError(t(notices[draft.problem]));
         return;
       }
-      setError(extractRequestErrorMessage(caughtError));
+      setOutcome({
+        result: manual && draft.metadata ? draft.metadata : { type: "code", code: draft.code },
+        metadata: draft.metadata,
+        repairs: draft.repairs,
+        metadataUnavailable: draft.metadataUnavailable,
+        runtimeRepair: Boolean(runtimeIssue),
+      });
+    } catch (error) {
+      if (!signal.aborted && !(error && typeof error === "object" && "errorFields" in error)) {
+        setReasoning("");
+        setError(t("executionFactory.functionAiUnavailable"));
+      }
     } finally {
-      abortRef.current = null;
-      setSubmitting(false);
-      setStreamContent("");
+      if (abortRef.current === controller) {
+        abortRef.current = null;
+        setSubmitting(false);
+        setStreamContent("");
+        setProgress("");
+      }
     }
   };
 
-  const handleApply = async () => {
-    if (!applyResult || applying) {
-      return;
-    }
-
-    if (review) {
-      if (review.error || !inferred) return;
-      onApply?.(applyResult);
-      onApply?.({ ...inferred, fillMode: "reviewed-parameters" });
-      onClose();
-      return;
-    }
-    if (applyResult.type !== "code" || !autoFillMetadata) {
-      onApply?.(applyResult);
-      onClose();
-      return;
-    }
-
-    setApplying(true);
-    // Apply the code first so a metadata failure still leaves the generated function usable.
+  const handleApply = () => {
+    if (!applyResult || busy || review?.error) return;
     onApply?.(applyResult);
-    try {
-      const generated = await generateFunction({
-        code: applyResult.code,
-        type: "metadata_param_generator",
-      });
-      const metadata = parseFunctionAiContent(
-        "metadata_param_generator",
-        generated.content ?? generated,
+    if (applyResult.type === "code" && outcome?.metadata) {
+      const metadata = outcome.metadata;
+      onApply?.(
+        reviewMetadata || replaceParameters
+          ? {
+              ...metadata,
+              inputs: metadata.inputs ?? [],
+              outputs: metadata.outputs ?? [],
+              fillMode: "reviewed-parameters",
+            }
+          : { ...metadata, fillMode: "empty-only" },
       );
-
-      if (metadata?.type === "metadata") {
-        onApply?.({ ...metadata, fillMode: "empty-only" });
-      }
-    } catch {
-      void message.warning(t("executionFactory.functionAiMetadataAutofillFailed"));
-    } finally {
-      setApplying(false);
-      onClose();
     }
+    onClose();
   };
 
   return (
     <Modal
       destroyOnHidden
       footer={null}
-      onCancel={applying ? undefined : onClose}
+      onCancel={onClose}
       open={open}
       title={t(`${modalKey}Title`)}
       width={760}
     >
-      <Form form={form} layout="vertical">
+      <Form
+        form={form}
+        layout="vertical"
+        onValuesChange={(changed: Partial<GenerateFormValues>) => {
+          setOutcome(null);
+          setReasoning("");
+          setError(null);
+          if ("query" in changed) onRequestChange?.(changed.query ?? "");
+        }}
+      >
         <Form.Item label={t(`${modalKey}Type`)} name="type">
           <Select
-            disabled={submitting || applying}
-            onChange={() => {
-              setOutcome(null);
-              setReasoning("");
-              setError(null);
-            }}
+            disabled={busy}
             options={(
               ["python_function_generator", "metadata_param_generator"] as FunctionAiGenerateType[]
             ).map((type) => ({
@@ -320,14 +299,18 @@ export function FunctionAiGenerateModal({
           />
         </Form.Item>
         {generateType === "python_function_generator" &&
-          generationControls?.(submitting || applying)}
+          generationControls?.(busy)}
         {generateType === "python_function_generator" ? (
           <Form.Item
             label={t(`${modalKey}Query`)}
             name="query"
             rules={[{ required: true, whitespace: true, message: t("common.required") }]}
           >
-            <Input.TextArea placeholder={t(`${modalKey}QueryPlaceholder`)} rows={4} />
+            <Input.TextArea
+              disabled={busy}
+              placeholder={t(`${modalKey}QueryPlaceholder`)}
+              rows={4}
+            />
           </Form.Item>
         ) : (
           <Form.Item
@@ -335,7 +318,7 @@ export function FunctionAiGenerateModal({
             name="code"
             rules={[{ required: true, message: t("common.required") }]}
           >
-            <CodeEditor height={220} language="python" />
+            <CodeEditor height={220} language="python" readOnly={busy} />
           </Form.Item>
         )}
       </Form>
@@ -347,11 +330,11 @@ export function FunctionAiGenerateModal({
           type="warning"
         />
       ) : null}
-      {submitting && !streamContent ? (
-        <div style={{ alignItems: "center", display: "flex", gap: 8, marginBottom: 12 }}>
+      {submitting && progress ? (
+        <div role="status" style={{ alignItems: "center", display: "flex", gap: 8, marginBottom: 12 }}>
           <Spin size="small" />
           <span style={{ color: "var(--color-text-secondary)", fontSize: 13 }}>
-            {t("executionFactory.functionAiGenerateThinking")}
+            {progress}
           </span>
         </div>
       ) : null}
@@ -393,8 +376,17 @@ export function FunctionAiGenerateModal({
           style={{ marginBottom: 12 }}
         />
       ) : null}
-      {error ? <Alert message={error} showIcon style={{ marginBottom: 16 }} type="error" /> : null}
-      {streamContent || outcome ? (
+      {error ? <Alert message={error} showIcon style={{ marginBottom: 16 }} type="warning" /> : null}
+      {outcome?.repairs ? (
+        <Alert
+          type="info"
+          showIcon
+          message={t(outcome.runtimeRepair
+            ? "executionFactory.functionAiRuntimeRepaired"
+            : "executionFactory.functionAiRepaired")}
+        />
+      ) : null}
+      {outcome || /^(?:from |import |@|def |class )/m.test(streamContent) ? (
         <div style={{ marginBottom: 16 }}>
           <div style={{ color: "var(--color-text-secondary)", fontSize: 13, marginBottom: 6 }}>
             {submitting ? t(`${actionKey}Streaming`) : t(`${actionKey}ResultTitle`)}
@@ -409,32 +401,62 @@ export function FunctionAiGenerateModal({
         </div>
       ) : null}
       {review?.preview}
-      {review?.error && (
-        <Alert type="error" showIcon message={review.error} style={{ marginBottom: 16 }} />
+      {editing && applyResult?.type === "code" && outcome?.metadata && !review && (
+        <Checkbox
+          checked={replaceParameters}
+          disabled={busy}
+          style={{ marginBottom: 12 }}
+          onChange={(event) => setReplaceParameters(event.target.checked)}
+        >
+          {t("executionFactory.functionAiReplaceParameters")}
+        </Checkbox>
       )}
-      {outcome && !applyResult ? (
+      {applyResult?.type === "code" && outcome?.metadata && !review && (
+        <Collapse
+          style={{ marginBottom: 16 }}
+          items={[{
+            key: "parameters",
+            label: t("executionFactory.functionAiParameterPreview"),
+            children: (
+              <pre style={{ maxHeight: 180, overflow: "auto" }}>
+                {JSON.stringify({
+                  inputs: outcome.metadata.inputs ?? [],
+                  outputs: outcome.metadata.outputs ?? [],
+                }, null, 2)}
+              </pre>
+            ),
+          }]}
+        />
+      )}
+      {outcome?.metadataUnavailable ? (
         <Alert
-          message={t("executionFactory.functionAiGenerateUnusable")}
+          message={t("executionFactory.functionAiCodeOnly")}
           showIcon
           style={{ marginBottom: 16 }}
           type="warning"
         />
       ) : null}
-      {applying ? (
-        <div style={{ alignItems: "center", display: "flex", gap: 8, marginBottom: 12 }}>
-          <Spin size="small" />
-          <span style={{ color: "var(--color-text-secondary)", fontSize: 13 }}>
-            {t("executionFactory.functionAiMetadataAutofilling")}
-          </span>
-        </div>
+      {sandbox && applyResult?.type === "code" && outcome?.metadata ? (
+        <FunctionAiSandbox
+          {...sandbox}
+          code={applyResult.code}
+          metadata={outcome.metadata}
+          initialInput={testInput}
+          singleOutput={Boolean(reviewMetadata)}
+          onBusy={setTesting}
+          onRepair={(issue, input) => {
+            setTestInput(input);
+            void handleGenerate(issue);
+          }}
+        />
       ) : null}
       <div style={{ display: "flex", gap: 12, justifyContent: "flex-end" }}>
-        <AppButton disabled={applying} onClick={onClose}>
+        <AppButton onClick={onClose}>
           {t("common.cancel")}
         </AppButton>
         <AppButton
           disabled={
-            applying ||
+            testing ||
             missingCode ||
             (generateType === "python_function_generator" && generationBlocked)
           }
@@ -448,8 +470,7 @@ export function FunctionAiGenerateModal({
         </AppButton>
         {applyResult ? (
           <AppButton
-            disabled={Boolean(review?.error)}
-            loading={applying}
+            disabled={busy || Boolean(review?.error)}
             onClick={() => {
               void handleApply();
             }}

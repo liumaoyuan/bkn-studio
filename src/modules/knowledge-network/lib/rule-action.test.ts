@@ -10,7 +10,7 @@ import { describe, expect, it } from "vitest";
 import {
   emptyRuleAction,
   isRuleActionValueEmpty,
-  branchPropertySources,
+  branchRelatedScopes,
   ruleActionSummary,
   ruleBranchActionKinds,
   ruleBranchSubjects,
@@ -123,33 +123,42 @@ describe("rule-action", () => {
     expect(validate()).toBe("knowledgeNetwork.fixedLegacy");
   });
 
-  it("keeps only fields from the current branch, including the direction of a related field", () => {
-    const condition = root(subjectLeaf(), root(relatedLeaf(), subjectLeaf()));
-    const sources = Array.from(branchPropertySources(condition).values());
-    expect(sources).toEqual([
-      { kind: "instance_property", property: "amount" },
-      {
-        kind: "instance_property",
-        property: "overdue",
-        scope: { object_type_id: "ot2", relation_type_id: "rel1", relation_direction: "forward" },
-      },
-    ]);
+  it("allows untested data properties and keeps each related source on its own branch path", () => {
+    const condition = root(subjectLeaf(), root(relatedLeaf(), relatedLeaf()));
+    const scope = {
+      object_type_id: "ot2",
+      relation_type_id: "rel1",
+      relation_direction: "forward" as const,
+    };
+    expect([...branchRelatedScopes(condition).values()]).toEqual([scope]);
     const action: RuleAction = {
       kind: "execute_operation",
       targetType: "action_type",
       actionTypeId: "builtin:create_instance:ot1",
       parameters: [
-        { name: "amount", value: sources[0] },
-        { name: "status", value: sources[1] },
+        { name: "amount", value: { kind: "instance_property", property: "invoice_amount", scope } },
+        { name: "status", value: { kind: "instance_property", property: "status" } },
       ],
     };
     expect(validateRuleBranches([branch(action, condition)], context)).toBeNull();
-    expect(validateRuleBranches([branch(action)], context)).toBe(
+    expect(validateRuleBranches([branch(action, condition), branch(action)], context)).toBe(
       "knowledgeNetwork.fixedBranchFieldInvalid",
     );
-    action.parameters[1].value = { kind: "instance_property", property: "status" };
+    action.parameters[0].value = {
+      kind: "instance_property",
+      property: "invoice_amount",
+      scope: { ...scope, relation_direction: "backward" },
+    };
     expect(validateRuleBranches([branch(action, condition)], context)).toBe(
       "knowledgeNetwork.fixedBranchFieldInvalid",
+    );
+    action.parameters[0].value = { kind: "instance_property", property: "amount", scope };
+    expect(validateRuleBranches([branch(action, condition)], context)).toBe(
+      "knowledgeNetwork.ruleActionValuePropertyInvalid",
+    );
+    action.parameters[0].value = { kind: "instance_property", property: "invoice_amount" };
+    expect(validateRuleBranches([branch(action, condition)], context)).toBe(
+      "knowledgeNetwork.ruleActionValuePropertyInvalid",
     );
   });
 

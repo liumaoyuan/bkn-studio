@@ -110,14 +110,8 @@ export const objecttypePart = {
   objectTypeDataQueryAction: "Query",
   objectTypeDataQueryCollapse: "Collapse",
   objectTypeDataQueryEmpty: "No sample data available.",
-  objectTypeInstanceDeleteConfirm:
-    "Delete this object instance? Its manual mounts will also be removed; the source ingestion records will be retained.",
-  objectTypeInstanceDeleted: "Object instance deleted",
+  objectTypeInstanceDeleted: "Record deleted from the bound data source",
   objectTypeGeneratedInstanceId: "System instance ID (generated)",
-  objectTypeInstanceDeletedMediaWarning:
-    "The object instance was deleted, but some media evidence could not be cleaned up: {{error}}",
-  objectTypeInstanceDeleteUnavailable:
-    "This instance lacks deletion identity information or a data resource",
   objectTypeDataQueryResourceName: "Object type",
   objectTypeDataQuerySampleCount: "{{count}} sample rows",
   objectTypeDataQuerySampleCount_one: "{{count}} sample row",

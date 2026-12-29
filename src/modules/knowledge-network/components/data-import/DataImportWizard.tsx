@@ -70,6 +70,8 @@ import {
 import {
   availableSourceFields,
   buildDataImportMapping,
+  importPrimaryKeys,
+  requiredImportKeys,
   suggestImportPropertyName,
   trustedDataImportMapping,
 } from "@/modules/knowledge-network/components/data-import/data-import-mapping";
@@ -258,7 +260,7 @@ export function DataImportWizard({
   const [mappingPreview, setMappingPreview] = useState<MappingPreviewState | null>(null);
   const [mappingPreviewLoading, setMappingPreviewLoading] = useState(false);
   const [mappingPreviewError, setMappingPreviewError] = useState("");
-  const [writeMode, setWriteMode] = useState<DataImportWriteMode>("replace");
+  const [writeMode, setWriteMode] = useState<DataImportWriteMode>("upsert");
   const [watermarkField, setWatermarkField] = useState("");
   const [watermarkCandidates, setWatermarkCandidates] = useState<string[]>([]);
   const [lastImport, setLastImport] = useState<DataImportLastImport | null>(null);
@@ -284,7 +286,6 @@ export function DataImportWizard({
   const [savingRelationId, setSavingRelationId] = useState("");
   const [autoCreateRelationProperty, setAutoCreateRelationProperty] = useState(true);
   const [propertyNotice, setPropertyNotice] = useState("");
-  const [identityMode, setIdentityMode] = useState<"system" | "business">("system");
   const [preflightOpen, setPreflightOpen] = useState(false);
   const [rowEditorOpen, setRowEditorOpen] = useState(false);
   const [rowEditorLoading, setRowEditorLoading] = useState(false);
@@ -358,11 +359,10 @@ export function DataImportWizard({
     setBatchContextLoadingKeys({});
     setRoutingMode("single");
     setPropertyNames({});
-    setWriteMode("replace");
+    setWriteMode("upsert");
     setWatermarkField("");
     setWatermarkCandidates([]);
     setLastImport(null);
-    setIdentityMode("system");
     setRelationMappings([]);
     setRelationDraft({});
     setEntityContextDrafts({});
@@ -593,6 +593,7 @@ export function DataImportWizard({
     setExcluded(nextExcluded);
     setPropertyNames(nextPropertyNames);
     setRoutingMode(source.mapping.routingMode ?? "single");
+    setWriteMode("upsert");
     setStep(1);
   };
 
@@ -694,7 +695,6 @@ export function DataImportWizard({
     [excluded, preview?.objectTypes],
   );
 
-  const singleObjectType = selectedObjectTypes.length === 1 ? selectedObjectTypes[0] : null;
   const contextCandidatesByObjectType = useMemo(() => {
     const result = new Map<string, DataImportContextRelationCandidate[]>();
     for (const objectType of selectedObjectTypes) {
@@ -860,7 +860,7 @@ export function DataImportWizard({
 
   const buildMapping = (source: DataImportPreview): DataImportMapping => {
     return applyEntityContextMappings(
-      buildDataImportMapping(source, excluded, propertyNames, identityMode, routingMode),
+      buildDataImportMapping(source, excluded, propertyNames, routingMode),
       entityContexts,
     );
   };
@@ -870,7 +870,7 @@ export function DataImportWizard({
       return undefined;
     }
     const mapping = applyEntityContextMappings(
-      buildDataImportMapping(preview, excluded, propertyNames, identityMode, routingMode),
+      buildDataImportMapping(preview, excluded, propertyNames, routingMode),
       entityContexts,
     );
     if (mapping.objects.length === 0 || mapping.objects.every((item) => item.fields.length === 0)) {
@@ -963,7 +963,6 @@ export function DataImportWizard({
     entityContexts,
     excluded,
     file,
-    identityMode,
     networkId,
     preview,
     propertyNames,
@@ -1045,16 +1044,12 @@ export function DataImportWizard({
           }),
         );
       }
-      if (
-        identityMode === "business" &&
-        objectType?.primaryKey &&
-        !objectMapping.primaryKeyColumn
-      ) {
-        mappingErrors.push(
-          t("knowledgeNetwork.dataImportPrimaryKeyRequired", {
-            property: objectType.primaryKey,
-          }),
-        );
+      for (const key of objectType ? requiredImportKeys(objectType) : []) {
+        if (!targets.includes(key)) {
+          mappingErrors.push(
+            t("knowledgeNetwork.dataImportPrimaryKeyRequired", { property: key }),
+          );
+        }
       }
     }
     if (mappingErrors.length > 0) {
@@ -1347,7 +1342,7 @@ export function DataImportWizard({
                 tableId: table?.id,
                 networkId,
                 mapping: { ...mapping, objects: mapped },
-                options: { writeMode },
+                options: { writeMode: "upsert" },
               });
               results.push({
                 sheet: label,
@@ -1512,7 +1507,7 @@ export function DataImportWizard({
           const [datasetId, tableId] = row.id.split("::");
           return { datasetId, tableId, label: row.name };
         }),
-        options: { writeMode: "replace" },
+        options: { writeMode: "upsert" },
       });
       const written = merged.report.objects.reduce((total, item) => total + item.written, 0);
       const failed = merged.report.objects.reduce((total, item) => total + item.failed, 0);
@@ -1736,7 +1731,7 @@ export function DataImportWizard({
           tableId: item.table.id,
           networkId,
           mapping: applyEntityContextMappings(item.mapping, contexts),
-          options: { writeMode },
+          options: { writeMode: "upsert" },
         });
         results.push({
           sheet: item.table.displayName,
@@ -2035,11 +2030,12 @@ export function DataImportWizard({
       const mappedCount = sourceFields.filter((field) =>
         Boolean(propertyNames[objectType.id]?.[field.name]?.trim()),
       ).length;
-      const primaryKeyColumn = objectType.primaryKey
-        ? sourceFields.find(
-            (field) => propertyNames[objectType.id]?.[field.name]?.trim() === objectType.primaryKey,
-          )?.name
-        : undefined;
+      const keyColumns = importPrimaryKeys(objectType).map((key) => ({
+        key,
+        column: sourceFields.find(
+          (field) => propertyNames[objectType.id]?.[field.name]?.trim() === key,
+        )?.name,
+      }));
       const columns = [
         {
           key: "sourceColumn",
@@ -2111,21 +2107,17 @@ export function DataImportWizard({
             <span className={styles.metaText}>
               {t("knowledgeNetwork.dataImportFieldCount", { count: mappedCount })}
             </span>
-            {identityMode === "system" ? (
-              <Tag color="green">{t("knowledgeNetwork.dataImportIdentitySystem")}</Tag>
-            ) : primaryKeyColumn ? (
-              <Tag color="blue">
-                {t("knowledgeNetwork.dataImportPrimaryKey", {
-                  column: primaryKeyColumn,
-                })}
-              </Tag>
-            ) : objectType.primaryKey ? (
-              <Tag color="orange">
-                {t("knowledgeNetwork.dataImportPrimaryKeyMissing", {
-                  property: objectType.primaryKey,
-                })}
-              </Tag>
-            ) : null}
+            {keyColumns.map(({ key, column }) =>
+              column ? (
+                <Tag color="blue" key={key}>
+                  {t("knowledgeNetwork.dataImportPrimaryKey", { column })}
+                </Tag>
+              ) : requiredImportKeys(objectType).includes(key) ? (
+                <Tag color="orange" key={key}>
+                  {t("knowledgeNetwork.dataImportPrimaryKeyMissing", { property: key })}
+                </Tag>
+              ) : null,
+            )}
           </div>
         ),
         children: (
@@ -2140,7 +2132,7 @@ export function DataImportWizard({
         ),
       };
     });
-  }, [identityMode, preview, propertyNames, selectedObjectTypes, sourceFields, t]);
+  }, [preview, propertyNames, selectedObjectTypes, sourceFields, t]);
 
   const mappingPreviewRows = useMemo(() => {
     if (!mappingPreview) return [];
@@ -2170,6 +2162,7 @@ export function DataImportWizard({
     () => [
       {
         dataIndex: "__objectType",
+        ellipsis: true,
         key: "__objectType",
         title: t("knowledgeNetwork.dataImportPreviewObjectType"),
         width: 180,
@@ -2229,6 +2222,14 @@ export function DataImportWizard({
         title: t("knowledgeNetwork.dataImportObjectType"),
       },
       {
+        dataIndex: "deleted",
+        key: "deleted",
+        title: t("knowledgeNetwork.dataImportDeleted"),
+        width: 90,
+        hidden: report?.writeMode !== "replace",
+        render: (count?: number) => count ?? "--",
+      },
+      {
         dataIndex: "written",
         key: "written",
         title: t("knowledgeNetwork.dataImportWritten"),
@@ -2257,7 +2258,7 @@ export function DataImportWizard({
         title: t("knowledgeNetwork.dataImportError"),
       },
     ],
-    [t],
+    [report?.writeMode, t],
   );
 
   const steps = [
@@ -2731,21 +2732,6 @@ export function DataImportWizard({
               {t("knowledgeNetwork.dataImportStatsSkipped", { count: stats?.skipped ?? 0 })}
             </Tag>
           </div>
-          {preview.warnings.length > 0 ? (
-            <Alert
-              className={styles.alert}
-              description={
-                <ul className={styles.issueList}>
-                  {preview.warnings.slice(0, 5).map((warning) => (
-                    <li key={warning}>{warning}</li>
-                  ))}
-                </ul>
-              }
-              message={t("knowledgeNetwork.dataImportWarnings")}
-              showIcon
-              type="warning"
-            />
-          ) : null}
           {routingMode === "project" && routedTypeCount > 1 ? (
             <Alert
               className={styles.alert}
@@ -2789,12 +2775,20 @@ export function DataImportWizard({
             <Select
               onChange={(value) => setWriteMode(value)}
               options={[
-                { value: "replace", label: t("knowledgeNetwork.dataImportWriteModeReplace") },
                 { value: "upsert", label: t("knowledgeNetwork.dataImportWriteModeUpsert") },
+                { value: "replace", label: t("knowledgeNetwork.dataImportWriteModeReplace") },
               ]}
-              style={{ width: 280 }}
+              style={{ width: 360, maxWidth: "100%" }}
               value={writeMode}
             />
+            {writeMode === "replace" ? (
+              <Alert
+                className={styles.alert}
+                message={t("knowledgeNetwork.dataImportReplaceWarning")}
+                showIcon
+                type="warning"
+              />
+            ) : null}
             {writeMode === "upsert" ? (
               <span style={{ marginLeft: 12 }}>
                 {t("knowledgeNetwork.dataImportWatermark")}
@@ -3105,31 +3099,6 @@ export function DataImportWizard({
               })}
             </div>
           ) : null}
-          <div className={styles.field}>
-            <span className={styles.label}>{t("knowledgeNetwork.dataImportIdentityStrategy")}</span>
-            <Radio.Group
-              onChange={(event) => setIdentityMode(event.target.value as "system" | "business")}
-              options={[
-                {
-                  label: t("knowledgeNetwork.dataImportIdentitySystemOption"),
-                  value: "system",
-                },
-                {
-                  disabled: !singleObjectType?.primaryKey,
-                  label: t("knowledgeNetwork.dataImportIdentityBusinessOption"),
-                  value: "business",
-                },
-              ]}
-              value={identityMode}
-            />
-            <span className={styles.metaText}>
-              {t(
-                identityMode === "system"
-                  ? "knowledgeNetwork.dataImportIdentitySystemHint"
-                  : "knowledgeNetwork.dataImportIdentityBusinessHint",
-              )}
-            </span>
-          </div>
           <Collapse
             defaultActiveKey={selectedObjectTypes.map((item) => item.id)}
             items={mappingItems}
@@ -3145,12 +3114,17 @@ export function DataImportWizard({
               <Alert message={mappingPreviewError} showIcon type="error" />
             ) : mappingPreviewRows.length > 0 ? (
               <Table
+                className={styles.previewTable}
                 columns={mappingPreviewColumns}
                 dataSource={mappingPreviewRows}
                 pagination={false}
                 rowKey="__key"
-                scroll={{ x: Math.max(520, mappingPreviewColumns.length * 150) }}
+                scroll={{
+                  x: mappingPreviewColumns.reduce((width, column) => width + column.width, 0),
+                  y: "min(40vh, 320px)",
+                }}
                 size="small"
+                tableLayout="fixed"
               />
             ) : !mappingPreviewLoading ? (
               <Empty
@@ -3159,12 +3133,12 @@ export function DataImportWizard({
               />
             ) : null}
           </div>
-          {preview.issues.length > 0 ? (
+          {mappingPreview && mappingPreview.issues.length > 0 ? (
             <Alert
               className={styles.alert}
               description={
                 <ul className={styles.issueList}>
-                  {preview.issues.slice(0, 5).map((issue, index) => (
+                  {mappingPreview.issues.slice(0, 5).map((issue, index) => (
                     <li key={`${issue.row}-${index}`}>
                       {t("knowledgeNetwork.dataImportIssueRow", { row: issue.row })} {issue.message}
                     </li>
@@ -3213,6 +3187,7 @@ export function DataImportWizard({
       {step === 2 && report ? (
         <div className={styles.body}>
           <Alert
+            description={report.error}
             message={
               report.ok
                 ? t("knowledgeNetwork.dataImportReportOk", {
@@ -3237,7 +3212,7 @@ export function DataImportWizard({
             <Alert
               className={styles.alert}
               message={t("knowledgeNetwork.dataImportRoutingSummary", {
-                assigned: report.routing.assigned,
+                written: report.objects.reduce((sum, item) => sum + item.written, 0),
                 deduped: report.routing.deduped ?? 0,
                 skipped: report.routing.skipped,
                 total: report.routing.total,

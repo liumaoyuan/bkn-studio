@@ -12,10 +12,13 @@ import { RuleFormDrawer } from "@/modules/knowledge-network/components/rule/Rule
 import { updateKnowledgeNetworkRule } from "@/modules/knowledge-network/services/rule.service";
 import type { KnowledgeNetworkRule } from "@/modules/knowledge-network/types/rule";
 
-vi.mock("react-i18next", () => ({
-  initReactI18next: { type: "3rdParty", init: vi.fn() },
-  useTranslation: () => ({ t: (key: string) => key }),
-}));
+vi.mock("react-i18next", () => {
+  const t = (key: string) => key;
+  return {
+    initReactI18next: { type: "3rdParty", init: vi.fn() },
+    useTranslation: () => ({ t }),
+  };
+});
 
 vi.mock("@/framework/context/use-app-services", () => ({
   useAppServices: () => ({
@@ -156,6 +159,19 @@ const RULE_WITH_RELATED_CONDITION: KnowledgeNetworkRule = {
 };
 
 describe("RuleFormDrawer", () => {
+  it("leaves existing instances unchecked and resets the choice on reopen", async () => {
+    const props = { networkId: "kn-1", onClose: vi.fn(), onSaved: vi.fn() };
+    const { rerender } = render(<RuleFormDrawer {...props} open />);
+    const option = () =>
+      screen.getByRole<HTMLInputElement>("checkbox", { name: "knowledgeNetwork.ruleTriggerExisting" });
+    expect(option().checked).toBe(false);
+    fireEvent.click(option());
+    expect(option().checked).toBe(true);
+    rerender(<RuleFormDrawer {...props} open={false} />);
+    rerender(<RuleFormDrawer {...props} open />);
+    await waitFor(() => expect(option().checked).toBe(false));
+  });
+
   it("saves the branches without any trigger conditions", async () => {
     render(
       <RuleFormDrawer
@@ -168,6 +184,7 @@ describe("RuleFormDrawer", () => {
     );
 
     expect(screen.queryByText("knowledgeNetwork.ruleTriggerConditionsLabel")).toBeNull();
+    expect(screen.queryByText("knowledgeNetwork.ruleTriggerExisting")).toBeNull();
 
     await screen.findByText("knowledgeNetwork.fixedDeleteInfo");
     fireEvent.click(screen.getByText("common.save"));

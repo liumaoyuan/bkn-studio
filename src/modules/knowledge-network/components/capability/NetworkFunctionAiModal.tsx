@@ -6,7 +6,7 @@
  */
 
 import { Alert, Form, Select, Space, Typography } from "antd";
-import { useEffect, useState, type ComponentProps } from "react";
+import { useEffect, useMemo, useState, type ComponentProps } from "react";
 import { useTranslation } from "react-i18next";
 
 import { FunctionAiGenerateModal } from "@/modules/execution-factory/components/FunctionAiGenerateModal";
@@ -18,7 +18,49 @@ import { listKnowledgeNetworkRelationTypes } from "../../services/relation-type.
 import type { ObjectTypeDetail } from "../../types/object-type";
 
 type Props = ComponentProps<typeof FunctionAiGenerateModal> & { networkId: string };
-type Option = { label: string; value: string };
+type Option = { name: string; label: string; value: string };
+
+// Prefer the longest name at each position (订单行 before 订单). Never assume
+// which object owns a logical property when multiple subjects are mentioned.
+export function matchFunctionObjects(query: string, catalog: Option[], logic: boolean) {
+  let remaining = query.toLowerCase();
+  const matches = new Set<string>();
+  const names = catalog.flatMap(({ name, value }) =>
+    [name, value].map((word) => ({ word: word.toLowerCase().trim(), value })),
+  );
+  for (const { word, value } of names.sort((a, b) => b.word.length - a.word.length)) {
+    if (word.length < 2 || !remaining.includes(word)) continue;
+    if (/^[\w-]+$/.test(word) && !remaining.split(/[^\w-]+/).includes(word)) continue;
+    matches.add(value);
+    remaining = remaining.replaceAll(word, " ");
+  }
+  if (logic && matches.size !== 1) return [];
+  return [...matches].slice(0, 4);
+}
+
+function matchesFieldType(field: string, input?: string) {
+  switch (field.toLowerCase()) {
+    case "int":
+    case "integer":
+    case "long":
+    case "bigint":
+      return input === "integer" || input === "number";
+    case "double":
+    case "decimal":
+    case "float":
+    case "number":
+      return input === "number";
+    case "bool":
+    case "boolean":
+      return input === "boolean";
+    case "datetime":
+    case "date":
+    case "string":
+      return input === "string";
+    default:
+      return true;
+  }
+}
 
 export function NetworkFunctionAiModal(props: Props) {
   if (!props.open) return null;
@@ -28,19 +70,22 @@ export function NetworkFunctionAiModal(props: Props) {
 function NetworkFunctionAiContent({ networkId, aiGenerateContext, ...props }: Props) {
   const { t } = useTranslation();
   const [logic, setLogic] = useState(false);
-  const [ids, setIds] = useState<string[]>([]);
+  const [query, setQuery] = useState("");
+  const [chosen, setChosen] = useState<string[]>();
   const [catalogFailed, setCatalogFailed] = useState(false);
   const [catalog, setCatalog] = useState<Option[]>();
   const [schema, setSchema] = useState<{ objects: ObjectTypeDetail[]; relations: unknown[] }>();
   const [failed, setFailed] = useState(false);
   const [fields, setFields] = useState<string[]>([]);
+  const selection = JSON.stringify(chosen ?? matchFunctionObjects(query, catalog ?? [], logic));
+  const ids = useMemo(() => JSON.parse(selection) as string[], [selection]);
 
   useEffect(() => {
     let active = true;
     void listKnowledgeNetworkObjectTypes(networkId, { skipErrorToast: true })
       .then((items) => {
         if (active)
-          setCatalog(items.map(({ id, name }) => ({ value: id, label: `${name} (${id})` })));
+          setCatalog(items.map(({ id, name }) => ({ name, value: id, label: `${name} (${id})` })));
       })
       .catch(() => {
         if (active) {
@@ -54,14 +99,18 @@ function NetworkFunctionAiContent({ networkId, aiGenerateContext, ...props }: Pr
   }, [networkId]);
 
   useEffect(() => {
+    setFields([]);
+    setSchema(undefined);
+    setFailed(false);
     if (!ids.length) return;
-    let active = true;
+    const controller = new AbortController();
+    const options = { skipErrorToast: true, signal: controller.signal };
     void Promise.all([
-      Promise.all(ids.map((id) => getKnowledgeNetworkObjectTypeDetail(networkId, id))),
-      ids.length > 1 ? listKnowledgeNetworkRelationTypes(networkId) : Promise.resolve([]),
+      Promise.all(ids.map((id) => getKnowledgeNetworkObjectTypeDetail(networkId, id, false, options))),
+      ids.length > 1 ? listKnowledgeNetworkRelationTypes(networkId, options) : Promise.resolve([]),
     ])
       .then(([details, links]) => {
-        if (!active) return;
+        if (controller.signal.aborted) return;
         const objects = details.filter((item) => item != null);
         if (objects.length !== ids.length) {
           setFailed(true);
@@ -81,21 +130,12 @@ function NetworkFunctionAiContent({ networkId, aiGenerateContext, ...props }: Pr
         setSchema({ objects, relations });
       })
       .catch(() => {
-        if (active) setFailed(true);
+        if (!controller.signal.aborted) setFailed(true);
       });
-    return () => {
-      active = false;
-    };
+    return () => controller.abort();
   }, [networkId, ids]);
 
-  const selectObjects = (next: string[]) => {
-    setIds(next);
-    setFields([]);
-    setSchema(undefined);
-    setFailed(false);
-  };
   const properties = schema?.objects[0]?.dataProperties ?? [];
-  const available = new Set(properties.map((item) => item.name));
   const context = schema
     ? {
         objects: schema.objects.map(({ id, name, dataProperties }) => ({
@@ -114,7 +154,7 @@ function NetworkFunctionAiContent({ networkId, aiGenerateContext, ...props }: Pr
       }
     : undefined;
   const instructions = logic
-    ? "Compute one logical property from a single row. Use only the supplied field IDs as typed arguments, no kn_id, SDK, I/O or writes. Handle missing values, invalid dates and division by zero. Return a dict with exactly one named scalar output. Document its meaning, units, null behavior and each argument in the user's language."
+    ? "Compute one logical property from a single row. Use @tool and only supplied field IDs as typed arguments. No kn_id, network access, I/O or writes. Dates and datetimes are strings. Handle missing values, invalid dates and division by zero. Return a dict with exactly one named scalar output. Document its meaning, units, null behavior and each argument in the user's language."
     : "Use only the supplied schema for object, relation and field IDs. Document each input and output, units and missing values. Prefer pure calculation. Never invent identifiers or example data as results.";
   const prompt =
     context || logic
@@ -123,8 +163,9 @@ function NetworkFunctionAiContent({ networkId, aiGenerateContext, ...props }: Pr
   return (
     <FunctionAiGenerateModal
       {...props}
+      onRequestChange={setQuery}
       aiGenerateContext={prompt}
-      generationBlocked={(logic && !properties.length) || (ids.length > 0 && !schema)}
+      generationBlocked={!catalog || (logic && !properties.length) || (ids.length > 0 && !schema)}
       generationControls={(busy) => (
         <>
           <Form.Item label={t("knowledgeNetwork.functionAiPurpose")}>
@@ -133,7 +174,7 @@ function NetworkFunctionAiContent({ networkId, aiGenerateContext, ...props }: Pr
               value={logic ? "logic" : "general"}
               onChange={(value) => {
                 setLogic(value === "logic");
-                selectObjects([]);
+                setChosen(undefined);
               }}
               options={[
                 { value: "general", label: t("knowledgeNetwork.functionAiGeneral") },
@@ -159,7 +200,7 @@ function NetworkFunctionAiContent({ networkId, aiGenerateContext, ...props }: Pr
               options={catalog}
               maxCount={logic ? 1 : undefined}
               value={ids}
-              onChange={selectObjects}
+              onChange={(next: string[]) => setChosen(next)}
               allowClear
             />
           </Form.Item>
@@ -194,12 +235,21 @@ function NetworkFunctionAiContent({ networkId, aiGenerateContext, ...props }: Pr
               const outputs = metadata?.outputs ?? [];
               const output = outputs[0];
               const invalid = inputs.filter(
-                ({ name }) =>
-                  !name || !available.has(name) || (fields.length && !fields.includes(name)),
+                ({ name, type }) => {
+                  const field = properties.find((item) => item.name === name);
+                  return !field || !matchesFieldType(field.type, type) ||
+                    (fields.length > 0 && !fields.includes(field.name));
+                },
               );
+              if (invalid.length) {
+                return {
+                  error: t("knowledgeNetwork.functionAiFieldMismatch", {
+                    names: invalid.map((item) => item.name).join(", "),
+                  }),
+                };
+              }
               if (
                 !inputs.length ||
-                invalid.length ||
                 new Set(inputs.map((item) => item.name)).size !== inputs.length ||
                 outputs.length !== 1 ||
                 !output?.name ||

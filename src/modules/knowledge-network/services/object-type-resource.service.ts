@@ -259,10 +259,11 @@ export async function createObjectResource(
   name: string,
   properties: ObjectTypeDataProperty[],
   schema?: string,
-  owner?: { id: string; description: string },
+  owner?: { id: string; description: string; networkName?: string },
 ): Promise<ObjectResourceBinding> {
+  const resourceName = owner?.networkName ? `${owner.networkName}_${name}` : name;
   const sourceFields: Omit<ObjectTypeDataSource, "id"> = {
-    name,
+    name: resourceName,
     dataSourceId: catalogId,
     schema,
     type: "resource",
@@ -287,7 +288,12 @@ export async function createObjectResource(
       auto_create_table: true,
       ...(owner
         ? {
-            object_owner: { kn_id: networkId, object_type_id: owner.id },
+            object_owner: {
+              kn_id: networkId,
+              object_type_id: owner.id,
+              table_comment: [owner.networkName || networkId, "对象类：" + name, owner.description]
+                .filter(Boolean).join("｜"),
+            },
             description: owner.description,
           }
         : {}),
@@ -296,7 +302,7 @@ export async function createObjectResource(
       schema,
       enabled: true,
       status: "active",
-      name,
+      name: resourceName,
       ...(primaryKeys.length ? { source_metadata: { primary_keys: primaryKeys } } : {}),
       schema_definition: fields.map((field) => ({
         name: field.name,

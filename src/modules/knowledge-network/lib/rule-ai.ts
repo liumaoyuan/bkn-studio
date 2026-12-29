@@ -9,6 +9,7 @@ import type { FixedParameter } from "./fixed-action";
 import { renderRuleTemplate, ruleBranchActions, validateRuleBranches } from "./rule-action";
 import {
   buildRuleScopeOptions,
+  isNumericRuleType,
   isRuleLogicalOperation,
   ruleOperatorDefinition,
   type RuleRelationScopeSource,
@@ -31,10 +32,9 @@ export type RuleFormValues = {
 
 export type RuleAiDraft = Pick<RuleFormValues, "name" | "comment"> & { branches: RuleBranch[] };
 
-export type RuleAiProposal = {
-  draft: RuleAiDraft;
-  warnings: string[];
-};
+export type RuleAiProposal =
+  | { draft: RuleAiDraft; warnings: string[] }
+  | { draft?: undefined; question: string; fields?: string[] };
 
 type TemplateIssue = {
   branch: number;
@@ -127,7 +127,7 @@ export function planRuleActions(
 ): PlannedAction[] {
   if (!Array.isArray(value) || !value.length) throw new Error(t("knowledgeNetwork.ruleAiInvalid"));
   const hasObject = (id: unknown) => catalog.objectTypes.some((item) => item.value === id);
-  return value.map((row: unknown, index): PlannedAction => {
+  const plan = value.map((row: unknown, index): PlannedAction => {
     const problem = () =>
       new Error(t("knowledgeNetwork.ruleAiActionMissing", { index: index + 1 }));
     if (!isObject(row) || typeof row.objectTypeId !== "string" || !hasObject(row.objectTypeId)) {
@@ -169,6 +169,10 @@ export function planRuleActions(
     if (triggerEvent === "delete" && onlyOnEnter) throw problem();
     return { objectTypeId, targetIds, keepActionFrom, triggerEvent, onlyOnEnter };
   });
+  if (plan.some((row) => row.triggerEvent !== plan[0].triggerEvent)) {
+    throw new Error(t("knowledgeNetwork.ruleDeleteConditionInvalid"));
+  }
+  return plan;
 }
 
 /** Do not let the drafting step silently replace a requested action with a message or a different target. */
@@ -207,6 +211,16 @@ export function applyRuleActionPlan(
   return { ...result, branches };
 }
 
+/** Keep the model's diagnostic separate from its optional question for the user. */
+export class RuleAiResponseError extends Error {
+  readonly question?: string;
+
+  constructor(reason: string, question: unknown) {
+    super(reason);
+    if (typeof question === "string") this.question = question.trim();
+  }
+}
+
 export function readRuleAiResponse(text: string, t: RuleAiTranslate): JsonObject {
   const json = text
     .trim()
@@ -219,7 +233,10 @@ export function readRuleAiResponse(text: string, t: RuleAiTranslate): JsonObject
     throw new Error(t("knowledgeNetwork.ruleAiInvalid"));
   }
   if (!isObject(result)) throw new Error(t("knowledgeNetwork.ruleAiInvalid"));
-  if (typeof result.error === "string" && result.error.trim()) throw new Error(result.error);
+  if (result.error || (!result.branches && result.question)) {
+    const reason = formatUnknownValue(result.error).trim() || t("knowledgeNetwork.ruleAiInvalid");
+    throw new RuleAiResponseError(reason, result.question);
+  }
   return result;
 }
 
@@ -308,12 +325,20 @@ export function parseRuleAiDraft(result: JsonObject, schema: RuleAiSchema, t: Ru
     const field = resolveProperty(propertiesOf(scope.objectTypeId), node.field);
     if (!field) unknownReference(node.field);
     const op = ruleOperatorDefinition(node.operation);
+    if (!op || (node.sub_conditions != null && rows(node.sub_conditions).length)) invalid();
+    const constantError = () =>
+      new Error(
+        t("knowledgeNetwork.ruleAiConstantRequired", { field: field.name, type: field.type }),
+      );
     if (
-      !op ||
-      (node.sub_conditions != null && rows(node.sub_conditions).length) ||
-      (node.value_from && node.value_from !== "const")
-    )
-      invalid();
+      (node.value_from !== undefined && node.value_from !== "const") ||
+      node.compare_property !== undefined ||
+      node.aggregate !== undefined ||
+      node.group_by !== undefined ||
+      node.latest_by !== undefined
+    ) {
+      throw constantError();
+    }
 
     const leaf: RuleCondition = {
       field: field.name,
@@ -331,6 +356,20 @@ export function parseRuleAiDraft(result: JsonObject, schema: RuleAiSchema, t: Ru
       if (!Array.isArray(value) || !value.length || !value.every(scalar)) invalid();
       if (op.kind === "pair" && value.length !== 2) invalid();
       leaf.value = value;
+    }
+    if (op.kind !== "none") {
+      const values = Array.isArray(value) ? value : [value];
+      if (
+        values.some((entry) => typeof entry === "string" && /^\s*=?\s*(?:sum|latest)\s*\(/i.test(entry))
+      )
+        throw constantError();
+      if (isNumericRuleType(field.type) && !values.every(Number.isFinite)) throw constantError();
+      if (
+        ["bool", "boolean"].includes(field.type) &&
+        values.some((entry) => typeof entry !== "boolean")
+      ) {
+        throw constantError();
+      }
     }
     return leaf;
   }
@@ -474,11 +513,23 @@ export function parseRuleAiDraft(result: JsonObject, schema: RuleAiSchema, t: Ru
         if (item.targetType === "action_type") {
           const target = schema.actionTypes.find((entry) => entry.value === item.actionTypeId);
           if (!target) unknownReference(item.actionTypeId);
+          const keys = target.inputs?.filter((p) => p.primary_key) ?? [];
+          const autoKey = target.value.startsWith("builtin:create_instance:") &&
+            keys.length === 1 && keys[0].type === "string" ? keys[0].name : undefined;
+          const values = rows(item.parameters ?? []).map((entry) => {
+            if (typeof entry.name !== "string" || !target.parameters.includes(entry.name))
+              unknownReference(entry.name);
+            if (entry.name === autoKey && isObject(entry.value) && entry.value.kind === "auto_id")
+              return { name: entry.name, value: { kind: "auto_id" as const } };
+            return { name: entry.name, value: source(entry.value, subjectId, undefined, scopes) };
+          });
+          if (autoKey && !values.some((entry) => entry.name === autoKey))
+            values.push({ name: autoKey, value: { kind: "auto_id" } });
           return {
             kind: "execute_operation",
             targetType: "action_type",
             actionTypeId: target.value,
-            parameters: parameters(target.parameters),
+            parameters: values,
           };
         }
         const ref = item.function;

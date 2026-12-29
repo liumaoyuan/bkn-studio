@@ -9,6 +9,7 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-li
 import { afterEach, expect, it, vi } from "vitest";
 
 import { FunctionEditDrawer } from "./FunctionEditDrawer";
+import { matchFunctionObjects } from "./NetworkFunctionAiModal";
 
 const mocks = vi.hoisted(() => ({
   generateFunctionStream: vi.fn(),
@@ -50,7 +51,13 @@ vi.mock("@/modules/execution-factory/services/tool.service", () => ({
 
 vi.mock("@/modules/execution-factory/services/function.service", () => ({
   generateFunctionStream: mocks.generateFunctionStream,
-  generateFunction: vi.fn().mockResolvedValue({ content: { name: "double" } }),
+  generateFunction: vi.fn().mockResolvedValue({
+    content: {
+      name: "double",
+      inputs: [{ name: "n", type: "number", description: "Input value" }],
+      outputs: [{ name: "result", type: "number" }],
+    },
+  }),
 }));
 
 vi.mock("@/modules/execution-factory/components/CodeEditor", () => ({
@@ -76,6 +83,20 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
+it("selects a specific object name and keeps ambiguous logical properties unassigned", () => {
+  const objects = [
+    { value: "order", name: "订单", label: "订单 (order)" },
+    { value: "order_item", name: "订单行", label: "订单行 (order_item)" },
+    { value: "shipment", name: "物流运单", label: "物流运单 (shipment)" },
+  ];
+  expect(matchFunctionObjects("计算订单行金额", objects, true)).toEqual(["order_item"]);
+  expect(matchFunctionObjects("计算 SHIPMENT 运输时长", objects, true)).toEqual(["shipment"]);
+  expect(matchFunctionObjects("检查订单和物流运单的差异", objects, true)).toEqual([]);
+  expect(matchFunctionObjects("检查订单和物流运单的差异", objects, false).sort()).toEqual([
+    "order", "shipment",
+  ]);
+});
+
 it("edits the unsaved function in the current network and waits for Apply before changing the editor", async () => {
   vi.stubGlobal("matchMedia", () => ({
     matches: false,
@@ -83,7 +104,7 @@ it("edits the unsaved function in the current network and waits for Apply before
     removeListener: vi.fn(),
   }));
   const draft = "def double(n: int): return n * 2";
-  const updated = "def double(n: int): return max(0, n) * 2";
+  const updated = "from sandbox_sdk import tool\n@tool\ndef double(n: int): return max(0, n) * 2";
   mocks.generateFunctionStream.mockResolvedValue({ content: updated });
   render(
     <FunctionEditDrawer

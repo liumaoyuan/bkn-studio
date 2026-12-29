@@ -41,6 +41,7 @@ import {
 import type { CatalogDiscoverRecord } from "@/modules/data-catalog/types/data-catalog";
 import {
   getCatalog,
+  hasCatalogOperation,
   isCatalogSummaryOnly,
   listCatalogConnectorTypeStats,
   listCatalogs,
@@ -117,7 +118,7 @@ function mergeCatalogPage(
 export function DataCatalogScene({ selection, suppressAutoSelect = false }: DataCatalogSceneProps) {
   const { t } = useTranslation();
   const navigate = useNavigate();
-  const [searchParams, setSearchParams] = useSearchParams();
+  const [searchParams] = useSearchParams();
   const activeSchema = searchParams.get("schema")?.trim() || "";
   const [treeCollapsed, setTreeCollapsed] = useState(() => {
     try {
@@ -167,7 +168,10 @@ export function DataCatalogScene({ selection, suppressAutoSelect = false }: Data
 
   useEffect(() => {
     const physicalCatalogs = catalogs.filter(
-      (catalog) => catalog.type === "physical" && (catalog.schemas?.length ?? 0) > 0,
+      (catalog) =>
+        catalog.type === "physical" &&
+        !hasCatalogOperation(catalog, "view_detail") &&
+        (catalog.schemas?.length ?? 0) > 0,
     );
     const signature = [
       resourceTotal,
@@ -667,20 +671,17 @@ export function DataCatalogScene({ selection, suppressAutoSelect = false }: Data
           onLoadCatalogsByConnectorType={loadCatalogsByConnectorType}
           onSearch={handleCatalogSearch}
           onSearchChange={setCatalogSearchInput}
-          onSelectCatalog={(catalogId) => {
+          onSelectCatalog={(catalogId, schema) => {
             const next = new URLSearchParams(searchParams);
-            next.delete("schema");
-            setSearchParams(next, { replace: true });
-            void navigate(`/data-catalog/catalog/${catalogId}`);
-          }}
-          onSelectScope={(scope) => {
-            const next = new URLSearchParams(searchParams);
-            if (!scope) {
-              next.delete("schema");
+            if (schema) {
+              next.set("schema", schema);
             } else {
-              next.set("schema", scope.schema);
+              next.delete("schema");
             }
-            setSearchParams(next, { replace: true });
+            void navigate({
+              pathname: `/data-catalog/catalog/${encodeURIComponent(catalogId)}`,
+              search: next.toString(),
+            });
           }}
           onToggleCollapsed={() => {
             setTreeCollapsed((value) => {

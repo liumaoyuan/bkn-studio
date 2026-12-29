@@ -5,6 +5,7 @@
  * Conditions. See LICENSE for the full text.
  */
 
+import { managedRoot } from "./managed-storage";
 import { http } from "@/framework/request/http";
 import { transformPrecisionSafeJSONResponse } from "@/framework/request/precision-safe-json";
 import { unwrapSingleEntryResponse, type SingleEntryResponse } from "@/framework/request/normalize";
@@ -282,6 +283,7 @@ export async function getKnowledgeNetworkObjectTypeDetail(
   networkId: string,
   objectTypeId: string,
   includeResourceUsage = false,
+  options?: { signal?: AbortSignal; skipErrorToast?: boolean },
 ) {
   if (useMock) {
     const detail = buildMockObjectTypeDetail(networkId, objectTypeId);
@@ -290,11 +292,17 @@ export async function getKnowledgeNetworkObjectTypeDetail(
 
   const response = await http.get<SingleEntryResponse<BackendObjectType>>(
     `/bkn-backend/v1/knowledge-networks/${networkId}/object-types/${objectTypeId}${includeResourceUsage ? "?include_resource_usage=true" : ""}`,
+    options,
   );
 
   const record = unwrapSingleEntryResponse(response.data);
   return record
-    ? ensureKnowledgeNetworkChildOperations(networkId, "object-types", mapObjectTypeDetail(record))
+    ? ensureKnowledgeNetworkChildOperations(
+        networkId,
+        "object-types",
+        mapObjectTypeDetail(record),
+        options,
+      )
     : null;
 }
 
@@ -487,6 +495,7 @@ export async function getObjectTypeInstanceData(
 export async function createKnowledgeNetworkObjectType(
   networkId: string,
   input: KnowledgeNetworkObjectTypeMutationPayload,
+  requestId?: string,
 ) {
   if (useMock) {
     const relatedGroups = (mockConceptGroups[networkId] ?? []).filter((group) =>
@@ -540,10 +549,13 @@ export async function createKnowledgeNetworkObjectType(
   const payload = buildBackendObjectTypePayload(input, conceptGroups);
 
   const response = await http.post<SingleEntryResponse<BackendObjectType> | Array<{ id?: string }>>(
-    `/bkn-backend/v1/knowledge-networks/${networkId}/object-types`,
+    requestId
+      ? `${managedRoot}/networks/${networkId}/object-types?request_id=${requestId}`
+      : `/bkn-backend/v1/knowledge-networks/${networkId}/object-types`,
     {
       entries: [payload],
     },
+    { skipErrorToast: Boolean(requestId) },
   );
 
   const record = unwrapSingleEntryResponse(response.data);
