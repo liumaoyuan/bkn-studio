@@ -187,15 +187,24 @@ describe("workspace InstanceEditorModal", () => {
 
   it("links a relation through the unified update API", async () => {
     mocks.link.mockResolvedValue({
-      relationTypeId: "device_at_site",
-      relationName: "Located at",
-      targetObjectTypeId: "site",
-      targetObjectTypeName: "Site",
-      currentNodeIsSource: true,
-      localField: "site_id",
-      remoteField: "site_id",
+      networkId: "kn", relationTypeId: "device_at_site", relationName: "Located at",
+      currentNodeIsSource: true, localFields: ["site_id"], remoteFields: ["site_id"],
+      write: "local", local: { primaryKeys: ["device_id"] },
+      target: { id: "site", name: "Site", primaryKeys: ["site_id"] },
+      schema: {
+        networkId: "kn", branch: "main", objectTypeId: "device", canUpdate: true,
+        primaryKeys: ["device_id"],
+        fields: [
+          { name: "device_id", type: "string", primaryKey: true, editable: false },
+          { name: "site_id", type: "string", primaryKey: false, editable: true },
+        ],
+      },
     });
-    mocks.targets.mockResolvedValue([{ id: "S-2", label: "Site B", value: "S-2" }]);
+    mocks.targets.mockResolvedValue({
+      rows: [{ id: "S-2", label: "Site B", code: "S-2", previous: "S-1",
+        row: { site_id: "S-2" }, linked: false, unavailable: false }],
+      more: false,
+    });
     mocks.patch.mockResolvedValue({
       data: {
         primary_key_values: { device_id: "D-1" },
@@ -217,9 +226,14 @@ describe("workspace InstanceEditorModal", () => {
     );
 
     await screen.findByText(/Located at/);
-    fireEvent.mouseDown(screen.getByRole("combobox"));
     fireEvent.click(await screen.findByText("Site B"));
-    fireEvent.click(saveButton());
+    const action = i18n.t("knowledgeNetwork.instanceEditorLinkAdd");
+    const clickAction = (label: string) => fireEvent.click(screen.getByRole("button", {
+      name: (name) => name.replace(/\s/g, "") === label.replace(/\s/g, ""),
+    }));
+    clickAction(action);
+    expect(mocks.patch).not.toHaveBeenCalled();
+    clickAction(i18n.t("knowledgeNetwork.linkConfirm", { action }));
 
     await waitFor(() => expect(onSaved).toHaveBeenCalledOnce());
     expect(mocks.patch).toHaveBeenCalledWith(
@@ -232,6 +246,100 @@ describe("workspace InstanceEditorModal", () => {
       },
       expect.anything(),
     );
+  });
+
+  describe("customer-side confirmation", () => {
+    const customer = {
+      id: "customer-CUST002", label: "李四", objectTypeId: "customer", objectTypeName: "客户",
+      row: { customer_id: "CUST002" },
+    };
+    function order(id: string, previous: string, linked = false) {
+      return { id, label: id, code: id, previous, linked, unavailable: false,
+        row: { order_id: id, customer_id: previous } };
+    }
+    function open(bridge = false) {
+      mocks.link.mockResolvedValue({
+        networkId: "kn", relationTypeId: "r", relationName: "属于客户",
+        currentNodeIsSource: false, localFields: ["customer_id"],
+        remoteFields: [bridge ? "order_id" : "customer_id"],
+        write: bridge ? "bridge" : "remote",
+        local: { id: "customer", primaryKeys: ["customer_id"] },
+        target: { id: "order", name: "订单", primaryKeys: ["order_id"] },
+        schema: bridge ? undefined : {
+          networkId: "kn", branch: "main", objectTypeId: "order", canUpdate: true,
+          primaryKeys: ["order_id"],
+          fields: [
+            { name: "order_id", type: "string", primaryKey: true, editable: false },
+            { name: "customer_id", type: "string", primaryKey: false, editable: true },
+          ],
+        },
+      });
+      const saved = vi.fn();
+      render(<App><InstanceEditorModal networkId="kn" state={null}
+        relation={{ relationTypeId: "r", node: customer }} onClose={vi.fn()} onSaved={saved} /></App>);
+      return saved;
+    }
+    function clickButton(label: string) {
+      fireEvent.click(screen.getByRole("button", {
+        name: (name) => name.replace(/\s/g, "") === label.replace(/\s/g, ""),
+      }));
+    }
+
+    it("submits both pages only after review and preserves each order's own guard", async () => {
+      mocks.targets.mockResolvedValueOnce({ rows: [order("ORD001", "CUST001")], more: true })
+        .mockResolvedValueOnce({ rows: [order("ORD029", "CUST004")], more: false });
+      mocks.patch.mockResolvedValue({ data: {} });
+      const saved = open();
+      fireEvent.click(await screen.findByText("ORD001"));
+      clickButton(i18n.t("knowledgeNetwork.linkNext"));
+      fireEvent.click(await screen.findByText("ORD029"));
+      const action = i18n.t("knowledgeNetwork.instanceEditorLinkAdd");
+      clickButton(action);
+      expect(mocks.patch).not.toHaveBeenCalled();
+      clickButton(i18n.t("knowledgeNetwork.linkConfirm", { action }));
+      await waitFor(() => expect(saved).toHaveBeenCalledOnce());
+      expect(mocks.patch).toHaveBeenCalledTimes(2);
+      for (const [orderId, previous] of [["ORD001", "CUST001"], ["ORD029", "CUST004"]]) {
+        expect(mocks.patch).toHaveBeenCalledWith(
+          "/bkn-backend/v1/knowledge-networks/kn/object-types/order/instances",
+          { branch: "main", primary_key_values: { order_id: orderId },
+            properties: { customer_id: "CUST002" }, expected_current_values: { customer_id: previous } },
+          expect.anything(),
+        );
+      }
+    });
+
+    it.each([false, true])("changes only the bridge in the original direction (unlink=%s)", async (unlink) => {
+      mocks.targets.mockResolvedValueOnce({ rows: [order("ORD029", "", unlink)], more: false });
+      mocks.post.mockResolvedValue({ data: {} });
+      const saved = open(true);
+      fireEvent.click(await screen.findByText("ORD029"));
+      const action = i18n.t(unlink ? "knowledgeNetwork.linkUnlink" : "knowledgeNetwork.instanceEditorLinkAdd");
+      clickButton(action);
+      if (unlink) {
+        expect(mocks.post).not.toHaveBeenCalled();
+        clickButton(i18n.t("knowledgeNetwork.linkConfirm", { action }));
+      }
+      await waitFor(() => expect(saved).toHaveBeenCalledOnce());
+      expect(mocks.patch).not.toHaveBeenCalled();
+      expect(mocks.post).toHaveBeenCalledExactlyOnceWith(
+        "/bkn-backend/v1/knowledge-networks/kn/relation-instances/r/" + (unlink ? "unlink" : "link"),
+        { source: { order_id: "ORD029" }, target: { customer_id: "CUST002" } },
+        expect.anything(),
+      );
+    });
+  });
+
+  it("only reports the actual initialization error", async () => {
+    mocks.link.mockRejectedValueOnce(new Error("Protected field"));
+    render(
+      <App>
+        <InstanceEditorModal networkId="kn" relation={{ relationTypeId: "r", node }}
+          state={null} onClose={vi.fn()} onSaved={vi.fn()} />
+      </App>,
+    );
+    await screen.findByText(/Protected field/);
+    expect(screen.queryByText(i18n.t("knowledgeNetwork.instanceEditorLinkUnmapped"))).toBeNull();
   });
 
   it("deletes by the complete original key through the unified API", async () => {
