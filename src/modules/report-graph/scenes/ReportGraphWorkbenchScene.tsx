@@ -4359,18 +4359,21 @@ export function ReportGraphWorkbenchScene() {
                         <span>
                           {moment.initial
                             ? t("reportGraph.graph.changeMomentInitial", {
-                                count: moment.starts,
+                                count: moment.active,
                               })
                             : moment.starts > 0 && moment.ends > 0
                               ? t("reportGraph.graph.changeMomentChanged", {
+                                  active: moment.active,
                                   starts: moment.starts,
                                   ends: moment.ends,
                                 })
                               : moment.starts > 0
                                 ? t("reportGraph.graph.changeMomentStarted", {
+                                    active: moment.active,
                                     starts: moment.starts,
                                   })
                                 : t("reportGraph.graph.changeMomentEnded", {
+                                    active: moment.active,
                                     ends: moment.ends,
                                   })}
                         </span>

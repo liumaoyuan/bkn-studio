@@ -53,6 +53,7 @@ describe("graph change moments", () => {
     ).toEqual([
       {
         at: "2026-11-01T08:00:00.000Z",
+        active: 2,
         starts: 2,
         ends: 0,
         initial: true,
@@ -87,6 +88,7 @@ describe("graph change moments", () => {
     expect(repeated).toEqual([
       {
         at: "2026-11-01T08:00:00.000Z",
+        active: 1,
         starts: 1,
         ends: 0,
         initial: true,
@@ -127,12 +129,14 @@ describe("graph change moments", () => {
     expect(repeated).toEqual([
       {
         at: "2026-11-01T00:00:00.000Z",
+        active: 1,
         starts: 1,
         ends: 0,
         initial: true,
       },
       {
         at: "2026-11-03T09:00:00.000Z",
+        active: 0,
         starts: 0,
         ends: 1,
       },
@@ -161,12 +165,14 @@ describe("graph change moments", () => {
     expect(changed).toEqual([
       {
         at: "2026-11-01T08:00:00.000Z",
+        active: 1,
         starts: 1,
         ends: 0,
         initial: true,
       },
       {
         at: "2026-11-03T08:00:00.000Z",
+        active: 1,
         starts: 1,
         ends: 1,
       },
@@ -188,6 +194,7 @@ describe("graph change moments", () => {
     ).toEqual([
       {
         at: "2025-12-01T19:06:00.000Z",
+        active: 1,
         starts: 1,
         ends: 0,
         initial: true,
@@ -210,12 +217,14 @@ describe("graph change moments", () => {
     ).toEqual([
       {
         at: "2025-12-01T19:06:00.000Z",
+        active: 1,
         starts: 1,
         ends: 0,
         initial: true,
       },
       {
         at: "2025-12-01T21:06:00.000Z",
+        active: 0,
         starts: 0,
         ends: 1,
       },
@@ -240,9 +249,48 @@ describe("graph change moments", () => {
     expect(moments).toEqual([
       {
         at: "2025-12-02T00:00:00.000Z",
+        active: 1,
         starts: 1,
         ends: 0,
         initial: true,
+      },
+    ]);
+  });
+
+  it("counts an undated relationship as active at every later moment", () => {
+    expect(
+      graphChangeMoments([
+        edge({
+          id: "timeless",
+          target: "port-1",
+          label: "位于",
+          occurred_at: null,
+          valid_from: null,
+          valid_to: null,
+        }),
+        edge({
+          id: "timed",
+          target: "zone-1",
+          label: "发生于",
+          occurred_at: "2026-11-02T00:00:00.000Z",
+          valid_from: "2026-11-02T00:00:00.000Z",
+          valid_to: "2026-11-02T09:00:00.000Z",
+          time_precision: "range",
+        }),
+      ]),
+    ).toEqual([
+      {
+        at: "2026-11-02T00:00:00.000Z",
+        active: 2,
+        starts: 2,
+        ends: 0,
+        initial: true,
+      },
+      {
+        at: "2026-11-02T09:00:00.000Z",
+        active: 1,
+        starts: 0,
+        ends: 1,
       },
     ]);
   });

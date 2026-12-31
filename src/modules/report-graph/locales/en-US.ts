@@ -1215,9 +1215,10 @@ export const reportGraphEnUS = {
       changeMomentCounts: "Started {{starts}} · Ended {{ends}}",
       changeMomentInitial: "Initial version · {{count}} relations",
       changeMomentUndated: "Initial version (undated)",
-      changeMomentChanged: "State change: started {{starts}} · ended {{ends}}",
-      changeMomentStarted: "Started {{starts}}",
-      changeMomentEnded: "Ended {{ends}}",
+      changeMomentChanged:
+        "{{active}} active relations · started {{starts}} · ended {{ends}}",
+      changeMomentStarted: "{{active}} active relations · started {{starts}}",
+      changeMomentEnded: "{{active}} active relations · ended {{ends}}",
       temporalEdgeHint:
         "Solid lines are active relations; dashed lines are historical or unknown intervals. Color reflects state.",
       openInTimeline: "Open in timeline",

@@ -14,6 +14,7 @@ import {
 
 export type GraphChangeMoment = {
   at: string | null;
+  active: number;
   starts: number;
   ends: number;
   initial?: boolean;
@@ -286,6 +287,7 @@ export function graphChangeMoments(
   if (initialActive.size) {
     moments.push({
       at: baseline?.toISOString() ?? null,
+      active: initialActive.size,
       starts: initialActive.size,
       ends: 0,
       initial: true,
@@ -329,6 +331,7 @@ export function graphChangeMoments(
     if (started || ended) {
       moments.push({
         at: at.toISOString(),
+        active: currentActive.size,
         starts: started,
         ends: ended,
       });

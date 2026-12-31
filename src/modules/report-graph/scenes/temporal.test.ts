@@ -225,7 +225,7 @@ describe("report graph temporal semantics", () => {
     });
   });
 
-  it("loads graph history before applying a point snapshot", () => {
+  it("loads complete graph history before applying a point snapshot", () => {
     const context = {
       ...DEFAULT_TEMPORAL_CONTEXT,
       mode: "point" as const,
@@ -235,10 +235,8 @@ describe("report graph temporal semantics", () => {
     };
     const query = graphHistoryQueryFromContext(context);
     expect(query).not.toHaveProperty("at");
-    expect(query).toMatchObject({
-      startAt: "2026-08-06T12:00:00.000Z",
-      endAt: "2026-11-04T12:00:00.001Z",
-    });
+    expect(query).not.toHaveProperty("startAt");
+    expect(query).not.toHaveProperty("endAt");
   });
 
   it("uses event time intervals and keeps revisions as distinct identities", () => {

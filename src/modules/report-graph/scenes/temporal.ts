@@ -184,16 +184,18 @@ export function graphHistoryQueryFromContext(context: SharedTemporalContext): Te
       includeSuperseded: query.includeSuperseded,
     };
   }
-  const point = parseDate(context.playheadAt) ?? parseDate(context.at);
-  const pointLookback =
-    context.mode === "point" && point
-      ? new Date(point.valueOf() - DEFAULT_TEMPORAL_WINDOW_DAYS * 24 * 60 * 60 * 1000)
-      : null;
-  const start = pointLookback ?? parseDate(context.startAt);
-  const end =
-    context.mode === "point" && point
-      ? new Date(point.valueOf() + 1)
-      : (parseDate(context.endAt) ?? point);
+  // Point snapshots need the complete observation history so an unchanged
+  // relationship is carried forward instead of looking newly created when an
+  // earlier observation falls outside a short lookback window.
+  if (parseDate(context.playheadAt) ?? parseDate(context.at)) {
+    return {
+      asOfSystemTime: query.asOfSystemTime,
+      includeHistory: query.includeHistory,
+      includeSuperseded: query.includeSuperseded,
+    };
+  }
+  const start = parseDate(context.startAt);
+  const end = parseDate(context.endAt);
   return {
     startAt: start?.toISOString(),
     endAt: end?.toISOString(),
