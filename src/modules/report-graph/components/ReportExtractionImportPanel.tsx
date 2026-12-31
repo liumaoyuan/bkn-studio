@@ -1178,11 +1178,14 @@ export function ReportExtractionImportPanel({
                   </Typography.Text>
                   {defaultRule ? (
                     <Typography.Text type="secondary">
-                      {t("reportGraph.rules.systemDefaultSummary", {
-                        name: defaultRule.name,
-                        version: defaultRule.version,
-                        checksum: defaultRule.checksum.slice(0, 12),
-                      })}
+                      {t(
+                        "dataIngestion.reportExtractionModes.noAgent.systemDefaultStrategySummary",
+                        {
+                          name: defaultRule.name,
+                          version: defaultRule.version,
+                          checksum: defaultRule.checksum.slice(0, 12),
+                        },
+                      )}
                     </Typography.Text>
                   ) : null}
                   {REPORT_RULE_CATEGORIES.map((category) => {
@@ -1272,7 +1275,7 @@ export function ReportExtractionImportPanel({
                           placeholder={
                             isSpreadsheet
                               ? t("reportGraph.rules.templateNoMappingPlaceholder")
-                              : t("reportGraph.rules.templateDefaultOption")
+                              : t("dataIngestion.reportExtractionModes.noAgent.defaultRuleOption")
                           }
                           style={{ flex: 1, minWidth: 260 }}
                           value={selected ? selected.id : isSpreadsheet ? undefined : ""}
@@ -1310,7 +1313,9 @@ export function ReportExtractionImportPanel({
                               </Typography.Text>
                             </>
                           ) : (
-                            <Tag color="blue">{t("reportGraph.rules.templateDefaultOption")}</Tag>
+                            <Tag color="blue">
+                              {t("dataIngestion.reportExtractionModes.noAgent.defaultRuleOption")}
+                            </Tag>
                           )}
                         </Space>
                       </div>
@@ -1585,7 +1590,7 @@ export function ReportExtractionImportPanel({
                     );
                   })}
                   <Typography.Text>
-                    {t("reportGraph.rules.systemDefaultLabel")}：
+                    {t("dataIngestion.reportExtractionModes.noAgent.systemDefaultStrategyLabel")}：
                     <Typography.Text code>
                       {defaultRule?.name ||
                         t("dataIngestion.reportExtractionModes.noAgent.ruleProfileValue")}
@@ -1733,6 +1738,7 @@ export function ReportExtractionImportPanel({
         <ReportExtractionRulesPanel
           mode="no_agent"
           onChanged={() => loadRules()}
+          showModeTabs={false}
           spaceId={spaceId}
         />
       </Drawer>

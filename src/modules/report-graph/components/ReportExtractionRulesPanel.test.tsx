@@ -140,11 +140,20 @@ describe("ReportExtractionRulesPanel", () => {
 
       fireEvent.click(
         await screen.findByRole("button", {
-          name: /reportGraph.rules.previewEffectiveRule/,
+          name:
+            mode === "agent"
+              ? /reportGraph.rules.previewEffectiveRule/
+              : /reportGraph.rules.previewSystemDefaultStrategy/,
         }),
       );
       expect(await screen.findByText(`content-${mode} default`)).toBeInTheDocument();
-      expect(screen.getByText("reportGraph.rules.templateHowToTitle")).toBeInTheDocument();
+      if (mode === "agent") {
+        expect(screen.getByText("reportGraph.rules.templateHowToTitle")).toBeInTheDocument();
+      } else {
+        expect(
+          screen.getByText("reportGraph.rules.noAgentStrategyPreviewHint"),
+        ).toBeInTheDocument();
+      }
     },
   );
 
@@ -392,7 +401,7 @@ describe("ReportExtractionRulesPanel", () => {
     expect(await screen.findByText(/reportGraph.rules.previewEvents/)).toBeInTheDocument();
   });
 
-  it("switches rule libraries by mode and copies an adapter rule for independent publishing", async () => {
+  it("keeps the current library visible and copies an adapter rule for independent publishing", async () => {
     mocks.getRules.mockImplementation((mode: string) =>
       Promise.resolve({
         ...catalog(`${mode} default`),
@@ -432,10 +441,9 @@ describe("ReportExtractionRulesPanel", () => {
       await screen.findByRole("button", { name: /reportGraph.rules.copyToOtherMode/ }),
     );
     await waitFor(() => expect(mocks.copyRule).toHaveBeenCalledWith("shooting-rule", "agent"));
-
-    fireEvent.click(screen.getByText("reportGraph.rules.agentRulesTab"));
-    await waitFor(() => expect(mocks.getRules).toHaveBeenCalledWith("agent"));
-    expect(await screen.findByText("agent default")).toBeInTheDocument();
+    expect(screen.queryByRole("tab")).not.toBeInTheDocument();
+    expect(mocks.getRules).toHaveBeenCalledWith("no_agent");
+    expect(screen.queryByText("agent default")).not.toBeInTheDocument();
   });
 
   it.each(["agent", "no_agent"] as const)(
@@ -488,12 +496,60 @@ describe("ReportExtractionRulesPanel", () => {
       fireEvent.click(await screen.findByText("reportGraph.rules.defaultAndTemplates"));
       fireEvent.click(screen.getByRole("button", { name: /reportGraph.rules.previewTemplate/ }));
       await waitFor(() =>
-        expect(mocks.getRulePackage).toHaveBeenCalledWith("document", mode, "yaml"),
+        expect(mocks.getRulePackage).toHaveBeenCalledWith(
+          "document",
+          mode,
+          mode === "agent" ? "md" : "yaml",
+        ),
       );
       expect(await screen.findByText("字段说明内容")).toBeInTheDocument();
       expect(screen.getByText(/"type": "object"/)).toBeInTheDocument();
     },
   );
+
+  it("asks for a target category when uploading an Agent natural-language rule", async () => {
+    mocks.getRules.mockResolvedValue(catalog("agent default"));
+    mocks.uploadRule.mockResolvedValue({ id: "natural-rule" });
+
+    const { container } = render(<ReportExtractionRulesPanel mode="agent" spaceId="space-a" />);
+    await waitFor(() => expect(mocks.getRules).toHaveBeenCalledWith("agent"));
+    const input = container.querySelector('input[type="file"]') as HTMLInputElement;
+    const file = new File(["抽取舰船和港口。"], "natural-rule.md", {
+      type: "text/markdown",
+    });
+    fireEvent.change(input, { target: { files: [file] } });
+
+    expect(
+      await screen.findByText("reportGraph.rules.chooseTargetCategoryTitle"),
+    ).toBeInTheDocument();
+    expect(mocks.uploadRule).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "reportGraph.rules.confirmUpload" }));
+    await waitFor(() => expect(mocks.uploadRule).toHaveBeenCalledTimes(1));
+    expect(mocks.uploadRule.mock.calls[0][2]).toEqual({
+      ruleMode: "agent",
+      targetCategory: "document",
+      tableType: "",
+    });
+  });
+
+  it("creates a valid No-Agent YAML rule from the visual builder", async () => {
+    mocks.getRules.mockResolvedValue(catalog("no-agent default"));
+    mocks.uploadRule.mockResolvedValue({ id: "visual-rule" });
+
+    render(<ReportExtractionRulesPanel mode="no_agent" spaceId="space-a" />);
+    fireEvent.click(await screen.findByRole("button", { name: /reportGraph.rules.visualCreate/ }));
+    expect(await screen.findByText("reportGraph.rules.visualBuilderTitle")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "reportGraph.rules.saveGeneratedRule" }));
+
+    await waitFor(() => expect(mocks.uploadRule).toHaveBeenCalledTimes(1));
+    const uploaded = mocks.uploadRule.mock.calls[0][0] as File;
+    expect(uploaded.name).toMatch(/\.yaml$/);
+    expect(mocks.uploadRule.mock.calls[0][2]).toEqual({
+      ruleMode: "no_agent",
+      targetCategory: "document",
+      tableType: "",
+    });
+  });
 
   it("locks execution pages to the current mode without showing the other mode tab", async () => {
     mocks.getRules.mockResolvedValue(catalog("agent default"));

@@ -15,7 +15,6 @@ import {
   Popconfirm,
   Select,
   Space,
-  Tabs,
   Tag,
   Typography,
   Upload,
@@ -35,6 +34,7 @@ import { useTranslation } from "react-i18next";
 import { useAppServices } from "@/framework/context/use-app-services";
 import { MarkdownText } from "@/framework/ui/common/MarkdownText";
 import { REPORT_EXTRACTION_ACCEPTED_FILE_TYPES } from "@/modules/data-ingestion/lib/report-input-types";
+import { ReportExtractionRuleBuilderModal } from "@/modules/report-graph/components/ReportExtractionRuleBuilderModal";
 import { reportGraphService } from "@/modules/report-graph/services/report-graph.service";
 import type {
   ReportAdapterRuleDraft,
@@ -62,6 +62,7 @@ type RuleTextPreview = {
   structured: boolean;
   fileTypes?: string[];
   applicationMode?: string;
+  showAuthoringGuide?: boolean;
 };
 
 const RULE_CATEGORIES: Array<{
@@ -112,14 +113,26 @@ export type ReportExtractionRulesPanelProps = {
   onCatalogLoaded?: (catalog: ReportGraphRuleCatalog) => void;
 };
 
-function sourceTag(source: string, t: ReturnType<typeof useTranslation>["t"]) {
+function sourceTag(
+  source: string,
+  t: ReturnType<typeof useTranslation>["t"],
+  mode: ReportExtractionRuleMode,
+) {
   if (source === "user") {
     return <Tag color="green">{t("reportGraph.rules.sourceUser")}</Tag>;
   }
   if (source === "builtin_fallback") {
     return <Tag color="orange">{t("reportGraph.rules.sourceFallback")}</Tag>;
   }
-  return <Tag color="blue">{t("reportGraph.rules.sourceDefault")}</Tag>;
+  return (
+    <Tag color="blue">
+      {t(
+        mode === "no_agent"
+          ? "reportGraph.rules.sourceNoAgentStrategy"
+          : "reportGraph.rules.sourceDefault",
+      )}
+    </Tag>
+  );
 }
 
 function ruleContent(content: string, structured: boolean) {
@@ -149,6 +162,15 @@ function profileCategory(profile: ReportGraphRuleProfile): RuleCategory {
   if (profile.rule_format === "derivation-v1") {
     return "derivation";
   }
+  const targetCategory = profile.metadata?.target_category;
+  if (
+    targetCategory === "document" ||
+    targetCategory === "shooting_bulletin" ||
+    targetCategory === "annotated_image" ||
+    targetCategory === "spreadsheet_table"
+  ) {
+    return targetCategory;
+  }
   return profileAdapterKey(profile) || "document";
 }
 
@@ -162,6 +184,13 @@ function downloadText(filename: string, content: string, mediaType: string) {
   anchor.click();
   anchor.remove();
   URL.revokeObjectURL(url);
+}
+
+function templateKeyForCategory(category: RuleCategory): TemplateKey {
+  if (category === "document") {
+    return "document_text";
+  }
+  return category;
 }
 
 function previewMetadata(metadata: Record<string, unknown>) {
@@ -198,17 +227,19 @@ function previewMetadata(metadata: Record<string, unknown>) {
 export function ReportExtractionRulesPanel({
   canManage = true,
   mode = "agent",
-  showModeTabs = true,
   spaceId = "",
   onChanged,
   onCatalogLoaded,
 }: ReportExtractionRulesPanelProps = {}) {
   const { t } = useTranslation();
   const { message } = useAppServices();
-  const [activeMode, setActiveMode] = useState<ReportExtractionRuleMode>(mode);
+  const activeMode = mode;
   const [catalog, setCatalog] = useState<ReportGraphRuleCatalog | null>(null);
   const [loading, setLoading] = useState(false);
   const [uploading, setUploading] = useState(false);
+  const [pendingNaturalUpload, setPendingNaturalUpload] = useState<File | null>(null);
+  const [naturalUploadCategory, setNaturalUploadCategory] = useState<RuleCategory>("document");
+  const [builderOpen, setBuilderOpen] = useState(false);
   const [deletingId, setDeletingId] = useState("");
   const [copyingId, setCopyingId] = useState("");
   const [compilingId, setCompilingId] = useState("");
@@ -235,10 +266,6 @@ export function ReportExtractionRulesPanel({
   const [recomputingDerivation, setRecomputingDerivation] = useState(false);
   const requestSequence = useRef(0);
 
-  useEffect(() => {
-    setActiveMode(mode);
-  }, [mode]);
-
   const load = useCallback(async () => {
     const requestId = ++requestSequence.current;
     setLoading(true);
@@ -263,28 +290,64 @@ export function ReportExtractionRulesPanel({
     void load();
   }, [load, spaceId]);
 
+  async function performUpload(
+    file: File,
+    options: {
+      targetCategory?: string;
+      tableType?: "" | "shooting_bulletin" | "spreadsheet_table";
+    } = {},
+  ) {
+    setUploading(true);
+    try {
+      await reportGraphService.uploadRule(file, file.name, {
+        ruleMode: activeMode,
+        ...options,
+      });
+      message.success(t("reportGraph.rules.uploaded"));
+      await load();
+      await onChanged?.();
+      return true;
+    } catch (error) {
+      message.error(error instanceof Error ? error.message : String(error));
+      return false;
+    } finally {
+      setUploading(false);
+    }
+  }
+
   const uploadProps: UploadProps = {
     accept: activeMode === "agent" ? ".txt,.md,.docx,.pdf,.json,.yaml,.yml" : ".json,.yaml,.yml",
     beforeUpload: async (file) => {
-      setUploading(true);
-      try {
-        await reportGraphService.uploadRule(file, file.name, {
-          ruleMode: activeMode,
-        });
-        message.success(t("reportGraph.rules.uploaded"));
-        await load();
-        await onChanged?.();
-      } catch (error) {
-        message.error(error instanceof Error ? error.message : String(error));
-      } finally {
-        setUploading(false);
+      const suffix = `.${file.name.split(".").pop()?.toLowerCase() ?? ""}`;
+      if (activeMode === "agent" && [".txt", ".md", ".docx", ".pdf"].includes(suffix)) {
+        setNaturalUploadCategory("document");
+        setPendingNaturalUpload(file);
+        return Upload.LIST_IGNORE;
       }
+      await performUpload(file);
       return Upload.LIST_IGNORE;
     },
     disabled: !canManage || uploading,
     maxCount: 1,
     showUploadList: false,
   };
+
+  async function confirmNaturalUpload() {
+    if (!pendingNaturalUpload) {
+      return;
+    }
+    const tableType =
+      naturalUploadCategory === "shooting_bulletin" || naturalUploadCategory === "spreadsheet_table"
+        ? naturalUploadCategory
+        : "";
+    const uploaded = await performUpload(pendingNaturalUpload, {
+      targetCategory: naturalUploadCategory,
+      tableType,
+    });
+    if (uploaded) {
+      setPendingNaturalUpload(null);
+    }
+  }
 
   async function copyProfile(profile: ReportGraphRuleProfile) {
     const targetMode: ReportExtractionRuleMode =
@@ -372,19 +435,29 @@ export function ReportExtractionRulesPanel({
     }
   }
 
-  async function downloadTemplate(templateKey: TemplateKey, ruleFormat: "yaml" | "json" = "yaml") {
-    setDownloadingTemplate(templateKey);
+  async function downloadTemplate(
+    templateKey: TemplateKey,
+    ruleFormat: "yaml" | "json" | "md" = "yaml",
+  ) {
+    setDownloadingTemplate(`${templateKey}:${ruleFormat}`);
     try {
       const template =
         templateKey === "document_text"
           ? await reportGraphService.getRuleTemplate(ruleFormat, activeMode)
           : templateKey === "derivation"
-            ? await reportGraphService.getDerivationRuleTemplate(ruleFormat, activeMode)
+            ? await reportGraphService.getDerivationRuleTemplate(
+                ruleFormat === "json" ? "json" : "yaml",
+                activeMode,
+              )
             : await reportGraphService.getAdapterRuleTemplate(templateKey, ruleFormat, activeMode);
       downloadText(
         template.filename,
         template.content,
-        ruleFormat === "json" ? "application/json" : "application/yaml",
+        ruleFormat === "json"
+          ? "application/json"
+          : ruleFormat === "md"
+            ? "text/markdown"
+            : "application/yaml",
       );
     } catch (error) {
       message.error(error instanceof Error ? error.message : String(error));
@@ -460,7 +533,13 @@ export function ReportExtractionRulesPanel({
   async function showRulePackage(category: ReportGraphRuleTemplate["category"]) {
     setLoadingPackage(category);
     try {
-      setPackagePreview(await reportGraphService.getRulePackage(category, activeMode, "yaml"));
+      setPackagePreview(
+        await reportGraphService.getRulePackage(
+          category,
+          activeMode,
+          activeMode === "agent" && category !== "derivation" ? "md" : "yaml",
+        ),
+      );
     } catch (error) {
       message.error(error instanceof Error ? error.message : String(error));
     } finally {
@@ -544,11 +623,16 @@ export function ReportExtractionRulesPanel({
     },
   ];
   const extra = (
-    <Upload {...uploadProps}>
-      <Button icon={<UploadOutlined />} loading={uploading}>
-        {t("reportGraph.rules.upload")}
+    <Space wrap>
+      <Button disabled={!canManage} icon={<PlusOutlined />} onClick={() => setBuilderOpen(true)}>
+        {t("reportGraph.rules.visualCreate")}
       </Button>
-    </Upload>
+      <Upload {...uploadProps}>
+        <Button icon={<UploadOutlined />} loading={uploading}>
+          {t("reportGraph.rules.upload")}
+        </Button>
+      </Upload>
+    </Space>
   );
 
   const renderProfileCard = (profile: ReportGraphRuleProfile) => {
@@ -739,36 +823,21 @@ export function ReportExtractionRulesPanel({
         title={t("reportGraph.rules.title")}
       >
         <Space direction="vertical" size={14} style={{ width: "100%" }}>
-          {showModeTabs ? (
-            <Tabs
-              activeKey={activeMode}
-              items={[
-                {
-                  key: "agent",
-                  label: t("reportGraph.rules.agentRulesTab"),
-                },
-                {
-                  key: "no_agent",
-                  label: t("reportGraph.rules.noAgentRulesTab"),
-                },
-              ]}
-              onChange={(value) => {
-                setActiveMode(value as ReportExtractionRuleMode);
-                setCatalog(null);
-              }}
-            />
-          ) : (
-            <Alert
-              message={t("reportGraph.rules.templateLockedModeHint", {
-                mode:
-                  activeMode === "agent"
-                    ? t("reportGraph.rules.agentRulesTab")
-                    : t("reportGraph.rules.noAgentRulesTab"),
-              })}
-              showIcon
-              type="info"
-            />
-          )}
+          <Alert
+            description={
+              activeMode === "agent"
+                ? t("reportGraph.rules.modeLibraryAgentHint")
+                : t("reportGraph.rules.modeLibraryNoAgentHint")
+            }
+            message={t("reportGraph.rules.templateLockedModeHint", {
+              mode:
+                activeMode === "agent"
+                  ? t("reportGraph.rules.agentRulesTab")
+                  : t("reportGraph.rules.noAgentRulesTab"),
+            })}
+            showIcon
+            type="info"
+          />
           <Alert
             description={t("reportGraph.rules.priorityHint")}
             message={t("reportGraph.rules.priorityTitle")}
@@ -777,7 +846,7 @@ export function ReportExtractionRulesPanel({
           />
           {effective ? (
             <Space align="start" wrap>
-              {sourceTag(effective.source, t)}
+              {sourceTag(effective.source, t, activeMode)}
               <Typography.Text strong>{effective.name}</Typography.Text>
               <Typography.Text code>{effective.version}</Typography.Text>
               <Typography.Text type="secondary">
@@ -794,14 +863,20 @@ export function ReportExtractionRulesPanel({
                     format: effective.rule_format || "default",
                     kind: "effective",
                     mode: effective.rule_mode || activeMode,
+                    showAuthoringGuide: activeMode === "agent",
                     structured: effective.rule_format === "structured-v1",
-                    title: t("reportGraph.rules.previewEffectiveRule"),
+                    title:
+                      activeMode === "agent"
+                        ? t("reportGraph.rules.previewEffectiveRule")
+                        : t("reportGraph.rules.previewSystemDefaultStrategy"),
                     version: effective.version,
                   })
                 }
                 size="small"
               >
-                {t("reportGraph.rules.previewEffectiveRule")}
+                {activeMode === "agent"
+                  ? t("reportGraph.rules.previewEffectiveRule")
+                  : t("reportGraph.rules.previewSystemDefaultStrategy")}
               </Button>
             </Space>
           ) : null}
@@ -813,8 +888,16 @@ export function ReportExtractionRulesPanel({
                 children: (
                   <Space direction="vertical" size={14} style={{ width: "100%" }}>
                     <Alert
-                      description={t("reportGraph.rules.sharedDefaultDescription")}
-                      message={t("reportGraph.rules.sharedDefaultTitle")}
+                      description={
+                        activeMode === "agent"
+                          ? t("reportGraph.rules.sharedDefaultDescription")
+                          : t("reportGraph.rules.noAgentStrategyDescription")
+                      }
+                      message={
+                        activeMode === "agent"
+                          ? t("reportGraph.rules.sharedDefaultTitle")
+                          : t("reportGraph.rules.noAgentStrategyTitle")
+                      }
                       showIcon
                       type="info"
                     />
@@ -839,16 +922,32 @@ export function ReportExtractionRulesPanel({
                             format: catalog.default.rule_format || "default",
                             kind: "default",
                             mode: catalog.default.rule_mode || activeMode,
+                            showAuthoringGuide: activeMode === "agent",
                             structured: catalog.default.rule_format === "structured-v1",
-                            title: t("reportGraph.rules.previewSystemDefaultRule"),
+                            title:
+                              activeMode === "agent"
+                                ? t("reportGraph.rules.previewSystemDefaultRule")
+                                : t("reportGraph.rules.previewSystemDefaultStrategy"),
                             version: catalog.default.version,
                           })
                         }
                         size="small"
                       >
-                        {t("reportGraph.rules.previewSystemDefaultRule")}
+                        {activeMode === "agent"
+                          ? t("reportGraph.rules.previewSystemDefaultRule")
+                          : t("reportGraph.rules.previewSystemDefaultStrategy")}
                       </Button>
                     ) : null}
+                    <Alert
+                      description={
+                        activeMode === "agent"
+                          ? t("reportGraph.rules.uploadFormatsAgent")
+                          : t("reportGraph.rules.uploadFormatsNoAgent")
+                      }
+                      message={t("reportGraph.rules.currentModeOnlyTitle")}
+                      showIcon
+                      type="warning"
+                    />
                     <Space direction="vertical" size={8} style={{ width: "100%" }}>
                       <Typography.Text strong>
                         {t("reportGraph.rules.referenceTemplatesTitle")}
@@ -891,11 +990,41 @@ export function ReportExtractionRulesPanel({
                                 ) : null}
                               </Space>
                               <Space wrap>
-                                {templateKey ? (
+                                {templateKey && template.category !== "derivation" ? (
+                                  <>
+                                    {activeMode === "agent" ? (
+                                      <Button
+                                        icon={<DownloadOutlined />}
+                                        loading={downloadingTemplate === `${templateKey}:md`}
+                                        onClick={() => void downloadTemplate(templateKey, "md")}
+                                        size="small"
+                                        type="primary"
+                                      >
+                                        {t("reportGraph.rules.downloadNaturalTemplate")}
+                                      </Button>
+                                    ) : null}
+                                    <Button
+                                      icon={<DownloadOutlined />}
+                                      loading={downloadingTemplate === `${templateKey}:yaml`}
+                                      onClick={() => void downloadTemplate(templateKey, "yaml")}
+                                      size="small"
+                                    >
+                                      {t("reportGraph.rules.downloadYaml")}
+                                    </Button>
+                                    <Button
+                                      icon={<DownloadOutlined />}
+                                      loading={downloadingTemplate === `${templateKey}:json`}
+                                      onClick={() => void downloadTemplate(templateKey, "json")}
+                                      size="small"
+                                    >
+                                      {t("reportGraph.rules.downloadJson")}
+                                    </Button>
+                                  </>
+                                ) : templateKey ? (
                                   <Button
                                     icon={<DownloadOutlined />}
-                                    loading={downloadingTemplate === templateKey}
-                                    onClick={() => void downloadTemplate(templateKey)}
+                                    loading={downloadingTemplate === `${templateKey}:yaml`}
+                                    onClick={() => void downloadTemplate(templateKey, "yaml")}
                                     size="small"
                                   >
                                     {t("reportGraph.rules.downloadTemplate")}
@@ -950,7 +1079,7 @@ export function ReportExtractionRulesPanel({
                     <Space wrap>
                       <Button
                         icon={<DownloadOutlined />}
-                        loading={downloadingTemplate === "derivation"}
+                        loading={downloadingTemplate === "derivation:yaml"}
                         onClick={() => void downloadTemplate("derivation")}
                         size="small"
                       >
@@ -1282,6 +1411,13 @@ export function ReportExtractionRulesPanel({
                 showIcon
                 type="info"
               />
+            ) : ruleTextPreview.showAuthoringGuide === false ? (
+              <Alert
+                description={t("reportGraph.rules.noAgentStrategyPreviewHint")}
+                message={t("reportGraph.rules.noAgentStrategyTitle")}
+                showIcon
+                type="info"
+              />
             ) : (
               <Alert
                 description={
@@ -1308,20 +1444,41 @@ export function ReportExtractionRulesPanel({
       <Modal
         destroyOnHidden
         footer={
-          <Space>
+          <Space wrap>
             <Button onClick={() => setPackagePreview(null)}>
               {t("reportGraph.actions.close")}
             </Button>
             {packagePreview ? (
-              <Button
-                icon={<DownloadOutlined />}
-                onClick={() =>
-                  downloadText(packagePreview.filename, packagePreview.content, "application/yaml")
-                }
-                type="primary"
-              >
-                {t("reportGraph.rules.downloadTemplate")}
-              </Button>
+              <>
+                {packagePreview.mode === "agent" && packagePreview.category !== "derivation" ? (
+                  <Button
+                    icon={<DownloadOutlined />}
+                    onClick={() =>
+                      void downloadTemplate(templateKeyForCategory(packagePreview.category), "md")
+                    }
+                    type="primary"
+                  >
+                    {t("reportGraph.rules.downloadNaturalTemplate")}
+                  </Button>
+                ) : null}
+                <Button
+                  icon={<DownloadOutlined />}
+                  onClick={() =>
+                    void downloadTemplate(templateKeyForCategory(packagePreview.category), "yaml")
+                  }
+                  type={packagePreview.mode === "no_agent" ? "primary" : "default"}
+                >
+                  {t("reportGraph.rules.downloadYaml")}
+                </Button>
+                <Button
+                  icon={<DownloadOutlined />}
+                  onClick={() =>
+                    void downloadTemplate(templateKeyForCategory(packagePreview.category), "json")
+                  }
+                >
+                  {t("reportGraph.rules.downloadJson")}
+                </Button>
+              </>
             ) : null}
           </Space>
         }
@@ -1358,7 +1515,50 @@ export function ReportExtractionRulesPanel({
               </Tag>
             </Space>
             <Typography.Paragraph>{packagePreview.description}</Typography.Paragraph>
-            <Card size="small" title={t("reportGraph.rules.templateYaml")}>
+            {packagePreview.recommended_name ? (
+              <Alert
+                description={
+                  <Space direction="vertical" size={6}>
+                    <Typography.Text>
+                      {t("reportGraph.rules.recommendedName")}：
+                      <Typography.Text strong>{packagePreview.recommended_name}</Typography.Text>
+                    </Typography.Text>
+                    {packagePreview.file_name_example ? (
+                      <Typography.Text>
+                        {t("reportGraph.rules.fileNameExample")}：
+                        <Typography.Text code>{packagePreview.file_name_example}</Typography.Text>
+                      </Typography.Text>
+                    ) : null}
+                    {packagePreview.fill_steps?.length ? (
+                      <ol style={{ margin: 0, paddingInlineStart: 20 }}>
+                        {packagePreview.fill_steps.map((step) => (
+                          <li key={step}>{step}</li>
+                        ))}
+                      </ol>
+                    ) : null}
+                  </Space>
+                }
+                message={t("reportGraph.rules.namingAndFillGuide")}
+                showIcon
+                type="info"
+              />
+            ) : null}
+            {packagePreview.expected_result ? (
+              <Alert
+                message={t("reportGraph.rules.expectedResult")}
+                description={packagePreview.expected_result}
+                showIcon
+                type="success"
+              />
+            ) : null}
+            <Card
+              size="small"
+              title={
+                packagePreview.rule_format === "natural_language"
+                  ? t("reportGraph.rules.naturalTemplateTitle")
+                  : t("reportGraph.rules.unifiedTemplateTitle")
+              }
+            >
               <pre
                 style={{
                   margin: 0,
@@ -1382,18 +1582,20 @@ export function ReportExtractionRulesPanel({
                 {packagePreview.guide}
               </pre>
             </Card>
-            <Card size="small" title={t("reportGraph.rules.jsonSchema")}>
-              <pre
-                style={{
-                  margin: 0,
-                  maxHeight: 220,
-                  overflow: "auto",
-                  whiteSpace: "pre-wrap",
-                }}
-              >
-                {JSON.stringify(packagePreview.json_schema, null, 2)}
-              </pre>
-            </Card>
+            {Object.keys(packagePreview.json_schema).length ? (
+              <Card size="small" title={t("reportGraph.rules.jsonSchema")}>
+                <pre
+                  style={{
+                    margin: 0,
+                    maxHeight: 220,
+                    overflow: "auto",
+                    whiteSpace: "pre-wrap",
+                  }}
+                >
+                  {JSON.stringify(packagePreview.json_schema, null, 2)}
+                </pre>
+              </Card>
+            ) : null}
             <Card size="small" title={t("reportGraph.rules.sampleFile")}>
               <Typography.Text type="secondary">
                 {packagePreview.sample.filename} · {packagePreview.sample.media_type} ·{" "}
@@ -1415,6 +1617,52 @@ export function ReportExtractionRulesPanel({
           </Space>
         ) : null}
       </Modal>
+      <Modal
+        destroyOnHidden
+        footer={
+          <Space>
+            <Button onClick={() => setPendingNaturalUpload(null)}>
+              {t("reportGraph.actions.cancel")}
+            </Button>
+            <Button loading={uploading} onClick={() => void confirmNaturalUpload()} type="primary">
+              {t("reportGraph.rules.confirmUpload")}
+            </Button>
+          </Space>
+        }
+        onCancel={() => setPendingNaturalUpload(null)}
+        open={Boolean(pendingNaturalUpload)}
+        title={t("reportGraph.rules.chooseTargetCategoryTitle")}
+        width={560}
+      >
+        <Space direction="vertical" size={12} style={{ width: "100%" }}>
+          <Alert
+            description={t("reportGraph.rules.chooseTargetCategoryHint")}
+            showIcon
+            type="info"
+          />
+          <Typography.Text>{pendingNaturalUpload?.name}</Typography.Text>
+          <Select
+            aria-label={t("reportGraph.rules.selectRuleCategory")}
+            onChange={(value) => setNaturalUploadCategory(value as RuleCategory)}
+            options={RULE_CATEGORIES.filter((item) => item.key !== "derivation").map((item) => ({
+              value: item.key,
+              label: t(item.labelKey),
+            }))}
+            style={{ width: "100%" }}
+            value={naturalUploadCategory}
+          />
+        </Space>
+      </Modal>
+      <ReportExtractionRuleBuilderModal
+        canManage={canManage}
+        mode={activeMode}
+        onClose={() => setBuilderOpen(false)}
+        onSaved={async () => {
+          await load();
+          await onChanged?.();
+        }}
+        open={builderOpen}
+      />
     </>
   );
 }

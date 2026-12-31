@@ -5454,7 +5454,13 @@ export function ReportGraphWorkbenchScene() {
     {
       key: "rules",
       label: t("reportGraph.tabs.rules"),
-      children: <ReportExtractionRulesPanel onChanged={() => void loadAll()} />,
+      children: (
+        <ReportExtractionRulesPanel
+          mode="agent"
+          onChanged={() => void loadAll()}
+          showModeTabs={false}
+        />
+      ),
     },
     {
       key: "lexicon",

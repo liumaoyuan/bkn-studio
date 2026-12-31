@@ -41,7 +41,7 @@ describe("ReportExtractionModeGuide", () => {
       screen.getByText("支持 JSON/YAML 结构化规则和适配器规则；Agent 规则不能在此使用"),
     ).toBeInTheDocument();
     expect(
-      screen.getByText("无 Agent 平台默认规则，或本次明确选择的无 Agent 用户规则"),
+      screen.getByText("无 Agent 内置代码处理策略，或本次明确选择的无 Agent 用户规则"),
     ).toBeInTheDocument();
   });
 

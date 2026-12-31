@@ -470,7 +470,7 @@ export const dataIngestionZhCN = {
         badge: "受限基础设施使用",
         fit: "适用于没有 Agent、MCP、模型或算力的环境。",
         flow: "上传报文 → 读取工作表、表头和样例 → 表格文件由用户明确选择类型 → 选择无 Agent 规则 → 对应确定性适配器 → 不创建 Agent 会话 → 规则抽取与去重 → 对齐与校验 → 保存事实 → 图谱投影 → 人工审核",
-        rules: "无 Agent 平台默认规则，或本次明确选择的无 Agent 用户规则",
+        rules: "无 Agent 内置代码处理策略，或本次明确选择的无 Agent 用户规则",
         structuredRules: "支持 JSON/YAML 结构化规则和适配器规则；Agent 规则不能在此使用",
         formTitle: "无 Agent 报文与结构化数据处理",
         file: "报文文件",
@@ -493,7 +493,10 @@ export const dataIngestionZhCN = {
           "支持多文件连续提交，单次请求最多 {{count}} 份，更多文件会自动追加到同一批次；同类型 ZIP 会安全展开并逐文件处理。",
         ruleCardTitle: "当前规则详情",
         rulePicker: "规则方案",
-        defaultRuleOption: "平台默认规则（不应用用户规则）",
+        defaultRuleOption: "内置代码处理策略（不应用用户规则）",
+        systemDefaultStrategySummary:
+          "未选择用户模板时，使用内置代码处理策略：{{name}} · {{version}} · {{checksum}}",
+        systemDefaultStrategyLabel: "系统默认处理策略",
         rulePickerHint:
           "按文件类型选择模板；点击“管理规则”可预览和下载系统模板、上传自己的规则，上传后回到这里在对应文件类型中明确选择。",
         ruleIncompatibleWithFiles:
@@ -502,7 +505,7 @@ export const dataIngestionZhCN = {
         ruleModeValue: "无 Agent",
         ruleSource: "规则来源",
         userRuleSource: "无 Agent 用户规则",
-        defaultRuleSource: "无 Agent 平台默认规则",
+        defaultRuleSource: "无 Agent 内置处理策略",
         fileType: "文件类型",
         adapter: "使用适配器",
         ruleVersion: "规则版本",
@@ -586,7 +589,7 @@ export const dataIngestionZhCN = {
           "检测到混合类型压缩包：{{files}}。请拆分为文档包、表格包或图片包后分别上传，系统不会猜测套用某个适配器。",
         ruleUploaded: "结构化规则已上传并选中",
         ruleApplication: "执行方式",
-        ruleApplicationDefault: "使用平台内置业务规则",
+        ruleApplicationDefault: "使用内置代码处理策略",
         ruleApplicationExtend: "在内置规则基础上追加",
         ruleApplicationReplace: "替换平台内置业务规则",
         ruleChecksum: "规则校验值",

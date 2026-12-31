@@ -344,7 +344,7 @@ export const dataIngestionEnUS = {
             environment:
               "The data-ingestion report extraction service executes directly. No Agent session, LLM, MCP, or GPU is required.",
             rules:
-              "Use the platform default or a structured JSON/YAML user rule selected for this import. User rules are validated before task creation and can extend or replace built-in business rules; natural-language rules are not accepted.",
+              "Use the built-in code processing strategy or a structured JSON/YAML user rule selected for this import. User rules are validated before task creation and can extend or replace built-in business rules; natural-language rules are not accepted.",
             writePath:
               "Source report and version → chunks and evidence → relational facts and review records → outbox → BKN graph projection.",
             failurePolicy:
@@ -512,7 +512,10 @@ export const dataIngestionEnUS = {
           "Multi-file submission supports up to {{count}} files per request; additional files are appended to the same durable batch. Homogeneous ZIP archives are safely expanded and processed file by file.",
         ruleCardTitle: "Current rule details",
         rulePicker: "Rule plan",
-        defaultRuleOption: "Platform default rules (no user rule)",
+        defaultRuleOption: "Built-in code strategy (no user rule)",
+        systemDefaultStrategySummary:
+          "When no user template is selected, the built-in code strategy applies: {{name}} · {{version}} · {{checksum}}",
+        systemDefaultStrategyLabel: "System default processing strategy",
         rulePickerHint:
           "Choose a rule per file type. Open “Manage rules” to preview/download system templates or upload your own rule, then return here and explicitly select it for the matching file type.",
         ruleIncompatibleWithFiles:
@@ -521,7 +524,7 @@ export const dataIngestionEnUS = {
         ruleModeValue: "No-Agent",
         ruleSource: "Rule source",
         userRuleSource: "No-Agent user rule",
-        defaultRuleSource: "No-Agent platform default",
+        defaultRuleSource: "No-Agent built-in strategy",
         fileType: "File types",
         adapter: "Adapter",
         ruleVersion: "Rule version",
@@ -608,7 +611,7 @@ export const dataIngestionEnUS = {
           "Mixed archive members detected: {{files}}. Split the archive into document, tabular, or image packages and upload them separately; no adapter is guessed silently.",
         ruleUploaded: "Structured rule uploaded and selected",
         ruleApplication: "Application mode",
-        ruleApplicationDefault: "Use built-in business rules",
+        ruleApplicationDefault: "Use the built-in code strategy",
         ruleApplicationExtend: "Extend built-in rules",
         ruleApplicationReplace: "Replace built-in business rules",
         ruleChecksum: "Rule checksum",

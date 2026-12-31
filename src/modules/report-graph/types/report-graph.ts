@@ -96,6 +96,7 @@ export type ReportGraphRuleTemplate = {
   name: string;
   description: string;
   rule_format: string;
+  primary_format?: "md" | "yaml" | "json";
   file_types: string[];
   builtin: boolean;
 };
@@ -107,6 +108,11 @@ export type ReportGraphRulePackage = ReportGraphRuleTemplate & {
   guide: string;
   schema_filename: string;
   json_schema: Record<string, unknown>;
+  recommended_name?: string;
+  file_name_example?: string;
+  fill_steps?: string[];
+  expected_result?: string;
+  download_formats?: Array<"md" | "yaml" | "json">;
   sample: {
     filename: string;
     media_type: string;

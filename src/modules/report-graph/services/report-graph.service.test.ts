@@ -151,7 +151,11 @@ describe("report graph service", () => {
     await reportGraphService.getRules();
     await reportGraphService.getRules("agent");
     await reportGraphService.getRuleTemplate("yaml");
-    await reportGraphService.uploadRule(file, "舰船规则");
+    await reportGraphService.getRuleTemplate("md", "agent");
+    await reportGraphService.uploadRule(file, "舰船规则", {
+      ruleMode: "agent",
+      targetCategory: "annotated_image",
+    });
     const tableRuleFile = new File(["schema_version: '1'"], "table.yaml", {
       type: "application/yaml",
     });
@@ -173,6 +177,10 @@ describe("report graph service", () => {
       params: { rule_format: "yaml" },
       headers: { "x-data-ingestion-space": "space-a" },
     });
+    expect(mocks.get).toHaveBeenCalledWith("/data-ingestion/report-graph/rules/template", {
+      params: { rule_format: "md", mode: "agent" },
+      headers: { "x-data-ingestion-space": "space-a" },
+    });
     const [, body, config] = mocks.post.mock.calls[0] as [
       string,
       FormData,
@@ -180,6 +188,8 @@ describe("report graph service", () => {
     ];
     expect(body.get("file")).toBe(file);
     expect(body.get("name")).toBe("舰船规则");
+    expect(body.get("rule_mode")).toBe("agent");
+    expect(body.get("target_category")).toBe("annotated_image");
     expect(body.has("activate")).toBe(false);
     expect(config.headers["x-data-ingestion-space"]).toBe("space-a");
     const [, tableBody] = mocks.post.mock.calls[1] as [string, FormData];

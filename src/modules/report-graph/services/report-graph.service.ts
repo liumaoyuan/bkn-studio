@@ -284,6 +284,7 @@ export const reportGraphService = {
       sourceRuleProfileId?: string;
       ruleMode?: ReportExtractionRuleMode;
       tableType?: ReportExtractionTableType | "";
+      targetCategory?: string;
       headerFingerprint?: string;
     } = {},
   ) => {
@@ -302,6 +303,9 @@ export const reportGraphService = {
     if (options.tableType) {
       body.append("table_type", options.tableType);
     }
+    if (options.targetCategory) {
+      body.append("target_category", options.targetCategory);
+    }
     if (options.headerFingerprint) {
       body.append("header_fingerprint", options.headerFingerprint);
     }
@@ -311,7 +315,7 @@ export const reportGraphService = {
   },
 
   getRuleTemplate: (
-    ruleFormat: "yaml" | "json" = "yaml",
+    ruleFormat: "yaml" | "json" | "md" = "yaml",
     mode: ReportExtractionRuleMode | "" = "",
   ) =>
     scopedHttp
@@ -322,7 +326,7 @@ export const reportGraphService = {
 
   getAdapterRuleTemplate: (
     adapter: "shooting_bulletin" | "annotated_image" | "spreadsheet_table",
-    ruleFormat: "yaml" | "json" = "yaml",
+    ruleFormat: "yaml" | "json" | "md" = "yaml",
     mode: ReportExtractionRuleMode | "" = "",
   ) =>
     scopedHttp
@@ -345,7 +349,7 @@ export const reportGraphService = {
     category:
       "document" | "shooting_bulletin" | "annotated_image" | "spreadsheet_table" | "derivation",
     mode: ReportExtractionRuleMode,
-    ruleFormat: "yaml" | "json" = "yaml",
+    ruleFormat: "yaml" | "json" | "md" = "yaml",
   ) =>
     scopedHttp
       .get<ReportGraphRulePackage>(`${PREFIX}/rule-packages/${category}`, {
