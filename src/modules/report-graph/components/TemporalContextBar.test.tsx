@@ -6,6 +6,7 @@
  */
 
 import { fireEvent, render, screen } from "@testing-library/react";
+import dayjs from "dayjs";
 import { describe, expect, it, vi } from "vitest";
 
 import { TemporalContextBar } from "@/modules/report-graph/components/TemporalContextBar";
@@ -172,5 +173,26 @@ describe("TemporalContextBar", () => {
     );
 
     expect(screen.getByRole("slider").getAttribute("aria-valuenow")).toBe("50");
+  });
+
+  it("shows an explicit end-boundary playhead with second precision", () => {
+    const playheadAt = "2026-12-08T08:00:00.000Z";
+    render(
+      <TemporalContextBar
+        compact
+        onChange={vi.fn()}
+        value={{
+          ...createDefaultTemporalContext(),
+          mode: "range",
+          startAt: "2026-12-01T00:00:00.000Z",
+          endAt: "2026-12-10T00:00:00.000Z",
+          playheadAt,
+        }}
+      />,
+    );
+
+    expect(screen.getByRole("status")).toHaveTextContent(
+      dayjs(playheadAt).format("YYYY-MM-DD HH:mm:ss"),
+    );
   });
 });

@@ -518,7 +518,7 @@ describe("report graph temporal semantics", () => {
         ...atContext,
         at: "2026-11-03T00:00:00.000Z",
       }).map((item) => item.id),
-    ).toEqual(["ended", "active", "unknown"]);
+    ).toEqual(["active", "unknown"]);
     expect(
       filterAssertions([assertion({ id: "historical", status: "withdrawn" })], {
         ...DEFAULT_TEMPORAL_CONTEXT,

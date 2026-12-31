@@ -38,6 +38,7 @@ type TemporalContextBarProps = {
 
 const PLAYBACK_STEP = 5;
 const PLAYBACK_SPEEDS = [1400, 900, 550, 300];
+const PLAYBACK_TIME_FORMAT = "YYYY-MM-DD HH:mm:ss";
 
 function asDayjs(value: string | null | undefined) {
   if (!value) {
@@ -81,6 +82,31 @@ function playbackPoint(
 
 function progressForPlaybackIndex(count: number, index: number) {
   return count <= 1 ? 100 : (index / (count - 1)) * 100;
+}
+
+function playbackTimeForProgress(
+  progress: number,
+  value: SharedTemporalContext,
+  bounds: TemporalBounds | undefined,
+  playbackPoints: Dayjs[],
+) {
+  const bounded = Math.min(100, Math.max(0, progress));
+  const explicitPlayhead = asDayjs(value.playheadAt);
+  if (explicitPlayhead && playbackPoints.length > 1) {
+    const index = Math.round((bounded / 100) * (playbackPoints.length - 1));
+    return playbackPoints[index]?.toISOString() ?? explicitPlayhead.toISOString();
+  }
+  if (explicitPlayhead && bounded >= 100) {
+    return explicitPlayhead.toISOString();
+  }
+  if (value.mode === "point" && !value.at && !value.playheadAt) {
+    return progressForTime(value, bounds, bounded);
+  }
+  if (playbackPoints.length > 1) {
+    const index = Math.round((bounded / 100) * (playbackPoints.length - 1));
+    return playbackPoints[index]?.toISOString() ?? null;
+  }
+  return progressForTime(value, bounds, bounded);
 }
 
 export function TemporalContextBar({
@@ -434,8 +460,8 @@ export function TemporalContextBar({
           min={0}
           tooltip={{
             formatter: (next) => {
-              const at = progressForTime(value, bounds, next ?? 0);
-              return at ? dayjs(at).format("YYYY-MM-DD HH:mm") : "—";
+              const at = playbackTimeForProgress(next ?? 0, value, bounds, playbackPoints);
+              return at ? dayjs(at).format(PLAYBACK_TIME_FORMAT) : "—";
             },
           }}
           value={progress}
@@ -459,7 +485,7 @@ export function TemporalContextBar({
         </Tag>
         {value.playheadAt ? (
           <Typography.Text aria-live="polite" role="status" type="secondary">
-            {dayjs(value.playheadAt).format("YYYY-MM-DD HH:mm")}
+            {dayjs(value.playheadAt).format(PLAYBACK_TIME_FORMAT)}
           </Typography.Text>
         ) : null}
       </div>

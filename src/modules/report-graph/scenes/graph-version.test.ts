@@ -216,29 +216,38 @@ describe("canonical graph versions", () => {
     expect(historical.nodes.map((item) => item.id)).toEqual(["ship-1", "port-1", "isolated"]);
   });
 
-  it("shows the relation and endpoints when the selected time is its exact end", () => {
-    const nodes = [node("event-1", "entity", "实弹射击"), node("area-1", "entity", "限制区")];
-    const version = buildCanonicalGraphVersion(
-      nodes,
-      [
-        edge({
-          id: "event-ended-now",
-          source: "event-1",
-          target: "area-1",
-          label: "发生于",
-          time_precision: "range",
-          valid_from: "2025-08-25T00:00:00.000Z",
-          valid_to: "2025-08-25T08:00:00.000Z",
-        }),
-      ],
-      {
-        ...createDefaultTemporalContext(),
-        playheadAt: "2025-08-25T08:00:00.000Z",
-      },
-    );
+  it("hides a relation at its exact end unless history is explicitly included", () => {
+    const nodes = [
+      node("event-1", "entity", "实弹射击"),
+      node("area-1", "entity", "限制区"),
+      node("manual", "entity", "手工节点"),
+    ];
+    const edges = [
+      edge({
+        id: "event-ended-now",
+        source: "event-1",
+        target: "area-1",
+        label: "发生于",
+        time_precision: "range",
+        valid_from: "2025-08-25T00:00:00.000Z",
+        valid_to: "2025-08-25T08:00:00.000Z",
+      }),
+    ];
+    const context = {
+      ...createDefaultTemporalContext(),
+      playheadAt: "2025-08-25T08:00:00.000Z",
+    };
+    const version = buildCanonicalGraphVersion(nodes, edges, context);
 
-    expect(version.edges.map((item) => item.id)).toEqual(["event-ended-now"]);
-    expect(version.nodes.map((item) => item.id)).toEqual(["event-1", "area-1"]);
+    expect(version.edges).toHaveLength(0);
+    expect(version.nodes.map((item) => item.id)).toEqual(["manual"]);
+
+    const historical = buildCanonicalGraphVersion(nodes, edges, {
+      ...context,
+      includeHistory: true,
+    });
+    expect(historical.edges.map((item) => item.id)).toEqual(["event-ended-now"]);
+    expect(historical.nodes.map((item) => item.id)).toEqual(["event-1", "area-1", "manual"]);
   });
 
   it("keeps a merged stateful relation visible from its first observation", () => {
