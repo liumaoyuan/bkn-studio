@@ -355,9 +355,7 @@ function pointWithinInterval(point: Date, interval: TemporalInterval) {
   if (interval.start && interval.end && interval.start.valueOf() === interval.end.valueOf()) {
     return point.valueOf() === interval.start.valueOf();
   }
-  // Non-zero ranges are half-open [start, end): the end boundary belongs to
-  // the next state, while point-like facts still match their single instant.
-  if (interval.end && point >= interval.end) {
+  if (interval.end && point > interval.end) {
     return false;
   }
   return true;
