@@ -14,7 +14,9 @@ const serviceMocks = vi.hoisted(() => ({
   listDataImportRelationMappings: vi.fn(),
   listDataImportSheets: vi.fn(),
   listDataImportSpaces: vi.fn(),
+  previewDataFile: vi.fn(),
   previewDataImport: vi.fn(),
+  runDataFileImport: vi.fn(),
   runDataImport: vi.fn(),
   runMergedDataImport: vi.fn(),
   saveDataImportRelationMapping: vi.fn(),
@@ -33,7 +35,9 @@ vi.mock("@/modules/knowledge-network/services/data-import.service", async (impor
     listDataImportRelationMappings: serviceMocks.listDataImportRelationMappings,
     listDataImportSheets: serviceMocks.listDataImportSheets,
     listDataImportSpaces: serviceMocks.listDataImportSpaces,
+    previewDataFile: serviceMocks.previewDataFile,
     previewDataImport: serviceMocks.previewDataImport,
+    runDataFileImport: serviceMocks.runDataFileImport,
     runDataImport: serviceMocks.runDataImport,
     runMergedDataImport: serviceMocks.runMergedDataImport,
     saveDataImportRelationMapping: serviceMocks.saveDataImportRelationMapping,
@@ -85,6 +89,11 @@ vi.mock("react-i18next", () => ({
         "knowledgeNetwork.dataImportSheetRelationSkipped": "未匹配关系",
         "knowledgeNetwork.dataImportSourceDataset": "数据入库数据集",
         "knowledgeNetwork.dataImportSourceFile": "上传文件",
+        "knowledgeNetwork.dataImportAutoCreateProperty": "自动补齐缺失的连接属性",
+        "knowledgeNetwork.dataImportSaveMapping": "保存映射",
+        "knowledgeNetwork.dataImportTargetObjectTypes": "导入到对象类",
+        "knowledgeNetwork.dataImportRelationMapping": "关系映射（连接字段）",
+        "knowledgeNetwork.dataImportRelationValidity": "有效期字段",
         "knowledgeNetwork.dataImportSourceType": "数据来源",
         "knowledgeNetwork.dataImportSourceConnection": "数据连接",
         "knowledgeNetwork.dataImportSpace": "数据空间",
@@ -241,6 +250,8 @@ describe("DataImportWizard multi-dataset selection", () => {
     serviceMocks.listDataImportRelationMappings.mockReset();
     serviceMocks.listDataImportSheets.mockReset();
     serviceMocks.listDataImportSpaces.mockReset();
+    serviceMocks.previewDataFile.mockReset();
+    serviceMocks.runDataFileImport.mockReset();
     serviceMocks.previewDataImport.mockReset();
     serviceMocks.runDataImport.mockReset();
     serviceMocks.runMergedDataImport.mockReset();
@@ -254,12 +265,78 @@ describe("DataImportWizard multi-dataset selection", () => {
     serviceMocks.listDataImportRelationMappings.mockReset();
     serviceMocks.listDataImportSheets.mockReset();
     serviceMocks.listDataImportSpaces.mockReset();
+    serviceMocks.previewDataFile.mockReset();
+    serviceMocks.runDataFileImport.mockReset();
     serviceMocks.previewDataImport.mockReset();
     serviceMocks.runDataImport.mockReset();
     serviceMocks.runMergedDataImport.mockReset();
     serviceMocks.saveDataImportRelationMapping.mockReset();
     serviceMocks.listObjectTypeInstancesForMount.mockReset();
   });
+
+  it("imports overview files without showing or saving relation mappings", async () => {
+    const officers = previewFor("officers");
+    const units = previewFor("units");
+    const relation = {
+      id: "unit",
+      name: "所属组织",
+      sourceObjectTypeId: "officer",
+      targetObjectTypeId: "organization",
+      sourceProperty: "current_unit",
+      targetProperty: "org_name",
+    };
+    serviceMocks.listDataImportSpaces.mockResolvedValue([]);
+    serviceMocks.listDataImportRelationMappings.mockResolvedValue([relation]);
+    serviceMocks.previewDataFile.mockResolvedValue({
+      ...officers,
+      fileName: "units.csv",
+      sheetName: "units",
+      rows: 1,
+      stats: { ...officers.stats, documents: 2, byObjectType: { officer: 1, organization: 1 } },
+      objectTypes: [...officers.objectTypes, ...units.objectTypes],
+      sourceFields: [...officers.sourceFields, ...units.sourceFields],
+      mapping: {
+        ...officers.mapping,
+        objects: [...officers.mapping.objects, ...units.mapping.objects],
+      },
+      documents: {
+        officer: [{ officer_id: "A", current_unit: "ORG-1", file_key: "X" }],
+        organization: [{ org_id: "ORG-1", org_name: "Unit", file_key: "X" }],
+      },
+    });
+    serviceMocks.runDataFileImport.mockResolvedValue({
+      ok: true, elapsedMs: 1, objects: [], issues: [],
+    });
+    serviceMocks.saveDataImportRelationMapping.mockResolvedValue({
+      item: relation,
+      createdProperties: [],
+    });
+    render(
+      <DataImportWizard allowFileRelationMapping={false} networkId="kn" onClose={vi.fn()} open />,
+    );
+    const source = screen.getByText("数据来源").closest("label") as HTMLElement;
+    fireEvent.mouseDown(within(source).getByRole("combobox"));
+    fireEvent.click(await screen.findByText("上传文件", { selector: ".ant-select-item-option-content" }));
+    fireEvent.change(document.querySelector('input[type="file"]') as HTMLInputElement, {
+      target: { files: [new File(["file_key\nX"], "units.csv", { type: "text/csv" })] },
+    });
+    const next = screen.getByRole("button", { name: "下一步" });
+    await waitFor(() => expect(next).toBeEnabled());
+    fireEvent.click(next);
+    await screen.findByText("导入到对象类", {}, { timeout: 8000 });
+    await waitFor(() => expect(screen.getByRole("button", { name: "开始导入" })).toBeEnabled(), {
+      timeout: 8000,
+    });
+    expect(serviceMocks.listDataImportRelationMappings).toHaveBeenCalledWith("kn");
+    expect(screen.queryByText("关系映射（连接字段）")).not.toBeInTheDocument();
+    expect(screen.queryByText("自动补齐缺失的连接属性")).not.toBeInTheDocument();
+    expect(screen.queryByText("有效期字段")).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "保存映射" })).not.toBeInTheDocument();
+    expect(document.querySelector("[data-relation-rows]")).toHaveAttribute("data-relation-rows", "0");
+    fireEvent.click(screen.getByRole("button", { name: "开始导入" }));
+    await waitFor(() => expect(serviceMocks.runDataFileImport).toHaveBeenCalledOnce());
+    expect(serviceMocks.saveDataImportRelationMapping).not.toHaveBeenCalled();
+  }, 30_000);
 
   it("imports the selected object type even when preview suggested an unmatched second type", async () => {
     serviceMocks.listDataImportSpaces.mockResolvedValue([
@@ -419,7 +496,7 @@ describe("DataImportWizard multi-dataset selection", () => {
     await waitFor(() => expect(screen.getByRole("button", { name: "下一步" })).not.toBeDisabled());
     fireEvent.click(screen.getByRole("button", { name: "下一步" }));
 
-    const relatedEntityLabel = await screen.findByText("关联已有实体（可选）");
+    const relatedEntityLabel = await screen.findByText("关联已有实体（可选）", {}, { timeout: 8000 });
     const relatedEntityField = relatedEntityLabel.closest("div") as HTMLElement;
     fireEvent.mouseDown(within(relatedEntityField).getAllByRole("combobox")[0]);
     fireEvent.click(
@@ -620,9 +697,13 @@ describe("DataImportWizard multi-dataset selection", () => {
     ).toHaveAttribute("checked");
     expect(screen.queryByText("实例身份策略")).not.toBeInTheDocument();
     expect(screen.queryByRole("radio", { name: /系统自动编号/ })).not.toBeInTheDocument();
-    const startImportButton = await screen.findByRole("button", { name: "开始导入" });
-    await waitFor(() => expect(startImportButton).toBeEnabled(), { timeout: 5000 });
-    fireEvent.click(startImportButton);
+    await waitFor(
+      () => expect(serviceMocks.previewDataImport.mock.calls.at(-1)?.[0].mapping?.routingMode).toBe("project"),
+      { timeout: 8000 },
+    );
+    const startImport = () => screen.getByRole("button", { name: "开始导入" });
+    await waitFor(() => expect(startImport()).toBeEnabled(), { timeout: 5000 });
+    fireEvent.click(startImport());
 
     await waitFor(() => expect(serviceMocks.runDataImport).toHaveBeenCalled());
     const importCall = serviceMocks.runDataImport.mock.calls.at(-1)?.[0] as {

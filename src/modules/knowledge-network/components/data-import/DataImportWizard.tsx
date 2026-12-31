@@ -192,6 +192,7 @@ function createBatchImportReport(
 }
 
 export type DataImportWizardProps = {
+  allowFileRelationMapping?: boolean;
   initialObjectTypeId?: string;
   networkId: string;
   onClose: () => void;
@@ -200,6 +201,7 @@ export type DataImportWizardProps = {
 };
 
 export function DataImportWizard({
+  allowFileRelationMapping = true,
   initialObjectTypeId,
   networkId,
   onClose,
@@ -695,16 +697,19 @@ export function DataImportWizard({
     [excluded, preview?.objectTypes],
   );
 
+  const canEditRelations = sourceMode !== "file" || allowFileRelationMapping;
   const contextCandidatesByObjectType = useMemo(() => {
     const result = new Map<string, DataImportContextRelationCandidate[]>();
     for (const objectType of selectedObjectTypes) {
       result.set(
         objectType.id,
-        listContextRelationCandidates(relationMappings, preview?.objectTypes ?? [], objectType.id),
+        listContextRelationCandidates(relationMappings, preview?.objectTypes ?? [], objectType.id, {
+          existingOnly: !canEditRelations,
+        }),
       );
     }
     return result;
-  }, [preview?.objectTypes, relationMappings, selectedObjectTypes]);
+  }, [canEditRelations, preview?.objectTypes, relationMappings, selectedObjectTypes]);
   const entityContexts = useMemo(() => {
     const result: Record<string, DataImportEntityContext> = {};
     for (const objectType of selectedObjectTypes) {
@@ -977,6 +982,14 @@ export function DataImportWizard({
     tables,
   ]);
 
+  const relationRows = useMemo(() => {
+    if (!canEditRelations) return [];
+    const objectIds = new Set(preview?.mapping.objects.map((item) => item.objectTypeId) ?? []);
+    return relationMappings.filter(
+      (item) => objectIds.has(item.sourceObjectTypeId) && objectIds.has(item.targetObjectTypeId),
+    );
+  }, [canEditRelations, relationMappings, preview]);
+
   const handleImport = async () => {
     if (!preview) {
       return;
@@ -1073,7 +1086,7 @@ export function DataImportWizard({
     setError("");
     try {
       const contextRelationIds = new Set<string>();
-      for (const context of Object.values(entityContexts)) {
+      for (const context of canEditRelations ? Object.values(entityContexts) : []) {
         const relation = relationMappings.find((item) => item.id === context.relationId);
         if (!relation) {
           throw new Error(
@@ -1098,15 +1111,8 @@ export function DataImportWizard({
           current.map((entry) => (entry.id === saved.item.id ? saved.item : entry)),
         );
       }
-      const objectIds = new Set(preview?.mapping.objects.map((item) => item.objectTypeId) ?? []);
-      const pendingRelationSaves = relationMappings.filter((relation) => {
+      const pendingRelationSaves = relationRows.filter((relation) => {
         if (contextRelationIds.has(relation.id)) return false;
-        if (
-          !objectIds.has(relation.sourceObjectTypeId) ||
-          !objectIds.has(relation.targetObjectTypeId)
-        ) {
-          return false;
-        }
         const draft = relationDraft[relation.id];
         if (!draft?.source || !draft.target) return false;
         return (
@@ -1794,13 +1800,6 @@ export function DataImportWizard({
     return Array.from(names);
   }, [preview]);
 
-  const relationRows = useMemo(() => {
-    const objectIds = new Set(preview?.mapping.objects.map((item) => item.objectTypeId) ?? []);
-    return relationMappings.filter(
-      (item) => objectIds.has(item.sourceObjectTypeId) && objectIds.has(item.targetObjectTypeId),
-    );
-  }, [relationMappings, preview]);
-
   const sheetLinkRelationResolution = useMemo(
     () =>
       resolveSheetLinkRelationMappings({
@@ -2349,6 +2348,10 @@ export function DataImportWizard({
                 <span className={styles.label}>{t("knowledgeNetwork.dataImportSourceType")}</span>
                 <Select
                   onChange={(value: "dataset" | "report_graph" | "file" | "connection") => {
+                    if (!allowFileRelationMapping && (value === "file" || sourceMode === "file")) {
+                      setRelationDraft({});
+                      setPropertyNotice("");
+                    }
                     setSourceMode(value);
                   }}
                   options={[

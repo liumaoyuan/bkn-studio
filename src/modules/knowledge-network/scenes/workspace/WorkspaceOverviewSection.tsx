@@ -400,6 +400,7 @@ export function WorkspaceOverviewSection({
 
       {detail ? (
         <DataImportWizard
+          allowFileRelationMapping={false}
           networkId={networkId}
           onClose={() => setDataImportOpen(false)}
           onImported={handleDataImported}
