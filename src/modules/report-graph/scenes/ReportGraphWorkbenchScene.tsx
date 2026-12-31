@@ -134,7 +134,6 @@ import { graphChangeMoments } from "@/modules/report-graph/scenes/graph-changes"
 import {
   buildCanonicalGraphVersion,
   collapseOverviewGraph,
-  filterGraphNodesForEdges,
 } from "@/modules/report-graph/scenes/graph-version";
 import { compactEvidenceGraph } from "@/modules/report-graph/scenes/evidence-graph";
 import {
@@ -2054,11 +2053,11 @@ export function ReportGraphWorkbenchScene() {
     }
     if (graphMode === "canonical") {
       const versioned = buildCanonicalGraphVersion(graph.nodes, graph.edges, temporalContext);
-      const visible =
+      const visibleEdges =
         graphScope === "overview"
-          ? collapseOverviewGraph(versioned.nodes, versioned.edges)
-          : versioned;
-      return { ...graph, ...visible };
+          ? collapseOverviewGraph(graph.nodes, versioned.edges).edges
+          : versioned.edges;
+      return { ...graph, nodes: graph.nodes, edges: visibleEdges };
     }
     const projected =
       graphMode === "evidence" && graphEvidenceDepth === "summary"
@@ -2068,7 +2067,7 @@ export function ReportGraphWorkbenchScene() {
     const visibleEdges = filterGraphEdges(carriedEdges, temporalContext);
     return {
       ...projected,
-      nodes: filterGraphNodesForEdges(projected.nodes, carriedEdges, visibleEdges),
+      nodes: projected.nodes,
       edges: visibleEdges,
     };
   }, [graph, graphEvidenceDepth, graphMode, graphScope, temporalContext]);
@@ -4484,7 +4483,7 @@ export function ReportGraphWorkbenchScene() {
                 nodes={displayedGraph?.nodes ?? []}
                 rootEntityId={graphScope === "entity" ? graphRootId : ""}
                 selectedEdgeId={selectedGraphEdgeId}
-                showAllNodes={false}
+                showAllNodes
                 temporalContext={temporalContext}
                 temporalHint={t("reportGraph.graph.temporalEdgeHint")}
                 onEdgeSelect={(edge) => {
