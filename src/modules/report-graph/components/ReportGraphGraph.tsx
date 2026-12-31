@@ -75,7 +75,6 @@ type DragState =
     };
 
 type ReportGraphGraphProps = {
-  alwaysVisibleNodeIds?: ReadonlySet<string>;
   derivedStates?: ReportDerivedState[];
   emptyText: string;
   edges: GraphEdge[];
@@ -291,7 +290,6 @@ function evidenceLaneLayout(nodes: GraphNode[]): Record<string, Position> {
 }
 
 export function ReportGraphGraph({
-  alwaysVisibleNodeIds,
   derivedStates = [],
   edges,
   emptyText,
@@ -383,10 +381,7 @@ export function ReportGraphGraph({
   const displayNodes = showIsolatedNodes
     ? nodes
     : nodes.filter(
-        (node) =>
-          node.id === rootEntityId ||
-          (node.is_manual && (!alwaysVisibleNodeIds || alwaysVisibleNodeIds.has(node.id))) ||
-          (nodeDegrees.get(node.id) ?? 0) > 0,
+        (node) => node.id === rootEntityId || node.is_manual || (nodeDegrees.get(node.id) ?? 0) > 0,
       );
   const labelCandidates = evidenceExpandedGraph
     ? displayNodes.filter((node) => !isEvidenceSourceNode(node))

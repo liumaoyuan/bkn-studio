@@ -151,7 +151,6 @@ export const reportGraphEnUS = {
       ingest: "Start extraction",
       evidence: "Source evidence",
       graph: "View graph",
-      openFullDetails: "Full details",
       warningDetails: "Why warning",
       loadMore: "Load more nodes",
       publish: "Publish",

@@ -103,42 +103,6 @@ describe("ReportGraphGraph", () => {
     expect(screen.getByText("历史孤立节点")).toBeInTheDocument();
   });
 
-  it("uses relationship time visibility instead of always showing manual nodes", () => {
-    const nodes = [
-      {
-        id: "manual-with-time",
-        kind: "entity" as const,
-        label: "有时间关系的手工节点",
-        entity_type: "Equipment",
-        status: "active",
-        confidence: 1,
-        is_manual: true,
-      },
-    ];
-    const { rerender } = render(
-      <ReportGraphGraph
-        alwaysVisibleNodeIds={new Set()}
-        edges={[]}
-        emptyText="empty"
-        nodes={nodes}
-        rootEntityId=""
-      />,
-    );
-
-    expect(screen.queryByText("有时间关系的手工节点")).not.toBeInTheDocument();
-
-    rerender(
-      <ReportGraphGraph
-        alwaysVisibleNodeIds={new Set(["manual-with-time"])}
-        edges={[]}
-        emptyText="empty"
-        nodes={nodes}
-        rootEntityId=""
-      />,
-    );
-    expect(screen.getByText("有时间关系的手工节点")).toBeInTheDocument();
-  });
-
   it("keeps existing node positions stable across incremental frame updates", () => {
     const baseNodes = [
       {
