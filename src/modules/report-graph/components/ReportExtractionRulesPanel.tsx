@@ -51,6 +51,18 @@ type RuleCategory =
 
 type AdapterKey = "shooting_bulletin" | "annotated_image" | "spreadsheet_table";
 type TemplateKey = AdapterKey | "document_text" | "derivation";
+type RuleTextPreview = {
+  kind: "effective" | "default" | "user";
+  title: string;
+  mode: ReportExtractionRuleMode;
+  format: string;
+  version: string;
+  checksum: string;
+  content: string;
+  structured: boolean;
+  fileTypes?: string[];
+  applicationMode?: string;
+};
 
 const RULE_CATEGORIES: Array<{
   key: RuleCategory;
@@ -217,6 +229,7 @@ export function ReportExtractionRulesPanel({
   const [previewFile, setPreviewFile] = useState<File | null>(null);
   const [previewResult, setPreviewResult] = useState<ReportRulePreview | null>(null);
   const [previewing, setPreviewing] = useState(false);
+  const [ruleTextPreview, setRuleTextPreview] = useState<RuleTextPreview | null>(null);
   const [packagePreview, setPackagePreview] = useState<ReportGraphRulePackage | null>(null);
   const [loadingPackage, setLoadingPackage] = useState("");
   const [recomputingDerivation, setRecomputingDerivation] = useState(false);
@@ -648,6 +661,26 @@ export function ReportExtractionRulesPanel({
             </Space>
           ) : null}
           <Space wrap>
+            <Button
+              icon={<EyeOutlined />}
+              onClick={() =>
+                setRuleTextPreview({
+                  applicationMode: profile.application_mode,
+                  checksum: profile.checksum,
+                  content: profile.content,
+                  fileTypes: profile.applicable_file_types,
+                  format: profile.rule_format || "natural_language",
+                  kind: "user",
+                  mode: profileMode,
+                  structured: profile.rule_format !== "natural_language",
+                  title: profile.name,
+                  version: profile.version,
+                })
+              }
+              size="small"
+            >
+              {t("reportGraph.rules.previewTemplate")}
+            </Button>
             {profile.preview_supported || profile.rule_format === "adapter-v1" ? (
               <Button
                 icon={<EyeOutlined />}
@@ -692,17 +725,6 @@ export function ReportExtractionRulesPanel({
               </Button>
             </Popconfirm>
           </Space>
-          <Collapse
-            ghost
-            items={[
-              {
-                key: "content",
-                label: t("reportGraph.rules.viewRuleContent"),
-                children: ruleContent(profile.content, profile.rule_format !== "natural_language"),
-              },
-            ]}
-            size="small"
-          />
         </Space>
       </Card>
     );
@@ -763,6 +785,24 @@ export function ReportExtractionRulesPanel({
                   checksum: effective.checksum.slice(0, 12),
                 })}
               </Typography.Text>
+              <Button
+                icon={<EyeOutlined />}
+                onClick={() =>
+                  setRuleTextPreview({
+                    checksum: effective.checksum,
+                    content: effective.content,
+                    format: effective.rule_format || "default",
+                    kind: "effective",
+                    mode: effective.rule_mode || activeMode,
+                    structured: effective.rule_format === "structured-v1",
+                    title: t("reportGraph.rules.previewEffectiveRule"),
+                    version: effective.version,
+                  })
+                }
+                size="small"
+              >
+                {t("reportGraph.rules.previewEffectiveRule")}
+              </Button>
             </Space>
           ) : null}
           <Collapse
@@ -789,28 +829,25 @@ export function ReportExtractionRulesPanel({
                         </Space>
                       ))}
                     </Space>
-                    {effective ? (
-                      <details>
-                        <summary style={{ cursor: "pointer", marginBottom: 8 }}>
-                          {t("reportGraph.rules.viewSystemDefaultContent")}
-                        </summary>
-                        <div className="report-extraction-rules__content">
-                          {ruleContent(
-                            effective.content,
-                            effective.rule_format === "structured-v1",
-                          )}
-                        </div>
-                      </details>
-                    ) : null}
-                    {catalog?.default && catalog.default.checksum !== catalog.effective.checksum ? (
-                      <details>
-                        <summary style={{ cursor: "pointer", marginBottom: 8 }}>
-                          {t("reportGraph.rules.defaultRules")}
-                        </summary>
-                        <div className="report-extraction-rules__content">
-                          {ruleContent(catalog.default.content, false)}
-                        </div>
-                      </details>
+                    {catalog?.default ? (
+                      <Button
+                        icon={<EyeOutlined />}
+                        onClick={() =>
+                          setRuleTextPreview({
+                            checksum: catalog.default.checksum,
+                            content: catalog.default.content,
+                            format: catalog.default.rule_format || "default",
+                            kind: "default",
+                            mode: catalog.default.rule_mode || activeMode,
+                            structured: catalog.default.rule_format === "structured-v1",
+                            title: t("reportGraph.rules.previewSystemDefaultRule"),
+                            version: catalog.default.version,
+                          })
+                        }
+                        size="small"
+                      >
+                        {t("reportGraph.rules.previewSystemDefaultRule")}
+                      </Button>
                     ) : null}
                     <Space direction="vertical" size={8} style={{ width: "100%" }}>
                       <Typography.Text strong>
@@ -865,11 +902,12 @@ export function ReportExtractionRulesPanel({
                                   </Button>
                                 ) : null}
                                 <Button
+                                  icon={<EyeOutlined />}
                                   loading={loadingPackage === template.category}
                                   onClick={() => void showRulePackage(template.category)}
                                   size="small"
                                 >
-                                  {t("reportGraph.rules.viewTemplatePackage")}
+                                  {t("reportGraph.rules.previewTemplate")}
                                 </Button>
                                 {template.category === "spreadsheet_table" ? (
                                   <Button
@@ -1205,6 +1243,71 @@ export function ReportExtractionRulesPanel({
       <Modal
         destroyOnHidden
         footer={
+          <Button onClick={() => setRuleTextPreview(null)} type="primary">
+            {t("reportGraph.actions.close")}
+          </Button>
+        }
+        onCancel={() => setRuleTextPreview(null)}
+        open={Boolean(ruleTextPreview)}
+        title={`${t("reportGraph.rules.previewTemplate")} · ${ruleTextPreview?.title ?? ""}`}
+        width={820}
+      >
+        {ruleTextPreview ? (
+          <Space direction="vertical" size={12} style={{ width: "100%" }}>
+            <Space wrap>
+              <Tag color={ruleTextPreview.mode === "agent" ? "geekblue" : "cyan"}>
+                {ruleTextPreview.mode === "agent"
+                  ? t("reportGraph.rules.agentRulesTab")
+                  : t("reportGraph.rules.noAgentRulesTab")}
+              </Tag>
+              <Tag>{ruleTextPreview.format}</Tag>
+              {ruleTextPreview.applicationMode ? (
+                <Tag>{ruleTextPreview.applicationMode}</Tag>
+              ) : null}
+              {ruleTextPreview.version ? <Tag>{ruleTextPreview.version}</Tag> : null}
+              {ruleTextPreview.checksum ? (
+                <Typography.Text code>{ruleTextPreview.checksum.slice(0, 12)}</Typography.Text>
+              ) : null}
+            </Space>
+            {ruleTextPreview.fileTypes?.length ? (
+              <Typography.Text type="secondary">
+                {t("reportGraph.rules.applicableTypes", {
+                  types: ruleTextPreview.fileTypes.join(" / "),
+                })}
+              </Typography.Text>
+            ) : null}
+            {ruleTextPreview.kind === "user" ? (
+              <Alert
+                message={t("reportGraph.rules.uploadedRulePreviewHint")}
+                showIcon
+                type="info"
+              />
+            ) : (
+              <Alert
+                description={
+                  <ol style={{ margin: 0, paddingInlineStart: 20 }}>
+                    <li>{t("reportGraph.rules.templateHowToStep1")}</li>
+                    <li>{t("reportGraph.rules.templateHowToStep2")}</li>
+                    <li>{t("reportGraph.rules.templateHowToStep3")}</li>
+                    <li>{t("reportGraph.rules.templateHowToStep4")}</li>
+                  </ol>
+                }
+                message={t("reportGraph.rules.templateHowToTitle")}
+                showIcon
+                type="info"
+              />
+            )}
+            <Card size="small" title={t("reportGraph.rules.ruleContentTitle")}>
+              <div className="report-extraction-rules__content">
+                {ruleContent(ruleTextPreview.content, ruleTextPreview.structured)}
+              </div>
+            </Card>
+          </Space>
+        ) : null}
+      </Modal>
+      <Modal
+        destroyOnHidden
+        footer={
           <Space>
             <Button onClick={() => setPackagePreview(null)}>
               {t("reportGraph.actions.close")}
@@ -1229,6 +1332,19 @@ export function ReportExtractionRulesPanel({
       >
         {packagePreview ? (
           <Space direction="vertical" size={12} style={{ width: "100%" }}>
+            <Alert
+              description={
+                <ol style={{ margin: 0, paddingInlineStart: 20 }}>
+                  <li>{t("reportGraph.rules.templateHowToStep1")}</li>
+                  <li>{t("reportGraph.rules.templateHowToStep2")}</li>
+                  <li>{t("reportGraph.rules.templateHowToStep3")}</li>
+                  <li>{t("reportGraph.rules.templateHowToStep4")}</li>
+                </ol>
+              }
+              message={t("reportGraph.rules.templateHowToTitle")}
+              showIcon
+              type="info"
+            />
             <Space wrap>
               <Tag color="blue">
                 {packagePreview.mode === "agent"

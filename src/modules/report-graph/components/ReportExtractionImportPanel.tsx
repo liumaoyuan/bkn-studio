@@ -10,7 +10,6 @@ import {
   CloudUploadOutlined,
   FileTextOutlined,
   RobotOutlined,
-  UploadOutlined,
 } from "@ant-design/icons";
 import {
   Alert,
@@ -348,11 +347,6 @@ export function ReportExtractionImportPanel({
     Partial<Record<ReportRuleCategory, string>>
   >({});
   const [loadingRules, setLoadingRules] = useState(false);
-  const [uploadingRule, setUploadingRule] = useState(false);
-  const [downloadingRule, setDownloadingRule] = useState<"" | "yaml" | "json">("");
-  const [downloadingAdapterRule, setDownloadingAdapterRule] = useState(false);
-  const [previewingRule, setPreviewingRule] = useState(false);
-  const [rulePreview, setRulePreview] = useState<ReportRulePreview | null>(null);
   const [files, setFiles] = useState<File[]>([]);
   const [zipAnalysis, setZipAnalysis] = useState<Record<string, ZipAnalysis>>({});
   const [fileInspections, setFileInspections] = useState<Record<string, FileInspectionState>>({});
@@ -780,53 +774,6 @@ export function ReportExtractionImportPanel({
     }
   }
 
-  async function uploadStructuredRule(file: File) {
-    setUploadingRule(true);
-    setError("");
-    try {
-      const uploaded = await reportGraphService.uploadRule(file, file.name, {
-        ruleMode: "no_agent",
-        headerFingerprint:
-          files.length === 1 ? inspectionHeaderFingerprint(files[0], fileInspections) : "",
-      });
-      await loadRules();
-      if (uploaded.no_agent_compatible) {
-        const category = reportRuleCategory(uploaded);
-        if (category) {
-          setRuleAssignments((current) => ({ ...current, [category]: uploaded.id }));
-        }
-      }
-      message.success(t("dataIngestion.reportExtractionModes.noAgent.ruleUploaded"));
-    } catch (cause) {
-      setError(extractRequestErrorMessage(cause));
-    } finally {
-      setUploadingRule(false);
-    }
-    return Upload.LIST_IGNORE;
-  }
-
-  async function downloadRuleTemplate(ruleFormat: "yaml" | "json") {
-    setDownloadingRule(ruleFormat);
-    try {
-      const template = await reportGraphService.getRuleTemplate(ruleFormat, "no_agent");
-      const blob = new Blob([template.content], {
-        type: ruleFormat === "json" ? "application/json" : "application/yaml",
-      });
-      const url = URL.createObjectURL(blob);
-      const anchor = document.createElement("a");
-      anchor.href = url;
-      anchor.download = template.filename;
-      document.body.append(anchor);
-      anchor.click();
-      anchor.remove();
-      URL.revokeObjectURL(url);
-    } catch (cause) {
-      setError(extractRequestErrorMessage(cause));
-    } finally {
-      setDownloadingRule("");
-    }
-  }
-
   const allStructuredRules = useMemo(
     () =>
       ruleCatalog?.user_profiles.filter((profile) =>
@@ -931,10 +878,6 @@ export function ReportExtractionImportPanel({
       tableFiles.includes(file) ? tableTypeForFile(file) : "",
     );
   });
-  const singleFileCategory = files.length === 1 ? fileCategory(files[0]) : "";
-  const previewRuleForSingleFile = singleFileCategory
-    ? selectedRulesByCategory[singleFileCategory]
-    : undefined;
   const singleInspection = useMemo(
     () => (files.length === 1 ? fileInspections[fileKey(files[0])] : undefined),
     [fileInspections, files],
@@ -958,10 +901,6 @@ export function ReportExtractionImportPanel({
     });
   }, [files]);
 
-  useEffect(() => {
-    setRulePreview(null);
-  }, [files, ruleAssignments, zipAnalysis]);
-
   const ruleAdapterLabel = (profile: ReportGraphRuleProfile) => {
     const adapter = profileAdapter(profile);
     if (adapter === "shooting_bulletin") {
@@ -975,71 +914,6 @@ export function ReportExtractionImportPanel({
     }
     return t("dataIngestion.reportExtractionModes.noAgent.adapterGeneral");
   };
-
-  const triggerDownload = (filename: string, content: string, mediaType: string) => {
-    const blob = new Blob([content], { type: mediaType });
-    const url = URL.createObjectURL(blob);
-    const anchor = document.createElement("a");
-    anchor.href = url;
-    anchor.download = filename;
-    document.body.append(anchor);
-    anchor.click();
-    anchor.remove();
-    URL.revokeObjectURL(url);
-  };
-
-  async function downloadAdapterRuleTemplate() {
-    setDownloadingAdapterRule(true);
-    setError("");
-    try {
-      const kinds = files.map(fileAdapterKind);
-      const selectedAdapter = Object.values(selectedRulesByCategory)
-        .map((profile) => (profile ? profileAdapter(profile) : ""))
-        .find(
-          (adapter) =>
-            adapter === "shooting_bulletin" ||
-            adapter === "annotated_image" ||
-            adapter === "spreadsheet_table",
-        );
-      const selectedTableType = tableFiles
-        .map((file) => tableTypeForFile(file))
-        .find((value) => value === "shooting_bulletin" || value === "spreadsheet_table");
-      const adapter =
-        selectedAdapter ||
-        selectedTableType ||
-        (kinds.length > 0 && kinds.every((kind) => kind === "annotated_image" || kind === "zip")
-          ? "annotated_image"
-          : "shooting_bulletin");
-      const template = await reportGraphService.getAdapterRuleTemplate(adapter, "yaml", "no_agent");
-      triggerDownload(template.filename, template.content, "application/yaml");
-    } catch (cause) {
-      setError(extractRequestErrorMessage(cause));
-    } finally {
-      setDownloadingAdapterRule(false);
-    }
-  }
-
-  async function previewSelectedRule() {
-    if (!previewRuleForSingleFile || files.length !== 1) {
-      message.warning(t("dataIngestion.reportExtractionModes.noAgent.previewNoAdapter"));
-      return;
-    }
-    setPreviewingRule(true);
-    setError("");
-    try {
-      const preview = await reportGraphService.previewRule(
-        files[0],
-        previewRuleForSingleFile.id,
-        "no_agent",
-      );
-      setRulePreview(preview);
-    } catch (cause) {
-      setError(extractRequestErrorMessage(cause));
-      setRulePreview(null);
-    } finally {
-      setPreviewingRule(false);
-    }
-  }
 
   const mappingSheetOptions = useMemo(() => {
     const sheets = singleInspection?.inspection?.sheets ?? [];
@@ -1443,44 +1317,6 @@ export function ReportExtractionImportPanel({
                     );
                   })}
                   <Space wrap>
-                    <Upload
-                      accept=".json,.yaml,.yml"
-                      beforeUpload={(file) => uploadStructuredRule(file)}
-                      disabled={uploadingRule}
-                      maxCount={1}
-                      showUploadList={false}
-                    >
-                      <Button icon={<UploadOutlined />} loading={uploadingRule}>
-                        {t("dataIngestion.reportExtractionModes.noAgent.uploadRule")}
-                      </Button>
-                    </Upload>
-                    <Button
-                      loading={downloadingRule === "yaml"}
-                      onClick={() => void downloadRuleTemplate("yaml")}
-                    >
-                      {t("dataIngestion.reportExtractionModes.noAgent.downloadYamlRule")}
-                    </Button>
-                    <Button
-                      loading={downloadingRule === "json"}
-                      onClick={() => void downloadRuleTemplate("json")}
-                    >
-                      {t("dataIngestion.reportExtractionModes.noAgent.downloadJsonRule")}
-                    </Button>
-                    <Button
-                      loading={downloadingAdapterRule}
-                      onClick={() => void downloadAdapterRuleTemplate()}
-                    >
-                      {t("dataIngestion.reportExtractionModes.noAgent.downloadAdapterRule")}
-                    </Button>
-                    <Button
-                      disabled={!previewRuleForSingleFile || files.length !== 1}
-                      loading={previewingRule}
-                      onClick={() => void previewSelectedRule()}
-                    >
-                      {previewingRule
-                        ? t("dataIngestion.reportExtractionModes.noAgent.previewingRule")
-                        : t("dataIngestion.reportExtractionModes.noAgent.previewRule")}
-                    </Button>
                     {genericTableFiles.length > 0 ? (
                       <Button
                         disabled={files.length !== 1 || !currentColumns.length}
@@ -1491,7 +1327,10 @@ export function ReportExtractionImportPanel({
                         {t("dataIngestion.reportExtractionModes.noAgent.openMappingBuilder")}
                       </Button>
                     ) : null}
-                    <Button onClick={() => setRulesDrawerOpen(true)}>
+                    <Button
+                      onClick={() => setRulesDrawerOpen(true)}
+                      type={needsGenericMapping ? "default" : "primary"}
+                    >
                       {t("dataIngestion.reportExtractionModes.noAgent.manageRules")}
                     </Button>
                   </Space>
@@ -1565,7 +1404,6 @@ export function ReportExtractionImportPanel({
                               delete next[key];
                               return next;
                             });
-                            setRulePreview(null);
                           }}
                           size="small"
                           type="link"
@@ -1607,7 +1445,6 @@ export function ReportExtractionImportPanel({
                                 ...current,
                                 [key]: value,
                               }));
-                              setRulePreview(null);
                               setResult(null);
                             }}
                             options={[
@@ -1780,90 +1617,6 @@ export function ReportExtractionImportPanel({
                   </Typography.Text>
                 </Space>
               </Card>
-              {rulePreview ? (
-                <Card
-                  size="small"
-                  style={{ marginTop: 12 }}
-                  title={t("dataIngestion.reportExtractionModes.noAgent.previewResult")}
-                >
-                  <Space direction="vertical" size={6} style={{ width: "100%" }}>
-                    <Space wrap>
-                      <Tag color="blue">
-                        {rulePreview.rule.adapter} · {rulePreview.rule.application_mode}
-                      </Tag>
-                      <Tag>
-                        {t("dataIngestion.reportExtractionModes.noAgent.previewEvents")}{" "}
-                        {rulePreview.counts.events}
-                      </Tag>
-                      {rulePreview.counts.entities !== undefined ? (
-                        <Tag>
-                          {t("dataIngestion.reportExtractionModes.noAgent.previewEntities")}{" "}
-                          {rulePreview.counts.entities}
-                        </Tag>
-                      ) : null}
-                      <Tag>
-                        {t("dataIngestion.reportExtractionModes.noAgent.previewMentions")}{" "}
-                        {rulePreview.counts.mentions}
-                      </Tag>
-                      <Tag>
-                        {t("dataIngestion.reportExtractionModes.noAgent.previewRelations")}{" "}
-                        {rulePreview.counts.relations}
-                      </Tag>
-                      {rulePreview.counts.dedup !== undefined ? (
-                        <Tag>
-                          {t("dataIngestion.reportExtractionModes.noAgent.previewDedup")}{" "}
-                          {rulePreview.counts.dedup}
-                        </Tag>
-                      ) : null}
-                      {rulePreview.counts.skipped_rows !== undefined ? (
-                        <Tag>
-                          {t("dataIngestion.reportExtractionModes.noAgent.previewSkippedRows")}{" "}
-                          {rulePreview.counts.skipped_rows}
-                        </Tag>
-                      ) : null}
-                      <Typography.Text code>
-                        {rulePreview.rule.checksum.slice(0, 12)}
-                      </Typography.Text>
-                    </Space>
-                    {previewHeaderSummary(rulePreview.metadata) ? (
-                      <Typography.Text type="secondary">
-                        {t("dataIngestion.reportExtractionModes.noAgent.previewRecognizedHeaders")}
-                        ：{previewHeaderSummary(rulePreview.metadata)}
-                      </Typography.Text>
-                    ) : null}
-                    {previewMappedColumns(rulePreview.metadata) ? (
-                      <Typography.Text type="secondary">
-                        {t("dataIngestion.reportExtractionModes.noAgent.previewMappedColumns")}：
-                        {previewMappedColumns(rulePreview.metadata)}
-                      </Typography.Text>
-                    ) : null}
-                    {previewMissingColumns(rulePreview.metadata) ? (
-                      <Typography.Text type="warning">
-                        {t("dataIngestion.reportExtractionModes.noAgent.previewMissingColumns")}：
-                        {previewMissingColumns(rulePreview.metadata)}
-                      </Typography.Text>
-                    ) : null}
-                    {rulePreview.warnings.slice(0, 5).map((warning, index) => (
-                      <Typography.Text key={`${warning.code || "warning"}-${index}`} type="warning">
-                        {warning.code || "warning"}：{warning.message || ""}
-                      </Typography.Text>
-                    ))}
-                    {rulePreview.samples.slice(0, 3).map((sample) => (
-                      <div key={sample.record_id}>
-                        <Typography.Text strong>{sample.title}</Typography.Text>
-                        {sample.location_key ? (
-                          <Tag style={{ marginLeft: 8 }} color="cyan">
-                            {sample.location_key}
-                          </Tag>
-                        ) : null}
-                        <Typography.Text type="secondary" style={{ marginLeft: 8 }}>
-                          {sample.mentions.map((item) => item.surface).join("、")}
-                        </Typography.Text>
-                      </div>
-                    ))}
-                  </Space>
-                </Card>
-              ) : null}
               {error ? (
                 <Alert
                   message={t("dataIngestion.reportExtractionModes.noAgent.failed")}

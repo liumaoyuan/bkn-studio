@@ -357,7 +357,7 @@ describe("ReportExtractionImportPanel", () => {
   });
 
   it("uploads a structured rule using the rule file's declared name", async () => {
-    const { container } = render(
+    render(
       <ReportExtractionImportPanel
         canUseAgent
         onOpenAgent={vi.fn()}
@@ -372,7 +372,9 @@ describe("ReportExtractionImportPanel", () => {
     });
     const modeEntry = screen.getByTestId("report-extraction-mode-entry");
     fireEvent.click(within(modeEntry).getByText("无 Agent 基础抽取"));
-    const ruleInput = container.querySelector<HTMLInputElement>(
+    fireEvent.click(screen.getByRole("button", { name: "管理规则" }));
+    await screen.findByText("报文抽取规则与默认方案");
+    const ruleInput = document.querySelector<HTMLInputElement>(
       'input[type="file"][accept=".json,.yaml,.yml"]',
     );
     const ruleFile = new File(["schema_version: '1'"], "rules.yaml", {

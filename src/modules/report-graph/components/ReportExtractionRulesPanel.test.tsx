@@ -118,9 +118,35 @@ describe("ReportExtractionRulesPanel", () => {
     expect(screen.getByText("reportGraph.rules.sharedDefaultTitle")).toBeInTheDocument();
     expect(screen.getByText("reportGraph.rules.defaultBehaviorDocument")).toBeInTheDocument();
     expect(screen.getByText("reportGraph.rules.defaultBehaviorSpreadsheet")).toBeInTheDocument();
-    expect(screen.getByText("reportGraph.rules.viewSystemDefaultContent")).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", {
+        name: /reportGraph.rules.previewSystemDefaultRule/,
+      }),
+    ).toBeInTheDocument();
+    fireEvent.click(
+      screen.getByRole("button", {
+        name: /reportGraph.rules.previewSystemDefaultRule/,
+      }),
+    );
     expect(await screen.findByText("content-space-b rules")).toBeInTheDocument();
   });
+
+  it.each(["agent", "no_agent"] as const)(
+    "previews the effective system rule in %s mode",
+    async (mode) => {
+      mocks.getRules.mockResolvedValue(catalog(`${mode} default`));
+
+      render(<ReportExtractionRulesPanel mode={mode} showModeTabs={false} spaceId="space-a" />);
+
+      fireEvent.click(
+        await screen.findByRole("button", {
+          name: /reportGraph.rules.previewEffectiveRule/,
+        }),
+      );
+      expect(await screen.findByText(`content-${mode} default`)).toBeInTheDocument();
+      expect(screen.getByText("reportGraph.rules.templateHowToTitle")).toBeInTheDocument();
+    },
+  );
 
   it("uploads a user-provided rule template and reloads the rule catalog", async () => {
     mocks.getRules.mockResolvedValueOnce(catalog("default rules")).mockResolvedValueOnce({
@@ -168,6 +194,15 @@ describe("ReportExtractionRulesPanel", () => {
     expect(
       await screen.findByText("user-template.yaml", { selector: "strong" }),
     ).toBeInTheDocument();
+    fireEvent.click(
+      screen.getByRole("button", {
+        name: /reportGraph.rules.previewTemplate/,
+      }),
+    );
+    expect(
+      await screen.findByText("reportGraph.rules.uploadedRulePreviewHint"),
+    ).toBeInTheDocument();
+    expect(screen.getByText(/schema_version: '1'/)).toBeInTheDocument();
   });
 
   it("explains derived-state rules and supports manual recomputation", async () => {
@@ -403,59 +438,62 @@ describe("ReportExtractionRulesPanel", () => {
     expect(await screen.findByText("agent default")).toBeInTheDocument();
   });
 
-  it("shows the complete mode-specific template package", async () => {
-    mocks.getRules.mockResolvedValue({
-      ...catalog("default rules"),
-      mode: "no_agent",
-      templates: [
-        {
-          key: "document_text",
-          category: "document",
-          adapter: "document_text",
-          name: "普通文档规则",
-          description: "文档规则",
-          rule_format: "structured-v1",
-          file_types: ["txt", "pdf"],
-          builtin: true,
-          mode: "no_agent",
-          rule_mode: "no_agent",
+  it.each(["agent", "no_agent"] as const)(
+    "shows the complete %s template package",
+    async (mode) => {
+      mocks.getRules.mockResolvedValue({
+        ...catalog("default rules"),
+        mode,
+        templates: [
+          {
+            key: "document_text",
+            category: "document",
+            adapter: "document_text",
+            name: "普通文档规则",
+            description: "文档规则",
+            rule_format: "structured-v1",
+            file_types: ["txt", "pdf"],
+            builtin: true,
+            mode,
+            rule_mode: mode,
+          },
+        ],
+      });
+      mocks.getRulePackage.mockResolvedValue({
+        key: "document_text",
+        category: "document",
+        adapter: "document_text",
+        name: "普通文档规则",
+        description: "文档规则",
+        mode,
+        rule_mode: mode,
+        rule_format: "structured-v1",
+        file_types: ["txt", "pdf"],
+        builtin: true,
+        filename: "document.yaml",
+        content: "schema_version: '1'",
+        guide_filename: "guide.md",
+        guide: "字段说明内容",
+        schema_filename: "schema.json",
+        json_schema: { type: "object" },
+        sample: {
+          filename: "sample.txt",
+          media_type: "text/plain",
+          encoding: "utf-8",
+          content: "样例文本",
         },
-      ],
-    });
-    mocks.getRulePackage.mockResolvedValue({
-      key: "document_text",
-      category: "document",
-      adapter: "document_text",
-      name: "普通文档规则",
-      description: "文档规则",
-      mode: "no_agent",
-      rule_mode: "no_agent",
-      rule_format: "structured-v1",
-      file_types: ["txt", "pdf"],
-      builtin: true,
-      filename: "document.yaml",
-      content: "schema_version: '1'",
-      guide_filename: "guide.md",
-      guide: "字段说明内容",
-      schema_filename: "schema.json",
-      json_schema: { type: "object" },
-      sample: {
-        filename: "sample.txt",
-        media_type: "text/plain",
-        encoding: "utf-8",
-        content: "样例文本",
-      },
-    });
+      });
 
-    render(<ReportExtractionRulesPanel mode="no_agent" spaceId="space-a" />);
-    fireEvent.click(await screen.findByText("reportGraph.rules.defaultAndTemplates"));
-    fireEvent.click(screen.getByRole("button", { name: "reportGraph.rules.viewTemplatePackage" }));
-    await waitFor(() =>
-      expect(mocks.getRulePackage).toHaveBeenCalledWith("document", "no_agent", "yaml"),
-    );
-    expect(await screen.findByText("字段说明内容")).toBeInTheDocument();
-    expect(screen.getByText(/"type": "object"/)).toBeInTheDocument();
-  });
+      render(<ReportExtractionRulesPanel mode={mode} spaceId="space-a" />);
+      fireEvent.click(await screen.findByText("reportGraph.rules.defaultAndTemplates"));
+      fireEvent.click(screen.getByRole("button", { name: /reportGraph.rules.previewTemplate/ }));
+      await waitFor(() =>
+        expect(mocks.getRulePackage).toHaveBeenCalledWith("document", mode, "yaml"),
+      );
+      expect(await screen.findByText("字段说明内容")).toBeInTheDocument();
+      expect(screen.getByText(/"type": "object"/)).toBeInTheDocument();
+    },
+  );
 
   it("locks execution pages to the current mode without showing the other mode tab", async () => {
     mocks.getRules.mockResolvedValue(catalog("agent default"));

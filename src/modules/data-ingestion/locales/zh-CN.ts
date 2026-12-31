@@ -495,7 +495,7 @@ export const dataIngestionZhCN = {
         rulePicker: "规则方案",
         defaultRuleOption: "平台默认规则（不应用用户规则）",
         rulePickerHint:
-          "按文件类型分别选择模板；未选择时使用当前模式对应类型的平台默认规则。提交前会校验模式、适配器、表格类型和校验值。",
+          "按文件类型选择模板；点击“管理规则”可预览和下载系统模板、上传自己的规则，上传后回到这里在对应文件类型中明确选择。",
         ruleIncompatibleWithFiles:
           "所选模板不适用于以下文件：{{files}}。请更换对应类型模板或拆分批次。",
         ruleMode: "规则模式",

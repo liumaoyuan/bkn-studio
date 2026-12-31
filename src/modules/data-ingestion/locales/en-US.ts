@@ -514,7 +514,7 @@ export const dataIngestionEnUS = {
         rulePicker: "Rule plan",
         defaultRuleOption: "Platform default rules (no user rule)",
         rulePickerHint:
-          "Choose a template per file type. When empty, the current mode platform default for that type is used. Mode, adapter, table type, and checksum are validated before submission.",
+          "Choose a rule per file type. Open “Manage rules” to preview/download system templates or upload your own rule, then return here and explicitly select it for the matching file type.",
         ruleIncompatibleWithFiles:
           "The selected template does not apply to: {{files}}. Select a compatible template or split the batch.",
         ruleMode: "Rule mode",

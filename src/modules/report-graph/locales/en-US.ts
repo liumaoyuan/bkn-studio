@@ -256,6 +256,20 @@ export const reportGraphEnUS = {
       applicableTypes: "Applies to: {{types}}",
       downloadTemplate: "Download template",
       viewTemplatePackage: "View template package",
+      previewTemplate: "Preview template",
+      previewEffectiveRule: "Preview active rule",
+      previewSystemDefaultRule: "Preview system default rule",
+      ruleContentTitle: "Rule content",
+      templateHowToTitle: "How to create your own rule from a template",
+      templateHowToStep1:
+        "Preview the template to review the example, field guide, and sample file.",
+      templateHowToStep2:
+        "Download the YAML/JSON template and edit only the rule name, fields, terms, relations, and events.",
+      templateHowToStep3: "Click “Upload user rules” to submit the edited file.",
+      templateHowToStep4:
+        "Return to the report extraction task and explicitly select the uploaded rule for the matching file type.",
+      uploadedRulePreviewHint:
+        "This is the normalized content of the uploaded rule. To modify it, download the matching system template, edit it using the field guide, and upload it again.",
       templatePackageTitle: "Detailed template package",
       templateYaml: "YAML template",
       fieldGuide: "Field guide",
