@@ -9,6 +9,12 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { InstanceGraphNode } from "@/modules/knowledge-network/services/instance-graph.service";
 
+const readLinksMock = vi.hoisted(() => vi.fn());
+vi.mock("./relation-bridge.service", async (original) => ({
+  ...await original<typeof import("./relation-bridge.service")>(),
+  readLinks: readLinksMock,
+}));
+
 const listObjectTypesMock = vi.hoisted(() => vi.fn());
 const listInstancesMock = vi.hoisted(() => vi.fn());
 const listRelationsMock = vi.hoisted(() => vi.fn());
@@ -459,6 +465,25 @@ describe("instance-graph.service - loadInstanceGraph", () => {
     expect(data.relations[0].droppedKeys).toBeGreaterThanOrEqual(4);
   });
 
+  it("does not infer a bridge from matching columns and uses only persisted pairs", async () => {
+    listObjectTypesMock.mockResolvedValue(["order", "product"].map((id) =>
+      ({ id, name: id, dataSource: { id, type: "resource" } })));
+    listInstancesMock.mockImplementation((_network: string, id: string) => Promise.resolve({
+      rows: [{ _instance_id: id + "1", code: "A" }, { _instance_id: id + "2", code: "B" }], total: 2,
+    }));
+    listRelationsMock.mockResolvedValue([{
+      id: "items", name: "items", sourceObjectTypeId: "order", targetObjectTypeId: "product",
+    }]);
+    getRelationDetailMock.mockResolvedValue({
+      mappingMode: "resource", type: "indirect", backingDataSourceId: "table",
+      resourceMappings: [{ sourceObjectPropertyName: "code", targetObjectPropertyName: "code" }],
+    });
+    readLinksMock.mockResolvedValue([{ source: { code: "A" }, target: { code: "B" } }]);
+    const { loadInstanceGraph } = await import("./instance-graph.service");
+    const data = await loadInstanceGraph("kn");
+    expect(data.edges.map(({ source, target }) => [source, target])).toEqual([["order1", "product2"]]);
+  });
+
   it("无匹配值时保留关系但计为空边", async () => {
     listObjectTypesMock.mockResolvedValue([
       { id: "equipment", name: "设备", dataSource: { id: "res-e", type: "resource" } },
@@ -471,6 +496,7 @@ describe("instance-graph.service - loadInstanceGraph", () => {
             _instance_id: `${objectTypeId}_1`,
             _display: objectTypeId,
             code: objectTypeId === "equipment" ? "E1" : "F2",
+            unrelated: "E1",
           },
         ],
         total: 1,

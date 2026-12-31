@@ -137,6 +137,8 @@ export type ObjectTypeMaskRule =
   | ObjectTypeDateGranularityMaskRule;
 
 export type ObjectTypeDataProperty = {
+  unique?: boolean;
+  required?: boolean;
   comment?: string;
   displayKey: boolean;
   displayName: string;

@@ -246,8 +246,8 @@ describe("object-type.service · getObjectTypeSampleData", () => {
         condition: {
           operation: "or",
           sub_conditions: [
-            { field: "device_code", operation: "like", value: "%EQ-101%" },
-            { field: "device_name", operation: "like", value: "%EQ-101%" },
+            { field: "device_code", operation: "like", value: "EQ-101" },
+            { field: "device_name", operation: "like", value: "EQ-101" },
           ],
         },
       },
@@ -256,6 +256,21 @@ describe("object-type.service · getObjectTypeSampleData", () => {
         skipErrorToast: true,
       }),
     );
+  });
+
+  it.each([
+    ["李四", "李四"],
+    ["A_50%\\B", "A_50\\%\\\\B"],
+  ])("sends the literal target name %s to Vega", async (keyword, value) => {
+    postMock.mockResolvedValue({ data: { datas: [] } });
+    const { listObjectTypeInstancesForMount } = await import("./object-type.service");
+    await listObjectTypeInstancesForMount("kn", "customer", {
+      keyword,
+      searchProperties: ["customer_name"],
+    });
+    expect(postMock.mock.calls.at(-1)?.[1].condition.sub_conditions).toEqual([
+      { field: "customer_name", operation: "like", value },
+    ]);
   });
 
   it("loads requested lookup pages concurrently while preserving server order", async () => {

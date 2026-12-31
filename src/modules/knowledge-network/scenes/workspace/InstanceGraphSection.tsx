@@ -185,6 +185,7 @@ export function InstanceGraphSection({ networkId }: Props) {
   >(null);
   const [relationEdit, setRelationEdit] = useState<{
     relationTypeId: string;
+    reverse?: boolean;
     node: InstanceGraphNode;
   } | null>(null);
   const [relationEditorEdge, setRelationEditorEdge] = useState<InstanceGraphEdge | null>(null);
@@ -255,7 +256,7 @@ export function InstanceGraphSection({ networkId }: Props) {
     return () => observer.disconnect();
   }, [state.status]);
 
-  const load = useCallback(async () => {
+  const load = useCallback(async (restoreNode?: InstanceGraphNode) => {
     autoTimeInitializedRef.current = false;
     setState({ status: "loading" });
     setExtra(EMPTY_EXTRA);
@@ -274,6 +275,11 @@ export function InstanceGraphSection({ networkId }: Props) {
     try {
       const data = await loadInstanceGraph(networkId);
       setState({ status: "ready", data });
+      if (restoreNode && data.nodes.some((item) =>
+        item.id === restoreNode.id && item.objectTypeId === restoreNode.objectTypeId
+      )) {
+        setSelectedId(restoreNode.id);
+      }
     } catch (error) {
       setState({
         status: "error",
@@ -1135,6 +1141,13 @@ export function InstanceGraphSection({ networkId }: Props) {
               {t("knowledgeNetwork.instanceGraphEdges")}
               <b>{stats.edges}</b>
             </span>
+            {loadedRelations.some((item) => item.linkReadFailed) ? (
+              <Tag color="warning">
+                {t("knowledgeNetwork.linkReadFailed", {
+                  names: loadedRelations.filter((item) => item.linkReadFailed).map((item) => item.name).join(", "),
+                })}
+              </Tag>
+            ) : null}
             {stats.truncated ? (
               <Tag color="orange">
                 {t("knowledgeNetwork.instanceGraphTruncated", { count: stats.objectTypes })}
@@ -1761,7 +1774,7 @@ export function InstanceGraphSection({ networkId }: Props) {
                   </div>
                   {linkableRelations.length === 0 ? (
                     <p className={styles.hint}>
-                      {t("knowledgeNetwork.instanceEditorLinkUnmapped")}
+                      {t("knowledgeNetwork.linkNone")}
                     </p>
                   ) : (
                     <ul className={styles.connectionList}>
@@ -1781,6 +1794,17 @@ export function InstanceGraphSection({ networkId }: Props) {
                           >
                             {t("knowledgeNetwork.instanceEditorLinkAdd")}
                           </AppButton>
+                          {item.sourceObjectTypeId === item.targetObjectTypeId ? (
+                            <AppButton
+                              size="small"
+                              type="text"
+                              onClick={() => setRelationEdit({
+                                relationTypeId: item.id, node: selected, reverse: true,
+                              })}
+                            >
+                              {t("knowledgeNetwork.linkReverse")}
+                            </AppButton>
+                          ) : null}
                         </li>
                       ))}
                     </ul>
@@ -1892,13 +1916,14 @@ export function InstanceGraphSection({ networkId }: Props) {
         />
       ) : null}
       <InstanceEditorModal
+        nodes={rawMerged?.nodes}
         networkId={networkId}
         onClose={() => {
           setEditor(null);
           setRelationEdit(null);
         }}
         onSaved={() => {
-          void load();
+          void load(relationEdit?.node);
         }}
         relation={relationEdit}
         state={editor}

@@ -1,0 +1,130 @@
+/**
+ * Copyright (c) 2026 OpenBKN
+ * SPDX-License-Identifier: LicenseRef-OpenBKN
+ * Licensed under the OpenBKN License, a modified Apache 2.0 with Additional
+ * Conditions. See LICENSE for the full text.
+ */
+
+.content {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+  padding-block: 8px;
+  overflow-wrap: anywhere;
+}
+
+.context,
+.footer,
+.pager,
+.picks,
+.row,
+.change {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.context,
+.picks,
+.pager {
+  flex-wrap: wrap;
+}
+
+.context {
+  padding: 12px 14px;
+  border-radius: 8px;
+  background: rgb(59 110 233 / 7%);
+}
+
+.writes {
+  margin-inline-start: auto;
+  font-size: 12px;
+}
+
+.list {
+  max-height: min(42vh, 386px);
+  min-height: 90px;
+  overflow-y: auto;
+  border: 1px solid rgb(128 140 160 / 24%);
+  border-radius: 8px;
+}
+
+.row,
+.change {
+  padding: 11px 14px;
+  min-height: 52px;
+  border-bottom: 1px solid rgb(128 140 160 / 16%);
+}
+
+.row {
+  cursor: pointer;
+  transition: background-color 0.15s;
+}
+
+.row:last-child,
+.change:last-child {
+  border-bottom: none;
+}
+
+.row input {
+  width: 16px;
+  height: 16px;
+  flex: none;
+  accent-color: #345edb;
+}
+
+.row:hover,
+.row:focus-within {
+  background: rgb(105 134 215 / 7%);
+}
+
+.row[data-picked="true"] {
+  background: rgb(65 114 240 / 11%);
+  box-shadow: inset 3px 0 #4677ef;
+}
+
+.row[aria-disabled="true"] {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.identity {
+  display: grid;
+  flex: 1;
+  min-width: 32%;
+  gap: 1px;
+}
+
+.identity > :last-child:not(:first-child) {
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+.change {
+  justify-content: space-between;
+  flex-wrap: wrap;
+}
+
+.footer > :first-child,
+.pager > :first-child {
+  margin-inline-end: auto;
+}
+
+.pager {
+  font-size: 13px;
+}
+
+.picks {
+  max-height: 76px;
+  overflow: auto;
+  gap: 5px;
+}
+
+.picks > span {
+  max-width: 100%;
+  white-space: normal;
+}
+
+.loader {
+  padding-block: 45px;
+}
