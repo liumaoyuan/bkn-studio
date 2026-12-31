@@ -178,6 +178,42 @@
   width: 100%;
 }
 
+.graphWorkspaceWithPanel {
+  box-sizing: border-box;
+  padding-right: 372px;
+}
+
+.graphEntityPanel {
+  position: absolute;
+  top: 0;
+  right: 0;
+  width: 360px;
+  max-height: calc(100vh - 180px);
+  padding: 12px;
+  overflow: auto;
+  border: 1px solid var(--ant-color-border-secondary);
+  border-radius: 8px;
+  background: var(--ant-color-bg-container);
+}
+
+.graphWorkspaceWithPanel .selectedRelationPanel {
+  right: 384px;
+}
+
+.graphEntityPanelHeader {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+.graphEntityRelation {
+  display: block;
+  padding-bottom: 6px;
+  border-bottom: 1px solid var(--ant-color-border-secondary);
+}
+
 .graphCreateActions {
   position: absolute;
   top: 12px;
@@ -263,5 +299,16 @@
     position: static;
     max-width: none;
     margin: 10px 12px 0;
+  }
+
+  .graphWorkspaceWithPanel {
+    padding-right: 0;
+  }
+
+  .graphEntityPanel {
+    position: static;
+    width: 100%;
+    max-height: none;
+    margin-top: 12px;
   }
 }

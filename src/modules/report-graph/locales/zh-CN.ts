@@ -147,6 +147,7 @@ export const reportGraphZhCN = {
       ingest: "开始抽取",
       evidence: "原文证据",
       graph: "查看关系图",
+      openFullDetails: "完整详情",
       warningDetails: "警告原因",
       loadMore: "加载更多节点",
       publish: "发布",

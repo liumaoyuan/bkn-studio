@@ -465,6 +465,7 @@ export function ReportGraphWorkbenchScene() {
   const graphStatusRequestIdRef = useRef(0);
   const derivedStatesRequestIdRef = useRef(0);
   const sourceClaimsRequestIdRef = useRef(0);
+  const graphDetailRequestIdRef = useRef(0);
   const reportDetailRequestIdRef = useRef(0);
   const selectedReportIdRef = useRef("");
   const reportSectionRequestIdsRef = useRef<Record<string, number>>({});
@@ -516,6 +517,7 @@ export function ReportGraphWorkbenchScene() {
   const [derivedStatusFilter, setDerivedStatusFilter] = useState("");
   const [showDerivedStates, setShowDerivedStates] = useState(true);
   const [graphScope, setGraphScope] = useState<GraphScope>("overview");
+  const [selectedGraphEntity, setSelectedGraphEntity] = useState<EntityDetail | null>(null);
   const [selectedGraphAssertion, setSelectedGraphAssertion] = useState<AssertionView | null>(null);
   const [selectedGraphAssertionIds, setSelectedGraphAssertionIds] = useState<string[]>([]);
   const [selectedGraphEdge, setSelectedGraphEdge] = useState<GraphEdge | null>(null);
@@ -1468,6 +1470,7 @@ export function ReportGraphWorkbenchScene() {
     setTemporalContext(createDefaultTemporalContext());
     setGraphRootId("");
     setGraphOptions([]);
+    setSelectedGraphEntity(null);
     setSelectedGraphAssertion(null);
     setSelectedGraphAssertionIds([]);
     setSelectedGraphEvent(null);
@@ -1488,6 +1491,7 @@ export function ReportGraphWorkbenchScene() {
     setTemporalContext(createDefaultTemporalContext());
     setGraphRootId("");
     setGraphOptions([]);
+    setSelectedGraphEntity(null);
     setSelectedEntity(null);
     setSelectedReport(null);
     setSelectedGraphAssertion(null);
@@ -1686,6 +1690,24 @@ export function ReportGraphWorkbenchScene() {
       setSelectedEntity(await reportGraphService.getEntity(entityId));
     } catch (error) {
       showError("reportGraph.errors.load", error);
+    }
+  };
+
+  const openGraphEntity = async (entityId: string, requestId: number) => {
+    try {
+      const entity = await reportGraphService.getEntity(entityId);
+      if (requestId !== graphDetailRequestIdRef.current) {
+        return;
+      }
+      setSelectedGraphEntity(entity);
+      setSelectedGraphAssertion(null);
+      setSelectedGraphAssertionIds([]);
+      setSelectedGraphEdge(null);
+      setSelectedGraphEvent(null);
+    } catch (error) {
+      if (requestId === graphDetailRequestIdRef.current) {
+        showError("reportGraph.errors.load", error);
+      }
     }
   };
 
@@ -2565,6 +2587,13 @@ export function ReportGraphWorkbenchScene() {
     ? buildEntityAttributeRows(
         selectedEntity.attributes,
         selectedEntity.attribute_evidence,
+        displayLocale,
+      )
+    : [];
+  const selectedGraphEntityAttributeRows = selectedGraphEntity
+    ? buildEntityAttributeRows(
+        selectedGraphEntity.attributes,
+        selectedGraphEntity.attribute_evidence,
         displayLocale,
       )
     : [];
@@ -4332,7 +4361,11 @@ export function ReportGraphWorkbenchScene() {
               setTemporalContext(next);
             }}
           />
-          <div className={styles.graphCanvasWrap}>
+          <div
+            className={`${styles.graphCanvasWrap} ${
+              selectedGraphEntity ? styles.graphWorkspaceWithPanel : ""
+            }`}
+          >
             <Space className={styles.graphCreateActions} size="small">
               <Button onClick={openEntityCreator}>{t("reportGraph.entities.createTitle")}</Button>
               <Button
@@ -4458,6 +4491,8 @@ export function ReportGraphWorkbenchScene() {
                   if (!edge.assertion_id) {
                     return;
                   }
+                  const requestId = ++graphDetailRequestIdRef.current;
+                  setSelectedGraphEntity(null);
                   setSelectedGraphEdge(edge);
                   selectTimelineTarget(
                     "assertion",
@@ -4465,7 +4500,6 @@ export function ReportGraphWorkbenchScene() {
                     edge.revision_id,
                     edge.revision_no,
                   );
-                  setTemporalContext((current) => contextForInterval(edgeInterval(edge), current));
                   const edgeIsHistorical =
                     temporalContext.cognition === "history" ||
                     Boolean(edge.superseded_at) ||
@@ -4485,18 +4519,27 @@ export function ReportGraphWorkbenchScene() {
                   void reportGraphService
                     .getAssertion(edge.assertion_id)
                     .then((assertion) => {
+                      if (requestId !== graphDetailRequestIdRef.current) {
+                        return;
+                      }
                       showAssertionDetail(
                         assertion,
                         edge.assertion_ids?.length ? edge.assertion_ids : [edge.assertion_id],
                       );
                     })
                     .catch((error) => {
-                      setSelectedGraphEdge(null);
-                      showError("reportGraph.errors.load", error);
+                      if (requestId === graphDetailRequestIdRef.current) {
+                        setSelectedGraphEdge(null);
+                        showError("reportGraph.errors.load", error);
+                      }
                     });
                 }}
                 onNodeSelect={(node) => {
+                  const requestId = ++graphDetailRequestIdRef.current;
                   setSelectedGraphEdge(null);
+                  setSelectedGraphAssertion(null);
+                  setSelectedGraphAssertionIds([]);
+                  setSelectedGraphEvent(null);
                   if (
                     (node.kind === "event" || node.kind === "assertion") &&
                     node.revision_id &&
@@ -4508,14 +4551,16 @@ export function ReportGraphWorkbenchScene() {
                       revisionId: node.revision_id,
                       title: node.label,
                     });
+                    setSelectedGraphEntity(null);
                     setSelectedGraphAssertion(null);
                     setSelectedGraphEdge(null);
                     setSelectedGraphEvent(null);
                     return;
                   }
                   if (node.kind === "entity") {
-                    void openEntity(node.id);
+                    void openGraphEntity(node.id, requestId);
                   } else if (node.kind === "evidence") {
+                    setSelectedGraphEntity(null);
                     void openEvidence(node.id);
                   } else if (node.kind === "event") {
                     const timelineItem = selectTimelineTarget("event", node.id);
@@ -4529,6 +4574,7 @@ export function ReportGraphWorkbenchScene() {
                         revisionId: timelineItem.revision_id,
                         title: timelineItem.title,
                       });
+                      setSelectedGraphEntity(null);
                       setSelectedGraphAssertion(null);
                       setSelectedGraphEdge(null);
                       setSelectedGraphEvent(null);
@@ -4537,6 +4583,10 @@ export function ReportGraphWorkbenchScene() {
                     void reportGraphService
                       .getEvent(node.id)
                       .then((event) => {
+                        if (requestId !== graphDetailRequestIdRef.current) {
+                          return;
+                        }
+                        setSelectedGraphEntity(null);
                         setSelectedGraphEvent(event);
                         setSelectedGraphAssertion(null);
                         selectTimelineTarget(
@@ -4545,19 +4595,14 @@ export function ReportGraphWorkbenchScene() {
                           event.revision_id,
                           event.revision_no,
                         );
-                        setTemporalContext((current) =>
-                          contextForInterval(
-                            {
-                              start: event.time_start ? new Date(event.time_start) : null,
-                              end: event.time_end ? new Date(event.time_end) : null,
-                            },
-                            current,
-                            30,
-                          ),
-                        );
                       })
-                      .catch((error) => showError("reportGraph.errors.load", error));
+                      .catch((error) => {
+                        if (requestId === graphDetailRequestIdRef.current) {
+                          showError("reportGraph.errors.load", error);
+                        }
+                      });
                   } else if (node.kind === "report") {
+                    setSelectedGraphEntity(null);
                     void openReport(node.id);
                   } else if (node.kind === "assertion") {
                     const timelineItem = selectTimelineTarget("assertion", node.id);
@@ -4571,6 +4616,7 @@ export function ReportGraphWorkbenchScene() {
                         revisionId: timelineItem.revision_id,
                         title: timelineItem.title,
                       });
+                      setSelectedGraphEntity(null);
                       setSelectedGraphAssertion(null);
                       setSelectedGraphEdge(null);
                       setSelectedGraphEvent(null);
@@ -4579,6 +4625,10 @@ export function ReportGraphWorkbenchScene() {
                     void reportGraphService
                       .getAssertion(node.id)
                       .then((assertion) => {
+                        if (requestId !== graphDetailRequestIdRef.current) {
+                          return;
+                        }
+                        setSelectedGraphEntity(null);
                         showAssertionDetail(assertion);
                         selectTimelineTarget(
                           "assertion",
@@ -4586,15 +4636,87 @@ export function ReportGraphWorkbenchScene() {
                           assertion.revision_id,
                           assertion.revision_no,
                         );
-                        setTemporalContext((current) =>
-                          contextForInterval(assertionInterval(assertion), current),
-                        );
                       })
-                      .catch((error) => showError("reportGraph.errors.load", error));
+                      .catch((error) => {
+                        if (requestId === graphDetailRequestIdRef.current) {
+                          showError("reportGraph.errors.load", error);
+                        }
+                      });
                   }
                 }}
               />
             )}
+            {selectedGraphEntity ? (
+              <aside
+                aria-label={t("reportGraph.entities.detailTitle")}
+                className={styles.graphEntityPanel}
+                data-testid="graph-entity-panel"
+                role="region"
+              >
+                <div className={styles.graphEntityPanelHeader}>
+                  <Typography.Text
+                    ellipsis={{ tooltip: selectedGraphEntity.canonical_name }}
+                    strong
+                  >
+                    {selectedGraphEntity.canonical_name}
+                  </Typography.Text>
+                  <Space size={4}>
+                    <Button onClick={() => void openEntity(selectedGraphEntity.id)} size="small">
+                      {t("reportGraph.actions.openFullDetails")}
+                    </Button>
+                    <Button onClick={() => setSelectedGraphEntity(null)} size="small" type="text">
+                      {t("reportGraph.actions.close")}
+                    </Button>
+                  </Space>
+                </div>
+                <Space direction="vertical" size="middle" className={styles.fullWidth}>
+                  <Descriptions bordered column={1} size="small">
+                    <Descriptions.Item label={t("reportGraph.entities.type")}>
+                      {entityTypeLabel(selectedGraphEntity.entity_type, displayLocale)}
+                    </Descriptions.Item>
+                    <Descriptions.Item label={t("reportGraph.entities.status")}>
+                      {statusTag(selectedGraphEntity.status)}
+                    </Descriptions.Item>
+                    <Descriptions.Item label={t("reportGraph.entities.columns.confidence")}>
+                      {selectedGraphEntity.confidence.toFixed(2)}
+                    </Descriptions.Item>
+                  </Descriptions>
+                  <Card size="small" title={t("reportGraph.entities.attributes")}>
+                    {selectedGraphEntityAttributeRows.length === 0 ? (
+                      <Typography.Text type="secondary">
+                        {t("reportGraph.entities.noAttributes")}
+                      </Typography.Text>
+                    ) : (
+                      <Descriptions bordered column={1} size="small">
+                        {selectedGraphEntityAttributeRows.slice(0, 12).map((row) => (
+                          <Descriptions.Item key={row.key} label={row.name}>
+                            <Typography.Text className={styles.entityAttributeValue}>
+                              {row.value}
+                            </Typography.Text>
+                          </Descriptions.Item>
+                        ))}
+                      </Descriptions>
+                    )}
+                  </Card>
+                  <Card size="small" title={t("reportGraph.reports.assertions")}>
+                    {selectedGraphEntity.assertions.length === 0 ? (
+                      <Typography.Text type="secondary">—</Typography.Text>
+                    ) : (
+                      <Space direction="vertical" size={6} className={styles.fullWidth}>
+                        {selectedGraphEntity.assertions.slice(0, 8).map((assertion) => (
+                          <Typography.Text
+                            className={styles.graphEntityRelation}
+                            key={assertion.id}
+                          >
+                            {assertion.subject_name} {assertion.predicate} {assertion.object_name}
+                          </Typography.Text>
+                        ))}
+                      </Space>
+                    )}
+                  </Card>
+                </Space>
+              </aside>
+            ) : null}
           </div>
           {graph && (graph.total_nodes ?? 0) > 0 ? (
             <Space className={styles.graphPagination}>
