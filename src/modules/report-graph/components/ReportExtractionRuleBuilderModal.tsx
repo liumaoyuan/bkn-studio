@@ -1126,7 +1126,7 @@ export function ReportExtractionRuleBuilderModal({
                   ? "JSON"
                   : preview.format === "yaml"
                     ? "YAML"
-                    : "Markdown"}
+                    : t("reportGraph.rules.formatMarkdown")}
               </Tag>
               <Typography.Text>{preview.fileName}</Typography.Text>
             </Space>
