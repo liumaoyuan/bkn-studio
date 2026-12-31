@@ -465,6 +465,7 @@ export function ReportGraphWorkbenchScene() {
   const derivedStatesRequestIdRef = useRef(0);
   const sourceClaimsRequestIdRef = useRef(0);
   const graphDetailRequestIdRef = useRef(0);
+  const graphEdgeUniverseRef = useRef(new Map<string, GraphEdge>());
   const reportDetailRequestIdRef = useRef(0);
   const selectedReportIdRef = useRef("");
   const reportSectionRequestIdsRef = useRef<Record<string, number>>({});
@@ -1466,6 +1467,7 @@ export function ReportGraphWorkbenchScene() {
     setGraphId("");
     setGraphCollections([]);
     setGraph(null);
+    graphEdgeUniverseRef.current.clear();
     setTemporalContext(createDefaultTemporalContext());
     setGraphRootId("");
     setGraphOptions([]);
@@ -1487,6 +1489,7 @@ export function ReportGraphWorkbenchScene() {
     setGraphId(value);
     reportGraphService.setActiveGraph(value);
     setGraph(null);
+    graphEdgeUniverseRef.current.clear();
     setTemporalContext(createDefaultTemporalContext());
     setGraphRootId("");
     setGraphOptions([]);
@@ -2002,6 +2005,17 @@ export function ReportGraphWorkbenchScene() {
               setGraphPage(result.total_pages);
               return;
             }
+            if (
+              !graphHistoryQuery.at &&
+              !graphHistoryQuery.startAt &&
+              !graphHistoryQuery.endAt &&
+              !graphHistoryQuery.asOfSystemTime
+            ) {
+              graphEdgeUniverseRef.current.clear();
+            }
+            for (const edge of result.edges ?? []) {
+              graphEdgeUniverseRef.current.set(edge.id, edge);
+            }
             setGraph(result);
             setGraphEmptyReason("");
           }
@@ -2071,6 +2085,28 @@ export function ReportGraphWorkbenchScene() {
       edges: visibleEdges,
     };
   }, [graph, graphEvidenceDepth, graphMode, graphScope, temporalContext]);
+  const alwaysVisibleNodeIds = useMemo(() => {
+    const connectedNodeIds = new Set<string>();
+    const alwaysVisible = new Set<string>();
+    for (const edge of graphEdgeUniverseRef.current.values()) {
+      connectedNodeIds.add(edge.source);
+      if (edge.target) {
+        connectedNodeIds.add(edge.target);
+      }
+      if (!edge.valid_from && !edge.valid_to) {
+        alwaysVisible.add(edge.source);
+        if (edge.target) {
+          alwaysVisible.add(edge.target);
+        }
+      }
+    }
+    for (const node of graph?.nodes ?? []) {
+      if (node.is_manual && !connectedNodeIds.has(node.id)) {
+        alwaysVisible.add(node.id);
+      }
+    }
+    return alwaysVisible;
+  }, [graph]);
   const displayedDerivedStates = useMemo(() => {
     if (!showDerivedStates) {
       return [];
@@ -4471,6 +4507,7 @@ export function ReportGraphWorkbenchScene() {
                   graphIncludeUnreviewed ? "unreviewed" : "published",
                   graphRelationTypes.join(","),
                 ].join("|")}
+                alwaysVisibleNodeIds={alwaysVisibleNodeIds}
                 derivedStates={displayedDerivedStates}
                 edges={displayedGraph?.edges ?? []}
                 emptyText={t(
@@ -4483,7 +4520,7 @@ export function ReportGraphWorkbenchScene() {
                 nodes={displayedGraph?.nodes ?? []}
                 rootEntityId={graphScope === "entity" ? graphRootId : ""}
                 selectedEdgeId={selectedGraphEdgeId}
-                showAllNodes
+                showAllNodes={false}
                 temporalContext={temporalContext}
                 temporalHint={t("reportGraph.graph.temporalEdgeHint")}
                 onEdgeSelect={(edge) => {
