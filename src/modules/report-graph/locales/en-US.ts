@@ -353,9 +353,13 @@ export const reportGraphEnUS = {
       visualBuilderTitle: "Create a report-extraction rule visually",
       visualBuilderHint: "The form generates a downloadable and uploadable rule file in real time.",
       visualBuilderAgentHint:
-        "The Agent form generates a Markdown natural-language rule. Download and edit it or save it directly to the Agent library.",
+        "The Agent form can generate Markdown natural language, YAML, or JSON with the same extraction requirements and guardrails, then save it directly to the Agent library.",
       visualBuilderNoAgentHint:
         "The No-Agent form generates unified YAML/JSON for deterministic code execution. Download and edit it or save it directly.",
+      ruleFileFormat: "Rule file format",
+      formatMarkdown: "Markdown (natural language)",
+      formatYaml: "YAML (unified v2)",
+      formatJson: "JSON (unified v2)",
       builderCategories: {
         document: "Documents",
         annotated_image: "Annotated images",

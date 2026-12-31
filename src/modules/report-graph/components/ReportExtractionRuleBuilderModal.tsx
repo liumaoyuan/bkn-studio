@@ -27,6 +27,7 @@ import { reportGraphService } from "@/modules/report-graph/services/report-graph
 import type { ReportExtractionRuleMode } from "@/modules/report-graph/types/report-graph";
 
 type TargetCategory = "document" | "annotated_image" | "shooting_bulletin" | "spreadsheet_table";
+type AgentRuleFormat = "markdown" | "yaml" | "json";
 
 type BuilderProps = {
   open: boolean;
@@ -41,6 +42,7 @@ type GeneratedRule = {
   content: string;
   fileName: string;
   mediaType: string;
+  format: AgentRuleFormat;
   targetCategory: TargetCategory;
   tableType?: "shooting_bulletin" | "spreadsheet_table";
 };
@@ -219,6 +221,29 @@ function buildAgentMarkdown(
   ].join("\n");
 }
 
+function buildAgentPayload(
+  category: TargetCategory,
+  values: Record<string, unknown>,
+  name: string,
+) {
+  return {
+    schema_version: "2",
+    kind: "report_extraction_rule",
+    name,
+    description: String(values.description || "").trim(),
+    rule_mode: "agent",
+    target_category: category,
+    table_type:
+      category === "shooting_bulletin" || category === "spreadsheet_table" ? category : null,
+    agent: {
+      instructions:
+        String(values.instructions || "").trim() ||
+        "抽取原文中明确出现的实体、关系、事件、时间和证据，不猜测缺失信息。",
+      guardrails: splitValues(values.guardrails),
+    },
+  };
+}
+
 function buildNoAgentPayload(category: TargetCategory, values: Record<string, unknown>) {
   const common = {
     schema_version: "2",
@@ -389,18 +414,39 @@ export function ReportExtractionRuleBuilderModal({
   const { message } = useAppServices();
   const [form] = Form.useForm();
   const [category, setCategory] = useState<TargetCategory>("document");
+  const [agentFormat, setAgentFormat] = useState<AgentRuleFormat>("markdown");
   const [preview, setPreview] = useState<GeneratedRule | null>(null);
   const [saving, setSaving] = useState(false);
 
   const generate = useCallback(
-    (currentCategory: TargetCategory, values: Record<string, unknown>): GeneratedRule => {
+    (
+      currentCategory: TargetCategory,
+      values: Record<string, unknown>,
+      format: AgentRuleFormat,
+    ): GeneratedRule => {
       const name = String(values.name || "").trim() || t("reportGraph.rules.builderUntitledRule");
       if (mode === "agent") {
+        if (format === "yaml" || format === "json") {
+          const payload = buildAgentPayload(currentCategory, values, name);
+          return {
+            name,
+            content:
+              format === "yaml"
+                ? stringifyYaml(payload, { lineWidth: 0 })
+                : JSON.stringify(payload, null, 2),
+            fileName: `${name}.${format === "yaml" ? "yaml" : "json"}`,
+            mediaType: format === "yaml" ? "application/yaml" : "application/json",
+            format,
+            targetCategory: currentCategory,
+            tableType: payload.table_type ?? undefined,
+          };
+        }
         return {
           name,
           content: buildAgentMarkdown(currentCategory, values, t),
           fileName: `${name}.md`,
           mediaType: "text/markdown",
+          format: "markdown",
           targetCategory: currentCategory,
         };
       }
@@ -410,6 +456,7 @@ export function ReportExtractionRuleBuilderModal({
         content: stringifyYaml(payload, { lineWidth: 0 }),
         fileName: `${name}.yaml`,
         mediaType: "application/yaml",
+        format: "yaml",
         targetCategory: currentCategory,
         tableType:
           currentCategory === "shooting_bulletin" || currentCategory === "spreadsheet_table"
@@ -424,7 +471,7 @@ export function ReportExtractionRuleBuilderModal({
     setCategory(next);
     form.resetFields();
     form.setFieldsValue(initialValues(next));
-    setPreview(generate(next, initialValues(next)));
+    setPreview(generate(next, initialValues(next), agentFormat));
   }
 
   useEffect(() => {
@@ -432,15 +479,16 @@ export function ReportExtractionRuleBuilderModal({
       return;
     }
     setCategory("document");
+    setAgentFormat("markdown");
     const values = initialValues("document");
     form.resetFields();
     form.setFieldsValue(values);
-    setPreview(generate("document", values));
+    setPreview(generate("document", values, "markdown"));
   }, [form, generate, mode, open]);
 
   async function saveRule() {
     const values = await form.validateFields();
-    const generated = generate(category, values);
+    const generated = generate(category, values, agentFormat);
     setSaving(true);
     try {
       const file = new File([generated.content], generated.fileName, {
@@ -482,9 +530,11 @@ export function ReportExtractionRuleBuilderModal({
           {preview ? (
             <>
               <Button icon={<DownloadOutlined />} onClick={() => downloadFile(preview)}>
-                {mode === "agent"
+                {preview.format === "markdown"
                   ? t("reportGraph.rules.downloadNaturalTemplate")
-                  : t("reportGraph.rules.downloadYaml")}
+                  : preview.format === "yaml"
+                    ? t("reportGraph.rules.downloadYaml")
+                    : t("reportGraph.rules.downloadJson")}
               </Button>
               {mode === "no_agent" ? (
                 <Button
@@ -547,11 +597,33 @@ export function ReportExtractionRuleBuilderModal({
               ? t("reportGraph.rules.agentRulesTab")
               : t("reportGraph.rules.noAgentRulesTab")}
           </Tag>
+          {mode === "agent" ? (
+            <>
+              <Typography.Text strong>{t("reportGraph.rules.ruleFileFormat")}</Typography.Text>
+              <Select
+                aria-label={t("reportGraph.rules.ruleFileFormat")}
+                onChange={(value) => {
+                  const next = value as AgentRuleFormat;
+                  setAgentFormat(next);
+                  setPreview(generate(category, form.getFieldsValue(true), next));
+                }}
+                options={[
+                  { value: "markdown", label: t("reportGraph.rules.formatMarkdown") },
+                  { value: "yaml", label: t("reportGraph.rules.formatYaml") },
+                  { value: "json", label: t("reportGraph.rules.formatJson") },
+                ]}
+                style={{ width: 240 }}
+                value={agentFormat}
+              />
+            </>
+          ) : null}
         </Space>
         <Form
           form={form}
           layout="vertical"
-          onValuesChange={() => setPreview(generate(category, form.getFieldsValue(true)))}
+          onValuesChange={() =>
+            setPreview(generate(category, form.getFieldsValue(true), agentFormat))
+          }
         >
           <Form.Item
             label={t("reportGraph.rules.ruleName")}
@@ -1050,7 +1122,11 @@ export function ReportExtractionRuleBuilderModal({
           <Card size="small" title={t("reportGraph.rules.generatedRulePreview")}>
             <Space wrap style={{ marginBottom: 8 }}>
               <Tag color="blue">
-                {preview.content.includes("schema_version:") ? "YAML" : "Markdown"}
+                {preview.format === "json"
+                  ? "JSON"
+                  : preview.format === "yaml"
+                    ? "YAML"
+                    : "Markdown"}
               </Tag>
               <Typography.Text>{preview.fileName}</Typography.Text>
             </Space>

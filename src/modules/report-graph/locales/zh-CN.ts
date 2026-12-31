@@ -336,9 +336,13 @@ export const reportGraphZhCN = {
       visualBuilderTitle: "可视化创建报文抽取规则",
       visualBuilderHint: "按表单填写后会实时生成可下载、可上传的规则文件。",
       visualBuilderAgentHint:
-        "Agent 表单会生成 Markdown 自然语言规则；生成后可直接下载修改或保存到 Agent 规则库。",
+        "Agent 表单可生成 Markdown 自然语言、YAML 或 JSON 规则；三种格式使用同一套抽取要求和安全限制，可直接保存到 Agent 规则库。",
       visualBuilderNoAgentHint:
         "无 Agent 表单会生成统一 YAML/JSON，由确定性代码执行；可在下载后继续编辑或直接保存。",
+      ruleFileFormat: "规则文件格式",
+      formatMarkdown: "Markdown（自然语言）",
+      formatYaml: "YAML（统一 v2）",
+      formatJson: "JSON（统一 v2）",
       builderCategories: {
         document: "普通文档",
         annotated_image: "带标注图片",

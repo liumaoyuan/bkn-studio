@@ -60,6 +60,15 @@ function deferred<T>() {
   return { promise, resolve };
 }
 
+function readFile(file: File) {
+  return new Promise<string>((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result));
+    reader.onerror = () => reject(reader.error);
+    reader.readAsText(file);
+  });
+}
+
 function catalog(name: string): ReportGraphRuleCatalog {
   return {
     precedence: ["explicit_user", "default", "builtin_fallback"],
@@ -550,6 +559,46 @@ describe("ReportExtractionRulesPanel", () => {
       tableType: "",
     });
   });
+
+  it.each([
+    ["markdown", "reportGraph.rules.formatMarkdown", ".md", "text/markdown", "## 抽取要求"],
+    ["yaml", "reportGraph.rules.formatYaml", ".yaml", "application/yaml", "rule_mode: agent"],
+    ["json", "reportGraph.rules.formatJson", ".json", "application/json", '"rule_mode": "agent"'],
+  ] as const)(
+    "creates an Agent %s rule from the visual builder",
+    async (format, option, extension, mediaType, expectedContent) => {
+      mocks.getRules.mockResolvedValue(catalog("agent default"));
+      mocks.uploadRule.mockResolvedValue({ id: `visual-agent-${format}` });
+
+      render(<ReportExtractionRulesPanel mode="agent" spaceId="space-a" />);
+      fireEvent.click(
+        await screen.findByRole("button", { name: /reportGraph.rules.visualCreate/ }),
+      );
+      expect(await screen.findByText("reportGraph.rules.visualBuilderTitle")).toBeInTheDocument();
+
+      if (format !== "markdown") {
+        fireEvent.mouseDown(
+          screen.getByRole("combobox", {
+            name: "reportGraph.rules.ruleFileFormat",
+          }),
+        );
+        fireEvent.click(await screen.findByText(option));
+      }
+
+      fireEvent.click(screen.getByRole("button", { name: "reportGraph.rules.saveGeneratedRule" }));
+
+      await waitFor(() => expect(mocks.uploadRule).toHaveBeenCalledTimes(1));
+      const uploaded = mocks.uploadRule.mock.calls[0][0] as File;
+      expect(uploaded.name.endsWith(extension)).toBe(true);
+      expect(uploaded.type).toBe(mediaType);
+      expect(await readFile(uploaded)).toContain(expectedContent);
+      expect(mocks.uploadRule.mock.calls[0][2]).toEqual({
+        ruleMode: "agent",
+        targetCategory: "document",
+        tableType: "",
+      });
+    },
+  );
 
   it("locks execution pages to the current mode without showing the other mode tab", async () => {
     mocks.getRules.mockResolvedValue(catalog("agent default"));
