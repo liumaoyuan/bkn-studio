@@ -107,12 +107,22 @@ function normalizeSampleCellValue(value: unknown): string | number {
   }
 }
 
+// Display cells collapse null to "". Relation updates must preserve the original guard.
+const nullCells = new WeakMap<object, Set<string>>();
+
+export function originalJoinValue(row: Record<string, string | number>, field: string) {
+  return nullCells.get(row)?.has(field) ? null : row[field];
+}
+
 function normalizeSampleRows(rows: Array<Record<string, unknown>> | undefined) {
-  return (rows ?? []).map((row) =>
-    Object.fromEntries(
+  return (rows ?? []).map((row) => {
+    const cells = Object.fromEntries(
       Object.entries(row).map(([key, value]) => [key, normalizeSampleCellValue(value)]),
-    ),
-  );
+    );
+    const empty = Object.keys(row).filter((key) => row[key] === null);
+    if (empty.length) nullCells.set(cells, new Set(empty));
+    return cells;
+  });
 }
 
 async function resolveObjectTypeConceptGroups(
@@ -394,6 +404,8 @@ export async function listObjectTypeInstancesForMount(
     new Set((options.searchProperties ?? []).map((item) => item.trim()).filter(Boolean)),
   ).slice(0, 20);
   const keywordNumber = Number(keyword);
+  // Vega 的 like 已按子串匹配，输入中的百分号和反斜杠需要按字面量传递。
+  const literalKeyword = keyword.replace(/[\\%]/g, "\\$&");
   const equalsConditions = Object.entries(options.equals ?? {})
     .filter(
       ([field, value]) => field.trim() && value !== undefined && value !== null && value !== "",
@@ -410,12 +422,12 @@ export async function listObjectTypeInstancesForMount(
             operation: "or",
             sub_conditions: searchProperties.map((field) => {
               const fieldType = options.searchFieldTypes?.[field] ?? "string";
-              const stringField = /string|text|char/i.test(fieldType);
+              const stringField = /string|text|keyword|char/i.test(fieldType);
               return {
                 field,
                 operation: stringField ? "like" : "==",
                 value: stringField
-                  ? `%${keyword}%`
+                  ? literalKeyword
                   : fieldType === "boolean"
                     ? keyword.toLowerCase() === "true"
                     : Number.isFinite(keywordNumber)

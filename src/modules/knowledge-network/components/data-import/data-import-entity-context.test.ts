@@ -46,6 +46,27 @@ const relation = {
 };
 
 describe("data import entity context", () => {
+  it("only offers existing references when relation editing is disabled", () => {
+    const types = [objectTypes[0], {
+      ...objectTypes[1],
+      properties: [
+        ...objectTypes[1].properties,
+        { name: "port_id", displayName: "军港编号", type: "string" },
+      ],
+    }];
+    const candidates = listContextRelationCandidates(
+      [
+        relation,
+        { ...relation, id: "missing", targetProperty: "unknown" },
+        { ...relation, id: "existing", targetProperty: "port_id" },
+      ],
+      types,
+      "weather_data",
+      { existingOnly: true },
+    );
+    expect(candidates.map((item) => item.relationId)).toEqual(["existing"]);
+  });
+
   it("derives a generic relation property when the existing target points at the child primary key", () => {
     const candidates = listContextRelationCandidates([relation], objectTypes, "weather_data");
     expect(candidates).toEqual([
@@ -112,7 +133,7 @@ describe("data import entity context", () => {
     });
   });
 
-  it("keeps the routed object type for batch imports without requiring a business primary key", () => {
+  it("keeps the routed object type without forcing system identity for batch imports", () => {
     const mapping = batchContextBaseMapping({
       dataset: {
         id: "weather",
@@ -148,7 +169,7 @@ describe("data import entity context", () => {
       documents: {},
       issues: [],
     });
-    expect(mapping.identityMode).toBe("system");
+    expect(mapping).not.toHaveProperty("identityMode");
     expect(mapping.routingMode).toBe("single");
     expect(mapping.objects.map((item) => item.objectTypeId)).toEqual(["weather_data"]);
   });

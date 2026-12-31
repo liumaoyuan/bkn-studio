@@ -61,6 +61,7 @@ export function listContextRelationCandidates(
   relations: readonly DataImportRelationMapping[],
   objectTypes: readonly DataImportObjectType[],
   childObjectTypeId: string,
+  { existingOnly = false }: { existingOnly?: boolean } = {},
 ): DataImportContextRelationCandidate[] {
   const childObjectType = objectTypes.find((item) => item.id === childObjectTypeId);
   if (!childObjectType) return [];
@@ -82,18 +83,33 @@ export function listContextRelationCandidates(
     if (!parentObjectType) continue;
     const key = `${relation.id}:${parentObjectTypeId}`;
     if (seen.has(key)) continue;
+    const childPropertyName = relationChildProperty(
+      relation,
+      childObjectType,
+      sourceIsParent,
+      parentObjectTypeId,
+    );
+    const parentPrimaryKey = parentObjectType.primaryKey || "id";
+    if (existingOnly) {
+      // A fixed parent value must work with the stored mapping, without changing either model.
+      const parentField = sourceIsParent ? relation.sourceProperty : relation.targetProperty;
+      const childField = sourceIsParent ? relation.targetProperty : relation.sourceProperty;
+      if (
+        parentField !== parentPrimaryKey ||
+        childField !== childPropertyName ||
+        !childObjectType.properties.some((field) => field.name === childField) ||
+        !parentObjectType.properties.some((field) => field.name === parentField)
+      ) {
+        continue;
+      }
+    }
     seen.add(key);
     candidates.push({
       childObjectTypeId,
-      childPropertyName: relationChildProperty(
-        relation,
-        childObjectType,
-        sourceIsParent,
-        parentObjectTypeId,
-      ),
+      childPropertyName,
       parentObjectTypeId,
       parentObjectTypeName: parentObjectType.name,
-      parentPrimaryKey: parentObjectType.primaryKey || "id",
+      parentPrimaryKey,
       relationId: relation.id,
       relationName: relation.name,
       sourceIsParent,

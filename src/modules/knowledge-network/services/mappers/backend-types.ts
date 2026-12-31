@@ -46,6 +46,8 @@ export type BackendKnowledgeNetwork = {
 };
 
 export type BackendDataProperty = {
+  constraints?: { unique?: boolean };
+  required?: boolean;
   comment?: string;
   display_name?: string;
   mapped_field?: {

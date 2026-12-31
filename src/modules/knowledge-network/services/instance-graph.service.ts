@@ -14,6 +14,7 @@ import {
   getKnowledgeNetworkRelationTypeDetail,
   listKnowledgeNetworkRelationTypes,
 } from "@/modules/knowledge-network/services/relation-type.service";
+import { projectKeys, readLinks, tuple, type LinkRow } from "./relation-bridge.service";
 import { listInstanceRelations } from "@/modules/knowledge-network/services/instance-relations.service";
 import { listDataImportRelationMappings } from "@/modules/knowledge-network/services/data-import.service";
 import {
@@ -74,6 +75,7 @@ export type InstanceGraphRelationStat = {
   targetObjectTypeName: string;
   /** 本次实际使用的连接列（sourceProperty → targetProperty），用于排查“有节点无边”。 */
   joinColumns?: string[];
+  linkReadFailed?: boolean;
 };
 
 export type InstanceGraphStats = {
@@ -161,7 +163,7 @@ function cellToKey(value: unknown): string {
   if (value === null || value === undefined) {
     return "";
   }
-  if (typeof value === "number" || typeof value === "string") {
+  if (typeof value === "number" || typeof value === "string" || typeof value === "boolean") {
     return String(value).trim();
   }
   return "";
@@ -274,24 +276,6 @@ export function guessJoinPairByValues(
   return best ? ([best.key, "*"] as const) : null;
 }
 
-function joinPairsHaveAnyMatch(
-  joinPairs: readonly (readonly [string, string])[],
-  sourceRows: readonly Record<string, string | number>[],
-  targetRows: readonly Record<string, string | number>[],
-): boolean {
-  return joinPairs.some(([sourceProperty, targetProperty]) => {
-    const targetKeys = new Set(
-      targetRows
-        .map((row) => normalizeJoinKey(row[targetProperty]))
-        .filter((value): value is string => Boolean(value)),
-    );
-    return sourceRows.some((row) => {
-      const sourceKey = normalizeJoinKey(row[sourceProperty]);
-      return Boolean(sourceKey && targetKeys.has(sourceKey));
-    });
-  });
-}
-
 function instanceIdOf(
   row: Record<string, string | number>,
   objectTypeId: string,
@@ -305,7 +289,7 @@ function instanceIdOf(
   return primary || `${objectTypeId}-${index}`;
 }
 
-function instanceLabelOf(
+export function instanceLabelOf(
   row: Record<string, string | number>,
   objectTypeId: string,
   index: number,
@@ -458,7 +442,7 @@ async function loadInstanceRowsForGraph(
  * 设计边界（第 4 条 M1）：
  * - 只读，不改任何数据；
  * - 仅对有实例数据的对象类调用实例接口，未绑定数据源的类跳过；
- * - join 只按 propertyMappings 的属性值相等匹配，不做跨库/表达式推导；
+ * - 直接关系按完整连接键匹配，间接关系通过中间表查询；
  * - 空边关系保留在统计里，供「可连 / 空边」提示。
  */
 export async function loadInstanceGraph(
@@ -558,6 +542,7 @@ export async function loadInstanceGraph(
   const relationStats: InstanceGraphRelationStat[] = [];
   const edges: InstanceGraphEdge[] = [];
   const edgeIds = new Set<string>();
+  let bridgeTruncated = false;
 
   for (const relation of relationTypes) {
     const sourceNodes = nodesByType.get(relation.sourceObjectTypeId) ?? [];
@@ -567,6 +552,7 @@ export async function loadInstanceGraph(
     const loaded = sourceNodes.length > 0 && targetNodes.length > 0;
     let relationEdges = 0;
     let relationDroppedKeys = 0;
+    let linkReadFailed = false;
     const joinColumnsUsed: string[] = [];
 
     if (loaded && edges.length < maxEdges) {
@@ -579,19 +565,12 @@ export async function loadInstanceGraph(
       let joinPairs = mappings
         .map((mapping) => [mapping.sourcePropertyName, mapping.targetPropertyName] as const)
         .filter((pair): pair is readonly [string, string] => Boolean(pair[0] && pair[1]));
-      // 显式映射有效时必须尊重它；只有映射完全匹配不到任何数据时，才用值重叠兜底。
-      if (
-        sourceRows.length > 0 &&
-        targetRows.length > 0 &&
-        !joinPairsHaveAnyMatch(joinPairs, sourceRows, targetRows)
-      ) {
-        const guessed = guessJoinPairByValues(sourceRows, targetRows);
-        if (guessed) {
-          joinPairs = [guessed];
-        }
-      }
+      const bridge = (detail?.mappingMode ?? relation.mappingMode) === "resource";
+      if (!detail && bridge) linkReadFailed = true;
+      if (joinPairs.length !== mappings.length) joinPairs = [];
+      const infer = !bridge && !!detail && mappings.length === 0;
       // 关系未配置连接字段时，退化为按同名属性 + 值重叠推断，避免"有实例、无关系"。
-      if (joinPairs.length === 0 && sourceRows.length > 0 && targetRows.length > 0) {
+      if (infer && joinPairs.length === 0 && sourceRows.length > 0 && targetRows.length > 0) {
         const sourceKeys = new Set(Object.keys(sourceRows[0] ?? {}));
         const candidates = Object.keys(targetRows[0] ?? {}).filter(
           (key) => sourceKeys.has(key) && key !== "id" && key !== "ref",
@@ -615,7 +594,7 @@ export async function loadInstanceGraph(
           }
         }
       }
-      if (joinPairs.length === 0) {
+      if (infer && joinPairs.length === 0) {
         // 最后兜底：源行任意字段文本里包含目标名称即连边（如「海军左营军港」包含「左营」）。
         const targetEntries = targetRows.map((row, index) => ({
           id: instanceIdOf(row, relation.targetObjectTypeId, index),
@@ -653,78 +632,70 @@ export async function loadInstanceGraph(
         }
         if (relationEdges > 0) joinColumnsUsed.push("名称包含匹配");
       }
-      // 目标行没有任何可用连接键时与源行一样计入丢弃统计，避免诊断值少算。
-      relationDroppedKeys += targetRows.filter((row) =>
-        Object.entries(row).every(
-          ([key, value]) => key.startsWith("_") || !normalizeJoinKey(value),
-        ),
-      ).length;
-      for (const pair of joinPairs) {
-        const sourceProperty = pair[0];
-        joinColumnsUsed.push(`${pair[0]} → ${pair[1]}`);
-        if (relationEdges >= maxEdgesPerRelation || edges.length >= maxEdges) {
-          break;
+      // A composite mapping is one tuple. Never match an unrelated column
+      // just because it happens to contain the same value as a join key.
+      const sourceKeys = bridge
+        ? (detail?.resourceMappings ?? []).map((m) => m.sourceObjectPropertyName).filter(Boolean)
+        : joinPairs.map(([key]) => key);
+      const targetKeys = bridge
+        ? (detail?.resourceMappings ?? []).map((m) => m.targetObjectPropertyName).filter(Boolean)
+        : joinPairs.map(([, key]) => key);
+      if (sourceKeys.length && targetKeys.length) {
+        const keyOf = (row: LinkRow, fields: string[]) =>
+          fields.every((key) => normalizeJoinKey(row[key])) ? tuple(row, fields) : "";
+        const targetIndex = new Map<string, InstanceGraphNode[]>();
+        for (const target of targetNodes) {
+          const fields = infer && targetKeys[0] === "*"
+            ? Object.keys(target.row).filter((key) => !key.startsWith("_")).map((key) => [key])
+            : [targetKeys];
+          const keys = new Set(fields.map((list) => keyOf(target.row, list)).filter(Boolean));
+          if (!keys.size) relationDroppedKeys++;
+          for (const key of keys) {
+            const matches = targetIndex.get(key) ?? [];
+            matches.push(target);
+            targetIndex.set(key, matches);
+          }
         }
-        const targetIndex = new Map<
-          string,
-          Array<{ id: string; row: Record<string, string | number> }>
-        >();
-        targetRows.forEach((row, index) => {
-          const targetId = instanceIdOf(row, relation.targetObjectTypeId, index);
-          // 目标侧多键索引：任一非空属性值都能作为连接键（ref/id/name 不会互相干扰）。
-          for (const [key, value] of Object.entries(row)) {
-            if (key.startsWith("_")) {
-              continue;
-            }
-            const normalized = normalizeJoinKey(value);
-            if (!normalized) continue;
-            const matchedIds = targetIndex.get(normalized);
-            if (matchedIds) {
-              if (!matchedIds.some((item) => item.id === targetId)) {
-                matchedIds.push({ id: targetId, row });
-              }
-            } else {
-              targetIndex.set(normalized, [{ id: targetId, row }]);
-            }
+        const pairs = new Map<string, Set<string>>();
+        if (bridge) {
+          joinColumnsUsed.push(sourceKeys.join(", ") + " ↔ " + targetKeys.join(", "));
+          const rows = await readLinks(networkId, relation.id, {}, maxEdges + 1).catch(() => null);
+          if (!rows) linkReadFailed = true;
+          if (rows && rows.length > maxEdges) {
+            bridgeTruncated = true;
+            rows.pop();
           }
-        });
-        for (let index = 0; index < sourceRows.length; index += 1) {
-          if (relationEdges >= maxEdgesPerRelation || edges.length >= maxEdges) {
-            break;
+          for (const pair of rows ?? []) {
+            const key = keyOf(pair.source, sourceKeys);
+            const matches = pairs.get(key) ?? new Set<string>();
+            matches.add(keyOf(pair.target, targetKeys));
+            pairs.set(key, matches);
           }
-          const row = sourceRows[index];
-          const key = normalizeJoinKey(row[sourceProperty]);
+        } else {
+          joinColumnsUsed.push(...joinPairs.map(([a, b]) => a + " → " + b));
+        }
+        outer: for (const source of sourceNodes) {
+          const key = keyOf(source.row, sourceKeys);
           if (!key) {
-            relationDroppedKeys += 1;
+            relationDroppedKeys++;
             continue;
           }
-          const targetMatches = targetIndex.get(key) ?? [];
-          if (targetMatches.length === 0) {
-            continue;
-          }
-          const sourceId = instanceIdOf(row, relation.sourceObjectTypeId, index);
-          for (const targetMatch of targetMatches) {
-            if (relationEdges >= maxEdgesPerRelation || edges.length >= maxEdges) {
-              break;
+          for (const ref of bridge ? (pairs.get(key) ?? []) : [key]) {
+            for (const target of targetIndex.get(ref) ?? []) {
+              if (relationEdges >= maxEdgesPerRelation || edges.length >= maxEdges) break outer;
+              const id = `${relation.id}:${source.id}->${target.id}`;
+              if (source.id === target.id || edgeIds.has(id)) continue;
+              edgeIds.add(id);
+              relationEdges++;
+              edges.push({
+                id,
+                name: relation.name,
+                relationTypeId: relation.id,
+                source: source.id,
+                target: target.id,
+                ...resolveRelationValidityForPair(source.row, target.row, validityConfig),
+              });
             }
-            // 自反关系（源/目标同一对象类、同一行）会生成自环，图上只会变成噪声，直接跳过。
-            if (sourceId === targetMatch.id) {
-              continue;
-            }
-            const edgeId = `${relation.id}:${sourceId}->${targetMatch.id}`;
-            if (edgeIds.has(edgeId)) {
-              continue;
-            }
-            edgeIds.add(edgeId);
-            relationEdges += 1;
-            edges.push({
-              id: edgeId,
-              name: relation.name,
-              relationTypeId: relation.id,
-              source: sourceId,
-              target: targetMatch.id,
-              ...resolveRelationValidityForPair(row, targetMatch.row, validityConfig),
-            });
           }
         }
       }
@@ -747,6 +718,7 @@ export async function loadInstanceGraph(
         relationNames.get(relation.id)?.targetObjectTypeName ||
         relation.targetObjectTypeId,
       joinColumns: joinColumnsUsed,
+      ...(linkReadFailed && { linkReadFailed }),
     });
   }
 
@@ -826,7 +798,7 @@ export async function loadInstanceGraph(
       objectTypes: objectTypes.length,
       relations: relationTypes.length,
       truncated,
-      truncatedEdges: edges.length >= maxEdges,
+      truncatedEdges: bridgeTruncated || edges.length >= maxEdges,
       truncatedInstances,
     },
   };
@@ -909,29 +881,35 @@ async function expandOneHop(
     const mappings = detail?.propertyMappings ?? [];
     let added = 0;
     let matched = 0;
-    for (const mapping of mappings) {
-      if (nodes.length >= maxAdded) {
-        break;
+    const isSource = relation.sourceObjectTypeId === node.objectTypeId;
+    const counterpartTypeId = isSource ? relation.targetObjectTypeId : relation.sourceObjectTypeId;
+    const counterpartTypeName = isSource ? relation.targetObjectTypeName : relation.sourceObjectTypeName;
+    let filters: LinkRow[] = [];
+    if (detail?.type === "indirect" || detail?.backingDataSourceId) {
+      const fields = detail.resourceMappings.map((m) =>
+        isSource ? m.sourceObjectPropertyName : m.targetObjectPropertyName,
+      ).filter(Boolean);
+      if (!tuple(node.row, fields)) continue;
+      const links = await readLinks(networkId, relation.id, {
+        [isSource ? "source" : "target"]: projectKeys(node.row, fields),
+      }, perRelationLimit);
+      filters = links.map((pair) => isSource ? pair.target : pair.source);
+    } else if (mappings.length) {
+      const equals: LinkRow = {};
+      for (const mapping of mappings) {
+        const field = isSource ? mapping.sourcePropertyName : mapping.targetPropertyName;
+        const remote = isSource ? mapping.targetPropertyName : mapping.sourcePropertyName;
+        const value = normalizeJoinKey(node.row[field]);
+        if (field && remote && value) equals[remote] = value;
       }
-      const isSource = relation.sourceObjectTypeId === node.objectTypeId;
-      const counterpartTypeId = isSource
-        ? relation.targetObjectTypeId
-        : relation.sourceObjectTypeId;
-      const counterpartTypeName = isSource
-        ? relation.targetObjectTypeName
-        : relation.sourceObjectTypeName;
-      const localField = isSource ? mapping.sourcePropertyName : mapping.targetPropertyName;
-      const counterpartField = isSource ? mapping.targetPropertyName : mapping.sourcePropertyName;
-      if (!localField || !counterpartField) {
-        continue;
-      }
-      const value = normalizeJoinKey(node.row[localField]);
-      if (!value) {
-        continue;
-      }
+      if (Object.keys(equals).length === mappings.length) filters.push(equals);
+    }
+    for (const equals of filters) {
+      if (nodes.length >= maxAdded || matched >= perRelationLimit) break;
+      if (!Object.keys(equals).length || !Object.values(equals).every(normalizeJoinKey)) continue;
       const page = await listObjectTypeInstancesForMount(networkId, counterpartTypeId, {
-        limit: perRelationLimit,
-        equals: { [counterpartField]: value },
+        limit: perRelationLimit - matched,
+        equals,
       }).catch(() => null);
       if (!page) {
         continue;

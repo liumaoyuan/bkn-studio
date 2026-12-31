@@ -130,6 +130,8 @@ export function mapDataProperty(
   return {
     comment: item.comment,
     displayKey: name === meta.displayKey,
+    unique: item.constraints?.unique,
+    required: item.required,
     displayName,
     incrementalKey: false,
     indexFeatures: item.index_features?.map((feature) => ({
